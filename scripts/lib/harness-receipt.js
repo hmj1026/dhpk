@@ -10,12 +10,10 @@ const {
   TREE,
   SAFE_ID,
   FINGERPRINT,
-  ROLLBACK_FIELDS,
   sha256,
   canonicalJson,
   isFingerprint,
   compareIdentity,
-  validateIdentity,
   fingerprintForBytes,
   fingerprintDirectory,
   revalidateBytes,
@@ -31,8 +29,6 @@ const {
   resolveGitBinding,
   resolveGitWorktree,
   validateGitBinding,
-  validateRollbackOwnership,
-  assertRollbackOwnership,
 } = require('./receipt-primitives');
 
 const RECEIPT_SCHEMA = 'dhpk.harness.receipt.v1';
@@ -736,7 +732,6 @@ module.exports = {
   LIFECYCLE_PHASES,
   OUTCOMES,
   IDENTITY_FIELDS,
-  ROLLBACK_FIELDS,
   sha256,
   canonicalJson,
   redact,
@@ -744,7 +739,6 @@ module.exports = {
   acquireProcessLock,
   releaseProcessLock,
   compareIdentity,
-  validateIdentity,
   fingerprintForBytes,
   fingerprintDirectory,
   revalidateBytes,
@@ -759,6 +753,4 @@ module.exports = {
   appendEvent,
   validateGitBinding,
   validateReceipt,
-  validateRollbackOwnership,
-  assertRollbackOwnership,
 };

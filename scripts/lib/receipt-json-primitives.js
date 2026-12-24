@@ -240,14 +240,9 @@ function deepFreeze(value, seen = new WeakSet()) {
   return value;
 }
 
-function immutableJson(value, options = {}) {
-  return deepFreeze(cloneBoundedJson(value, options));
-}
-
 module.exports = {
   DEFAULT_LIMITS,
   ReceiptJsonPrimitiveError,
   cloneBoundedJson,
   deepFreeze,
-  immutableJson,
 };

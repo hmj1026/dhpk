@@ -23,7 +23,7 @@
 // Usage:
 //   node scripts/ci/validate-agent-guidance.js [--root <dir>] [--check-commits <range>]
 
-const { execFileSync, execFile, spawnSync } = require('node:child_process');
+const { execFileSync, execFile } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { mapWithConcurrency } = require('../lib/release-probe-batch');
@@ -664,19 +664,6 @@ function claimErrors(claims, verdicts) {
   return claims.filter(({ scriptRel }) => !verdicts.get(scriptRel)).map(({ message }) => message);
 }
 
-function checkHelpClaims(root, cache = readCache()) {
-  const claims = helpClaims(root, cache);
-  const verdicts = new Map();
-  for (const { scriptRel } of claims) {
-    if (verdicts.has(scriptRel)) continue;
-    const result = spawnSync(process.execPath, [path.join(root, scriptRel), '--help'], {
-      cwd: root, timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    verdicts.set(scriptRel, result.status === 0);
-  }
-  return claimErrors(claims, verdicts);
-}
-
 function probeHelp(scriptRel, root) {
   return new Promise((resolve) => {
     const child = execFile(process.execPath, [path.join(root, scriptRel), '--help'],
@@ -761,7 +748,6 @@ module.exports = {
   checkModelTierTable,
   checkNumberedRuleReferences,
   checkSectionPointers,
-  checkHelpClaims,
   validateCommitMessage,
   checkCommitRange,
   collectAnchors,

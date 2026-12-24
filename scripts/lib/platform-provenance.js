@@ -450,12 +450,6 @@ function resolveGeneratedFromTree(root, commit) {
   }
 }
 
-function assertRollbackOwnership(receipt, targetSurface) {
-  const checked = validateSurfaceReceipt(receipt, targetSurface);
-  if (!checked.ok) throw new Error(`rollback ownership check failed: ${checked.errors.join('; ')}`);
-  return true;
-}
-
 // --- Package Receipt -------------------------------------------------------
 // provenance.json + fingerprints.json shipped inside a generated Host package.
 // This table is the only place that decides a surface's inventory-digest
@@ -677,5 +671,4 @@ module.exports = {
   listDirtyCheckoutPaths,
   assertCleanSourceCheckout,
   validateSurfaceReceipt,
-  assertRollbackOwnership,
 };

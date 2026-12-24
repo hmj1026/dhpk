@@ -15,7 +15,7 @@ const {
   checkModelTierTable,
   checkNumberedRuleReferences,
   checkSectionPointers,
-  checkHelpClaims,
+  checkHelpClaimsAsync,
   validateCommitMessage,
   validateRepoAsync,
 } =require('../scripts/ci/validate-agent-guidance');
@@ -319,7 +319,7 @@ test('section pointer scanning tolerates absent directories and reports unreadab
   }
 });
 
-test('doc claiming --help for a script whose --help exits non-zero fails; a working --help passes', () => {
+test('doc claiming --help for a script whose --help exits non-zero fails; a working --help passes', async () => {
   const tmp = makeTempRepo({
     'scripts/bad.js': "console.error('BLOCKED: unknown argument'); process.exitCode = 2;\n",
     'scripts/good.js': "if (process.argv[2] === '--help') console.log('usage');\n",
@@ -327,7 +327,7 @@ test('doc claiming --help for a script whose --help exits non-zero fails; a work
     'docs/d.md': 'Run `scripts/good.js` (`--help` documents flags).\nAlso `scripts/missing.js --help`.\n',
   });
   try {
-    const errors = checkHelpClaims(tmp);
+    const errors = await checkHelpClaimsAsync(tmp);
     assert.strictEqual(errors.length, 1, errors.join('\n'));
     assert.match(errors[0], /^rules\/r\.md:1:/);
     assert.match(errors[0], /scripts\/bad\.js/);
@@ -370,7 +370,6 @@ test('validateRepoAsync includes section-pointer errors', async () => {
 });
 
 test('repo caches reads per validation and bounds concurrent probes in claim order', async () => {
-  const { validateRepoAsync, checkHelpClaimsAsync } = require('../scripts/ci/validate-agent-guidance');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'guidance-cache-'));
   const dir = path.join(tmp, 'rules');
   const file = path.join(dir, 'sample.md');
@@ -408,7 +407,7 @@ test('repo caches reads per validation and bounds concurrent probes in claim ord
     });
     assert.strictEqual(calls, scripts.length);
     assert.ok(peak > 1 && peak <= 8);
-    assert.deepStrictEqual(errors, checkHelpClaims(tmp));
+    assert.strictEqual(errors.length, scripts.length + 1);
     assert.deepStrictEqual(await checkHelpClaimsAsync(tmp), errors);
   } finally {
     Object.assign(fs, { readFileSync, readdirSync });
