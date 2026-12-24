@@ -209,9 +209,14 @@ Release gate 分三層：
 6. runner 會再確認 merged PR SHA、`main` HEAD 與雙親 merge topology，並在合併後
    的 `main` 驗證 SOURCE + PACKAGE（包含 provenance）；通過後才建立 annotated semver tag。
 7. Push tag，等待 release workflow 與 GitHub Release 完成。Release workflow 會再次執行
-   `scripts/ci/verify-release-parity.js` 與 `scripts/release/extract-notes.sh`，建置並附上
-   `dhpk-agent-<version>.tar.gz`、`dhpk-cursor-<version>.tar.gz` 與 `dhpk-agy-<version>.tar.gz`
-   （`release-verify.sh` stage `host-packages`）。GitHub API 錯誤中斷監看時，runner 會繼續監看。
+   `scripts/ci/verify-release-parity.js` 與 `scripts/release/extract-notes.sh`，不附上任何
+   套件封存檔。除非 `manifests/native-route-evidence.json` 對 `codex`、`cursor` 與 `agy`
+   都記錄 `PASS`，否則 `release-verify.sh` 會失敗；它也執行
+   `node scripts/build/build.js --check`。發布後的 consumer job 讀取 tag commit 上已提交的
+   套件。CI 以真正的 `claude` 與 `agy` client 驗證該套件。最後附有
+   `dhpk-agent-<version>.tar.gz`、`dhpk-cursor-<version>.tar.gz` 與
+   `dhpk-agy-<version>.tar.gz` 封存檔的版本是 **0.104.1**；不要更動較早版本的資產。
+   GitHub API 錯誤中斷監看時，runner 會繼續監看。
    若 runner 回報結果未知，tag 已經推送，不可再次執行 publish；請觀察該 run 到結束，
    確認完成條件後切回 `develop`。若 `publish` 失敗，不可手動建立 GitHub Release。
 8. 驗證 marketplace metadata、下載內容與 tag SHA 一致。
