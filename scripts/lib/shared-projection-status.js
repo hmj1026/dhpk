@@ -33,18 +33,23 @@ function readSharedProjection(projectRoot, sourceRoot) {
   return { receiptPath, hosts: bindings ? KNOWN_HOSTS.filter((host) => Object.hasOwn(bindings, host)) : null };
 }
 
-function projectionMessage({ receiptPath, hosts }, installed) {
+function projectionMessage({ receiptPath, hosts }, delivers) {
   if (!hosts) {
-    return `The Host bindings of the shared projection receipt ${receiptPath} are unreadable, `
-      + 'and the dhpk package of this Host is installed.';
+    const state = delivers
+      ? 'the dhpk package of this Host is installed'
+      : 'the installed dhpk package of this Host is disabled';
+    return `The Host bindings of the shared projection receipt ${receiptPath} are unreadable, and ${state}.`;
   }
-  const seen = installed ? 'the dhpk package of this Host is installed too' : 'no active dhpk package is seen';
+  const seen = delivers ? 'the dhpk package of this Host is installed too' : 'no active dhpk package is seen';
   return `The shared projection receipt ${receiptPath} delivers dhpk to this Host and ${seen} `
     + `(Host bindings: ${hosts.join(', ')}).`;
 }
 
-/** The projection diagnostic of one native surface, as a list of at most one. */
-function sharedProjectionDiagnostics(projection, surface, installed) {
+/**
+ * The projection diagnostic of one native surface, as a list of at most one.
+ * `delivers` is false for a package that is installed but disabled.
+ */
+function sharedProjectionDiagnostics(projection, surface, installed, delivers = installed) {
   if (!projection) return [];
   const { receiptPath, hosts } = projection;
   if (!hosts && !installed) return [];
@@ -52,9 +57,9 @@ function sharedProjectionDiagnostics(projection, surface, installed) {
   return [{
     surface,
     scope: 'project',
-    code: installed ? 'PROJECTION_BESIDE_NATIVE' : 'PROJECTION_PRESENT',
-    severity: installed ? 'drift' : 'notice',
-    message: projectionMessage(projection, installed),
+    code: delivers ? 'PROJECTION_BESIDE_NATIVE' : 'PROJECTION_PRESENT',
+    severity: delivers ? 'drift' : 'notice',
+    message: projectionMessage(projection, delivers),
     affectedPaths: [receiptPath],
     bindingsUnreadable: !hosts,
   }];

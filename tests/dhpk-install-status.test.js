@@ -967,20 +967,25 @@ test('a projection binding beside an installed native package is drift on that s
   }
 });
 
-test('a projection beside a disabled Codex plugin is a notice, because it is the only active delivery', () => {
-  const env = setupCleanEnv('projection-disabled');
-  writeProjectionReceipt(env.project, ['codex']);
+// The codex-native status of a project whose `dhpk@dhpk` plugin is installed but disabled.
+function disabledCodexStatus(env) {
   const bin = path.join(env.home, 'bin');
-  fs.mkdirSync(bin);
+  fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(path.join(bin, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const listing = JSON.stringify({ installed: [{ pluginId: 'dhpk@dhpk', version: SOURCE_VERSION, installed: true, enabled: false }] });
-  const report = inspectStatus({
+  return inspectStatus({
     request: { surface: 'codex-native', action: 'status', projectRoot: env.project },
     root: ROOT,
     sourceVersion: SOURCE_VERSION,
     env: { HOME: env.home, CODEX_HOME: env.codexHome, PATH: bin },
     spawn: (_command, args) => ({ status: 0, stdout: args[0] === 'plugin' ? listing : '[]', stderr: '', pid: null }),
   });
+}
+
+test('a projection beside a disabled Codex plugin is a notice, because it is the only active delivery', () => {
+  const env = setupCleanEnv('projection-disabled');
+  writeProjectionReceipt(env.project, ['codex']);
+  const report = disabledCodexStatus(env);
   assert.strictEqual(report.surfaces['codex-native'].cli.status, 'DISABLED');
   const found = projectionFindings(report, 'codex-native');
   assert.deepStrictEqual(found.map((d) => [d.code, d.severity]), [['PROJECTION_PRESENT', 'notice']]);
@@ -1027,14 +1032,35 @@ test('no receipt, or no binding for the Host, gives no projection diagnostic', (
   }
 });
 
+const INVALID_RECEIPTS = {
+  'not JSON': (receipt) => writeFile(receipt, '{not-json'),
+  'no binding object': (receipt) => writeJson(receipt, { bindings: ['agy'] }),
+  'not a file': (receipt) => fs.mkdirSync(receipt, { recursive: true }),
+  'over the read limit': (receipt) => writeFile(receipt, ' '.repeat(4 * 1024 * 1024 + 1)),
+};
+
+test('an unreadable receipt beside a disabled Codex plugin is a notice that changes no state', () => {
+  for (const [label, prepare] of Object.entries(INVALID_RECEIPTS)) {
+    const env = setupCleanEnv('projection-disabled-invalid');
+    const baseline = disabledCodexStatus(env);
+    fs.mkdirSync(path.join(env.project, '.agents'), { recursive: true });
+    prepare(projectionReceiptPath(env.project));
+    const report = disabledCodexStatus(env);
+    const found = projectionFindings(report, 'codex-native');
+    assert.deepStrictEqual(
+      found.map((d) => [d.code, d.severity, d.bindingsUnreadable]),
+      [['PROJECTION_PRESENT', 'notice', true]],
+      label,
+    );
+    assert.match(found[0].message, /unreadable.*installed dhpk package of this Host is disabled/, label);
+    assert.ok(!(found[0].remediation || []).some((e) => e.command), label);
+    assert.strictEqual(report.surfaces['codex-native'].state, baseline.surfaces['codex-native'].state, label);
+    assert.strictEqual(report.exitCode, baseline.exitCode, label);
+  }
+});
+
 test('an invalid or unreadable receipt is reported as unreadable bindings without a removal command', () => {
-  const cases = {
-    'not JSON': (receipt) => writeFile(receipt, '{not-json'),
-    'no binding object': (receipt) => writeJson(receipt, { bindings: ['agy'] }),
-    'not a file': (receipt) => fs.mkdirSync(receipt, { recursive: true }),
-    'over the read limit': (receipt) => writeFile(receipt, ' '.repeat(4 * 1024 * 1024 + 1)),
-  };
-  for (const [label, prepare] of Object.entries(cases)) {
+  for (const [label, prepare] of Object.entries(INVALID_RECEIPTS)) {
     const env = setupCleanEnv('projection-invalid');
     installAllNative(env);
     fs.mkdirSync(path.join(env.project, '.agents'), { recursive: true });

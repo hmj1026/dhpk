@@ -1497,7 +1497,7 @@ function inspectCodexNativeSurface({
     remediation.push(...leftover.remediation);
   }
   // A disabled plugin delivers nothing: the projection is then the only delivery.
-  diagnostics.push(...sharedProjectionDiagnostics(projection, 'codex-native', installed && cliStatus !== 'DISABLED'));
+  diagnostics.push(...sharedProjectionDiagnostics(projection, 'codex-native', installed, installed && cliStatus !== 'DISABLED'));
 
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
   const hasDrift = diagnostics.some((d) => d.severity === 'drift');
