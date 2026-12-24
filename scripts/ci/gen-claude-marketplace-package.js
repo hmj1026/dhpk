@@ -42,6 +42,7 @@ const PACKAGE_PATHS = [
 
 // Canonical files that apply only when developing dhpk; they never ship in a consumer package.
 const MAINTAINER_ONLY_PACKAGE_PATHS = [
+  'manifests/native-route-evidence.json',
   'rules/dhpk-project-conventions.md',
 ];
 

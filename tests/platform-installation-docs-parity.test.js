@@ -8,6 +8,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
+const { readEvidence, validateEvidence } = require('../scripts/maintainer/native-route/evidence');
 
 const ROOT = path.resolve(__dirname, '..');
 const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -137,7 +138,7 @@ test('EN and zh-TW platform-installation SSOT share matrix rows, anchors, pins, 
 
   const enSurfaceRows = extractMatrixRows(en, 'Surface matrix');
   const zhSurfaceRows = extractMatrixRows(zh, 'Surface matrix');
-  assert.strictEqual(enSurfaceRows.length, 12, 'EN Surface matrix should cover all 12 rows including dhpk-lite');
+  assert.strictEqual(enSurfaceRows.length, 14, 'EN Surface matrix should cover all 14 rows including dhpk-lite');
   assert.strictEqual(zhSurfaceRows.length, enSurfaceRows.length, 'zh-TW Surface matrix row count must match EN');
 
   const enHostRows = extractMatrixRows(en, 'Cross-Host installation and verification matrix');
@@ -283,6 +284,64 @@ test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate
     const codex = codexSyncSection(markdown, spec.codexHeading);
     assert.match(codex, spec.statusGap, `${spec.rel} Codex section must state that status does not report COMPATIBILITY_PROJECTION_STALE`);
   }
+});
+
+const GUIDE_DOCS = [
+  'docs/platform-installation.md',
+  'docs/platform-installation.zh-TW.md',
+  'docs/basic-operations.md',
+  'docs/basic-operations.zh-TW.md',
+  'README.md',
+  'README.zh-TW.md',
+];
+const NATIVE_CLAIM = /Supported native route|支援的原生途徑/;
+const HOST_NAMES = { codex: /\bCodex\b/, cursor: /\bCursor\b/, agy: /\bAGY\b/ };
+
+// A guide line claims support for every Host that it names beside the phrase.
+function nativeClaimProblems(docs, evidence) {
+  const problems = [];
+  for (const [rel, markdown] of Object.entries(docs)) {
+    const claims = markdown.split(/\r?\n/).filter((line) => NATIVE_CLAIM.test(line));
+    for (const [host, name] of Object.entries(HOST_NAMES)) {
+      const claimed = claims.some((line) => name.test(line));
+      const result = evidence.hosts[host]?.result;
+      if (claimed && result !== 'PASS') problems.push(`${rel}: calls the ${host} native route supported, but its record is ${result}`);
+      if (!claimed && result === 'PASS') problems.push(`${rel}: ${host} has a PASS record but no supported native route`);
+    }
+  }
+  return problems;
+}
+
+function guideDocs() {
+  return Object.fromEntries(GUIDE_DOCS.map((rel) => [rel, readDoc(rel)]));
+}
+
+function passingEvidence() {
+  const record = { result: 'PASS', clientVersion: '1.0.0', date: '2026-01-01', packageVersion: PKG_VERSION, checks: [{ name: 'install', result: 'PASS' }] };
+  return { schema: 'dhpk.native-route-evidence.v1', hosts: { codex: record, cursor: record, agy: record } };
+}
+
+test('a supported native route without a PASS record is reported by Host', () => {
+  const evidence = passingEvidence();
+  assert.deepStrictEqual(validateEvidence(evidence), []);
+  assert.deepStrictEqual(nativeClaimProblems(guideDocs(), evidence), []);
+  evidence.hosts.cursor = { ...evidence.hosts.cursor, result: 'FAIL', reason: 'CHECK_FAILED' };
+  const problems = nativeClaimProblems(guideDocs(), evidence);
+  assert.strictEqual(problems.length, GUIDE_DOCS.length, problems.join('\n'));
+  assert.ok(problems.every((problem) => problem.includes('cursor native route')), problems.join('\n'));
+});
+
+test('an evidence record with an unknown Host or result is invalid', () => {
+  const evidence = passingEvidence();
+  evidence.hosts.windsurf = evidence.hosts.codex;
+  evidence.hosts.agy = { ...evidence.hosts.agy, result: 'OK' };
+  assert.deepStrictEqual(validateEvidence(evidence), ['unknown Host: windsurf', 'agy: unknown result OK']);
+});
+
+test('the guide calls a native route supported only when its record is PASS', () => {
+  const evidence = readEvidence(ROOT);
+  assert.deepStrictEqual(validateEvidence(evidence), []);
+  assert.deepStrictEqual(nativeClaimProblems(guideDocs(), evidence), []);
 });
 
 run('platform-installation-docs-parity');
