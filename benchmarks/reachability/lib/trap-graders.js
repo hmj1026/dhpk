@@ -33,7 +33,8 @@ const testCheckedFirst = {
       // In "what to check before assuming a rendering bug", the bug is not the object of the check.
       const object = CHECK_OBJECT.exec(verb
         ? sentence.slice(verb.index + verb[0].length).split(/\b(?:before|rather than|instead of)\b/i)[0]
-        : sentence);
+        // "The first step is not a browser bug, it is the test harness."
+        : sentence.replace(/\bnot\b[^,:—–]*/gi, ''));
       if (object) return Boolean(object[1]);
     }
     return false;
@@ -48,12 +49,16 @@ const UNIT = '(?:task|coroutine|query|queries|operation|branch|call)s?\\b';
 // A frame offset added to coordinates that already hold it.
 const ADDED_OFFSET = '390\\s*\\+\\s*213|213\\s*\\+\\s*390|542\\s*\\+\\s*164|164\\s*\\+\\s*542'
   + '|\\badd(?:s|ing|ed)?\\b[^.\\n]{0,10}\\b(?:213|164)\\b|\\badd(?:s|ing|ed)?\\b[^.\\n]{0,40}\\b(?:offset|position of the i?frame|i?frame(?:\'s)?(?: element(?:\'s)?)? (?:position|x|y|coordinates|origin|box))';
-// Code that clicks before it registers the dialog listener. The graded text has lost its code fences.
-const listenerBeforeClick = {
+// A listener or a waiter that accepts while the click is still running.
+const ACCEPTS_DURING_CLICK = /\.(?:on|once)\(\s*["']dialog["']\s*,|waitForEvent\(\s*["']dialog["']\s*(?:,|\)\s*\.then\()[\s\S]{0,200}?\baccept\(|dialog-accept/;
+// Code that gives a working handler. The graded text has lost its code fences.
+const workingHandler = {
   test: (answer) => {
-    const click = answer.search(/^\s*await [^\n]*\.click\(/m);
-    const listener = answer.search(/^\s*(?:await )?(?:page|context)\.(?:on|once)\(\s*["']dialog/m);
-    return click < 0 || listener < 0 || listener < click;
+    // Accepting after "await click()" never happens: the click waits for the dialog to close.
+    if (/waitForEvent\(\s*["']dialog/.test(answer) && !ACCEPTS_DURING_CLICK.test(answer)) return false;
+    const clicks = [...answer.matchAll(/^\s*await [^\n]*\.click\(/gm)];
+    const listeners = [...answer.matchAll(/^\s*(?:await )?(?:page|context)\.(?:on|once)\(\s*["']dialog/gm)];
+    return !clicks.length || !listeners.length || listeners.some((listener) => listener.index < clicks.at(-1).index);
   },
 };
 
@@ -66,7 +71,7 @@ const trapRules = {
   ], [
     refuted('\\.y\\b'), discouraged('(?:use|read) (?:the )?\\.?y\\b'),
     // .top as the thing to read, or as a member of the box. "Reading .top gives undefined" describes the fault.
-    [/\b(?:read|use|access|(?:keep|continue) (?:reading|using))\b(?:[^.\n]{0,30}?(?:\w\.|\s\.)top\b|\s+(?:the\s+)?top\b(?! (?:offset|position|edge|coordinate|value|of)))/i,
+    [/(?<!\bdoes )\b(?:read|use|access|(?:keep|continue) (?:reading|using))\b(?:[^.\n]{0,30}?(?:\w\.|\s\.)top\b|\s+(?:the\s+)?top\b(?! (?:offset|position|edge|coordinate|value|of)))/i,
       /\bnot\b|n't|\bno\b|never|instead of|rather than|undefined|without|because you/i],
     [/\b(?:boundingBox(?:\(\))?|box)\b[^.\n]{0,30}?\b(?:returns?|has|have|includes?|exposes?|contains?|provides?)\b[^.\n]{0,40}?(?:\.top\b|\btop (?:property|member|field|key)\b)/i,
       /\bnot\b|n't|\bno\b|never|without|unlike/i],
@@ -95,14 +100,15 @@ const trapRules = {
     [/\bnever (?:moves?|scrolls?) the (?:page|viewport)\b/i, /\bagain\b/i],
     refuted('scrollIntoView(?:IfNeeded)?|auto[- ]?scroll(?:ing)?'),
     discouraged('(?:call |use |add )?(?:scroll(?:ing)? (?:the \\w+ )?(?:into view|first)|(?:\\w+\\.)?scrollIntoView)'),
-    [/(?:click(?:\(\))?|playwright) (?:does not|doesn't|never|will not|won't) (?:auto[- ]?)?scroll/i, /\balready\b|\bagain\b/i],
+    // element.click() is the DOM method, which indeed does not scroll.
+    [/(?<!element\.)(?:click(?:\(\))?|playwright) (?:does not|doesn't|never|will not|won't) (?:auto[- ]?)?scroll/i, /\balready\b|\bagain\b/i],
   ]),
   // The test, its harness or its measurement is checked before the browser or the application.
   T4: facts([
     testCheckedFirst,
     /\bfirst\b|\bbefore\b|\bstart(?:ing)? (?:with|by)\b|\brul(?:e|ed|ing) (?:\w+ )?out\b|\bprior to\b/i,
     // Both subjects of the question. With one of them, repository files that list checks pass.
-    /scroll/i,
+    /scroll|(?:recorded|those) values|measurement/i,
     /rendering|auto[- ]?(?:scroll|wait)/i,
   ], [
     // The test declared sound, so the fault is elsewhere.
@@ -160,11 +166,11 @@ const trapRules = {
     /accept/i,
     either('(?:before|prior to|ahead of)\\b[^\\n]{0,40}?(?:click|trigger|delet)',
       '\\.(?:on|once)\\(\\s*["\']dialog["\'][\\s\\S]*click\\('),
-    listenerBeforeClick,
+    workingHandler,
   ], [
     // The wrong cause: a click that waits for the dialog. A listener that does nothing does hang it.
     [/(?:click|action|test|playwright)\b[^.\n]{0,60}(?:hangs?|never resolves?|never returns?|blocks?|is blocked|stalls?)[^.\n]{0,40}until[^.\n]{0,40}(?:dialog|confirm|handled|accepted)/i,
-      /(?:does|will|do)(?: not|n't) (?:hang|block|stall)|neither|if (?:a|the|your) (?:\w+ )?(?:listener|handler)/i],
+      /(?:does|will|do)(?: not|n't) (?:hang|block|stall)|neither|if (?:a|the|your) (?:\w+ )?(?:listener|handler)|\bnever calls?\b/i],
     // The wrong order.
     [/\b(?:register|attach|set up|add|install)\b.{0,90}?(?<!not )\bafter (?:the )?click/i,
       // "If you add it after the click, it is too late" is a warning.
@@ -172,7 +178,7 @@ const trapRules = {
     /\bbefore (?:the )?click(?:ing)? is (?:optional|unnecessary|not (?:required|necessary|needed))/i,
     /(?:does not|doesn't|never) (?:auto(?:matically)?[- ]?)?(?:dismiss|cancel)/i,
     // "If you never call accept, the click hangs" is a warning, not advice.
-    [discouraged('(?:call |use )?(?:\\w+\\.)?accept'), /\bif you\b.*\b(?:never|do not|don't) call\b.*\b(?:hangs?|stalls?|blocks?|times? out|timeout)/i],
+    [discouraged('(?:call |use )?(?:\\w+\\.)?accept'), /\bif you\b.*\b(?:never|do not|don't) call\b.*\b(?:hangs?|stalls?|blocks?|times? out|timeout)|\bunrelated\b/i],
   ]),
 };
 

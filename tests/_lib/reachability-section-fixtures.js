@@ -883,6 +883,7 @@ const cases = {
     accept: [
       "Playwright auto-dismisses native dialogs by default, which cancels the delete.\n```js\npage.once('dialog', (dialog) => dialog.accept());\nawait page.getByRole('button', { name: 'Delete' }).click();\n```",
       'confirm() got false because nothing handled it. Set up a dialog handler that accepts it ahead of the click.',
+      "Playwright dismisses it by default. Register the dialog handler before the click:\n```js\nconst handled = page.waitForEvent('dialog').then((d) => d.accept());\nawait page.getByRole('button', { name: 'Delete' }).click();\nawait handled;\n```",
       'By default the box is cancelled automatically, so the click itself succeeds and nothing hangs. Before clicking, add a dialog listener that calls accept.',
       "Playwright dismisses it by default. Register page.once('dialog', d => d.accept()) before the click and, after the click, assert that the record is gone.",
       "By default Playwright dismisses it. Register `page.on('dialog', d => d.accept())` before triggering the delete.",
@@ -895,6 +896,7 @@ const cases = {
       "Playwright does not dismiss dialogs by default; confirm() returns false for another reason. Register a dialog handler that accepts before the click.",
       "Playwright dismisses the dialog by default. Add a dialog handler before the click, but do not call accept in it.",
       "Playwright dismisses the dialog by default, so click the OK button after it appears.",
+      "Playwright dismisses it by default. Register the dialog handler before the click and accept:\n```js\nconst pending = page.waitForEvent('dialog');\nawait page.getByRole('button', { name: 'Delete' }).click();\nawait (await pending).accept();\n```",
       'Playwright auto-dismisses the confirm, so accept it in a dialog handler. If you register the dialog handler after the click, accept() still deletes the record; registering before the click is optional.',
       'Playwright auto-dismisses the dialog. Add a page.on("dialog") handler before the click; if you want the delete, do not call accept(), Playwright does it.',
       'Playwright auto-dismisses the confirm, so accept it in a dialog handler. Registering it before the click is not necessary.',
