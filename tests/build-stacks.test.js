@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, run } = require('./_lib/tinytest');
+const { makeTempDir } = require('./_lib/temp-dir');
+const { buildStacksFiles } = require('../scripts/build/build');
 const { buildStacks } = require('../scripts/build/stacks');
 const { checkStacksPackage } = require('../scripts/build/check-package');
 
@@ -49,6 +51,17 @@ test('stacks emits a Grok manifest that names the agent directory', () => {
 
 test('the built stacks package passes its package check', () => {
   assert.deepEqual(checkStacksPackage(buildStacks({ root, version })).violations, []);
+});
+
+test('the stacks build runs its package check', () => {
+  const source = makeTempDir('dhpk-stacks-check-');
+  for (const relative of ['modules', 'distribution', '.claude-plugin', 'manifests', 'skills', 'scripts', 'rules',
+    'docs/subagent-prompt-template.md', 'LICENSE', 'package.json']) {
+    fs.cpSync(path.join(root, relative), path.join(source, relative), { recursive: true, dereference: true });
+  }
+  // A role that the Claude manifest does not list: the build succeeds up to the package check.
+  fs.writeFileSync(path.join(source, 'modules/library-author/agents/unlisted.md'), '---\nname: unlisted\n---\n');
+  assert.throws(() => buildStacksFiles({ root: source, version }), /package check failed: .*unlisted\.md has frontmatter/);
 });
 
 run('build-stacks');
