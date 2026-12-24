@@ -129,7 +129,55 @@ function runAgy(env, args, extra = {}) {
   });
 }
 
-const historyRecords = (env) => fs.readFileSync(path.join(env.xdgState, 'dhpk', 'install-history.jsonl'), 'utf8')
+const PACKAGE_COMMANDS = [['plan'], ['verify'], ['install'], ['update'], ['update', '--reset'], ['update', '--reset', '--yes']];
+
+// `agent-plugin` has no default scope.
+const scopeFlags = (surface) => (surface === 'agent-plugin' ? ['--scope', 'user'] : []);
+
+test('dhpk-install refuses each write and plan of the AGY and Agent Plugin surfaces', () => {
+  for (const surface of PACKAGE_SURFACES) {
+    const env = setup('retired-package-cli');
+    const before = snapshot(env);
+    for (const [action, ...flags] of PACKAGE_COMMANDS) {
+      const label = `${surface} ${action} ${flags.join(' ')}`;
+      const result = runCli([surface, action, ...flags, ...scopeFlags(surface), '--project-root', env.project, '--json'], noCopy(env));
+      assertRefused(result, label);
+      const report = parseJson(result, label);
+      assert.deepStrictEqual([report.verdict, report.reasonCodes], ['BLOCKED', ['RETIRED_ROUTE']], label);
+      assert.deepStrictEqual(report.remediation.map((entry) => entry.command),
+        retiredRoute(surface, action).steps.map((step) => step.command), label);
+    }
+    assert.strictEqual(snapshot(env), before, surface);
+    assert.ok(!fs.existsSync(path.join(env.home, '.gemini')), 'nothing is installed');
+  }
+});
+
+test('the help of the AGY and Agent Plugin surfaces lists status and the native route only', () => {
+  for (const surface of PACKAGE_SURFACES) {
+    const env = setup('retired-package-help');
+    const { status, stdout } = runCli([surface, '--help'], env);
+    assert.strictEqual(status, 0);
+    assert.match(stdout, /^actions: status$/m);
+    assert.match(stdout, surface === 'agy-plugin' ? /native route of Antigravity CLI[\s\S]*agy plugin install / : /native route of Cursor[\s\S]*cp -R/);
+    assert.doesNotMatch(stdout, /\b(plan|install|update) \||--reset|uninstall|project sync/);
+  }
+});
+
+test('uninstall of both surfaces stays NOT_IMPLEMENTED, and AGY names the installer command', () => {
+  for (const surface of PACKAGE_SURFACES) {
+    const env = setup('retired-package-uninstall');
+    const result = runCli([surface, 'uninstall', ...scopeFlags(surface), '--project-root', env.project, '--json'], env);
+    assert.strictEqual(result.status, 2, result.stdout);
+    const report = parseJson(result, surface);
+    assert.deepStrictEqual(report.diagnostics.map((item) => item.code), ['NOT_IMPLEMENTED']);
+    if (surface !== 'agy-plugin') continue;
+    const [entry] = report.remediation;
+    assert.ok(entry.command.endsWith(`uninstall --target ${path.join(env.home, '.gemini/config/plugins/dhpk')}`), entry.command);
+    assert.match(entry.command, /scripts\/ci\/install-agy-plugin\.js/);
+  }
+});
+
+const historyRecords =(env) => fs.readFileSync(path.join(env.xdgState, 'dhpk', 'install-history.jsonl'), 'utf8')
   .trim().split('\n').map((line) => JSON.parse(line));
 
 test('the AGY installer refuses plan, install, update and migrate before it reads the source', () => {

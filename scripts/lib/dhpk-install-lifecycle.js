@@ -15,13 +15,17 @@ const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
 const { withProjectCopy } = require('./project-sync-copy');
 const { projectSyncCommand, shellWord } = require('./project-sync-command');
-const { KEPT_ACTIONS, retiredRoute, retirementRemediation } = require('./retired-install-routes');
+const {
+  KEPT_ACTIONS, retiredRoute, retirementRemediation, nativeRemediation, agyUninstallRemediation,
+} = require('./retired-install-routes');
+const planBoundary = require('./plan-boundary-envelope');
+const { customAgyRoots, resolveAgyInstallRoot } = require('./agy-plugin-install');
 const { retiredProjectSync } = require('./install-adapters/project-sync');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
 const {
-  surfaceUpdateOrDoc, AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorCachePurgeNote, cursorPackageAction,
+  AGY_BLOCKED_CLASSIFICATIONS,CACHE_OWNER_BY_SURFACE, cursorCachePurgeNote, cursorPackageAction,
 } = require('./dhpk-install-status-remediation');
 const { inspectProjectSyncReceipts } = require('./install-adapters/project-sync-receipts');
 const { readPackageSourceVersion } = require('./install-history');
@@ -47,6 +51,7 @@ const INSTALL_OPTIONS_HELP = [
 // A retired surface lists only its kept actions and the native route (ADR-0045).
 function retiredHelp(surface) {
   const { hostName, steps } = retiredRoute(surface, 'install');
+  if (!PROJECT_SYNC_HOSTS[surface]) return retiredPackageHelp(surface, hostName, steps);
   return [
     `usage: dhpk install ${surface} <uninstall|status> [--project-root <dir>] [--json]`,
     '       dhpk install --recover [--project-root <dir>] [--json]',
@@ -54,6 +59,17 @@ function retiredHelp(surface) {
     `The project sync of this surface is retired (ADR-0045). Use the native route of ${hostName}:`,
     ...steps.map((item) => `  ${item.command || item.summary}`),
     'options: --project-root <dir> --offline --strict --dry-run --yes --json --help',
+    '',
+  ].join('\n');
+}
+
+function retiredPackageHelp(surface, hostName, steps) {
+  return [
+    `usage: dhpk install ${surface} status [--project-root <dir>] [--offline] [--strict] [--json]`,
+    'actions: status',
+    `This surface is retired (ADR-0045). Use the native route of ${hostName}:`,
+    ...steps.map((item) => `  ${item.command || item.summary}`),
+    'options: --project-root <dir> --offline --strict --json --help',
     '',
   ].join('\n');
 }
@@ -619,25 +635,39 @@ function readOnlyResult(request, inventory, selectionConfig) {
     planFingerprint: plan.value.distribution.planFingerprint,
     claims: ['deterministic-inventory-plan'],
   });
-  const remediation = ['agent-plugin', 'agy-plugin'].includes(request.surface)
-    ? surfaceUpdateOrDoc({ code: 'VERSION_DRIFT', severity: 'drift' }, {
-      surfaceName: request.surface,
-      projectRoot: request.projectRoot || process.cwd(),
-      root: selectionConfig.root || path.resolve(__dirname, '..', '..'),
-    })
-    : [];
   return Object.freeze({
-    ...createLifecycleResult({ lifecycleVerdict: 'NOT_RUN', request, plan: plan.value, remediation }),
+    ...createLifecycleResult({ lifecycleVerdict: 'NOT_RUN', request, plan: plan.value }),
     stages: Object.freeze({ compile: compileEvidence.value }),
   });
 }
 
-function unsupportedWriteResult(request) {
+function unsupportedWriteResult(request, selectionConfig = {}) {
+  const home = (selectionConfig.env || process.env).HOME || os.homedir();
+  const agyUninstall = request.surface === 'agy-plugin' && request.action === 'uninstall';
   return createLifecycleResult({
     lifecycleVerdict: 'BLOCKED', request,
     diagnostics: [{ code: 'NOT_IMPLEMENTED', message: `${request.surface} ${request.action} is not enabled` }],
-    remediation: ['This lifecycle action is not enabled until its adapter has receipt and ArtifactStore characterization.'],
+    remediation: agyUninstall
+      ? agyUninstallEntries(home)
+      : ['This lifecycle action is not enabled until its adapter has receipt and ArtifactStore characterization.'],
   });
+}
+
+// The installer command owns the removal; without an install it names the canonical path.
+function agyUninstallEntries(home) {
+  const roots = customAgyRoots(home);
+  return (roots.length ? roots : [resolveAgyInstallRoot(home)]).map(agyUninstallRemediation);
+}
+
+// The refusal of a write or plan on a retired package surface. Uninstall and
+// recover stay NOT_IMPLEMENTED.
+function retiredPackageSurface(request) {
+  if (PROJECT_SYNC_HOSTS[request.surface] || !['plan', 'verify', 'install', 'update'].includes(request.action)) return null;
+  const refusal = retiredRoute(request.surface, request.action);
+  if (!refusal) return null;
+  const remediation = nativeRemediation(request.surface);
+  const blocker = planBoundary.blocker({ reasonCode: refusal.reasonCode, message: refusal.message, remediation });
+  return { ...refusal, remediation, envelope: planBoundary.blockedEnvelope([blocker]) };
 }
 
 function resolveSourceRoot(request, selectionConfig) {
@@ -1691,11 +1721,12 @@ function retiredResult(request, refusal) {
 
 function executeAction(request, inventory, selectionConfig = {}) {
   // Before any project copy, Host CLI or write.
-  const refusal = retiredProjectSync(request.surface, request.action,
-    request.projectRoot ? path.resolve(request.projectRoot) : null);
+  const refusal = retiredPackageSurface(request)
+    || (PROJECT_SYNC_HOSTS[request.surface] && retiredProjectSync(request.surface, request.action,
+      request.projectRoot ? path.resolve(request.projectRoot) : null));
   if (refusal) return retiredResult(request, refusal);
   const host = request.scope === 'project' && PROJECT_SYNC_HOSTS[request.surface];
-  if (request.action === 'recover') return request.recover || host ? recoveryResult(request, selectionConfig) : unsupportedWriteResult(request);
+  if (request.action === 'recover') return request.recover || host ? recoveryResult(request, selectionConfig) : unsupportedWriteResult(request, selectionConfig);
   if (request.action === 'update' && request.reset) return resetResult(request, inventory, selectionConfig);
   if (request.action === 'update' && request.all) return updateAllResult(request, inventory, selectionConfig);
   if (host && (['install', 'update', 'uninstall'].includes(request.action) || (request.action === 'plan' && request.projectRoot))) {
@@ -1717,7 +1748,7 @@ function executeAction(request, inventory, selectionConfig = {}) {
     return { ...report, ...probes, exitCode: Math.max(report.exitCode, probeExitCode) };
   }
   if (request.action === 'plan' || request.action === 'verify') return readOnlyResult(request, inventory, selectionConfig);
-  return unsupportedWriteResult(request);
+  return unsupportedWriteResult(request, selectionConfig);
 }
 
 function execute(request, inventory, selectionConfig = {}) {

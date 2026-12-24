@@ -92,6 +92,7 @@ function retiredRoute(surface, action) {
     reasonCode: REASON_CODE,
     surface,
     host: row.host,
+    hostName: row.hostName,
     message: `${row.subject} is retired (ADR-0045): ${row.hostName} takes dhpk through its native route. `
       + keptText(row.keptActions),
     steps: row.steps.map((item) => step(item.summary, withSource(item.command))),

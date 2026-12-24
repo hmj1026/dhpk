@@ -45,17 +45,17 @@ function runProjectHook(surface, project) {
   });
 }
 
-test('Agent Plugin and AGY help list the supported read-only wrapper actions', () => {
+test('Agent Plugin and AGY help list the kept wrapper action', () => {
   for (const surface of ['agent-plugin', 'agy-plugin']) {
     const result = invoke([surface, '--help']);
     assert.strictEqual(result.status, 0, result.stderr);
     assert.match(result.stdout, new RegExp(`usage: dhpk install ${surface}`));
-    assert.match(result.stdout, /^actions: plan \| verify \| status$/m);
+    assert.match(result.stdout, /^actions: status$/m);
   }
 });
 
 test('unsupported writes remain parseable and return structured blocking results', () => {
-  for (const args of [['agent-plugin', 'update', '--scope', 'user', '--json'], ['agy-plugin', 'update', '--json']]) {
+  for (const args of [['agent-plugin', 'uninstall', '--scope', 'user', '--json'], ['agy-plugin', 'uninstall', '--json']]) {
     const result = invoke(args);
     assert.strictEqual(result.status, 2, `${args.join(' ')}: ${result.stderr}`);
     const report = JSON.parse(result.stdout);
@@ -85,14 +85,13 @@ test('agent-plugin version drift remediation names the linked checkout rebuild',
   assert.ok(report.remediation.some((entry) => /matrix/.test(entry.summary)));
 });
 
-test('AGY and Agent Plugin plans carry supported-route remediation', () => {
+test('AGY and Agent Plugin plans are refused with the native step', () => {
   for (const surface of ['agy-plugin', 'agent-plugin']) {
     const result = invoke([surface, 'plan', ...(surface === 'agent-plugin' ? ['--scope', 'user'] : []), '--json']);
-    assert.strictEqual(result.status, 0, `${surface}: ${result.stderr}`);
+    assert.strictEqual(result.status, 2, `${surface}: ${result.stderr}`);
     const report = JSON.parse(result.stdout);
-    assert.ok(report.remediation.length > 0, `${surface}: ${result.stdout}`);
-    if (surface === 'agy-plugin') assert.ok(report.remediation.some((entry) => /install-agy-plugin.js plan/.test(entry.command || '')));
-    else assert.ok(report.remediation.some((entry) => /matrix/.test(entry.summary)));
+    assert.deepStrictEqual(report.reasonCodes, ['RETIRED_ROUTE']);
+    assert.ok(report.remediation.some((entry) => /dist\/plugin/.test(entry.command || '')), result.stdout);
   }
 });
 

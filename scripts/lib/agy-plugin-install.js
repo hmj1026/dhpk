@@ -25,6 +25,7 @@ const {
 } = require('./agy-path-contract');
 
 const SURFACE = 'agy-plugin';
+const NATIVE_RECEIPT_SCHEMA = 'dhpk.portable-core-package.v1';
 const PACKAGE_METADATA = new Set(['plugin.json', 'provenance.json', 'fingerprints.json']);
 const DIAGNOSTIC_SCHEMA = 'dhpk.agy-install-plan.v1';
 const DIFF_PREVIEW_LIMIT = 20;
@@ -578,6 +579,28 @@ function observeAgyInstallCandidate(candidate) {
   return { ...base, installed: true, classification: 'LEGACY_UNBOUND' };
 }
 
+// The package of the native route (`agy plugin install dist/plugin`), or null.
+// It never carries the receipt of this installer.
+function readNativeAgyPackage(root) {
+  try {
+    const manifest = readJsonFile(root, path.join('.antigravity-plugin', 'plugin.json'), 'AGY native manifest');
+    if (!manifest || manifest.name !== 'dhpk') return null;
+    const receipt = readJsonFile(root, 'provenance.json', 'AGY target receipt');
+    if (receipt && receipt.schema !== NATIVE_RECEIPT_SCHEMA) return null;
+    const { version } = manifest;
+    return { version: typeof version === 'string' && version ? version : null };
+  } catch (_) {
+    return null;
+  }
+}
+
+// The roots that hold an install other than the native package.
+function customAgyRoots(homeDirectory = os.homedir(), contract = loadAgyPathContract()) {
+  return existingTargets(resolveAgyInstallCandidates(homeDirectory, contract))
+    .map((candidate) => candidate.root)
+    .filter((root) => !readNativeAgyPackage(root));
+}
+
 function candidateRoots(paths) {
   return [
     { role: 'canonical', root: paths.canonical },
@@ -791,6 +814,8 @@ module.exports = {
   resolveAgyInstallRoot,
   resolveAgyInstallCandidates,
   observeAgyInstallCandidate,
+  readNativeAgyPackage,
+  customAgyRoots,
   inspectAgyInstallTargets,
   resolveAgyInstallTarget,
   migrateAgyPlugin,
