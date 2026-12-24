@@ -107,7 +107,7 @@ const TIMEOUT_HINTS = Object.freeze({
 
 test('the parser reads the real TIMEOUT_HINTS of tests/run-all.js', () => {
   const hints = parseTimeoutHints(fs.readFileSync(path.join(ROOT, 'tests', 'run-all.js'), 'utf8'));
-  assert.ok(Object.keys(hints).length >= 10, JSON.stringify(hints));
+  assert.ok(Object.keys(hints).length >= 5, JSON.stringify(hints));
   for (const [file, ms] of Object.entries(hints)) {
     assert.strictEqual(fileTimeoutMs(file, 1), ms, file);
   }

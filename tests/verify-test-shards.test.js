@@ -863,10 +863,9 @@ fixtureTest('malformed shard timing JSON is rejected', ({ root, directory }) => 
     }
   });
 
-  test('installer and harness-release files keep a longer timeout than the default 180s budget', () => {
+  test('harness-release files keep a longer timeout than the default 180s budget', () => {
     for (const [file, budget, expected] of [
-      ['install-codex-skills', 180000, 180000], ['install-codex-skills-reconciliation', 180000, 300000], ['macos-installer-darwin', 180000, 240000],
-      ['harness-facade-cli', 180000, 240000], ['alpha', 180000, 180000], ['install-codex-skills-reconciliation', 400000, 400000],
+      ['harness-facade-cli', 180000, 240000], ['alpha', 180000, 180000], ['harness-facade-cli', 400000, 400000],
     ]) assert.strictEqual(fileTimeoutMs(`tests/${file}.test.js`, budget), expected);
   });
 

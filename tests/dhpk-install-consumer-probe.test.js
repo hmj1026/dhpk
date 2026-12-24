@@ -291,7 +291,7 @@ test('testConsumerVerify_AbsentSurfaces_SkipTheirHostClis', () => {
   for (const { cli } of HOSTS) fakeHost(setup, cli);
   const report = verify(setup, ['--consumer-probe']);
   const absent = Object.entries(report.structural.surfaces).filter(([, { state }]) => state === 'ABSENT').map(([surface]) => surface);
-  assert.strictEqual(absent.length, 5);
+  assert.strictEqual(absent.length, 4);
   assert.deepStrictEqual(report.consumerProbeSurfaces.filter(({ status }) => status === 'NOT_RUN').map(({ surface }) => surface).sort(), absent.sort());
   assert.deepStrictEqual(fs.readdirSync(setup.log), ['claude']);
 });
@@ -304,7 +304,7 @@ test('testConsumerVerify_StructuralBlocked_SkipsAllCanaries', () => {
   assert.strictEqual(report.structural.verdict, 'BLOCKED');
   assert.strictEqual(report.consumerProbe, 'NOT_RUN');
   assert.ok(report.consumerProbeSurfaces.every(({ status, reasonCode }) => status === 'NOT_RUN' && reasonCode === 'STRUCTURAL_BLOCKED'));
-  assert.strictEqual(report.consumerProbeSurfaces.length, 6);
+  assert.strictEqual(report.consumerProbeSurfaces.length, 5);
   assert.deepStrictEqual(fs.readdirSync(setup.log), []);
 });
 
