@@ -11,9 +11,13 @@ const { execFileSync } = require('node:child_process');
 const { materializeAgentPluginPackage } = require('../../scripts/lib/agent-plugin-package');
 const { materializeCursorPackage } = require('../../scripts/lib/cursor-plugin-package');
 const { materializeAgyPluginPackage } = require('../../scripts/lib/agy-plugin-package');
-const { onDemandPackageName, onDemandRelativeDir } = require('../../scripts/lib/on-demand-packages');
 
 const ROOT = path.join(__dirname, '..', '..');
+const PACKAGE_NAMES = Object.freeze({
+  'agent-plugin': 'dhpk-agent',
+  'cursor-plugin': 'dhpk-cursor',
+  'agy-plugin': 'dhpk-agy',
+});
 const built = new Map();
 let scratch = null;
 
@@ -47,16 +51,17 @@ function buildInto(surface, outDir) {
 // Path of a freshly built package, cached for the life of the process.
 function builtPackage(surface) {
   if (!built.has(surface)) {
-    built.set(surface, buildInto(surface, path.join(scratchRoot(), onDemandPackageName(surface))));
+    built.set(surface, buildInto(surface, path.join(scratchRoot(), PACKAGE_NAMES[surface])));
   }
   return built.get(surface);
 }
 
 // Copies the built package to <root>/dist/on-demand/<name>.
 function installBuiltPackage(root, surface) {
-  const destination = path.join(root, ...onDemandRelativeDir(surface).split('/'));
+  const source = builtPackage(surface);
+  const destination = path.join(root, 'dist', 'on-demand', PACKAGE_NAMES[surface]);
   fs.mkdirSync(path.dirname(destination), { recursive: true });
-  fs.cpSync(builtPackage(surface), destination, { recursive: true });
+  fs.cpSync(source, destination, { recursive: true });
   return destination;
 }
 

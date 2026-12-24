@@ -11,8 +11,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
-const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
-const { installAgyPlugin } = require('../scripts/lib/agy-plugin-install');
+const { writeOwnedAgyInstall } = require('./_lib/agy-owned-install-fixture');
 const { materializeAgentsSkillsProjection } = require('../scripts/lib/agents-skills-package');
 const { cursorCacheDrift } = require('../scripts/lib/dhpk-install-status');
 const { LAST_UNINSTALL_RELEASE } = require('../scripts/lib/retired-install-routes');
@@ -21,7 +20,6 @@ const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
 const PROBE = path.join(ROOT, 'scripts', 'release', 'consumer-platform-probe.js');
 const SOURCE_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-const COMMIT = 'b'.repeat(40);
 const LEGACY = path.join('.gemini', 'antigravity-cli', 'plugins', 'dhpk');
 
 function writeFile(file, content) {
@@ -68,37 +66,8 @@ function remediationText(surface) {
   return (surface.remediation || []).map((entry) => `${entry.summary}\n${entry.command || ''}`).join('\n');
 }
 
-function agyInventory() {
-  return {
-    schema: 'dhpk.distribution-inventory.v2',
-    skills: [{ id: 'sample', path: 'skills/dhpk-sample', surfaces: ['agy-plugin'] }],
-    modules: [],
-    surface_membership: { 'agy-plugin': ['sample'] },
-    agy_plugin: { agents: ['sample.md'], rules: ['rules/sample.md'] },
-  };
-}
-
-function buildAgyPackage(root) {
-  const source = path.join(root, 'agy-source');
-  const output = path.join(root, 'agy-package');
-  writeFile(path.join(source, 'agents', 'sample.md'), '---\nname: sample\ndescription: Sample\ntools: ["view_file"]\nmodel: inherit\n---\n\n# Agent\n');
-  writeFile(path.join(source, 'rules', 'sample.md'), '# Rule\n');
-  writeFile(path.join(source, 'skills', 'dhpk-sample', 'SKILL.md'), '---\nname: dhpk-sample\ndescription: Sample\n---\n# Skill\n');
-  materializeAgyPluginPackage({
-    root: source,
-    inventory: agyInventory(),
-    outDir: output,
-    version: SOURCE_VERSION,
-    sourceVersion: SOURCE_VERSION,
-    sourceCommit: COMMIT,
-  });
-  return output;
-}
-
 function installLegacyAgy(env) {
-  const source = buildAgyPackage(env.root);
-  const target = path.join(env.home, LEGACY);
-  installAgyPlugin({ sourceRoot: source, targetRoot: target, mode: 'install' });
+  const target = writeOwnedAgyInstall(path.join(env.home, LEGACY), { version: SOURCE_VERSION });
   return { target };
 }
 
