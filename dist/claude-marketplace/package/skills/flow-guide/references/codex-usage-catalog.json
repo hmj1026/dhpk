@@ -1,6 +1,6 @@
 {
   "schema": "dhpk.skill-usage-catalog.v1",
-  "sourceInventoryRevision": "sha256:005866601ae9326cacd5d6eca119c2fd8584215bfcb4c3286c661d544878b2cb",
+  "sourceInventoryRevision": "sha256:b93141cd9cd9e40a8571bc9f2d474a5fb72b59237af9f655d8c3e7210bbc5ea3",
   "entries": [
     {
       "id": "change-verdict",
@@ -1138,7 +1138,7 @@
       "usageFingerprint": "74662b383f8b0e7065d76c754c00cac7e85501018556b80d5b6205898d6e28bd"
     }
   ],
-  "sourceSelectionDigest": "8f1ed9ae9d73ea2658179250c4b1eaeaab539061d32b0e2870558bb04033bdd0",
+  "sourceSelectionDigest": "2ba0ee4dbb636632801bc97c2fd3fe2d1f1293c7919693238918e78d0c20c280",
   "runtimeIndex": {
     "targets": {
       "change-verdict": {
@@ -1193,6 +1193,13 @@
         "publicName": "deploy-list",
         "invocationClass": "implicit-eligible",
         "command": "$deploy-list <input>",
+        "codexInvokable": false
+      },
+      "dhpk-setup": {
+        "id": "dhpk-setup",
+        "publicName": "dhpk-setup",
+        "invocationClass": "explicit-only",
+        "command": "$dhpk-setup <input>",
         "codexInvokable": false
       },
       "diff-review": {

@@ -58,6 +58,7 @@ front doors. Invoke the public name directly from Codex.
 | [create-pr](create-pr/SKILL.md) | `create-pr` | Dry-run or explicitly execute a pull request |
 | [git-worktree](git-worktree/SKILL.md) | `git-worktree` | Safe native Git worktree lifecycle |
 | [harness-setup](harness-setup/SKILL.md) | `harness-setup` | Explicit harness setup and host assets |
+| [dhpk-setup](dhpk-setup/SKILL.md) | `dhpk-setup` | Explicit install of the dhpk Codex subagents |
 | [merge-prep](merge-prep/SKILL.md) | `merge-prep` | Read-only branch merge analysis |
 | [opsx-apply-resume](opsx-apply-resume/SKILL.md) | `opsx-apply-resume` | OpenSpec apply handoff and resume |
 | [pr-summary](pr-summary/SKILL.md) | `pr-summary` | Structured read-only open-PR summary |

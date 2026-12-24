@@ -28,15 +28,17 @@ callable only after the named consumer probe discovers the projected content.
 | Claude Code Full Plugin (Repository Marketplace) | `/plugin marketplace add hmj1026/dhpk`, then `/plugin install dhpk@dhpk` (from a checkout: `bash scripts/install.sh`) | In-session: `/plugin marketplace update dhpk`, then `/reload-plugins`. Terminal route (requires the `claude` binary): `claude plugin marketplace update dhpk`, then `claude plugin update dhpk@dhpk`, then restart Claude Code; `/reload-plugins` applies to the in-session route. Remove with `/plugin uninstall dhpk@dhpk` | Fresh-session `/dhpk:flow-guide help`; `dhpk-install claude status --strict` | Structural checks can pass; consumer discovery stays `NOT_RUN` until observed |
 | Claude Code stack modules | `/plugin install dhpk-stacks@dhpk` (requires Full Plugin `dhpk`) | Same as above; `modules` lives in this plugin's settings | Fresh-session `/dhpk:harness-setup --show` | Stack skills and modules only; no module is active until `modules` selects it |
 | Claude Code Directory Plugin (`dhpk-lite`, instruction-only) | Not listed in the official Claude Plugin Directory (`NOT_PUBLISHED`); install the Full Plugin with `/plugin marketplace add hmj1026/dhpk` then `/plugin install dhpk@dhpk` (package source: `dist/claude-directory/package`); mutually exclusive with Full Plugin `dhpk` | Disable/uninstall `dhpk-lite` via `/plugin uninstall dhpk-lite` before installing `dhpk@dhpk` | Fresh-session `/dhpk-lite:flow-drive` | Instruction-only (`/dhpk-lite:<skill>`); ships every catalog skill in the package (6 via Manual Procedures in `mode: manual`) and its agents; omits hooks, scripts, `userConfig`, `agents/INDEX.md`, and external CLI agents |
-| Codex project-local sync | From a checkout: `bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh` or `dhpk-install codex-sync install --project-root <dir>` (data source: `DHPK_INSTALLER_ROOT`, never `CLAUDE_PLUGIN_ROOT`). Sync requires a repository checkout; an installed Claude plugin does not include `codex/` | `--update`, `--migrate`, `--uninstall` (or `dhpk-install codex-sync update\|uninstall --project-root <dir>`); `--force` only bypasses the project-root heuristic | `.codex/.dhpk-installed.json` schema-v3, `.agents/skills/` direct discovery, `$dhpk-<name>` / `$change-verdict` discovery, `dhpk-install codex-sync status` | Supported Codex path and canonical daily-use route; install does not prove runtime callability |
-| Codex Public Plugin (native) | `codex plugin marketplace add <repo-or-path>` then `codex plugin add dhpk@dhpk` where the real CLI supports it | Client marketplace commands; build Portable Core from `dist/plugin/` outside the checkout | `dist/plugin/.codex-plugin/plugin.json`, Portable Core files, real CLI probe, `dhpk-install codex-native status` | Experimental; test only in a disposable isolated `CODEX_HOME`; missing CLI/route is `UNAVAILABLE` or `BLOCKED` |
+| Codex Public Plugin (native) | From a checkout: `codex plugin marketplace add <checkout>`, then `codex plugin add dhpk@dhpk`, then `$dhpk-setup` in a session for the subagents | [Update and remove](#native-codex) | `node scripts/maintainer/native-route-probe.js --host codex` | **Supported native route** for Codex when recorded `PASS`; do not activate it beside `codex-sync` |
+| Cursor native plugin (Portable Core) | From a checkout or release source: `cp -R dist/plugin ~/.cursor/plugins/local/dhpk` (the target must not exist) | [Update and remove](#native-cursor) | `node scripts/maintainer/native-route-probe.js --host cursor` | **Supported native route** for Cursor when recorded `PASS` |
+| AGY `agy plugin install` (Portable Core) | From a checkout or release source: `agy plugin install dist/plugin` | [Update and remove](#native-agy) | `node scripts/maintainer/native-route-probe.js --host agy` | **Supported native route** for AGY when recorded `PASS`; do not combine it with the receipt-owned AGY package below |
+| Codex project-local sync | From a checkout: `bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh` or `dhpk-install codex-sync install --project-root <dir>` (data source: `DHPK_INSTALLER_ROOT`, never `CLAUDE_PLUGIN_ROOT`). Sync requires a repository checkout; an installed Claude plugin does not include `codex/` | `--update`, `--migrate`, `--uninstall` (or `dhpk-install codex-sync update\|uninstall --project-root <dir>`); `--force` only bypasses the project-root heuristic | `.codex/.dhpk-installed.json` schema-v3, `.agents/skills/` direct discovery, `$dhpk-<name>` / `$change-verdict` discovery, `dhpk-install codex-sync status` | Older route that ADR-0045 retires; still supported; install does not prove runtime callability |
 | OpenAI Public Plugin Directory (Codex and ChatGPT Work) | Search for DHPK in the product's Plugins Directory after the public listing appears | Use that product's plugin manager | Approved public listing and a fresh-session workflow probe per Host | Candidate only; currently `NOT_PUBLISHED`; local/repository marketplaces are development sources |
 | Standard Agent Plugin | Download `dhpk-agent-<version>.tar.gz` from the GitHub Release, or run `bin/dhpk distribution build agent-plugin`; install `dist/on-demand/dhpk-agent/` through a verified client route | Client-owned update/remove; for a Cursor local link to the checkout package, first run `bin/dhpk distribution build agent-plugin --json`, then let the client reload the generated package; replace only the generated package | Root `plugin.json`, Agent Plugins schema, fixed `skills/`, optional `mcp.json`, provenance, `dhpk-install agent-plugin status` | Structural conformance is not Codex runtime proof |
 | Cursor standard Agent Plugin | Cursor Customize/Plugins, or local `~/.cursor/plugins/local/dhpk-agent` | Cursor reload/update/remove or replace that local package | Root `plugin.json`, discovered portable skills/MCP, client version | Portable skills/MCP only; no Cursor-native parity claim |
 | Cursor Plugin | Download `dhpk-cursor-<version>.tar.gz` from the GitHub Release, or run `bin/dhpk distribution build cursor-plugin`; copy to `~/.cursor/plugins/local/dhpk-cursor` and install `dhpk-agent` alongside it for shared portable skills | Cursor refresh/update/remove; rollback Cursor-owned files only; update the shared Agent package separately | `.cursor-plugin/plugin.json`, rules, agents, commands, hooks, variables, shared-skill IDs | Native components require Cursor evidence; shared portable skills are owned by `dhpk-agent`; gaps are `SKIP_INCOMPATIBLE` |
-| Cursor project-local sync | From a checkout: `bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh` or `dhpk-install cursor install --project-root <dir>` (data source: `DHPK_INSTALLER_ROOT`, never `CLAUDE_PLUGIN_ROOT`). Sync requires a repository checkout; an installed Claude plugin does not include `cursor/` | `--update`, `--migrate`, `--uninstall` (or `dhpk-install cursor update\|uninstall --project-root <dir>`); `--force` only bypasses the project-root heuristic | `.cursor/.dhpk-installed.json` schema-v3, `.mdc` rules, managed entries, `dhpk-install cursor status` | Supported Cursor project-local path; native hooks are out of v1; install does not prove runtime callability |
+| Cursor project-local sync | From a checkout: `bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh` or `dhpk-install cursor install --project-root <dir>` (data source: `DHPK_INSTALLER_ROOT`, never `CLAUDE_PLUGIN_ROOT`). Sync requires a repository checkout; an installed Claude plugin does not include `cursor/` | `--update`, `--migrate`, `--uninstall` (or `dhpk-install cursor update\|uninstall --project-root <dir>`); `--force` only bypasses the project-root heuristic | `.cursor/.dhpk-installed.json` schema-v3, `.mdc` rules, managed entries, `dhpk-install cursor status` | Older route that ADR-0045 retires; still supported; native hooks are out of v1; install does not prove runtime callability |
 | Cursor CLI launch-scoped probe | `cursor-agent --plugin-dir <agent-package> --plugin-dir <cursor-package>` after login | No persistent CLI install; update the source package or local symlink, then start a new session | `cursor-agent --version`, `cursor-agent status`, and a read-only `--mode ask` probe | Experimental/conditional: CLI help exposes the flag, but official CLI docs do not establish plugin component discovery; release probes use an isolated shared-network bubblewrap namespace, never unrestricted execution |
-| AGY native plugin | Download `dhpk-agy-<version>.tar.gz` from the GitHub Release, or run `bin/dhpk distribution build agy-plugin`, then receipt-owned install to the inventory-owned canonical path `~/.gemini/config/plugins/dhpk/` | On the canonical path, `install-agy-plugin.js update`; for a legacy receipt-owned install, use `migrate` instead of `update`. Also `uninstall` or `rollback`. If `--source` is omitted, the installer falls back to `dist/on-demand/dhpk-agy`; if that directory is absent, run `bin/dhpk distribution build agy-plugin` first. A stale local build can install an older version. Foreign files are preserved and collisions fail closed | AGY package validator; `agy plugins list` is import-only; isolated `agy agents` is native load; `dhpk-install agy-plugin status`; optional bounded Subagent probe | Package tier `supported`; runtime evidence is Experimental because package/discovery evidence is separate from runtime; absent `agy` is `UNAVAILABLE` |
+| AGY native plugin | Download `dhpk-agy-<version>.tar.gz` from the GitHub Release, or run `bin/dhpk distribution build agy-plugin`, then receipt-owned install to the inventory-owned canonical path `~/.gemini/config/plugins/dhpk/` | On the canonical path, `install-agy-plugin.js update`; for a legacy receipt-owned install, use `migrate` instead of `update`. Also `uninstall` or `rollback`. If `--source` is omitted, the installer falls back to `dist/on-demand/dhpk-agy`; if that directory is absent, run `bin/dhpk distribution build agy-plugin` first. A stale local build can install an older version. Foreign files are preserved and collisions fail closed | AGY package validator; `agy plugins list` is import-only; isolated `agy agents` is native load; `dhpk-install agy-plugin status`; optional bounded Subagent probe | Older route that ADR-0045 retires. Package tier `supported`; runtime evidence is Experimental because package/discovery evidence is separate from runtime; absent `agy` is `UNAVAILABLE` |
 
 <a id="cross-host-installation-matrix"></a>
 
@@ -48,8 +50,10 @@ Use this matrix as the single linkable entry index for Host entrypoints, explici
 |---|---|---|---|---|
 | Claude Code (`claude`) | `/plugin install dhpk@dhpk`, `/plugin install dhpk-stacks@dhpk`, `bash scripts/install.sh`, `scripts/setup/install-assets.sh` (or Skill-local `skills/harness-setup/scripts/install-assets.sh`) | Owning plugin/package root (`dhpk_plugin_root` / `package-root.js`); `install-assets.sh` uses `--source <dir>` / `--source-artifact <dir>` | Never enable `dhpk@dhpk` and `dhpk-lite` together; project assets use standalone Asset Receipt `.claude/dhpk/.dhpk-asset-receipt.json` (`dhpk.asset-receipt.v1`) | `dhpk-install claude status --project-root <dir> --strict --json`, `node scripts/ci/check-duplicate-discovery.js --host claude --project-root <dir>`, `claude plugin validate /path/to/dhpk --strict` |
 | Claude Code Directory (`dhpk-lite`) | `NOT_PUBLISHED` in the official Claude Plugin Directory; install the Full Plugin (`/plugin marketplace add hmj1026/dhpk`, then `/plugin install dhpk@dhpk`) instead (package source: `dist/claude-directory/package`) | Self-contained reduced package (`mode: manual` for script-backed skills) | Uninstall `dhpk-lite` before installing `dhpk@dhpk` | `npm run validate:directory-plugin`, fresh-session `/dhpk-lite:flow-drive` |
+| Codex Public Plugin (`codex-native`) | `codex plugin marketplace add <checkout>` + `codex plugin add dhpk@dhpk` + `$dhpk-setup` | Committed Portable Core `dist/plugin/` | **Supported native route** for Codex ([steps](#native-codex)); mutually exclusive with `codex-sync` | `node scripts/maintainer/native-route-probe.js --host codex`, `dhpk-install codex-native status --strict` |
+| Cursor native plugin | `cp -R dist/plugin ~/.cursor/plugins/local/dhpk` | Committed Portable Core `dist/plugin/` | **Supported native route** for Cursor ([steps](#native-cursor)) | `node scripts/maintainer/native-route-probe.js --host cursor` |
+| AGY `agy plugin install` | `agy plugin install dist/plugin` | Committed Portable Core `dist/plugin/` | **Supported native route** for AGY ([steps](#native-agy)) | `node scripts/maintainer/native-route-probe.js --host agy` |
 | Codex project-local sync (`codex-sync`) | `bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh` or `dhpk-install codex-sync <plan\|install\|update\|uninstall> --project-root <dir>` | `DHPK_INSTALLER_ROOT` (never `CLAUDE_PLUGIN_ROOT`); executable code always loads from the installer's own package | Direct `.agents/skills/` discovery ([ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md)); `--update` retires unchanged `.codex/skills/<name>` links; blocked if native `dhpk@dhpk` is enabled | `dhpk-install codex-sync status --project-root <dir> --strict`, `bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --update --plan --json`, `node scripts/ci/check-duplicate-discovery.js --host codex --project-root <dir>` |
-| Codex Public Plugin (`codex-native`) | `codex plugin marketplace add <repo-or-path>` + `codex plugin add dhpk@dhpk` | Portable Core `dist/plugin/`, built outside the checkout | Experimental; disposable isolated `CODEX_HOME` only; mutually exclusive with `codex-sync` | `dhpk-install codex-native status --strict` and the real CLI probe |
 | Cursor project-local sync (`cursor`) | `bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh` or `dhpk-install cursor <plan\|install\|update\|uninstall> --project-root <dir>` | `DHPK_INSTALLER_ROOT` (never `CLAUDE_PLUGIN_ROOT`); executable code always loads from the installer's own package | Schema-v3 `.cursor/.dhpk-installed.json` + shared `.agents/.dhpk-installed.json`; retains Consumer Evidence gate ([ADR-0023](adr/0023-native-installers-delegate-skills-to-the-shared-projection.md)) | `dhpk-install cursor status --project-root <dir> --strict`, `bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh --update --plan --json`, `node scripts/ci/validate-cursor-sync.js` |
 | Cursor / Standard Agent Plugin (`agent-plugin`, `cursor-plugin`) | `bin/dhpk distribution build agent-plugin` / `cursor-plugin` -> `~/.cursor/plugins/local/dhpk-{agent,cursor}` | Built on-demand archive or `dist/on-demand/dhpk-{agent,cursor}` | Portable skills owned by `dhpk-agent`; Cursor UI marketplace hash cache (`~/.cursor/plugins/cache/dhpk/`) is not SSOT (`CACHE_DRIFT`) | `bin/dhpk distribution agent-plugin validate --json`, `bin/dhpk distribution cursor-plugin validate --json`, `dhpk-install agent-plugin status --strict` |
 | AGY native plugin (`agy-plugin`) | `bin/dhpk distribution build agy-plugin` + `node scripts/ci/install-agy-plugin.js install --source dist/on-demand/dhpk-agy --json` | `--source <package>` (built archive or staging dir); canonical target `~/.gemini/config/plugins/dhpk/` (observed on AGY 1.5.32) | Legacy `$HOME/.gemini/antigravity-cli/plugins/dhpk/` (observed on AGY 1.4.12) requires explicit `install-agy-plugin.js migrate`; `FOREIGN_CHECKOUT` and `AMBIGUOUS_TARGETS` fail closed | `bin/dhpk distribution agy-plugin validate --json`, `node scripts/ci/install-agy-plugin.js status --json`, `dhpk-install agy-plugin status --strict` |
@@ -83,7 +87,7 @@ result; do not infer a runtime `PASS` from a package check.
 |---|---|---|---|---|
 | Claude Code | Marketplace/plugin support; minimum version not established | Client-supported OS and POSIX shell | `bash`, `python3`, Claude Code | Run the marketplace install or the installer and observe the selected package in a fresh session |
 | Codex project-local sync | Codex project-local loader; schema-v3 receipt; minimum Codex CLI 0.159.0 (roles use `gpt-6.1-terra`, which requires 0.159.0+; probed on 0.166.0, 2026-11-01) | Linux, macOS, or WSL with a POSIX shell, run from the project root | `bash`, `git`, Node.js (the Codex installer runs on Node.js) | Run the installer, inspect `.codex/.dhpk-installed.json`, and run the listed metadata/test commands |
-| Codex Public Plugin (native) | Codex CLI with marketplace/plugin commands; run `codex --version`; minimum Codex CLI 0.159.0 (roles use `gpt-6.1-terra`, which requires 0.159.0+; probed on 0.166.0, 2026-11-01) | Linux, macOS, or WSL shell for the documented route; use a disposable isolated `CODEX_HOME` | `codex`, marketplace access, `git` | Execute the marketplace route and record CLI output; absent CLI/route is `UNAVAILABLE` or `BLOCKED` |
+| Codex Public Plugin (native) | Codex CLI with marketplace/plugin commands; run `codex --version`; minimum Codex CLI 0.159.0 (roles use `gpt-6.1-terra`, which requires 0.159.0+; probed on 0.166.0, 2026-11-01) | Linux, macOS, or WSL shell for the documented route; no `codex-sync` install in the same project | `codex`, marketplace access, `git` | Execute the marketplace route and record CLI output; absent CLI/route is `UNAVAILABLE` or `BLOCKED` |
 | OpenAI Public Plugin Directory | Codex or ChatGPT Work with the public plugin manager; minimum client version not established | Product-supported client or web surface | Published DHPK listing and account access | `NOT_PUBLISHED` until the approved listing is visible; record client version and fresh-session discovery separately |
 | Standard Agent Plugin | Agent Plugins 1.0.0 schema consumer; minimum client version not established | Client-supported OS; package validation is performed from a POSIX shell | A verified Agent Plugin loader; Node.js for structural validation | Run both package commands, then record client discovery evidence |
 | Cursor standard Agent Plugin | Cursor desktop/plugin loader that accepts the portable package; record Cursor version; minimum version not established | A Cursor-supported desktop OS; local path is `~/.cursor/plugins/local/` | Cursor Customize → Plugins or its local loader; Node.js for validation only | Observe discovered skills/MCP after reload; no loader is `UNAVAILABLE` or `BLOCKED` |
@@ -248,6 +252,103 @@ unowned legacy runners (`precommit-runner.js`, `verify-runner.js`,
 `--dry-run` remains available without `python3`). Default `--install rules` /
 `--install all` writes `<parent-of-TARGET>/rules/dhpk-overrides.md` instead of
 copying upstream policy (`--vendor` restores the discouraged verbatim copy).
+
+## Native install routes for Codex, Cursor and AGY
+
+Use these routes first ([ADR-0045](adr/0045-one-portable-core-with-per-host-extensions.md)).
+All three install the committed `dist/plugin/` of a checkout or of a release
+source archive. Run the commands from that root. The project sync and the
+receipt-owned AGY package are older routes that ADR-0045 retires; do not combine
+them with a native route, or one name is listed twice.
+
+A route is supported only while its record in
+`manifests/native-route-evidence.json` is `PASS`.
+`node scripts/maintainer/native-route-probe.js --host <codex|cursor|agy> --write`
+repeats the check with a logged-in client in a disposable home and records the
+client version, package version, checks and result. It does not run in CI.
+`UNAVAILABLE` or `NOT_RUN` leaves an earlier `PASS` in place.
+
+<a id="native-codex"></a>
+
+### Codex native plugin
+
+This is the **Supported native route** for Codex. Minimum Codex CLI: 0.159.0.
+
+```bash
+codex plugin marketplace add <checkout>
+codex plugin add dhpk@dhpk
+```
+
+Then start a session and run `$dhpk-setup`. It shows its plan and writes the
+dhpk subagents only after your approval. Start a new session afterwards.
+
+Update, after you update the checkout, then run `$dhpk-setup` again:
+
+```bash
+codex plugin remove dhpk@dhpk
+codex plugin add dhpk@dhpk
+```
+
+Remove: run `$dhpk-setup uninstall` in a session first, then:
+
+```bash
+codex plugin remove dhpk@dhpk
+codex plugin marketplace remove dhpk
+```
+
+The probe runs the two install commands as printed. It runs the script of
+`dhpk-setup` directly, not the skill. Not run by the probe: the update and
+remove commands. If `codex` or the marketplace route is missing, record
+`UNAVAILABLE` or `BLOCKED`. The Codex manifest is never counted as proof of
+Agent Plugins conformance.
+
+<a id="native-cursor"></a>
+
+### Cursor native plugin
+
+This is the **Supported native route** for Cursor. The target must not exist:
+
+```bash
+mkdir -p ~/.cursor/plugins/local
+cp -R dist/plugin ~/.cursor/plugins/local/dhpk
+```
+
+Reload Cursor, or start a new `cursor-agent` session. Update or remove:
+
+```bash
+rm -rf ~/.cursor/plugins/local/dhpk
+cp -R dist/plugin ~/.cursor/plugins/local/dhpk   # update only
+```
+
+The install, update and remove commands ran on 2026-12-24 as printed, from a
+checkout with a temporary `HOME`; no Cursor session ran in that check. The probe
+copies the same directory to the same place with Node.js instead of `cp -R`. A
+`PASS` proves that the session lists all expected names and that at least one of
+them comes from this package.
+`cursor-agent plugin marketplace add` changes your account, is not verified,
+and is not part of this route. A `cursor-agent` binary of another product is
+`UNAVAILABLE`; pass `--cli <path>` to the probe.
+
+<a id="native-agy"></a>
+
+### AGY native install
+
+This is the **Supported native route** for AGY:
+
+```bash
+agy plugin install dist/plugin
+```
+
+Update:
+
+```bash
+agy plugin uninstall dhpk
+agy plugin install dist/plugin
+```
+
+Remove with `agy plugin uninstall dhpk`. The probe runs the install command
+with the absolute path of `dist/plugin`. Not run by the probe: the update and
+remove commands. AGY does not list explicit-only skills to the model.
 
 ## Controlled authenticated runner preflight
 
@@ -745,7 +846,7 @@ owns historical T-1–T-4 dispositions and current conditional native-runtime po
    named routes and their remaining consumers/references are inventoried, applicable consumers
    pass, a deprecation window/recovery path, and separate approval are recorded.
 
-Codex native remains experimental and isolated; active project/native overlap must stop on
+Active Codex project/native overlap must stop on
 duplicate discovery. Cursor native components and the portable Agent Plugin retain separate
 owners; one surface's plan cannot authorize another's writes.
 
@@ -846,6 +947,9 @@ verification and release gates.
 
 ## Codex project-local sync (Supported)
 
+This is the older route that ADR-0045 retires. Use the
+[native route](#native-codex) for a new install.
+
 Prerequisites: the Codex project-local loader, a POSIX shell, and the
 schema-v3 receipt contract from the first row above. The client version is not
 established until release evidence records it.
@@ -890,7 +994,7 @@ Run that command exactly as printed. Here `--force` only bypasses the
 project-root heuristic. The command repeats each `--skill` overlay that you
 requested or that the receipt records. Omit one only to remove that skill.
 
-`codex-sync` is the supported and canonical daily-use route. Before an
+`codex-sync` stays supported until ADR-0045 retires it. Before an
 `install`, `update`, `migrate`, or `plan` operation, the installer queries
 `codex plugin list --json --marketplace dhpk`. A positively enabled `dhpk@dhpk` blocks the
 operation before any write; `--force` cannot bypass this gate, while
@@ -1021,7 +1125,7 @@ delete the whole `.codex/` directory.
 
 ### Check for duplicate Codex discovery
 
-Project-local sync and the experimental native package are separately published
+Project-local sync and the native package are separately published
 and acquired surfaces, but runtime activation is mutually exclusive. A host
 using `codex-sync` must not also activate `dhpk@dhpk`; otherwise one public
 skill name can appear twice.
@@ -1129,31 +1233,8 @@ The command only reports evidence; it does not delete a projection, cache, or
 host registration. Remediation is a human choice. For the supported project
 sync route, remove the enabled native plugin with
 `codex plugin remove dhpk@dhpk`, then start a new Codex session; do not delete
-the whole `.codex/` directory. For a native experiment, use a fresh disposable
-isolated `CODEX_HOME` with no project-local projection.
-
-## Codex Public Plugin, native route (Experimental)
-
-Prerequisites: a real `codex` CLI with the marketplace route, a POSIX shell,
-and a recorded `codex --version`; the minimum CLI version is 0.159.0 (derived from `gpt-6.1-terra`).
-This experimental route is for a disposable isolated `CODEX_HOME` only and
-must not be activated alongside the supported project-local sync route.
-
-The native artifact is the Portable Core Public Plugin at `dist/plugin/`, which carries
-`.codex-plugin/plugin.json` and no hooks. Where supported by the real CLI:
-
-```bash
-codex plugin marketplace add <repo-or-path>
-codex plugin add dhpk@dhpk
-```
-
-The local marketplace must be configured by the consumer. Check the physical
-package, `fingerprints.json`, `provenance.json`, and the exact client version
-before describing an install as evidence. These repository commands are
-conditional on the installed CLI; official Codex documentation is not
-dhpk-specific proof of this route. If `codex` or the marketplace route is
-missing, record `UNAVAILABLE`/`BLOCKED`; retain the project-local sync path.
-The Codex manifest is never counted as proof of Agent Plugins conformance.
+the whole `.codex/` directory. To use the native route instead, remove the
+project-local projection first.
 
 ## Standard Agent Plugin
 
@@ -1695,6 +1776,9 @@ and run `bin/dhpk-install status --all` again.
 
 ## Cursor project-local sync (Supported)
 
+This is the older route that ADR-0045 retires. Use the
+[native route](#native-cursor) for a new install.
+
 Prerequisites: the Cursor project-local loader, a POSIX shell, and the
 schema-v3 receipt contract from the Cursor project-local row above. The client
 version is not established until release evidence records it.
@@ -1806,6 +1890,9 @@ delete the whole `.cursor/` directory. `dhpk-install cursor install|update|unins
 --project-root <dir>` runs the same installer as this bash script.
 
 ## AGY / Antigravity CLI plugin (Experimental)
+
+This receipt-owned package is the older route that ADR-0045 retires. Use the
+[native route](#native-agy) for a new install.
 
 The package tier is `supported` in `manifests/distribution-inventory.json`; "Experimental" in this heading refers to runtime evidence, which stays separate from package and discovery evidence.
 

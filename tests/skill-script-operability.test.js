@@ -26,6 +26,7 @@ const FIXTURES = registerRemainingFixtures();
 const MARKETPLACE_GENERATOR = require('../scripts/ci/gen-claude-marketplace-package');
 
 const EXPECTED_REMAINING_ENTRIES = Object.freeze({
+  'remaining-dhpk-setup-plan': ['dhpk-setup', 'scripts/codex-agents.js'],
   'remaining-ios-iconify-generate': ['swift', 'scripts/iconify_gen.sh'],
   'remaining-ios-swift-list': ['swift', 'scripts/generate_icons.swift'],
   'remaining-code-trace-analyze-function-calls': ['code-trace', 'scripts/explore/analyze-function-calls.sh'],
@@ -155,6 +156,9 @@ const CLASSIFICATION = Object.freeze({
   'deploy-list/scripts/check-golden.sh': { kind: 'cli', remainingEntry: true },
   'deploy-list/scripts/deploy-list.sh': { kind: 'cli', remainingEntry: true },
   'failure-diagnose/scripts/find-polluter.sh': { kind: 'cli', remainingEntry: true },
+  'dhpk-setup/scripts/codex-agents.js': { kind: 'cli', remainingEntry: true },
+  'dhpk-setup/scripts/lib/plan.js': { kind: 'module', reason: 'library under scripts/lib/' },
+  'dhpk-setup/scripts/lib/store.js': { kind: 'module', reason: 'library under scripts/lib/' },
   'feature-verify/scripts/api-exec.sh': { kind: 'cli', remainingEntry: true },
   'feature-verify/scripts/health-probe.sh': { kind: 'cli', remainingEntry: true },
   // audit.js has no --help; empty isolated project is not a git repo (exit 2).

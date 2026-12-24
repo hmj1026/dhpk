@@ -1,0 +1,78 @@
+{
+  "schema": "dhpk.skill-distribution.v1",
+  "coverage": {
+    "entry": "SKILL.md",
+    "references": [
+      "agents/openai.yaml",
+      "data/codex-agents.json"
+    ],
+    "executable_entries": [
+      {
+        "path": "scripts/codex-agents.js",
+        "fixture_ids": [
+          "remaining-dhpk-setup-plan"
+        ]
+      }
+    ],
+    "host_capabilities": [],
+    "api_entries": [],
+    "internal_helpers": [
+      {
+        "path": "scripts/lib/plan.js",
+        "required_by": [
+          "scripts/codex-agents.js"
+        ]
+      },
+      {
+        "path": "scripts/lib/store.js",
+        "required_by": [
+          "scripts/codex-agents.js"
+        ]
+      }
+    ]
+  },
+  "usage": {
+    "display_name": "dhpk Setup",
+    "summary": "Install the dhpk Codex subagents",
+    "syntax": "$dhpk-setup [plan|install|status|uninstall] [--scope user|project] [--project-root <dir>]",
+    "input_kind": "none",
+    "invocation_class": "explicit-only",
+    "effect_authority": "workspace-write",
+    "inputs": [],
+    "actions": [
+      {
+        "id": "setup",
+        "summary": "Install, report or remove the dhpk Codex subagents",
+        "syntax": "$dhpk-setup",
+        "input_kind": "none",
+        "effect_authority": "workspace-write"
+      }
+    ],
+    "options": [
+      {
+        "id": "scope",
+        "syntax": "--scope=<scope>",
+        "value_kind": "enum",
+        "required": false,
+        "summary": "Choose the user or the project Codex directory",
+        "enum_values": [
+          "user",
+          "project"
+        ]
+      },
+      {
+        "id": "project-root",
+        "syntax": "--project-root=<dir>",
+        "value_kind": "string",
+        "required": false,
+        "summary": "Name the project for the project scope"
+      }
+    ],
+    "examples": [
+      {
+        "prompt": "$dhpk-setup plan",
+        "summary": "Show the files before anything is written"
+      }
+    ]
+  }
+}

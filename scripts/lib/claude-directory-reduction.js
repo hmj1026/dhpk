@@ -75,6 +75,10 @@ const OMITTED_AGENTS = Object.freeze([
   'agy-worker',
 ]);
 
+// Reviewed omission list: Skills that serve one other Host only.  `dhpk-setup`
+// writes Codex subagents, so the Claude directory listing has no use for it.
+const OMITTED_SKILLS = Object.freeze(['dhpk-setup']);
+
 const ALLOWED_EXTENSIONS = Object.freeze([
   '.md', '.txt', '.json', '.yaml', '.yml',
   '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico',
@@ -493,6 +497,7 @@ function reduceToDirectoryPlugin(files, { version } = {}) {
   const retained = new Map();
   for (const [destination, file] of files) {
     if (isOmittedAgentPath(destination)) continue;
+    if (OMITTED_SKILLS.some((name) => destination.startsWith(`skills/${name}/`))) continue;
     if (!isAllowedDirectoryFile(destination, file.content)) continue;
     retained.set(destination, file);
   }
@@ -629,6 +634,7 @@ module.exports = {
   SKILL_NEXT_MAP_PATH,
   REFERENCE_ENTRY,
   OMITTED_AGENTS,
+  OMITTED_SKILLS,
   ALLOWED_EXTENSIONS,
   SKILL_FRONTMATTER_KEYS,
   AGENT_FRONTMATTER_KEYS,

@@ -12,7 +12,7 @@
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "f9eeea44b951943f54d570a46a7ae18cad013b6102c28d58a1dea8f282179f4b"
+      "sha256": "6a90f8e08fd85b20dc0ee1f3c6769d9ca275771989c0f9263f5d9462cf771ba1"
     },
     {
       "path": ".cursor-plugin/plugin.json",
@@ -416,7 +416,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "bb59ab4d5c9fe34cb74b9ab6dd6e97d3306085cbdc5d0ebf68e8b365ad68e02f"
+      "sha256": "c5879c7f470b0b2ee745b09afdc8a0f9e770fc90e72b4922d46145934e1eae18"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -1475,6 +1475,26 @@
       "sha256": "f879a4180b7ecae1a3d5b81af836233dab6bf43d5b911727e8505cba9c2a73d4"
     },
     {
+      "path": "skills/dhpk-setup/SKILL.md",
+      "sha256": "a72960691ca243aebbe011eb27b86bf39a132e0a173f14dcae8d959682b5ec23"
+    },
+    {
+      "path": "skills/dhpk-setup/data/codex-agents.json",
+      "sha256": "14f0dc3961202c7865bee93ae71a261d88beafc496abc9f0e16bde8bf8b0a998"
+    },
+    {
+      "path": "skills/dhpk-setup/scripts/codex-agents.js",
+      "sha256": "f578a3a65df18084517155ef74f5b3b134a81ff25eadc39e4225d8f7e60b80d1"
+    },
+    {
+      "path": "skills/dhpk-setup/scripts/lib/plan.js",
+      "sha256": "4827398dc6ddd267ad8bd76165ab766d2348e53e27fda66a1b132a378a760182"
+    },
+    {
+      "path": "skills/dhpk-setup/scripts/lib/store.js",
+      "sha256": "c4829d838b210bcef6c3a2d3df3cc749a486bd0cb99915ca1b3def5adcf41f8a"
+    },
+    {
       "path": "skills/diff-review/SKILL.md",
       "sha256": "524738b717bec4acd1da367de8e6766b9a8f5825e25db4214ccf3f63a3662fb9"
     },
@@ -1612,7 +1632,7 @@
     },
     {
       "path": "skills/flow-guide/references/codex-usage-catalog.json",
-      "sha256": "7b4943ff07e779daa6241c4904fa81d5c0ead4e6f08894e4261862e378ead710"
+      "sha256": "44c39075edd993083e9ec42753cce7d01d911ac71352c8ae9b8e85986183043a"
     },
     {
       "path": "skills/flow-guide/references/component-addition-policy.md",
@@ -1776,7 +1796,7 @@
     },
     {
       "path": "skills/flow-guide/references/skill-next-map.json",
-      "sha256": "7ed4ec8affbe30ea078b70abe3b76305aa856dcff6a5cca475b7455cd171ecf3"
+      "sha256": "aaa0da5bd87931b953d77c6f7fbe3afe8732ad29cf26383a5ad5e5ee16a3c8a0"
     },
     {
       "path": "skills/flow-guide/references/squash-merge-hygiene.md",
