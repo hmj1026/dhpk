@@ -114,9 +114,8 @@ function mkRepo({ branch = 'develop' } = {}) {
     }));
     fs.writeFileSync(path.join(root, 'manifests', 'module-catalog.json'), JSON.stringify({ modules: [], stacks: [] }));
     fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
-    const agyPin = 'bin/dhpk distribution build agy-plugin --version=1.0.0 --json\n';
-    fs.writeFileSync(path.join(root, 'docs', 'platform-installation.md'), agyPin);
-    fs.writeFileSync(path.join(root, 'docs', 'platform-installation.zh-TW.md'), agyPin);
+    fs.writeFileSync(path.join(root, 'docs', 'platform-installation.md'), '# Guide\n');
+    fs.writeFileSync(path.join(root, 'docs', 'platform-installation.zh-TW.md'), '# Guide\n');
     fs.mkdirSync(path.join(root, 'docs', 'contracts'), { recursive: true });
     fs.writeFileSync(path.join(root, 'docs', 'contracts', 'marketplace-sync.md'), 'Marketplace package must stay in sync.\n');
 
@@ -261,8 +260,8 @@ testWithRepo('write mode updates every manifest, promotes fragments, and reports
   assert.ok(provenance.files.some((entry) => entry.path === 'skills/tdd-workflow/SKILL.md'));
   assert.ok(fs.existsSync(path.join(portableCore, 'skills/tdd-workflow/SKILL.md')));
 
-  // The Agent, Cursor and AGY packages are built on demand; the release writes
-  // no committed tree for them.
+  // The Agent, Cursor and AGY packages are retired; the release writes no tree
+  // for them.
   for (const name of ['dhpk-agent', 'dhpk-cursor', 'dhpk-agy']) {
     assert.ok(!fs.existsSync(path.join(repo, 'plugins', name)), `plugins/${name} must not be written`);
     assert.ok(!res.stdout.includes(`plugins/${name}/`), `report must not list plugins/${name}/`);
@@ -272,11 +271,10 @@ testWithRepo('write mode updates every manifest, promotes fragments, and reports
   assert.ok(changelog.includes('## 1.1.0 — 2026-07-27 — Add widget'));
   assert.ok(!fs.existsSync(path.join(repo, 'changelog.d', 'feat.widget.md')));
 
-  const expectedPin = 'bin/dhpk distribution build agy-plugin --version=1.1.0 --json';
-  assert.match(res.stdout, /docs\/platform-installation\.md/);
-  assert.match(res.stdout, /docs\/platform-installation\.zh-TW\.md/);
-  assert.ok(fs.readFileSync(path.join(repo, 'docs', 'platform-installation.md'), 'utf8').includes(expectedPin));
-  assert.ok(fs.readFileSync(path.join(repo, 'docs', 'platform-installation.zh-TW.md'), 'utf8').includes(expectedPin));
+  for (const guide of ['platform-installation.md', 'platform-installation.zh-TW.md']) {
+    assert.ok(!res.stdout.includes(`docs/${guide}`), `report must not list docs/${guide}`);
+    assert.strictEqual(fs.readFileSync(path.join(repo, 'docs', guide), 'utf8'), '# Guide\n');
+  }
 });
 
 const AGENT_PAYLOAD = 'skills/dhpk-setup/data/codex-agents.json';
@@ -580,17 +578,6 @@ testWithRepo('rollback refuses a manifest outside the repository backup root', (
   }
 });
 
-testWithRepo('write mode fails closed when the bilingual AGY generator pin is missing', (repo) => {
-  fs.writeFileSync(path.join(repo, 'changelog.d', 'feat.widget.md'), 'scope: widget\nnote: Add the widget.\n');
-  fs.writeFileSync(path.join(repo, 'docs', 'platform-installation.md'), '# no generator command\n');
-  fs.writeFileSync(path.join(repo, 'docs', 'platform-installation.zh-TW.md'), '# no generator command\n');
-  const before = snapshotReleaseTargets(repo);
-  const res = runCli(repo, ['write', '--version', '1.1.0', '--date', '2026-07-27', '--summary', 'Add widget']);
-  assert.notStrictEqual(res.status, 0, res.stdout);
-  assert.match(res.stderr, /AGY generator pin|dhpk distribution/i);
-  assertReleaseTargetsEqual(repo, before, 'missing generator pins must leave every release target unchanged');
-});
-
 testWithRepo('write mode fails and changes nothing when fragments are invalid', (repo) => {
   fs.writeFileSync(path.join(repo, 'changelog.d', 'bogus.widget.md'), 'scope: widget\nnote: x\n');
   const before = snapshotReleaseTargets(repo);
@@ -600,23 +587,15 @@ testWithRepo('write mode fails and changes nothing when fragments are invalid', 
   assertReleaseTargetsEqual(repo, before, 'invalid fragments must leave every release target unchanged');
 });
 
-testWithRepo('write mode fails closed when an inventory-selected Agent/Cursor skill is skipped', (repo) => {
-  try {
-    const inventoryPath = path.join(repo, 'manifests', 'distribution-inventory.json');
-    fs.writeFileSync(inventoryPath, JSON.stringify({
-      skills: [
-        { id: 'tdd', name: 'tdd-workflow', path: 'skills/tdd-workflow', lifecycle: 'promoted', surfaces: ['claude-core'] },
-        { id: 'portable', name: 'dhpk-portable', path: 'skills/code-trace', surfaces: ['agent-plugin', 'cursor-plugin'] },
-      ],
-    }));
-    fs.writeFileSync(path.join(repo, 'skills/code-trace', 'SKILL.md'), '---\nname: wrong-name\ndescription: broken\n---\n');
-    fs.writeFileSync(path.join(repo, 'changelog.d', 'feat.widget.md'), 'scope: widget\nnote: Add the widget.\n');
-    const before = snapshotReleaseTargets(repo);
-    const res = runCli(repo, ['write', '--version', '1.1.0', '--date', '2026-07-27', '--summary', 'Add widget']);
-    assert.notStrictEqual(res.status, 0, res.stdout);
-    assert.match(res.stderr, /skipped selected skills|validation failed/i);
-    assertReleaseTargetsEqual(repo, before, 'skipped selected skills must leave every release target unchanged');
-  } finally { fs.rmSync(repo, { recursive: true, force: true }); }
+// An inventory that only a retired package rejects does not stop a release.
+testWithRepo('write mode builds no package of a retired surface', (repo) => {
+  const inventoryPath = path.join(repo, 'manifests', 'distribution-inventory.json');
+  const inventory = JSON.parse(fs.readFileSync(inventoryPath, 'utf8'));
+  inventory.skills[1].surfaces = ['agent-plugin', 'cursor-plugin'];
+  fs.writeFileSync(inventoryPath, JSON.stringify(inventory));
+  fs.writeFileSync(path.join(repo, 'changelog.d', 'feat.widget.md'), 'scope: widget\nnote: Add the widget.\n');
+  const res = runCli(repo, ['write', '--version', '1.1.0', '--date', '2026-07-27', '--summary', 'Add widget']);
+  assert.strictEqual(res.status, 0, res.stderr);
 });
 
 // `paths` publishes the release scope for release-runner.sh. It must cover
@@ -638,7 +617,6 @@ test('paths prints the release scope covering every surface a version bump rewri
   ));
   const bump = [
     '.claude-plugin/plugin.json', 'CHANGELOG.md',
-    'docs/platform-installation.md', 'docs/platform-installation.zh-TW.md',
     'dist/claude-marketplace/package/.claude-plugin/plugin.json',
     'dist/claude-marketplace/package/skills/tdd-workflow/SKILL.md',
     'dist/claude-marketplace/stacks-package/provenance.json',
@@ -651,8 +629,11 @@ test('paths prints the release scope covering every surface a version bump rewri
   for (const profile of ['minimal', 'full', 'compat-v1']) {
     assert.ok(!permits(`dist/claude-profiles/${profile}/package/plugin.json`), `release scope must exclude retired ${profile} profile output`);
   }
-  for (const onDemand of ['plugins/dhpk-agent/provenance.json', 'plugins/dhpk-agy/fingerprints.json', 'plugins/dhpk-cursor/provenance.json']) {
-    assert.ok(!permits(onDemand), `release scope must exclude the on-demand package path ${onDemand}`);
+  for (const retired of ['plugins/dhpk-agent/provenance.json', 'plugins/dhpk-agy/fingerprints.json', 'plugins/dhpk-cursor/provenance.json']) {
+    assert.ok(!permits(retired), `release scope must exclude the retired package path ${retired}`);
+  }
+  for (const guide of ['docs/platform-installation.md', 'docs/platform-installation.zh-TW.md']) {
+    assert.ok(!permits(guide), `release scope must exclude ${guide}`);
   }
   assert.ok(permits('changelog.d/fix.promoted.md', true), 'promoted fragments may be deleted');
   assert.ok(!permits('changelog.d/fix.promoted.md', false), 'changelog.d/ is deletion-only');

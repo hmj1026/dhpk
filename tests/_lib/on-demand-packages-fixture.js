@@ -1,8 +1,8 @@
 'use strict';
 
-// The Agent, Cursor and AGY packages are built on demand and never committed,
-// so tests that need one build it once per process from the real sources into a
-// scratch directory and copy it into their fixture roots at the on-demand path.
+// The Agent, Cursor and AGY packages are never committed or released, so tests
+// that need one build it once per process from the real sources into a scratch
+// directory.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -11,9 +11,13 @@ const { execFileSync } = require('node:child_process');
 const { materializeAgentPluginPackage } = require('../../scripts/lib/agent-plugin-package');
 const { materializeCursorPackage } = require('../../scripts/lib/cursor-plugin-package');
 const { materializeAgyPluginPackage } = require('../../scripts/lib/agy-plugin-package');
-const { onDemandPackageName, onDemandRelativeDir } = require('../../scripts/lib/on-demand-packages');
 
 const ROOT = path.join(__dirname, '..', '..');
+const PACKAGE_NAMES = Object.freeze({
+  'agent-plugin': 'dhpk-agent',
+  'cursor-plugin': 'dhpk-cursor',
+  'agy-plugin': 'dhpk-agy',
+});
 const built = new Map();
 let scratch = null;
 
@@ -40,24 +44,16 @@ function buildInto(surface, outDir) {
   if (surface === 'agent-plugin') materializeAgentPluginPackage({ ...common, name: 'dhpk' });
   else if (surface === 'cursor-plugin') materializeCursorPackage(common);
   else if (surface === 'agy-plugin') materializeAgyPluginPackage({ ...common, sourceVersion: version });
-  else throw new Error(`'${surface}' is not an on-demand surface`);
+  else throw new Error(`'${surface}' is not a host package surface`);
   return outDir;
 }
 
 // Path of a freshly built package, cached for the life of the process.
 function builtPackage(surface) {
   if (!built.has(surface)) {
-    built.set(surface, buildInto(surface, path.join(scratchRoot(), onDemandPackageName(surface))));
+    built.set(surface, buildInto(surface, path.join(scratchRoot(), PACKAGE_NAMES[surface])));
   }
   return built.get(surface);
 }
 
-// Copies the built package to <root>/dist/on-demand/<name>.
-function installBuiltPackage(root, surface) {
-  const destination = path.join(root, ...onDemandRelativeDir(surface).split('/'));
-  fs.mkdirSync(path.dirname(destination), { recursive: true });
-  fs.cpSync(builtPackage(surface), destination, { recursive: true });
-  return destination;
-}
-
-module.exports = { buildInto, builtPackage, installBuiltPackage };
+module.exports = { buildInto, builtPackage };

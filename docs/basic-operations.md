@@ -905,7 +905,7 @@ The root `package.json` is private and has zero dependencies. It offers two kind
 | `dhpk-install claude <plan\|status\|verify>` | Plan, check, or verify the Claude install |
 | `dhpk-install <cursor\|agent-plugin\|agy-plugin> status` | Check a retired install route (ADR-0045) |
 | `dhpk harness ...` | Harness facade |
-| `dhpk distribution <surface> <generate\|preview\|validate\|verify>` | Distribution package operations |
+| `dhpk distribution openai-submission <generate\|validate\|verify>` | OpenAI submission package operations |
 
 **For developers (`npm run` inside a clone)**:
 

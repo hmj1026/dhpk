@@ -119,9 +119,10 @@ committed directory is now `dist/`. Run `/plugin marketplace update dhpk`, then
 
 The local installs of `dhpk-agent`, `dhpk-cursor`, and `dhpk-agy` are retired
 (ADR-0045). Use the native route of [Cursor](./docs/platform-installation.md#native-cursor)
-or [AGY](./docs/platform-installation.md#native-agy) instead. The packages are not
-committed; each GitHub Release still attaches their archives during the
-retirement window.
+or [AGY](./docs/platform-installation.md#native-agy) instead. No release after
+0.105.0 attaches their archives. An installed copy keeps working at its version
+and gets no update. See
+[the last release with the archives](./docs/platform-installation.md#last-release-with-archives).
 
 For detailed Claude installation routes, updates, migration, and receipt
 handling, see the [platform installation guide](./docs/platform-installation.md).

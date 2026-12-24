@@ -3,8 +3,7 @@
 // End-to-end TDD coverage for cross-version release rehearsal (#1587):
 // automatic v(N-1) resolution from full git history, baseline materialization,
 // v(N-1) -> HEAD upgrades, idempotent reruns, rollbacks, generated/ -> dist/
-// marketplace migration, Cursor local plugin link validation, dual-layer
-// Duplicate Discovery, honest NOT_RUN/UNAVAILABLE live states, and non-masking
+// marketplace migration, dual-layer Duplicate Discovery, honest NOT_RUN/UNAVAILABLE live states, and non-masking
 // failure/timeout propagation.
 
 const fs = require('node:fs');
@@ -100,89 +99,12 @@ function seedFixtureRepo({
     },
   });
 
-  // Fixture distribution build and validation.
+  // The fixture's harness entry point, extended by the release-verify case.
   writeFile(path.join(repo, 'bin', 'dhpk'), `#!/usr/bin/env node
 'use strict';
-const fs = require('node:fs');
-const path = require('node:path');
 const args = process.argv.slice(2);
-const root = path.resolve(__dirname, '..');
-const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
-
-if (args[0] === 'distribution' && args[1] === 'build') {
-  const surface = args[2];
-  let output = null;
-  let version = pkgVersion;
-  for (let i = 3; i < args.length; i += 1) {
-    if (args[i] === '--output') output = args[++i];
-    else if (args[i] === '--version') version = args[++i];
-  }
-  if (!output) {
-    const names = { 'agent-plugin': 'dhpk-agent', 'cursor-plugin': 'dhpk-cursor', 'agy-plugin': 'dhpk-agy' };
-    output = path.join(root, 'dist', 'on-demand', names[surface]);
-  }
-  fs.rmSync(output, { recursive: true, force: true });
-  fs.mkdirSync(output, { recursive: true });
-  const write = (rel, text) => {
-    const dest = path.join(output, rel);
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.writeFileSync(dest, text);
-  };
-  const commit = 'a'.repeat(40);
-  if (surface === 'agent-plugin') {
-    write('plugin.json', JSON.stringify({
-      $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
-      name: 'dhpk',
-      version,
-      description: 'fixture agent plugin',
-    }, null, 2) + '\\n');
-    write('skills/flow-guide/SKILL.md', '---\\nname: flow-guide\\ndescription: flow\\n---\\n# flow-guide v' + version + '\\n');
-    write('provenance.json', JSON.stringify({ schema: 'dhpk.platform-provenance.v1', surface: 'agent-plugin', sourceVersion: version, sourceCommit: commit, fingerprintAlgorithm: 'tree-merkle-v1' }) + '\\n');
-  } else if (surface === 'cursor-plugin') {
-    write('.cursor-plugin/plugin.json', JSON.stringify({
-      name: 'dhpk-cursor',
-      version,
-      description: 'fixture cursor plugin',
-      license: 'MIT',
-      variables: { type: 'object', properties: {} },
-    }, null, 2) + '\\n');
-    write('.cursor-plugin/marketplace.json', JSON.stringify({
-      name: 'dhpk',
-      owner: { name: 'hmj1026' },
-      plugins: [{ name: 'dhpk-cursor', source: '.' }],
-    }, null, 2) + '\\n');
-    write('rules/policy.mdc', '---\\nname: policy\\ndescription: policy\\nalwaysApply: true\\n---\\n# policy v' + version + '\\n');
-    write('provenance.json', JSON.stringify({ schema: 'dhpk.platform-provenance.v1', surface: 'cursor-plugin', sourceVersion: version, sourceCommit: commit, fingerprintAlgorithm: 'tree-merkle-v1' }) + '\\n');
-  } else if (surface === 'agy-plugin') {
-    write('plugin.json', JSON.stringify({ name: 'dhpk', version }) + '\\n');
-  }
-  console.log(JSON.stringify({ surface, operation: 'build', verdict: 'PASS', output }));
-  process.exit(0);
-}
-
-if (args[0] === 'distribution' && (args[2] === 'validate' || args[2] === 'verify')) {
-  const surface = args[1];
-  let output = null;
-  for (let i = 3; i < args.length; i += 1) {
-    if (args[i] === '--output') output = args[++i];
-  }
-  if (!output || !fs.existsSync(output)) {
-    console.error('missing output dir');
-    process.exit(1);
-  }
-  if (surface === 'agent-plugin' && !fs.existsSync(path.join(output, 'plugin.json'))) process.exit(1);
-  if (surface === 'cursor-plugin' && !fs.existsSync(path.join(output, '.cursor-plugin', 'plugin.json'))) process.exit(1);
-  console.log(JSON.stringify({ surface, operation: args[2], verdict: 'PASS', output }));
-  process.exit(0);
-}
 
 process.exit(1);
-`, 0o755);
-
-  // The head `status` that the Cursor drift probe reads.
-  writeFile(path.join(repo, 'scripts', 'dhpk-install.js'), `'use strict';
-const surface = process.argv[2];
-console.log(JSON.stringify({ surfaces: { [surface]: { diagnostics: [] } } }));
 `, 0o755);
 
   git(repo, 'init', '-q', '-b', 'main');
@@ -352,10 +274,12 @@ test('cross-version rehearsal resolves v(N-1), upgrades, reruns, rolls back, mig
     },
   });
   assert.deepStrictEqual(Object.keys(report.stages), [
-    'priorTagResolution', 'baselineMaterialization', 'cursorLocalPlugins',
+    'priorTagResolution', 'baselineMaterialization',
     'claudeMarketplaceMigration', 'duplicateDiscovery', 'liveFreshSession',
   ]);
   assert.deepStrictEqual(invocations.filter((line) => /install-codex-skills|install-cursor-harness|install-agy-plugin/.test(line)), []);
+  assert.deepStrictEqual(invocations.filter((line) => / distribution | build (agent|cursor|agy)-plugin/.test(line)), [],
+    'the rehearsal builds no host package');
   assert.strictEqual(report.schema, 'dhpk.release-rehearsal.v1');
   assert.strictEqual(report.verdict, 'PASS', JSON.stringify(report.diagnostics));
   assert.strictEqual(report.exitCode, 0);
@@ -363,11 +287,7 @@ test('cross-version rehearsal resolves v(N-1), upgrades, reruns, rolls back, mig
   assert.strictEqual(report.priorVersion, '1.1.0');
   assert.strictEqual(report.targetVersion, '1.2.0');
 
-  assert.strictEqual(report.stages.cursorLocalPlugins.status, 'PASS');
-  assert.deepStrictEqual(report.stages.cursorLocalPlugins.baseline.versions, { agent: '1.1.0', cursor: '1.1.0' });
-  assert.deepStrictEqual(report.stages.cursorLocalPlugins.upgrade.versions, { agent: '1.2.0', cursor: '1.2.0' });
-  assert.strictEqual(report.stages.cursorLocalPlugins.rollback.foreignPreserved, true);
-  assert.deepStrictEqual(report.stages.cursorLocalPlugins.rollback.restoredVersions, { agent: '1.1.0', cursor: '1.1.0' });
+  assert.strictEqual(report.stages.baselineMaterialization.status, 'PASS');
 
   assert.strictEqual(report.stages.claudeMarketplaceMigration.status, 'PASS');
   assert.strictEqual(report.stages.claudeMarketplaceMigration.structuralMigration.status, 'PASS');
@@ -528,18 +448,16 @@ test('release rehearsal uses shared host-cli-probe runner and integrates with re
   writeFile(path.join(repo, 'scripts', 'release', 'verify-publication-bundle.js'), '// stub\n');
   writeFile(path.join(repo, 'scripts', 'ci', 'verify-release-parity.js'), '// stub\n');
   writeFile(path.join(repo, 'scripts', 'ci', 'verify-platform-packages.js'), '// stub\n');
+  writeFile(path.join(repo, 'scripts', 'release', 'native-route-gate.js'), '// stub\n');
+  writeFile(path.join(repo, 'scripts', 'build', 'build.js'), '// stub\n');
   writeFile(path.join(repo, 'scripts', 'release', 'release-artifact-manifest.js'), "const fs=require('fs');const i=process.argv.indexOf('--output');fs.writeFileSync(process.argv[i+1],'{}');\n");
   writeFile(path.join(repo, 'scripts', 'release', 'release-publication-bundle.js'), "const fs=require('fs');const n=process.argv[process.argv.indexOf('--notes-file')+1];fs.copyFileSync(n,process.argv[process.argv.indexOf('--output')+1]);fs.writeFileSync(process.argv[process.argv.indexOf('--digest-output')+1],'{}');\n");
   writeFile(path.join(repo, 'scripts', 'release', 'verify-publication-bundle.js'), "const fs=require('fs');const b=process.argv[process.argv.indexOf('--bundle')+1];fs.copyFileSync(b,process.argv[process.argv.indexOf('--notes-output')+1]);\n");
   const prevBin = fs.readFileSync(path.join(repo, 'bin', 'dhpk'), 'utf8');
-  const withHarness = prevBin.replace(/\nprocess\.exit\(1\);\s*$/, `
+  const patchedBin = prevBin.replace(/\nprocess\.exit\(1\);\s*$/, `
 if (args[0] === 'harness') { console.log(JSON.stringify({ outcome: 'PASS' })); process.exit(0); }
 process.exit(1);
 `);
-  const patchedBin = withHarness.replace(
-    "console.log(JSON.stringify({ surface, operation: 'build', verdict: 'PASS', output }));",
-    "const arch = output + '-' + version + '.tar.gz'; fs.writeFileSync(arch, 'archive'); console.log(JSON.stringify({ surface, operation: 'build', verdict: 'PASS', output, archive: arch }));",
-  );
   writeFile(path.join(repo, 'bin', 'dhpk'), patchedBin, 0o755);
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'add release-verify fixture files');

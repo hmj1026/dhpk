@@ -1,11 +1,10 @@
 'use strict';
 
 // Cross-version release rehearsal (#1587): resolves v(N-1) from git history,
-// materializes a clean baseline checkout, builds/installs baseline packages,
-// and exercises v(N-1) -> HEAD upgrade, idempotent rerun, rollback, marketplace
-// path migration (generated/ -> dist/), Cursor local plugin link validation,
-// and dual-layer Duplicate Discovery without masking probe failures or
-// rewriting unexecuted live checks to PASS.
+// materializes a clean baseline checkout, and exercises the v(N-1) -> HEAD
+// marketplace upgrade, idempotent rerun, rollback, path migration
+// (generated/ -> dist/), and dual-layer Duplicate Discovery without masking
+// probe failures or rewriting unexecuted live checks to PASS.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -219,195 +218,6 @@ function resolvePriorReleaseTag(repoRoot, {
     priorCommit: commitProbe.stdout.trim(),
     headCommit,
     probes,
-  };
-}
-
-function buildOnDemandPackages(checkoutRoot, version, outBase, env, probeRunner) {
-  const surfaces = [
-    ['agent-plugin', 'dhpk-agent'],
-    ['cursor-plugin', 'dhpk-cursor'],
-    ['agy-plugin', 'dhpk-agy'],
-  ];
-  const probes = [];
-  const outputs = {};
-  fs.mkdirSync(outBase, { recursive: true });
-  for (const [surface, dirName] of surfaces) {
-    const outDir = path.join(outBase, dirName);
-    const run = invokeCli(
-      path.join(checkoutRoot, 'bin', 'dhpk'),
-      ['distribution', 'build', surface, '--output', outDir, '--version', version, '--json'],
-      { cwd: checkoutRoot, env, probeRunner },
-    );
-    probes.push(compactProbe(run));
-    if (!run.ok) {
-      return {
-        status: 'FAIL',
-        outputs,
-        probes,
-        error: `failed to build ${surface} (${version}): exit=${run.exitCode} timedOut=${run.timedOut} ${run.stderrTail || run.errorMessage || ''}`.trim(),
-      };
-    }
-    outputs[surface] = outDir;
-  }
-  return { status: 'PASS', outputs, probes };
-}
-
-const STATUS_CLI = path.join('scripts', 'dhpk-install.js');
-const STATUS_MAX_BUFFER_BYTES = 16 * 1024 * 1024;
-
-// What the head status reports for a surface: read-only.
-function headStatus({ repoRoot, surface, projectDir, sandboxEnv, probeRunner }) {
-  // A named input: the inferred parameter type of invokeCli omits cwd.
-  const options = {
-    cwd: projectDir,
-    env: { ...sandboxEnv, DHPK_INSTALLER_ROOT: repoRoot },
-    probeRunner,
-    maxBuffer: STATUS_MAX_BUFFER_BYTES,
-  };
-  const args = [path.join(repoRoot, STATUS_CLI), surface, 'status', '--offline', '--json', '--project-root', projectDir];
-  const run = invokeCli(process.execPath, args, options);
-  let diagnostics = [];
-  try {
-    diagnostics = JSON.parse(String(run.stdout)).surfaces[surface].diagnostics;
-  } catch (_) { /* no report: no code is found */ }
-  return { run, codes: diagnostics.map((item) => item.code) };
-}
-
-function replaceSymlinkAtomically(target, linkPath) {
-  const parent = path.dirname(linkPath);
-  fs.mkdirSync(parent, { recursive: true });
-  const tempLink = path.join(parent, `.tmp-${path.basename(linkPath)}-${process.pid}`);
-  try { fs.unlinkSync(tempLink); } catch (_) { /* ignore */ }
-  fs.symlinkSync(target, tempLink);
-  fs.renameSync(tempLink, linkPath);
-}
-
-function validateCursorLocalLink(linkPath, expectedTargetDir, expectedVersion, validatorRoot, surface, sandboxEnv, probeRunner) {
-  const stat = fs.lstatSync(linkPath);
-  if (!stat.isSymbolicLink()) {
-    return { ok: false, error: `Cursor local plugin link is not a symlink: ${linkPath}` };
-  }
-  const resolved = fs.realpathSync(linkPath);
-  if (resolved !== fs.realpathSync(expectedTargetDir)) {
-    return { ok: false, error: `Cursor local plugin link resolves to unexpected target: ${resolved}` };
-  }
-  const manifestRel = surface === 'agent-plugin' ? 'plugin.json' : path.join('.cursor-plugin', 'plugin.json');
-  const manifest = readJsonSafe(path.join(resolved, manifestRel));
-  const version = manifest && manifest.version;
-  if (version !== expectedVersion) {
-    return { ok: false, error: `Cursor local ${surface} link manifest version '${version}' !== '${expectedVersion}'` };
-  }
-  const run = invokeCli(
-    path.join(validatorRoot, 'bin', 'dhpk'),
-    ['distribution', surface, 'validate', '--output', resolved, '--json'],
-    { cwd: validatorRoot, env: sandboxEnv, probeRunner },
-  );
-  if (!run.ok) {
-    return {
-      ok: false,
-      version,
-      probe: compactProbe(run),
-      error: `Cursor local ${surface} package validation failed: exit=${run.exitCode} timedOut=${run.timedOut}`,
-    };
-  }
-  return { ok: true, version, probe: compactProbe(run) };
-}
-
-// Cache drift as the head status sees it.
-function cursorDriftProbe({ repoRoot, projectDir, sandboxEnv, probeRunner }) {
-  const { run, codes } = headStatus({ repoRoot, surface: 'cursor', projectDir, sandboxEnv, probeRunner });
-  return { planProbe: run, planWarnings: codes.filter((code) => code === 'CACHE_DRIFT') };
-}
-
-function runCursorLocalPluginsLifecycle({
-  baselineRepo,
-  repoRoot,
-  baselinePackages,
-  headPackages,
-  projectDir,
-  sandboxHome,
-  sandboxEnv,
-  priorVersion,
-  targetVersion,
-  probeRunner,
-}) {
-  const localDir = path.join(sandboxHome, '.cursor', 'plugins', 'local');
-  const agentLink = path.join(localDir, 'dhpk-agent');
-  const cursorLink = path.join(localDir, 'dhpk-cursor');
-  const foreignPluginManifest = path.join(localDir, 'other-plugin', 'plugin.json');
-  fs.mkdirSync(path.dirname(foreignPluginManifest), { recursive: true });
-  fs.writeFileSync(foreignPluginManifest, JSON.stringify({ name: 'other-plugin', version: '0.1.0' }));
-
-  // Seed stale marketplace hash cache to exercise cache-drift plan warning without blocking.
-  const staleCacheManifest = path.join(sandboxHome, '.cursor', 'plugins', 'cache', 'dhpk', 'dhpk', 'stalehash', 'plugin.json');
-  fs.mkdirSync(path.dirname(staleCacheManifest), { recursive: true });
-  fs.writeFileSync(staleCacheManifest, JSON.stringify({ name: 'dhpk', version: priorVersion }));
-
-  // 1. Baseline links (v(N-1))
-  replaceSymlinkAtomically(baselinePackages['agent-plugin'], agentLink);
-  replaceSymlinkAtomically(baselinePackages['cursor-plugin'], cursorLink);
-  const baseAgent = validateCursorLocalLink(agentLink, baselinePackages['agent-plugin'], priorVersion, baselineRepo, 'agent-plugin', sandboxEnv, probeRunner);
-  const baseCursor = validateCursorLocalLink(cursorLink, baselinePackages['cursor-plugin'], priorVersion, baselineRepo, 'cursor-plugin', sandboxEnv, probeRunner);
-  if (!baseAgent.ok || !baseCursor.ok) {
-    return {
-      status: 'FAIL',
-      baseline: { status: 'FAIL', versions: { agent: baseAgent.version || null, cursor: baseCursor.version || null }, probes: [baseAgent.probe, baseCursor.probe].filter(Boolean) },
-      error: baseAgent.error || baseCursor.error,
-    };
-  }
-
-  // 2. Upgrade links (v(N-1) -> HEAD)
-  replaceSymlinkAtomically(headPackages['agent-plugin'], agentLink);
-  replaceSymlinkAtomically(headPackages['cursor-plugin'], cursorLink);
-  const headAgent = validateCursorLocalLink(agentLink, headPackages['agent-plugin'], targetVersion, repoRoot, 'agent-plugin', sandboxEnv, probeRunner);
-  const headCursor = validateCursorLocalLink(cursorLink, headPackages['cursor-plugin'], targetVersion, repoRoot, 'cursor-plugin', sandboxEnv, probeRunner);
-  const { planProbe, planWarnings } = cursorDriftProbe({ repoRoot, projectDir, sandboxEnv, probeRunner });
-  if (!headAgent.ok || !headCursor.ok || !planProbe.ok) {
-    return {
-      status: 'FAIL',
-      baseline: { status: 'PASS', versions: { agent: baseAgent.version, cursor: baseCursor.version }, probes: [baseAgent.probe, baseCursor.probe] },
-      upgrade: { status: 'FAIL', versions: { agent: headAgent.version || null, cursor: headCursor.version || null }, planWarnings, probes: [headAgent.probe, headCursor.probe, compactProbe(planProbe)].filter(Boolean) },
-      error: headAgent.error || headCursor.error || `cursor local plugin plan failed: exit=${planProbe.exitCode} timedOut=${planProbe.timedOut}`,
-    };
-  }
-
-  // 3. Idempotent rerun at HEAD
-  replaceSymlinkAtomically(headPackages['agent-plugin'], agentLink);
-  replaceSymlinkAtomically(headPackages['cursor-plugin'], cursorLink);
-  const rerunAgent = validateCursorLocalLink(agentLink, headPackages['agent-plugin'], targetVersion, repoRoot, 'agent-plugin', sandboxEnv, probeRunner);
-  const rerunCursor = validateCursorLocalLink(cursorLink, headPackages['cursor-plugin'], targetVersion, repoRoot, 'cursor-plugin', sandboxEnv, probeRunner);
-  if (!rerunAgent.ok || !rerunCursor.ok) {
-    return {
-      status: 'FAIL',
-      baseline: { status: 'PASS', versions: { agent: baseAgent.version, cursor: baseCursor.version }, probes: [baseAgent.probe, baseCursor.probe] },
-      upgrade: { status: 'PASS', versions: { agent: headAgent.version, cursor: headCursor.version }, planWarnings, probes: [headAgent.probe, headCursor.probe, compactProbe(planProbe)] },
-      rerun: { status: 'FAIL', probes: [rerunAgent.probe, rerunCursor.probe].filter(Boolean) },
-      error: rerunAgent.error || rerunCursor.error,
-    };
-  }
-
-  // 4. Rollback to v(N-1) and clean up dhpk links while preserving foreign plugins
-  replaceSymlinkAtomically(baselinePackages['agent-plugin'], agentLink);
-  replaceSymlinkAtomically(baselinePackages['cursor-plugin'], cursorLink);
-  const rbAgent = validateCursorLocalLink(agentLink, baselinePackages['agent-plugin'], priorVersion, baselineRepo, 'agent-plugin', sandboxEnv, probeRunner);
-  const rbCursor = validateCursorLocalLink(cursorLink, baselinePackages['cursor-plugin'], priorVersion, baselineRepo, 'cursor-plugin', sandboxEnv, probeRunner);
-  fs.unlinkSync(agentLink);
-  fs.unlinkSync(cursorLink);
-  const foreignPreserved = fs.existsSync(foreignPluginManifest);
-  const rollbackOk = rbAgent.ok && rbCursor.ok && foreignPreserved;
-
-  return {
-    status: rollbackOk ? 'PASS' : 'FAIL',
-    baseline: { status: 'PASS', versions: { agent: baseAgent.version, cursor: baseCursor.version }, probes: [baseAgent.probe, baseCursor.probe] },
-    upgrade: { status: 'PASS', versions: { agent: headAgent.version, cursor: headCursor.version }, planWarnings, probes: [headAgent.probe, headCursor.probe, compactProbe(planProbe)] },
-    rerun: { status: 'PASS', probes: [rerunAgent.probe, rerunCursor.probe] },
-    rollback: {
-      status: rollbackOk ? 'PASS' : 'FAIL',
-      foreignPreserved,
-      restoredVersions: { agent: rbAgent.version || null, cursor: rbCursor.version || null },
-      probes: [rbAgent.probe, rbCursor.probe].filter(Boolean),
-    },
-    ...(rollbackOk ? {} : { error: rbAgent.error || rbCursor.error || 'Cursor local plugin rollback did not preserve foreign plugin' }),
   };
 }
 
@@ -804,42 +614,13 @@ function rehearseReleaseUpgrade({
       ? invokeCli('git', ['init', '-q'], { cwd: projectDir, env: sandboxEnv, probeRunner })
       : cloneRun;
 
-    let baselineMaterialization = {
+    const baselineMaterialization = {
       status: cloneRun.ok && projectGitRun.ok ? 'PASS' : 'FAIL',
-      builtSurfaces: [],
       probes: [compactProbe(cloneRun), compactProbe(projectGitRun)],
     };
-    let baselinePackages = null;
-    let headPackages = null;
-    if (baselineMaterialization.status === 'PASS') {
-      const baseBuild = buildOnDemandPackages(
-        baselineRepo,
-        priorResolution.priorVersion,
-        path.join(workRoot, 'packages', 'baseline'),
-        sandboxEnv,
-        probeRunner,
-      );
-      const headBuild = baseBuild.status === 'PASS'
-        ? buildOnDemandPackages(
-          resolvedRoot,
-          targetVersion,
-          path.join(workRoot, 'packages', 'head'),
-          sandboxEnv,
-          probeRunner,
-        )
-        : null;
-      baselinePackages = baseBuild.outputs;
-      headPackages = headBuild ? headBuild.outputs : null;
-      baselineMaterialization = {
-        status: baseBuild.status === 'PASS' && headBuild && headBuild.status === 'PASS' ? 'PASS' : 'FAIL',
-        builtSurfaces: headBuild && headBuild.status === 'PASS' ? ['agent-plugin', 'cursor-plugin', 'agy-plugin'] : [],
-        probes: [...baselineMaterialization.probes, ...baseBuild.probes, ...(headBuild ? headBuild.probes : [])],
-        ...(baseBuild.error || (headBuild && headBuild.error) ? { error: baseBuild.error || headBuild.error } : {}),
-      };
-    }
 
     if (baselineMaterialization.status !== 'PASS') {
-      diagnostics.push(baselineMaterialization.error || 'baseline materialization failed');
+      diagnostics.push('baseline materialization failed');
       return {
         schema: SCHEMA,
         verdict: 'FAIL',
@@ -859,19 +640,6 @@ function rehearseReleaseUpgrade({
         diagnostics,
       };
     }
-
-    const cursorLocalPlugins = runCursorLocalPluginsLifecycle({
-      baselineRepo,
-      repoRoot: resolvedRoot,
-      baselinePackages,
-      headPackages,
-      projectDir,
-      sandboxHome,
-      sandboxEnv,
-      priorVersion: priorResolution.priorVersion,
-      targetVersion,
-      probeRunner,
-    });
 
     const claudeMarketplaceMigration = runMarketplaceMigration({
       repoRoot: resolvedRoot,
@@ -905,14 +673,12 @@ function rehearseReleaseUpgrade({
     const stages = {
       priorTagResolution: priorResolution,
       baselineMaterialization,
-      cursorLocalPlugins,
       claudeMarketplaceMigration,
       duplicateDiscovery,
       liveFreshSession,
     };
 
     const requiredStages = [
-      cursorLocalPlugins,
       claudeMarketplaceMigration,
       duplicateDiscovery,
     ];

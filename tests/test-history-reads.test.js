@@ -14,7 +14,6 @@ const ALLOWLIST = Object.freeze({
   'dhpk-install-consumer-verify.test.js': 'compares the commit the installer recorded with the checkout HEAD as an opaque id',
   'harness-operation-receipts.test.js': 'binds receipts to the checkout commit; HEAD is an opaque id',
   'projection-artifact-store.test.js': 'binds artifacts to the checkout commit and tree; HEAD is an opaque id',
-  'release-artifact-manifest.test.js': 'the manifest records the checkout commit and tree; HEAD is an opaque id',
   'verify-platform-packages.test.js': 'adds a detached worktree of HEAD as a copy of the source',
   'workflow-package-closure.test.js': 'compares a short head with the checkout HEAD as an opaque id',
   '_lib/on-demand-packages-fixture.js': 'the generators resolve the source commit in the checkout, so the fixture reads its HEAD',

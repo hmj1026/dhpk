@@ -868,7 +868,7 @@ Root `package.json` 為 private、零 dependency，提供兩類指令。
 | `dhpk-install claude <plan\|status\|verify>` | 規劃、查詢或驗證 Claude 安裝 |
 | `dhpk-install <cursor\|agent-plugin\|agy-plugin> status` | 查詢已退役的安裝途徑（ADR-0045） |
 | `dhpk harness ...` | Harness facade |
-| `dhpk distribution <surface> <generate\|preview\|validate\|verify>` | 分發套件操作 |
+| `dhpk distribution openai-submission <generate\|validate\|verify>` | OpenAI 提交套件操作 |
 
 **開發者（clone 後在 repo 內 `npm run`）**：
 

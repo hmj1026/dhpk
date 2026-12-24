@@ -32,11 +32,11 @@ callable only after the named consumer probe discovers the projected content.
 | AGY `agy plugin install` (Portable Core) | From a checkout or release source: `agy plugin install dist/plugin` | [Update and remove](#native-agy) | `node scripts/maintainer/native-route-probe.js --host agy` | **Supported native route** for AGY when recorded `PASS`; do not combine it with a retired receipt-owned AGY install |
 | Codex project-local sync | Removed | No command in this release; see [the last release with the uninstall](#last-release-with-uninstall) | `dhpk-install codex-native status --project-root <dir>` | Removed (ADR-0045); use [the native route](#native-codex) |
 | OpenAI Public Plugin Directory (Codex and ChatGPT Work) | Search for DHPK in the product's Plugins Directory after the public listing appears | Use that product's plugin manager | Approved public listing and a fresh-session workflow probe per Host | Candidate only; currently `NOT_PUBLISHED`; local/repository marketplaces are development sources |
-| Standard Agent Plugin | Retired: no new local install or update; each release still attaches `dhpk-agent-<version>.tar.gz` during the window | [Remove a local directory by hand](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | Retired by ADR-0045; use the native route of [Cursor](#native-cursor) or [AGY](#native-agy) |
+| Standard Agent Plugin | Retired: no new local install or update; see [the last release with the archives](#last-release-with-archives) | [Remove a local directory by hand](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | Retired by ADR-0045; use the native route of [Cursor](#native-cursor) or [AGY](#native-agy) |
 | Cursor standard Agent Plugin (`dhpk-agent`) | Retired: no new local install or update | [Remove the directory by hand](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | Retired by ADR-0045; use [the native route](#native-cursor) |
 | Cursor Plugin (`dhpk-cursor`) | Retired: no new local install or update | [Remove the directory by hand](#cursor-local-package-upgrade) | `dhpk-install cursor status` | Retired by ADR-0045; use [the native route](#native-cursor) |
 | Cursor project-local sync | Removed | No command in this release; see [the last release with the uninstall](#last-release-with-uninstall) | `dhpk-install cursor status --project-root <dir>` | Removed (ADR-0045); use [the native route](#native-cursor) |
-| Cursor CLI launch-scoped probe | `cursor-agent --plugin-dir <agent-package> --plugin-dir <cursor-package>` after login | No persistent CLI install; update the source package or local symlink, then start a new session | `cursor-agent --version`, `cursor-agent status`, and a read-only `--mode ask` probe | Experimental/conditional: CLI help exposes the flag, but official CLI docs do not establish plugin component discovery; release probes use an isolated shared-network bubblewrap namespace, never unrestricted execution |
+| Cursor CLI launch-scoped probe | `cursor-agent --plugin-dir dist/plugin` after login | No persistent CLI install; update the checkout, then start a new session | `cursor-agent --version`, `cursor-agent status`, and a read-only `--mode ask` probe | Experimental/conditional: CLI help exposes the flag, but official CLI docs do not establish plugin component discovery |
 | AGY native plugin | Removed: the custom receipt-owned installer | Back up the directory and move it away, or see [the last release with the uninstall](#last-release-with-uninstall) | `dhpk-install agy-plugin status` | Removed (ADR-0045); use [the native route](#native-agy) |
 
 <a id="cross-host-installation-matrix"></a>
@@ -53,7 +53,7 @@ Use this matrix as the single linkable entry index for Host entrypoints, explici
 | Cursor native plugin | `cp -R dist/plugin ~/.cursor/plugins/local/dhpk` | Committed Portable Core `dist/plugin/` | **Supported native route** for Cursor ([steps](#native-cursor)) | `node scripts/maintainer/native-route-probe.js --host cursor` |
 | AGY `agy plugin install` | `agy plugin install dist/plugin` | Committed Portable Core `dist/plugin/` | **Supported native route** for AGY ([steps](#native-agy)) | `node scripts/maintainer/native-route-probe.js --host agy` |
 | Leftover project sync (Codex, Cursor) | None; [the last release with the uninstall](#last-release-with-uninstall) removes it | None | Removed (ADR-0045); status reports a leftover receipt as `RETIRED_ROUTE` | `dhpk-install codex-native status --project-root <dir> --strict`, `dhpk-install cursor status --project-root <dir> --strict` |
-| Cursor / Standard Agent Plugin (`agent-plugin`, retired local packages) | `dhpk-install agent-plugin status`, then remove `~/.cursor/plugins/local/dhpk-{agent,cursor}` by hand | None; the release still builds the archives | Retired (ADR-0045); only status and removal remain. Cursor UI marketplace hash cache (`~/.cursor/plugins/cache/dhpk/`) is not SSOT (`CACHE_DRIFT`) | `dhpk-install agent-plugin status --strict` |
+| Cursor / Standard Agent Plugin (`agent-plugin`, retired local packages) | `dhpk-install agent-plugin status`, then remove `~/.cursor/plugins/local/dhpk-{agent,cursor}` by hand | None; [no release builds the archives](#last-release-with-archives) | Retired (ADR-0045); only status and removal remain. Cursor UI marketplace hash cache (`~/.cursor/plugins/cache/dhpk/`) is not SSOT (`CACHE_DRIFT`) | `dhpk-install agent-plugin status --strict` |
 | AGY custom install (`agy-plugin`, installer removed) | `dhpk-install agy-plugin status` | Canonical target `~/.gemini/config/plugins/dhpk/`; legacy `$HOME/.gemini/antigravity-cli/plugins/dhpk/` | Removed (ADR-0045); status reports the install. `FOREIGN_CHECKOUT` and `AMBIGUOUS_TARGETS` fail closed | `dhpk-install agy-plugin status --strict` |
 | Cross-Host diagnostics | `dhpk-install status --all`, `node scripts/ci/check-duplicate-discovery.js`, `node scripts/release/release-rehearsal.js` | Owning checkout/package root (`scripts/lib/package-root.js`); Install History uses `DHPK_INSTALL_HISTORY_FILE` / `XDG_STATE_HOME` | Never pass bare `codex` to `dhpk-install` (exit 64); use `codex-native` | `dhpk-install status --all --project-root <dir> --strict --json`, `node scripts/ci/check-duplicate-discovery.js --project-root <dir>` |
 
@@ -382,6 +382,17 @@ Cursor packages and a custom AGY install as `RETIRED_ROUTE` too.
 exit status 64. `cursor` keeps only `status`; its other actions end with
 `RETIRED_ROUTE` and exit status 2.
 
+<a id="last-release-with-archives"></a>
+
+## Last release with the three archives
+
+The last release with the archives `dhpk-agent-<version>.tar.gz`,
+`dhpk-cursor-<version>.tar.gz` and `dhpk-agy-<version>.tar.gz` is **0.105.0**.
+Later releases do not build or attach them. The assets of earlier releases do
+not change. An installed copy keeps working at its version. It gets no update.
+Use the native route of your Host: [Codex](#native-codex),
+[Cursor](#native-cursor) or [AGY](#native-agy).
+
 ## Controlled authenticated runner preflight
 
 Issue #237 release evidence starts on a clean checkout of the exact merged
@@ -406,15 +417,16 @@ foreign/stale identity is `BLOCKED` with `IDENTITY_INVALID` or
 Provision the runner with a disposable workspace and an explicit session
 source (`DHPK_CURSOR_HOST_HOME` or `DHPK_AGY_HOST_HOME`). Refresh the session
 through the provider's login flow before the run; do not copy a developer HOME
-or place credentials in command arguments, logs, or receipts. Cursor and AGY
-probes keep the package read-only, use a disposable HOME, and require the
+or place credentials in command arguments, logs, or receipts. The release
+gate probes only `claude-core` and `codex-native`. A separate Cursor or AGY
+probe keeps the package read-only, uses a disposable HOME, and requires the
 controlled bubblewrap namespace. AGY runtime uses `--unshare-all` before
 `--share-net`; DNS/proxy failures are reported as `DNS_UNAVAILABLE` or
 `TRANSPORT_UNAVAILABLE`, and bounded timeout output remains non-PASS.
 
 The supervised sequence is: preflight the exact tree, deploy that same tree,
-run all five identity rows, verify the five required-runtime rows, and retain
-the receipt. On failure, preserve the receipt, remove only receipt-owned
+verify the rows of the two required surfaces, `claude-core` and `codex-native`,
+and retain the receipt. On failure, preserve the receipt, remove only receipt-owned
 temporary files, revoke/refresh the session through the provider, and roll
 back the deployment before retrying. Never reuse a dirty checkout or promote
 preflight `PASS` to `COMPLETE`.
@@ -868,55 +880,23 @@ skill.
 
 ## Unified distribution CLI
 
-`bin/dhpk distribution <surface> <operation>` is the single deterministic
-package boundary for the retained native package surfaces: `agent-plugin`,
-`cursor-plugin`, `codex-native`, and `agy-plugin`. Its operations are
-`generate`, `preview`, `validate`, and `verify`; each JSON result records structural
-evidence and deliberately returns `runtime: NOT_RUN` unless a separate
-client-specific probe is executed.
+`bin/dhpk distribution openai-submission <operation>` builds a complete
+skills-only candidate from the public catalog. Its operations are `generate`,
+`validate`, and `verify`. Each JSON result records structural evidence and
+returns `runtime: NOT_RUN` unless you run a separate client probe. The
+[OpenAI submission guide](./openai-submission.md) describes the manifest, the
+external output directory, the receipt checks, and the submission gates.
 
-Only the Published Packages are committed: the Full Plugin (`dhpk`) and `dhpk-stacks`
+Every operation of `agent-plugin`, `cursor-plugin`, `agy-plugin`, and
+`codex-native` ends with exit status 64 and names the native route
+(ADR-0045). Use the route of [Codex](#native-codex), [Cursor](#native-cursor)
+or [AGY](#native-agy).
+
+The Published Packages are committed: the Full Plugin (`dhpk`) and `dhpk-stacks`
 under `dist/claude-marketplace/`, the instruction-only Directory Plugin (`dhpk-lite`)
-under `dist/claude-directory/package/`, and the Public Plugin under `dist/plugin/`
-(`codex-native`). The directory submission is built outside the checkout. The
-Agent, Cursor and AGY packages are built on demand.
-`bin/dhpk distribution build <surface>` generates the package into the ignored
-`dist/on-demand/<name>/` directory, validates it, and writes
-`dist/on-demand/<name>-<version>.tar.gz` next to it. The release workflow runs
-the same command for the three surfaces and attaches the archives to the GitHub
-Release. The local installs of these packages are retired (ADR-0045), so the
-archives are for maintainer checks during the retirement window:
-
-```bash
-bin/dhpk distribution build agent-plugin --json
-bin/dhpk distribution build cursor-plugin --json
-bin/dhpk distribution build agy-plugin --version=0.105.0 --json
-bin/dhpk distribution agy-plugin validate --json
-```
-
-`build` requires a clean source checkout, like `generate`, and is accepted only
-for `agent-plugin`, `cursor-plugin` and `agy-plugin`.
-
-For dirty-source inspection, `preview` snapshots the tracked `HEAD` plus
-nonignored worktree changes into a disposable external output. It records
-`publicationMode: preview`, `releaseEligible: false`, and separate base/snapshot
-identity; formal validation and release gates reject that marker by default.
-Preview output is temporary and is never an installation or release artifact:
-
-```bash
-bin/dhpk distribution agent-plugin preview \
-  --version=<version> --json
-# The JSON output path is disposable; formal validation rejects its preview receipt.
-```
-
-The Public Plugin is built from Portable Core under `dist/plugin/` with the
-repository build. Directory submission output is generated in a directory
-outside the checkout and is not tracked here.
-
-The `openai-submission` surface builds a separate complete skills-only
-candidate from the public catalog. Its manifest, external output directory,
-receipt checks, and submission gates are documented in the
-[OpenAI submission guide](./openai-submission.md).
+under `dist/claude-directory/package/`, and the Public Plugin under `dist/plugin/`.
+The repository build (`npm run build`) writes `dist/plugin/`. The directory
+submission is built outside the checkout and is not tracked here.
 
 ## OpenAI skills-only Public Plugin
 
@@ -1047,43 +1027,9 @@ delete the whole `.codex/` directory.
 ## Standard Agent Plugin
 
 The local install of `dhpk-agent` is retired (ADR-0045). Do not install it; use
-the native route of [Cursor](#native-cursor) or [AGY](#native-agy). During the
-retirement window the package is still built and attached to each GitHub Release
-as `dhpk-agent-<version>.tar.gz`, so maintainers still check its shape.
-
-`dist/on-demand/dhpk-agent/` has one root `plugin.json` with the Agent Plugins 1.0.0
-schema, immediate-child `skills/` directories, and optional schema-versioned
-`mcp.json`. Claude/Codex invocation policy remains in client-owned metadata;
-portable skill frontmatter contains only standard fields and nested metadata.
-
-Structural checks:
-
-```bash
-bin/dhpk distribution agent-plugin validate --json
-node scripts/ci/verify-platform-packages.js
-```
-
-These checks prove package shape, containment, deterministic fingerprints, and
-provenance. They do not prove Codex or Cursor runtime discovery.
-
-For Cursor consumer-runtime evidence, use the `cursor-agent` CLI only. The
-portable Agent Plugin route is a single plugin directory:
-
-```bash
-cursor-agent --plugin-dir <agent-package> --mode ask --trust -p <smoke-prompt> --output-format stream-json --stream-partial-output
-```
-
-Do not add a Cursor-native directory, Codex marketplace command, or
-agent-plugins.org argument to this portable route.
-
-The authenticated release probe may stage a schema-validated, probe-owned
-Cursor manifest and hook overlay inside its disposable copy solely to attest
-that the single package directory was loaded. The published Agent Plugin
-package remains the portable `plugin.json` plus `skills/` tree, and the overlay
-is removed during probe cleanup. If the Agent package also has optional
-`mcp.json`, that Agent-owned file is omitted from this Cursor-only attestation
-copy; the probe therefore makes no MCP runtime claim and never changes the
-published package.
+the native route of [Cursor](#native-cursor) or [AGY](#native-agy). No command
+of this release builds the package. See
+[the last release with the archives](#last-release-with-archives).
 
 ## Project-local `.agents/skills` compatibility projection
 
@@ -1359,9 +1305,9 @@ Do not describe `cursor-agent plugin marketplace add` as an installation of
 dhpk; it only adds or updates a marketplace index.
 
 Prerequisites: a recorded `cursor-agent --version`, an already logged-in
-Cursor CLI session, and both dhpk packages available locally. API-key-only
-authentication is not consumer-runtime proof. Check authentication before the
-probe:
+Cursor CLI session, and the committed package `dist/plugin/` of a checkout.
+API-key-only authentication is not consumer-runtime proof. Check authentication
+before the probe:
 
 ```bash
 cursor-agent --version
@@ -1369,54 +1315,12 @@ cursor-agent status
 cursor-agent login  # only when status reports Not logged in
 ```
 
-For a launch-scoped, read-only probe, use the bounded wrapper and pass both
-package directories explicitly. It invokes the command below with a finite
-timeout and output cap:
-
-```bash
-node scripts/release/cursor-agent-probe.js \
-  --agent-package dist/on-demand/dhpk-agent \
-  --cursor-package dist/on-demand/dhpk-cursor \
-  --timeout-ms 60000 \
-  --max-output-bytes 262144
-```
-
-The wrapper's launch command is equivalent to:
+For a launch-scoped, read-only probe, give the committed package to the
+client:
 
 ```bash
 cursor-agent \
-  --plugin-dir dist/on-demand/dhpk-agent \
-  --plugin-dir dist/on-demand/dhpk-cursor \
-  --mode ask \
-  --trust \
-  -p 'Read only. Return exactly: dhpk skills commands agents rules loaded. CURSOR_SMOKE_OK. Do not call tools or edit files.' \
-  --output-format stream-json \
-  --stream-partial-output
-```
-
-`stream-json` is newline-delimited machine-readable output. The probe evaluates
-discovery only from the terminal response event; prompt/tool frames are retained
-as bounded redacted diagnostics for timeout diagnosis and cannot satisfy a
-runtime `PASS` on their own.
-
-The release `--execute` route clones only the allowlisted Cursor login files into
-a disposable HOME and runs the bounded client in a verified bubblewrap namespace.
-It uses `--unshare-all` followed by `--share-net` so the `--mode ask` request can
-reach the service while the filesystem, HOME, and process remain isolated. An
-unrestricted release request is rejected; if bubblewrap is unavailable the result
-is `BLOCKED`, and DNS/transport failures are `UNAVAILABLE` rather than product
-`FAIL`. Offline fixtures may request `networkMode: disabled`, which remains
-network-isolated and cannot be promoted to a live runtime PASS.
-For clients installed under a home directory, the namespace binds only the
-physical executable directory; a trusted Homebrew-style `.linuxbrew` prefix is
-the explicit exception when absolute sibling libraries require that self-contained
-runtime tree, while direct home-root and direct `.local` executables are blocked.
-
-The portable Agent Plugin probe uses exactly one directory:
-
-```bash
-cursor-agent \
-  --plugin-dir <agent-package> \
+  --plugin-dir dist/plugin \
   --mode ask \
   --trust \
   -p <smoke-prompt> \
@@ -1424,35 +1328,20 @@ cursor-agent \
   --stream-partial-output
 ```
 
-The wrapper also passes `--trust` so a launch-scoped probe does not wait for
-an interactive workspace-confirmation prompt, and it ignores stdin so the
-child does not inherit a caller TTY. Do not paste the equivalent `cursor-agent`
-argv into an interactive shell if you need the same hang-free evidence.
+`--trust` stops the workspace confirmation prompt. `--plugin-dir` with
+`--mode ask` starts a full session that can hang, so set a time limit on the
+command. `scripts/release/cursor-agent-probe.js` reads the two retired
+packages. No command of this release builds them.
 
-Record the exact CLI version, authentication status, package paths, and probe
-output. A successful package validator proves structure and provenance only;
-runtime `PASS` requires the logged-in `cursor-agent` CLI to discover the projected content;
-until then keep the CLI route `NOT_RUN` or `BLOCKED`. If the CLI reports
-`Authentication required`, the evidence is `BLOCKED` until login is completed.
-If `cursor-agent` is missing, record `UNAVAILABLE`; the desktop `cursor`
-binary, GUI discovery, and project-local `.cursor/` files are not a
-substitute.
-The probe enforces a 5-minute timeout ceiling and a 4 MiB output ceiling even
-when larger values are requested.
-If the wrapper reports `SKIP_INCOMPATIBLE` with `timed_out: true` and
-`no_stdout: true`, the CLI produced no output before the deadline. Current
-`cursor-agent` has no non-LLM plugin list; `--plugin-dir` plus `--mode ask`
-starts a full session that can hang. That is a CLI limitation, not a package
-failure. If the wrapper reports `BLOCKED` with `timed_out: true` or
-`output_limited: true`, no consumer result was produced; retain the bounded,
-redacted diagnostic and rerun only with another finite limit.
-The wrapper also blocks an empty, invalid, or capability-negative response;
-only a response containing the requested dhpk skills, commands, agents, and
-rules evidence can be recorded as a completed probe.
-If the installed CLI has no `--plugin-dir`, record `UNAVAILABLE`. Cursor
-desktop GUI, Customize → Plugins, the desktop `cursor` binary, and
-project-local `.cursor/` files remain setup evidence only;
-they do not substitute for logged-in `cursor-agent` runtime proof.
+Record the exact CLI version, authentication status, package path, and probe
+output. A successful package check proves structure and provenance only.
+Runtime `PASS` needs the logged-in `cursor-agent` CLI to discover the package
+content; until then keep the CLI route `NOT_RUN` or `BLOCKED`. If the CLI
+reports `Authentication required`, the evidence is `BLOCKED` until you log in.
+If `cursor-agent` is missing, or it has no `--plugin-dir`, record
+`UNAVAILABLE`. The Cursor desktop GUI, **Customize → Plugins**, the desktop
+`cursor` binary, and project-local `.cursor/` files are setup evidence only.
+They do not replace the `cursor-agent` runtime proof.
 
 Do not keep a persistent local copy or link of `dhpk-agent` or `dhpk-cursor`
 under `~/.cursor/plugins/local/`: those local packages are retired.
@@ -1461,22 +1350,8 @@ under `~/.cursor/plugins/local/`: those local packages are retired.
 
 The local package `dhpk-cursor` is retired (ADR-0045). Do not install it again;
 use the [native route](#native-cursor). Only `dhpk-install cursor status` and
-[removal by hand](#cursor-local-package-upgrade) remain. The release still
-builds the archive for the length of the retirement window.
-
-The built projection `dist/on-demand/dhpk-cursor/` has
-`.cursor-plugin/plugin.json`. Its agents locate prompt-defense, trap sheets, and
-execution policy inside the package with `${CURSOR_PLUGIN_ROOT}`. They do not read a project-local
-`.cursor/dhpk/` tree. External worker adapters resolve through the
-sibling `dhpk-agent` skill store
-(`${CURSOR_PLUGIN_ROOT}/../dhpk-agent/skills/...`). Portable
-skills are deliberately not copied into this package:
-`dist/on-demand/dhpk-agent/` is the single physical skill store; compare its
-`provenance.json` stable IDs with the Cursor receipt. Do not hand-create a
-second `skills/` directory. Only an explicit environment-specific matrix
-overlay may add Cursor `skills/`, and that overlay records its transform and
-independent fingerprint. Unsupported component types are `SKIP_INCOMPATIBLE`
-with the matrix fallback; missing Cursor tooling is `UNAVAILABLE`.
+[removal by hand](#cursor-local-package-upgrade) remain. See
+[the last release with the archives](#last-release-with-archives).
 
 <a id="cursor-local-package-upgrade"></a>
 
@@ -1506,13 +1381,11 @@ move it away before the native install; or see
 
 The package tier is `supported` in `manifests/distribution-inventory.json`; "Experimental" in this heading refers to runtime evidence, which stays separate from package and discovery evidence.
 
-The AGY projection is a separate owner-scoped package. It adapts canonical
-agent frontmatter into the package and does not edit the canonical `agents/`
-tree. Generated agents locate prompt-defense and trap sheets at
-plugin-relative `agent-traps/` paths inside this package. Those paths do not
-use `${CLAUDE_PLUGIN_ROOT}`. The package is not committed. The release still
-builds and attaches `dhpk-agy-<version>.tar.gz` for the length of the
-retirement window.
+AGY takes the committed package `dist/plugin/` through its
+[native route](#native-agy). The repository build writes the AGY files of that
+package and does not edit the canonical `agents/` tree. No release builds a
+separate AGY archive. See
+[the last release with the archives](#last-release-with-archives).
 
 ### AGY install-path contract
 
@@ -1542,36 +1415,12 @@ generated package drops every MCP tool whose server it does not declare.
 `LEGACY_OWNED`; if both canonical and legacy candidates exist, the result is
 `BLOCKED` with `AMBIGUOUS_TARGETS`. Handle each root on its own.
 
-Maintainers may build and validate the package from a clean checkout (the build
-also writes the release archive beside it):
-
-```bash
-bin/dhpk distribution build agy-plugin --version=0.105.0 --json
-bin/dhpk distribution agy-plugin validate --json
-```
-
-For local generation that must not change the checkout, use an external staging
-path and validate that same package:
-
-```bash
-bin/dhpk distribution agy-plugin generate \
-  --output /tmp/dhpk-agy-staging --version=<version> --json
-bin/dhpk distribution agy-plugin validate \
-  --output /tmp/dhpk-agy-staging --json
-```
-
 A target containing a foreign file or a changed owned file is a collision and
 is left untouched. A physical Git checkout without a matching AGY receipt is
 classified `FOREIGN_CHECKOUT` and returns `BLOCKED`. `status` never migrates,
 adopts, overwrites, or removes a foreign target.
 
-Use the existing [consumer-gate](../scripts/release/consumer-gate.js) and AGY adapter for installation and required-resource evidence. Validate the generated AGY native plugin package structure with:
-
-```bash
-bin/dhpk distribution agy-plugin validate --json
-```
-
-This command reports deterministic package structure; native runtime remains `NOT_RUN`. The `agy-project` platform probe applies to a consumer project root containing a valid shared projection and receipt.
+CI validates the committed package with the real `agy` client. That check does not prove native runtime, which remains `NOT_RUN`. The `agy-project` platform probe applies to a consumer project root containing a valid shared projection and receipt.
 
 Native discovery, model execution, and Subagent runtime run only for a corresponding integration change or explicit request. Unexecuted observations remain `NOT_RUN`, and missing capabilities remain non-pass. A receipt, static manifest, or discovery listing is not runtime `PASS`. Historical AGY 1.1.13 loader observations retain their recorded evidence state.
 
@@ -1604,8 +1453,7 @@ node scripts/release/release-rehearsal.js \
 The rehearsal automatically resolves the prior release tag `v(N-1)` from full
 Git history (or accepts `--prior-tag <vX.Y.Z>`), materializes a clean baseline
 checkout, and exercises `v(N-1)` -> `HEAD` upgrade, idempotent rerun, rollback,
-`generated/` -> `dist/` marketplace path migration, Cursor local plugin link
-validation, and dual-layer Duplicate
+`generated/` -> `dist/` marketplace path migration, and dual-layer Duplicate
 Discovery. `--offline` honestly preserves live probe outcomes as `NOT_RUN` /
 `UNAVAILABLE` rather than synthesizing `PASS`; pass `--execute-live` only when
 live CLI probes are explicitly authorized. Pass `--out-file <path>` to write

@@ -1500,11 +1500,10 @@ function inspectCodexNativeSurface({
   };
 }
 
-function inspectAgentPluginSurface({ home, root, sourceVersion, sourceCommitSha }) {
+function inspectAgentPluginSurface({ home, sourceVersion, sourceCommitSha }) {
   const diagnostics = [];
   const effectivePaths = [];
 
-  const onDemandDir = path.join(root, 'dist', 'on-demand', 'dhpk-agent');
   const localAgentDir = path.join(home, '.cursor', 'plugins', 'local', 'dhpk-agent');
   const homeAgentsPluginDir = path.join(home, '.agents', 'plugins', 'dhpk-agent');
 
@@ -1512,7 +1511,6 @@ function inspectAgentPluginSurface({ home, root, sourceVersion, sourceCommitSha 
   const homeManifestPath = path.join(homeAgentsPluginDir, 'plugin.json');
   const localManifest = readBoundedJsonFollow(localManifestPath);
   const homeManifest = readBoundedJsonFollow(homeManifestPath);
-  const onDemandManifest = readBoundedJsonFollow(path.join(onDemandDir, 'plugin.json'));
   effectivePaths.push(
     inspectLink(localAgentDir, { label: 'agent-plugin-cursor-local', scope: 'user' }),
     inspectLink(homeAgentsPluginDir, { label: 'agent-plugin-home-agents', scope: 'user' }),
@@ -1544,8 +1542,6 @@ function inspectAgentPluginSurface({ home, root, sourceVersion, sourceCommitSha 
     source: {
       version: sourceVersion,
       commitSha: sourceCommitSha,
-      onDemandBuilt: onDemandManifest.present,
-      onDemandVersion: onDemandManifest.valid && onDemandManifest.data ? onDemandManifest.data.version || null : null,
     },
     scopes: {
       project: {
@@ -1814,7 +1810,6 @@ function inspectStatus({
     } else if (surface === 'agent-plugin') {
       surfaces['agent-plugin'] = inspectAgentPluginSurface({
         home,
-        root,
         sourceVersion,
         sourceCommitSha,
       });

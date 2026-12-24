@@ -10,42 +10,16 @@ const { spawnSync } = require('node:child_process');
 const { test, assert, run } = require('./_lib/tinytest');
 const { setup, runLifecycle, writeFile, SOURCE_VERSION, ROOT } = require('./_lib/dhpk-install-update-fixtures');
 const { snapshotTree } = require('./_lib/snapshot-tree');
-const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
-const { installAgyPlugin } = require('../scripts/lib/agy-plugin-install');
+const { observeAgyInstallCandidate } = require('../scripts/lib/agy-plugin-install');
+const { writeOwnedAgyInstall } = require('./_lib/agy-owned-install-fixture');
 const { retiredRoute, LAST_UNINSTALL_RELEASE } = require('../scripts/lib/retired-install-routes');
 
 const CANONICAL = '.gemini/config/plugins/dhpk';
 const LEGACY = '.gemini/antigravity-cli/plugins/dhpk';
 const NATIVE_CURSOR = retiredRoute('cursor', 'install').steps[0].command;
 
-const builtPackages = new Map();
-function agyPackage(version = '0.0.1') {
-  if (builtPackages.has(version)) return builtPackages.get(version);
-  const root = setup('retired-agy-source').root;
-  const source = path.join(root, 'source');
-  writeFile(path.join(source, 'agents', 'sample.md'), '---\nname: sample\ndescription: Sample\ntools: []\nmodel: inherit\n---\n');
-  writeFile(path.join(source, 'rules', 'sample.md'), `# Rule ${version}\n`);
-  writeFile(path.join(source, 'skills', 'sample', 'SKILL.md'), '---\nname: sample\ndescription: Sample\n---\n');
-  const builtPackage = path.join(root, 'package');
-  materializeAgyPluginPackage({
-    root: source,
-    inventory: {
-      schema: 'dhpk.distribution-inventory.v2',
-      skills: [{ id: 'sample', path: 'skills/sample', surfaces: ['agy-plugin'] }],
-      modules: [],
-      surface_membership: { 'agy-plugin': ['sample'] },
-      agy_plugin: { agents: ['sample.md'], rules: ['rules/sample.md'] },
-    },
-    outDir: builtPackage, version, sourceVersion: version, sourceCommit: 'a'.repeat(40),
-  });
-  builtPackages.set(version, builtPackage);
-  return builtPackage;
-}
-
 function ownedInstall(env, relative = CANONICAL) {
-  const target = path.join(env.home, relative);
-  installAgyPlugin({ sourceRoot: agyPackage(), targetRoot: target, mode: 'install' });
-  return target;
+  return writeOwnedAgyInstall(path.join(env.home, relative));
 }
 
 function nativeInstall(env, version = SOURCE_VERSION) {
@@ -100,6 +74,13 @@ function assertNoRetiredAction(commands, label) {
     if (surface) assert.strictEqual(retiredRoute(surface, action), null, command);
   }
 }
+
+test('the owned AGY install fixture is observed as AGY_OWNED', () => {
+  const env = setup('retired-agy-fixture');
+  const root = writeOwnedAgyInstall(path.join(env.home, CANONICAL));
+  const observed = observeAgyInstallCandidate({ role: 'target', root });
+  assert.strictEqual(observed.classification, 'AGY_OWNED', JSON.stringify(observed));
+});
 
 test('a receipt-owned AGY install is retired, and no command is printed for it', () => {
   for (const relative of [CANONICAL, LEGACY]) {

@@ -76,9 +76,8 @@ Publication surface 包含 `claude-core`、`claude-module`、`codex-sync`（`cod
 project sync 已移除，ADR-0045）、`codex-native`（來自 Portable Core 的 Codex marketplace 安裝）、
 `agent-plugin`、`cursor-plugin`、`agy-plugin` 與 `cursor-sync`（`cursor/` tree；其
 project sync 已移除，ADR-0045）。`agent-plugin`、
-`cursor-plugin` 與 `agy-plugin` 分別代表 Agent Plugin、Cursor 與 AGY publication package；
-`cursor-sync` 是 consumer `.cursor/` 的 Codex 對應路徑。shared portable skill
-ownership 與 Cursor-native overlay 規則見下節。
+`cursor-plugin` 與 `agy-plugin` 標記已提交套件的 build 為這些 Host 讀取的項目。沒有任何
+獨立套件以這些名稱發布。`cursor-sync` 是 consumer `.cursor/` 的 Codex 對應路徑。
 目錄位置與 README prose 不是權威來源。`gen-distribution-inventory.js --write` 只會在
 inventory 不存在時建立，或更新既有 v1 inventory 中可辨識的 canonical skill。既有 v2
 inventory 屬於人工維護的 policy；`--write` 會在 atomic file replacement 前以非零狀態
@@ -125,10 +124,9 @@ runtime support，也不能讓 experimental surface 自動畢業。Evidence verd
 集合：`PASS`、`FAIL`、`NOT_RUN`、`NOT_CONFIGURED`、`SKIP_INCOMPATIBLE`、`BLOCKED`、
 `UNAVAILABLE`。
 
-## Published Package 與 on-demand 建置
+## Published Package
 
-依 [ADR-0041](adr/0041-instruction-only-directory-plugin.md)，repository 提交三個 Published Package（另加 `dhpk-stacks`）；依 [ADR-0040](adr/0040-two-published-packages.md)，
-其餘 Host 套件在需要時才建置。請勿在同一個 Claude session 同時啟用 `dhpk`（Full Plugin）與
+依 [ADR-0041](adr/0041-instruction-only-directory-plugin.md)，repository 提交三個 Published Package（另加 `dhpk-stacks`）。請勿在同一個 Claude session 同時啟用 `dhpk`（Full Plugin）與
 `dhpk-lite`（Directory Plugin），因為兩者的 skill 與 subagent 重疊。
 
 | 套件 | 位置 | 對象 | 取得方式 |
@@ -137,16 +135,18 @@ runtime support，也不能讓 experimental surface 自動畢業。Evidence verd
 | `dhpk-stacks` | `dist/stacks`（退役前保留 `dist/claude-marketplace/stacks-package`） | Claude Code；需要 Full Plugin | `/plugin install dhpk-stacks@dhpk` |
 | Directory Plugin（`dhpk-lite`） | `dist/claude-directory/package` | Claude Code（Official Plugin Directory，純指引） | 官方 Claude Plugin Directory 為 `NOT_PUBLISHED`（`dhpk-lite`）；請改裝 Full Plugin：`/plugin marketplace add hmj1026/dhpk`，再執行 `/plugin install dhpk@dhpk` |
 | Public Plugin（`dhpk`） | Codex 從 `dist/plugin` 安裝；directory submission 在 checkout 外建置 | Codex 與 ChatGPT Work | Public Plugins Directory，或 `codex plugin add dhpk@dhpk` |
-| `dhpk-agent` | `dist/on-demand/dhpk-agent` | Agent Plugins 1.0.0 client | 本機安裝已退役：改用 [Cursor](platform-installation.zh-TW.md#native-cursor) 或 [AGY](platform-installation.zh-TW.md#native-agy) 的 native 途徑 |
-| `dhpk-cursor` | `dist/on-demand/dhpk-cursor` | Cursor | 本機安裝已退役：改用 [native 途徑](platform-installation.zh-TW.md#native-cursor) |
-| `dhpk-agy` | `dist/on-demand/dhpk-agy` | AGY | 本機安裝已退役：改用 [native 途徑](platform-installation.zh-TW.md#native-agy) |
 
-`dhpk-agent`、`dhpk-cursor` 與 `dhpk-agy` 的本機安裝已退役（ADR-0045）：只保留 status 與
-移除。退役期間仍會建置並附上這些套件。
+<a id="last-release-with-archives"></a>
 
-`dist/on-demand/` 已被 Git 忽略。Release workflow 會建置三個 on-demand 套件，並把
-`dhpk-agent`、`dhpk-cursor`、`dhpk-agy` 壓縮檔附在每個 GitHub Release。各 Host
-surface 維持獨立：建置 Cursor 或 AGY 不會改動 Published Package。
+### 最後附有三個封存檔的版本
+
+最後附有 `dhpk-agent-<version>.tar.gz`、`dhpk-cursor-<version>.tar.gz` 與
+`dhpk-agy-<version>.tar.gz` 封存檔的版本是 **0.105.0**。之後的版本不建置也不附上它們。
+較早版本的資產不變。已安裝的複本在它的版本上照常運作，但不會再收到更新。
+本機安裝已退役（ADR-0045）：只保留 status 與移除。請使用你的 Host 的 native 途徑：
+[Codex](platform-installation.zh-TW.md#native-codex)、
+[Cursor](platform-installation.zh-TW.md#native-cursor) 或
+[AGY](platform-installation.zh-TW.md#native-agy)。
 
 ### Portable Core 套件（維護者）
 
@@ -159,16 +159,11 @@ Cursor root marketplace（`.cursor-plugin/marketplace.json`）、Claude marketpl
 皆已指向 `./dist/plugin`（與 `./dist/stacks`）。Cursor probe 為
 `scripts/release/portable-core-cursor-probe.js`。舊目錄在退役變更前暫時保留。
 
-## Standard Agent Plugin 與 Cursor native ownership
+## 共用 skill 與 Cursor native ownership
 
-Platform capability matrix 讓相同的 portable skill 只有一個 physical publication
-owner：`dist/on-demand/dhpk-agent/skills/`。Standard Agent Plugin 擁有這份 generated tree；
-`dist/on-demand/dhpk-cursor/` 預設只放 Cursor-native rules、agents、hooks 與
-variables。Cursor provenance 會記錄 shared stable IDs 與
-`dist/on-demand/dhpk-agent/skills/` source，但不建立第二份 `skills/`。只有明確 matrix row
-使用 `projection_mode: overlay`、指定 stable IDs，並記錄 transform、fallback 與獨立
-fingerprint 時，才允許 Cursor-specific copy。如此 shared portable skills 只有一個
-更新／rollback owner，而 Cursor-native files 由另一個 owner 獨立管理。
+相同的 portable skill 只有一個 physical publication owner：`dist/plugin/skills/`。
+Cursor-native files 位於 `dist/plugin/com.cursor/`。build 不為 Cursor 建立第二份
+`skills/`。請編輯 canonical source，不要編輯建置出的檔案。
 
 project-local `.agents/skills` 相容投影是同一份 canonical selection 的 generated
 adapter。不帶參數的 wrapper 保留 checkout 內的 compatibility tree；external project
@@ -307,8 +302,6 @@ node tests/run-all.js
 
 除下列作為證據供使用者檢視的輸出外，產品腳本皆會自行清理暫存檔：
 
-- 未指定 `--output` 的 `bin/dhpk distribution <surface> preview` 會把預覽寫入 `TMPDIR` 下的
-  `dhpk-preview-output-*` 目錄並回報路徑；成功時保留供檢視（由呼叫端自行刪除），失敗時刪除。
 - `scripts/release/source-gate.js` 與 `package-gate.js`（透過 `scripts/lib/gate-runner.js`）
   會將失敗步驟的完整輸出寫入 `TMPDIR` 下的 `dhpk-gate-*` 目錄，並在失敗原因附上
   `[full output: <dir>/NN-step.log]`；通過時不建立任何檔案。

@@ -29,11 +29,11 @@ projection 內容後，才能宣稱 client 可呼叫。
 | AGY `agy plugin install`（Portable Core） | 於 checkout 或 release 原始碼：`agy plugin install dist/plugin` | [更新與移除](#native-agy) | `node scripts/maintainer/native-route-probe.js --host agy` | 紀錄為 `PASS` 時，為 AGY **支援的原生途徑**；不可與已退役的 receipt-owned AGY 安裝併用 |
 | Codex project-local sync | 已移除 | 本版沒有指令；見[最後可解除安裝的版本](#last-release-with-uninstall) | `dhpk-install codex-native status --project-root <dir>` | 依 ADR-0045 移除；請用 [native 途徑](#native-codex) |
 | OpenAI Public Plugin Directory（Codex 與 ChatGPT Work） | 公開 listing 出現後，在產品 Plugins Directory 搜尋 DHPK | 使用該產品的 plugin manager | 核准的公開 listing，以及每個 Host 的 fresh-session workflow probe | 目前僅為 candidate，狀態 `NOT_PUBLISHED`；local/repository marketplace 僅供開發 |
-| Standard Agent Plugin | 已退役：不再進行本機安裝或更新；退役期間每個 release 仍附上 `dhpk-agent-<version>.tar.gz` | [手動移除本機目錄](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | 依 ADR-0045 退役；請用 [Cursor](#native-cursor) 或 [AGY](#native-agy) 的 native 途徑 |
+| Standard Agent Plugin | 已退役：不再進行本機安裝或更新；見[最後附有封存檔的版本](#last-release-with-archives) | [手動移除本機目錄](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | 依 ADR-0045 退役；請用 [Cursor](#native-cursor) 或 [AGY](#native-agy) 的 native 途徑 |
 | Cursor standard Agent Plugin（`dhpk-agent`） | 已退役：不再進行本機安裝或更新 | [手動移除目錄](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | 依 ADR-0045 退役；請用 [native 途徑](#native-cursor) |
 | Cursor Plugin（`dhpk-cursor`） | 已退役：不再進行本機安裝或更新 | [手動移除目錄](#cursor-local-package-upgrade) | `dhpk-install cursor status` | 依 ADR-0045 退役；請用 [native 途徑](#native-cursor) |
 | Cursor project-local sync | 已移除 | 本版沒有指令；見[最後可解除安裝的版本](#last-release-with-uninstall) | `dhpk-install cursor status --project-root <dir>` | 依 ADR-0045 移除；請用 [native 途徑](#native-cursor) |
-| Cursor CLI launch-scoped probe | 登入後執行 `cursor-agent --plugin-dir <agent-package> --plugin-dir <cursor-package>` | CLI 沒有 persistent install；更新 source package 或 local symlink 後重開 session | `cursor-agent --version`、`cursor-agent status` 與 read-only `--mode ask` probe | Experimental/conditional：CLI help 有此 flag，但官方 CLI 文件尚未建立 plugin component discovery；release probe 使用隔離的 shared-network bubblewrap namespace，不得 unrestricted 執行 |
+| Cursor CLI launch-scoped probe | 登入後執行 `cursor-agent --plugin-dir dist/plugin` | CLI 沒有 persistent install；更新 checkout 後重開 session | `cursor-agent --version`、`cursor-agent status` 與 read-only `--mode ask` probe | Experimental/conditional：CLI help 有此 flag，但官方 CLI 文件尚未建立 plugin component discovery |
 | AGY native plugin | 已移除：自訂的 receipt-owned installer | 備份目錄並移走，或見[最後可解除安裝的版本](#last-release-with-uninstall) | `dhpk-install agy-plugin status` | 依 ADR-0045 移除；請用 [native 途徑](#native-agy) |
 
 <a id="cross-host-installation-matrix"></a>
@@ -50,7 +50,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 | Cursor native plugin | `cp -R dist/plugin ~/.cursor/plugins/local/dhpk` | 已提交的 Portable Core `dist/plugin/` | Cursor **支援的原生途徑**（[步驟](#native-cursor)） | `node scripts/maintainer/native-route-probe.js --host cursor` |
 | AGY `agy plugin install` | `agy plugin install dist/plugin` | 已提交的 Portable Core `dist/plugin/` | AGY **支援的原生途徑**（[步驟](#native-agy)） | `node scripts/maintainer/native-route-probe.js --host agy` |
 | 殘留的 project sync（Codex、Cursor） | 無；由[最後可解除安裝的版本](#last-release-with-uninstall)移除 | 無 | 已移除（ADR-0045）；status 將殘留 receipt 回報為 `RETIRED_ROUTE` | `dhpk-install codex-native status --project-root <dir> --strict`、`dhpk-install cursor status --project-root <dir> --strict` |
-| Cursor／Standard Agent Plugin（`agent-plugin`，已退役的本機套件） | `dhpk-install agent-plugin status`，再手動移除 `~/.cursor/plugins/local/dhpk-{agent,cursor}` | 無；release 仍建置封存檔 | 已退役（ADR-0045）；只保留 status 與移除。Cursor UI marketplace hash cache（`~/.cursor/plugins/cache/dhpk/`）非 SSOT（`CACHE_DRIFT`） | `dhpk-install agent-plugin status --strict` |
+| Cursor／Standard Agent Plugin（`agent-plugin`，已退役的本機套件） | `dhpk-install agent-plugin status`，再手動移除 `~/.cursor/plugins/local/dhpk-{agent,cursor}` | 無；[之後的版本不建置封存檔](#last-release-with-archives) | 已退役（ADR-0045）；只保留 status 與移除。Cursor UI marketplace hash cache（`~/.cursor/plugins/cache/dhpk/`）非 SSOT（`CACHE_DRIFT`） | `dhpk-install agent-plugin status --strict` |
 | AGY 自訂安裝（`agy-plugin`，installer 已移除） | `dhpk-install agy-plugin status` | canonical target `~/.gemini/config/plugins/dhpk/`；legacy `$HOME/.gemini/antigravity-cli/plugins/dhpk/` | 已移除（ADR-0045）；status 回報該安裝。`FOREIGN_CHECKOUT` 與 `AMBIGUOUS_TARGETS` fail closed | `dhpk-install agy-plugin status --strict` |
 | 跨 Host 診斷 | `dhpk-install status --all`、`node scripts/ci/check-duplicate-discovery.js`、`node scripts/release/release-rehearsal.js` | 所屬 checkout／套件根目錄（`scripts/lib/package-root.js`）；Install History 使用 `DHPK_INSTALL_HISTORY_FILE` / `XDG_STATE_HOME` | 不可傳入裸 `codex` 給 `dhpk-install`（exit 64）；請改用 `codex-native` | `dhpk-install status --all --project-root <dir> --strict --json`、`node scripts/ci/check-duplicate-discovery.js --project-root <dir>` |
 
@@ -353,6 +353,16 @@ node dhpk-last-uninstall/scripts/ci/install-agy-plugin.js uninstall --target <ro
 `codex-sync` 不是 `dhpk-install` 的 surface：它的 action 與 `--recover` 以 exit status 64
 結束。`cursor` 只保留 `status`；其他 action 以 `RETIRED_ROUTE` 與 exit status 2 結束。
 
+<a id="last-release-with-archives"></a>
+
+## 最後附有三個封存檔的版本
+
+最後附有 `dhpk-agent-<version>.tar.gz`、`dhpk-cursor-<version>.tar.gz` 與
+`dhpk-agy-<version>.tar.gz` 封存檔的版本是 **0.105.0**。之後的版本不建置也不附上它們。
+較早版本的資產不變。已安裝的複本在它的版本上照常運作，但不會再收到更新。
+請使用你的 Host 的 native 途徑：[Codex](#native-codex)、[Cursor](#native-cursor) 或
+[AGY](#native-agy)。
+
 ## 受控 authenticated runner preflight
 
 Issue #237 release evidence 必須從 exact merged commit 的 clean checkout 開始。
@@ -376,14 +386,15 @@ foreign/stale identity 則以 `IDENTITY_INVALID` 或 `FOREIGN_PREFLIGHT` 的
 Runner 應使用 disposable workspace 與明確 session source
 （`DHPK_CURSOR_HOST_HOME` 或 `DHPK_AGY_HOST_HOME`）。執行前透過 provider
 login flow refresh session；不要複製 developer HOME，也不要把 credentials
-放進 command arguments、logs 或 receipts。Cursor 與 AGY probe 維持
+放進 command arguments、logs 或 receipts。Release gate 只 probe
+`claude-core` 與 `codex-native`。另外執行的 Cursor 或 AGY probe 維持
 read-only package、disposable HOME，並要求受控 bubblewrap namespace。AGY
 runtime 先使用 `--unshare-all` 再使用 `--share-net`；DNS/proxy 失敗分類為
 `DNS_UNAVAILABLE` 或 `TRANSPORT_UNAVAILABLE`，有界 timeout output 維持
 non-PASS。
 
-受監督的順序是：先 preflight exact tree，再 deploy 同一棵 tree，執行五個
-identity rows，驗證五個 required-runtime rows，並保留 receipt。失敗時保留
+受監督的順序是：先 preflight exact tree，再 deploy 同一棵 tree，驗證兩個必要
+surface（`claude-core` 與 `codex-native`）的 rows，並保留 receipt。失敗時保留
 receipt，只移除 receipt-owned temporary files，透過 provider refresh/revoke
 session，再 rollback deployment 後重試。不可重用 dirty checkout，也不可把
 preflight `PASS` 升級成 `COMPLETE`。
@@ -740,50 +751,21 @@ dependency 一律 fail closed。runtime-only support 只記錄為 support metada
 
 ## Unified distribution CLI
 
-`bin/dhpk distribution <surface> <operation>` 是保留 native package surface
-的唯一 deterministic package boundary：`agent-plugin`、`cursor-plugin`、
-`codex-native` 與 `agy-plugin`。operation 為 `generate`、`preview`、`validate` 與
-`verify`；每個 JSON result 都記錄 structural evidence，除非另行執行
-client-specific probe，否則明確回傳 `runtime: NOT_RUN`。
-
-只有 Published Package 會 commit：Full Plugin（`dhpk`）與 `dhpk-stacks` 位於
-`dist/claude-marketplace/`，純指引的 Directory Plugin（`dhpk-lite`）位於
-`dist/claude-directory/package/`，Public Plugin 位於 `dist/plugin/`（`codex-native`）。
-Directory submission 在 checkout 外建置。Agent、Cursor 與 AGY package 改為需要時才建置：
-`bin/dhpk distribution build <surface>` 會把 package 產生到被 gitignore 的
-`dist/on-demand/<name>/`、驗證，並在旁邊寫出
-`dist/on-demand/<name>-<version>.tar.gz`。release workflow 對這三個 surface 執行
-同一指令並把 archive 附在 GitHub Release。這些 package 的本機安裝已淘汰（ADR-0045），
-archive 只供維護者在淘汰期間檢查：
-
-```bash
-bin/dhpk distribution build agent-plugin --json
-bin/dhpk distribution build cursor-plugin --json
-bin/dhpk distribution build agy-plugin --version=0.105.0 --json
-bin/dhpk distribution agy-plugin validate --json
-```
-
-`build` 與 `generate` 一樣需要乾淨的 source checkout，且只接受 `agent-plugin`、
-`cursor-plugin` 與 `agy-plugin`。
-
-要檢查尚未提交的來源，可用 `preview` 將 `HEAD` 加上未忽略的工作目錄變更
-寫入 checkout 外的暫存輸出。Receipt 會記錄
-`publicationMode: preview`、`releaseEligible: false` 與分開的來源／snapshot
-識別；正式 validate 與 release gate 預設拒絕此標記。Preview 不是安裝或發布
-產物：
-
-```bash
-bin/dhpk distribution agent-plugin preview \
-  --version=<version> --json
-# JSON 回傳的輸出路徑是暫存的；正式驗證會拒絕 preview receipt。
-```
-
-Public Plugin 由 Portable Core 的 `dist/plugin/` 建置。Directory submission
-輸出寫到 checkout 外的目錄，repository 不追蹤該輸出。
-
-`openai-submission` surface 會從公開 catalog 建立另一份完整 skills-only
-candidate。Manifest、checkout 外輸出目錄、receipt 檢查與 submission gate 見
+`bin/dhpk distribution openai-submission <operation>` 從公開 catalog 建立一份完整的
+skills-only candidate。operation 為 `generate`、`validate` 與 `verify`。每個 JSON
+result 都記錄 structural evidence；除非另行執行 client probe，否則回傳
+`runtime: NOT_RUN`。Manifest、checkout 外輸出目錄、receipt 檢查與 submission gate 見
 [OpenAI submission guide](./openai-submission.zh-TW.md)。
+
+`agent-plugin`、`cursor-plugin`、`agy-plugin` 與 `codex-native` 的每個 operation 都以
+exit status 64 結束，並指出 native 途徑（ADR-0045）。請使用 [Codex](#native-codex)、
+[Cursor](#native-cursor) 或 [AGY](#native-agy) 的途徑。
+
+Published Package 會 commit：Full Plugin（`dhpk`）與 `dhpk-stacks` 位於
+`dist/claude-marketplace/`，純指引的 Directory Plugin（`dhpk-lite`）位於
+`dist/claude-directory/package/`，Public Plugin 位於 `dist/plugin/`。
+repository build（`npm run build`）寫入 `dist/plugin/`。Directory submission
+在 checkout 外建置，repository 不追蹤它。
 
 ## OpenAI skills-only Public Plugin
 
@@ -872,38 +854,8 @@ project-local projection；不要刪除整個 `.codex/` 目錄。
 ## Standard Agent Plugin
 
 `dhpk-agent` 的本機安裝已退役（ADR-0045）。不要安裝；請使用 [Cursor](#native-cursor)
-或 [AGY](#native-agy) 的 native 途徑。退役期間仍會建置此套件，並以
-`dhpk-agent-<version>.tar.gz` 附在每個 GitHub Release，因此維護者仍檢查其結構。
-
-`dist/on-demand/dhpk-agent/` 具有 Agent Plugins 1.0.0 root `plugin.json`、
-immediate-child `skills/` 及 optional schema-versioned `mcp.json`。Claude/Codex
-invocation policy 留在 client-owned metadata；portable skill frontmatter 只含
-standard fields 與 nested metadata。
-
-```bash
-bin/dhpk distribution agent-plugin validate --json
-node scripts/ci/verify-platform-packages.js
-```
-
-這些檢查證明 package shape、containment、deterministic fingerprints 與
-provenance，不證明 Codex 或 Cursor runtime discovery。
-
-Cursor consumer-runtime evidence 只接受 `cursor-agent` CLI。portable Agent
-Plugin route 只允許一個 plugin directory：
-
-```bash
-cursor-agent --plugin-dir <agent-package> --mode ask --trust -p <smoke-prompt> --output-format stream-json --stream-partial-output
-```
-
-這條 portable route 不得加入 Cursor-native directory、Codex marketplace
-命令或 agent-plugins.org 參數。
-
-authenticated release probe 只會在 disposable copy 內暫時加入通過 schema
-驗證、由 probe 擁有的 Cursor manifest 與 hook overlay，用來證明單一 package
-directory 確實被載入。已發布的 Agent Plugin 仍是 portable `plugin.json` 加上
-`skills/` tree，probe 結束時會移除 overlay。若 Agent package 另含 optional
-`mcp.json`，Cursor-only attestation copy 會省略這個 Agent-owned 檔案；因此
-probe 不宣稱 MCP runtime proof，也不會修改已發布 package。
+或 [AGY](#native-agy) 的 native 途徑。本版沒有任何指令建置此套件。見
+[最後附有封存檔的版本](#last-release-with-archives)。
 
 ## Project-local `.agents/skills` 相容投影
 
@@ -1123,7 +1075,7 @@ experimental/conditional。`plugin` subcommand 也沒有 non-interactive
 dhpk 安裝；它只會加入或更新 marketplace index。
 
 Prerequisites：記錄 `cursor-agent --version`、已登入的 Cursor CLI session，
-以及本機可讀取兩個 dhpk package。只使用 API key 不構成 consumer-runtime
+以及 checkout 中已提交的套件 `dist/plugin/`。只使用 API key 不構成 consumer-runtime
 proof。先確認 authentication：
 
 ```bash
@@ -1132,50 +1084,11 @@ cursor-agent status
 cursor-agent login  # 只有 status 顯示 Not logged in 時才執行
 ```
 
-release `--execute` route 只會把 allowlisted Cursor login files 複製到
-disposable HOME，並在已驗證的 bubblewrap namespace 中執行有界 client；它在
-`--unshare-all` 後加上 `--share-net`，讓 `--mode ask` 能連線，同時隔離 filesystem、
-HOME 與 process。不得以 unrestricted execution 取代這條路徑；缺少 bubblewrap
-時為 `BLOCKED`，DNS／transport 失敗為 `UNAVAILABLE`，不可誤報成 product
-`FAIL`。offline fixture 可要求 `networkMode: disabled`，此時保持斷網，不能升格為
-live runtime `PASS`。
-若 client 安裝在 home 目錄下，namespace 只 bind 實體 executable directory；只有
-需要 absolute sibling library 的可信 Homebrew-style `.linuxbrew` prefix 可作明確例外，
-直接位於 home root 或 `.local` 的 executable 會被阻擋。
-
-執行 launch-scoped、read-only probe 時，使用有界 wrapper 並明確傳入兩個
-package directory。wrapper 會以有限 timeout 與 output cap 執行下列命令：
-
-```bash
-node scripts/release/cursor-agent-probe.js \
-  --agent-package dist/on-demand/dhpk-agent \
-  --cursor-package dist/on-demand/dhpk-cursor \
-  --timeout-ms 60000 \
-  --max-output-bytes 262144
-```
-
-wrapper 實際執行的 launch command 等同於：
+執行 launch-scoped、read-only probe 時，把已提交的套件傳給 client：
 
 ```bash
 cursor-agent \
-  --plugin-dir dist/on-demand/dhpk-agent \
-  --plugin-dir dist/on-demand/dhpk-cursor \
-  --mode ask \
-  --trust \
-  -p 'Read only. Return exactly: dhpk skills commands agents rules loaded. CURSOR_SMOKE_OK. Do not call tools or edit files.' \
-  --output-format stream-json \
-  --stream-partial-output
-```
-
-`stream-json` 是 newline-delimited 的 machine-readable output。probe 只從 terminal
-response event 判定 discovery；prompt/tool frames 僅保留為有界且已 redacted 的
-timeout 診斷，不能單獨滿足 runtime `PASS`。
-
-portable Agent Plugin probe 只使用一個 directory：
-
-```bash
-cursor-agent \
-  --plugin-dir <agent-package> \
+  --plugin-dir dist/plugin \
   --mode ask \
   --trust \
   -p <smoke-prompt> \
@@ -1183,29 +1096,18 @@ cursor-agent \
   --stream-partial-output
 ```
 
-wrapper 也會傳 `--trust`，避免 launch-scoped probe 卡在互動式 workspace
-確認提示，並忽略 stdin，避免子行程繼承呼叫端 TTY。若要同等的不卡住證據，
-不要把等同的 `cursor-agent` argv 貼進互動式 shell。
+`--trust` 會略過 workspace 確認提示。`--plugin-dir` 加上 `--mode ask` 會啟動可能掛起的
+完整 session，所以請替指令設定時間上限。`scripts/release/cursor-agent-probe.js`
+讀取兩個已退役的套件。本版沒有任何指令建置它們。
 
-記錄 exact CLI version、authentication status、package paths 與 probe output。
-package validator 只證明 structure 與 provenance；runtime `PASS` 必須由已登入的
-`cursor-agent` CLI 實際 discover projection content；在此之前 CLI route 維持
-`NOT_RUN` 或 `BLOCKED`。若 CLI 回報 `Authentication required`，在完成 login
-前證據是 `BLOCKED`。若缺少 `cursor-agent`，記錄 `UNAVAILABLE`；desktop
-`cursor` binary、GUI discovery 與 project-local `.cursor/` 檔案都不是
-替代證據。missing CLI（缺少 `cursor-agent`）記錄為 `UNAVAILABLE`。若安裝的 CLI 沒有 `--plugin-dir`，記錄 `UNAVAILABLE`，
-Cursor desktop GUI、Customize → Plugins、desktop `cursor` binary 與
-project-local `.cursor/` 檔案只屬於 setup evidence，不能替代已登入
-`cursor-agent` 的 runtime proof。
-即使要求更大的值，probe 仍強制 5 分鐘 timeout 上限與 4 MiB output 上限。
-若 wrapper 回報 `SKIP_INCOMPATIBLE` 且 `timed_out: true`、`no_stdout: true`，
-代表 CLI 在期限內沒有任何輸出。目前 `cursor-agent` 沒有非 LLM 的 plugin
-list；`--plugin-dir` 加上 `--mode ask` 會啟動可能掛起的完整 session。這是
-CLI 限制，不是套件失敗。若 wrapper 回報 `BLOCKED` 且 `timed_out: true` 或
-`output_limited: true`，代表沒有產生 consumer result；保留有界、已 redact
-的 diagnostic，只能以另一組有限 limit 重試。
-wrapper 也會阻擋空白、無效或缺少 capability 的 response；只有包含要求的
-dhpk skills、commands、agents、rules 證據，才能記錄為完成的 probe。
+記錄 exact CLI version、authentication status、package path 與 probe output。
+套件檢查通過只證明 structure 與 provenance。runtime `PASS` 必須由已登入的
+`cursor-agent` CLI 實際 discover 套件內容；在此之前 CLI route 維持 `NOT_RUN` 或
+`BLOCKED`。若 CLI 回報 `Authentication required`，在你登入前證據是 `BLOCKED`。
+若缺少 `cursor-agent`，或它沒有 `--plugin-dir`，記錄 `UNAVAILABLE`。
+Cursor desktop GUI、**Customize → Plugins**、desktop `cursor` binary 與
+project-local `.cursor/` 檔案只屬於 setup evidence，不能替代 `cursor-agent` 的
+runtime proof。
 
 不要在 `~/.cursor/plugins/local/` 保留 `dhpk-agent` 或 `dhpk-cursor` 的常駐副本或
 連結：這兩個本機套件已退役。
@@ -1214,19 +1116,7 @@ dhpk skills、commands、agents、rules 證據，才能記錄為完成的 probe�
 
 本機套件 `dhpk-cursor` 已退役（ADR-0045）。不要再安裝；請使用 [native 途徑](#native-cursor)。
 只保留 `dhpk-install cursor status` 與[手動移除](#cursor-local-package-upgrade)。
-退役期間 release 仍會建置封存檔。
-
-建置出的 projection `dist/on-demand/dhpk-cursor/` 帶有 `.cursor-plugin/plugin.json`。
-其 agents 以 `${CURSOR_PLUGIN_ROOT}` 定位套件裡的 prompt-defense、trap sheet 與
-execution policy，不讀 project-local `.cursor/dhpk/`。外部 worker adapter 透過並排的
-`dhpk-agent` skill store 定位
-（`${CURSOR_PLUGIN_ROOT}/../dhpk-agent/skills/...`）。portable skills 不會複製到這個
-package：`dist/on-demand/dhpk-agent/` 是唯一的 physical skill store，
-以兩份 provenance 的 stable IDs 互相比對。不要手動建立第二份 `skills/`。
-只有明確的 environment-specific matrix overlay 可以加入 Cursor `skills/`，
-且該 overlay 必須記錄 transform 與獨立 fingerprint。不支援的 component
-為 `SKIP_INCOMPATIBLE` 並記錄 matrix fallback；缺少 Cursor tooling 為
-`UNAVAILABLE`。
+見[最後附有封存檔的版本](#last-release-with-archives)。
 
 <a id="cursor-local-package-upgrade"></a>
 
@@ -1251,11 +1141,9 @@ status 將 canonical 或 legacy path 上的自訂安裝回報為 `RETIRED_ROUTE`
 
 `manifests/distribution-inventory.json` 中的 package tier 為 `supported`；此標題的「Experimental」指 runtime evidence，仍與 package 及 discovery evidence 分開。
 
-AGY projection 是獨立的 owner-scoped package。它把 canonical agent
-frontmatter 轉進 package，不改 canonical `agents/`。產生出的 agents 以
-package 內的 plugin-relative `agent-traps/` 路徑定位 prompt-defense 與 trap
-sheet，不使用 `${CLAUDE_PLUGIN_ROOT}`。此 package 不再 commit。退役期間 release 仍建置並附上
-`dhpk-agy-<version>.tar.gz`。
+AGY 透過它的 [native 途徑](#native-agy)安裝已提交的套件 `dist/plugin/`。
+repository build 寫入該套件的 AGY 檔案，不改 canonical `agents/`。沒有任何版本再建置
+獨立的 AGY 封存檔。見[最後附有封存檔的版本](#last-release-with-archives)。
 
 ### AGY install-path contract
 
@@ -1278,34 +1166,11 @@ AGY 1.5.32 實測的 canonical path 是 `$HOME/.gemini/config/plugins/dhpk/`；�
 `status` 是唯讀操作。receipt-owned legacy installation 會回報 `LEGACY_OWNED`；
 canonical 與 legacy 同時存在時回報 `BLOCKED`／`AMBIGUOUS_TARGETS`，請逐一處理各 root。
 
-Maintainer 可在 clean checkout 建置並驗證 package（build 也會在旁邊寫出 release archive）：
-
-```bash
-bin/dhpk distribution build agy-plugin --version=0.105.0 --json
-bin/dhpk distribution agy-plugin validate --json
-```
-
-若要在本機產生但不修改 checkout，請使用外部 staging path，並對同一份
-package 執行 validate：
-
-```bash
-bin/dhpk distribution agy-plugin generate \
-  --output /tmp/dhpk-agy-staging --version=<version> --json
-bin/dhpk distribution agy-plugin validate \
-  --output /tmp/dhpk-agy-staging --json
-```
-
 若 target 有 foreign file 或 changed owned file，視為 collision 並保持原檔。若 physical
 Git checkout 沒有相符的 AGY receipt，分類為 `FOREIGN_CHECKOUT` 並回傳 `BLOCKED`。
 `status` 不會 migration、adoption、覆寫或移除 foreign target。
 
-安裝與必要資源由既有 [consumer-gate](../scripts/release/consumer-gate.js) 及 AGY adapter 驗證。可使用下列指令驗證生成的 AGY native plugin package 結構：
-
-```bash
-bin/dhpk distribution agy-plugin validate --json
-```
-
-此指令回報 deterministic package structure，native runtime 維持 `NOT_RUN`。`agy-project` platform probe 適用於具有合法 shared projection 與 receipt 的 consumer project root。
+CI 以真正的 `agy` client 驗證已提交的套件。該檢查不證明 native runtime，runtime 維持 `NOT_RUN`。`agy-project` platform probe 適用於具有合法 shared projection 與 receipt 的 consumer project root。
 
 原生 discovery、模型及 Subagent runtime 只在改動對應整合或明確請求時執行；未執行維持 `NOT_RUN`，缺少能力維持 non-pass。安裝 receipt、static manifest 或 discovery listing 不能當作 runtime `PASS`。歷史 AGY 1.1.13 的 loader 限制與研究結果維持原證據狀態。
 
@@ -1336,7 +1201,7 @@ node scripts/release/release-rehearsal.js \
 
 Rehearsal 會從完整 Git 歷史自動解析先前的 release tag `v(N-1)`（或使用明確傳入的
 `--prior-tag <vX.Y.Z>`），在隔離沙箱中驗證 `v(N-1)` -> `HEAD` 升級、冪等重跑、
-rollback、`generated/` -> `dist/` marketplace 遷移、Cursor 本機連結驗證，以及雙層
+rollback、`generated/` -> `dist/` marketplace 遷移，以及雙層
 Duplicate Discovery。`--offline` 會誠實保留
 即時探測為 `NOT_RUN`／`UNAVAILABLE` 而非偽造 `PASS`；僅在明確授權即時 CLI 驗證時使用
 `--execute-live`。支援 `--out-file <path>` 以 `0600` 權限寫出結果。

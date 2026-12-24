@@ -173,4 +173,17 @@ test('only an install at the canonical path is one that the native AGY install r
   assert.doesNotMatch(legacy, /replaces the directory/);
 });
 
+// #2483: the AGY install library keeps only what status and dhpk-install read.
+test('the AGY install library exports only what status and dhpk-install read', () => {
+  assert.deepStrictEqual(Object.keys(require('../scripts/lib/agy-plugin-install')).sort(), [
+    'agyNativeSteps',
+    'agyRemovalRemediation',
+    'installedAgyRoots',
+    'observeAgyInstallCandidate',
+    'ownedAgyRemovals',
+    'readNativeAgyPackage',
+    'resolveAgyInstallCandidates',
+  ]);
+});
+
 run('retired-installer-removed');

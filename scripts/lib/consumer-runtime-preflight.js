@@ -34,7 +34,6 @@ const RUNNER_CAPABILITY_NAMES = new Set([
   'bwrap',
   'network',
   'cursor',
-  'agent-plugin',
   'agy',
   ...REQUIRED_SURFACES,
 ]);
@@ -470,7 +469,6 @@ function collectRunnerCapabilities({
       sessionFileCount: cursorFiles.length,
     })
     : capability('UNAVAILABLE', 'TOOL_UNAVAILABLE');
-  capabilities['agent-plugin'] = { ...capabilities.cursor };
 
   const agy = resolveExecutable('agy', pathValue);
   const agyFiles = allowlistedSessionFiles(env.DHPK_AGY_HOST_HOME, AGY_SESSION_ALLOWLIST);
@@ -482,9 +480,7 @@ function collectRunnerCapabilities({
     : capability('UNAVAILABLE', 'TOOL_UNAVAILABLE');
 
   for (const surface of selectedSurfaces) {
-    if (surface === 'cursor-plugin' || surface === 'agent-plugin') capabilities[surface] = { ...capabilities.cursor };
-    else if (surface === 'agy-plugin') capabilities[surface] = { ...capabilities.agy };
-    else if (!capabilities[surface]) capabilities[surface] = capability('PASS', 'READY');
+    if (!capabilities[surface]) capabilities[surface] = capability('PASS', 'READY');
   }
   // Keep root and host state out of serialized evidence.  The parameters are
   // accepted for deterministic callers/tests, but only versions/status/files

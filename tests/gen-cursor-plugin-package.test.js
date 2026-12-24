@@ -8,10 +8,8 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { pollUntil, processGone } = require('./_lib/poll-until');
-const ROOT = path.join(__dirname, '..');
 const {
   compileCursorPackage,
   materializeCursorPackage,
@@ -945,16 +943,6 @@ tt('Cursor session cloning rejects symlinked allowlist ancestors', 3, (out, host
   const probe = nodeProbe(out, "process.stdout.write('ok')", { hostHome, pathValue: '', allowUnauthenticatedFixture: true, timeoutMs: 500 });
   assert.strictEqual(probe.status, 'PASS', JSON.stringify(probe));
   assert.deepStrictEqual(probe.session_files, []);
-});
-
-fx('CLI generates and validates a Cursor package without requiring the client', (root, out) => {
-  write(path.join(root, 'manifests', 'distribution-inventory.json'), JSON.stringify(fixtureInventory(), null, 2) + '\n');
-  const result = spawnSync('node', [
-    path.join(ROOT, 'scripts', 'ci', 'gen-cursor-plugin-package.js'), out, '--repo-root', root, '--version=1.2.3',
-  ], { encoding: 'utf8' });
-  assert.strictEqual(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /PASS.*cursor-plugin/);
-  assert.ok(exists(out, '.cursor-plugin', 'plugin.json'));
 });
 
 fx('Cursor rules take alwaysApply and description from the shared activation map', (root, out) => {

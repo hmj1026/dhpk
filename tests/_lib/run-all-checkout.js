@@ -5,14 +5,6 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const REPO = path.resolve(__dirname, '../..');
-const LAUNCHER_OK = [
-  '#!/usr/bin/env bash',
-  'root="$(cd "$(dirname "$0")/.." && pwd)"',
-  'case "$3" in agent-plugin) n=dhpk-agent;; cursor-plugin) n=dhpk-cursor;; agy-plugin) n=dhpk-agy;; esac',
-  'mkdir -p "$root/dist/on-demand/$n"',
-  'printf \'{"surface":"%s"}\\n\' "$3" > "$root/dist/on-demand/$n/built.json"',
-  '',
-].join('\n');
 
 function cleanGitEnv(extra = {}) {
   const env = { ...process.env, ...extra };
@@ -58,16 +50,14 @@ function withTmp(prefix, fn) {
 }
 
 function createRunAllFixture(root, testFiles) {
-  fs.mkdirSync(path.join(root, 'bin'), { recursive: true });
   fs.mkdirSync(path.join(root, 'scripts', 'lib'), { recursive: true });
   fs.mkdirSync(path.join(root, 'tests', '_lib'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'bin', 'dhpk'), LAUNCHER_OK, { mode: 0o755 });
-  for (const name of ['on-demand-packages.js', 'bounded-child-process.js', 'terminate-process-group.js', 'assertion-evidence.js', 'test-run-lock.js', 'test-schedule.js']) {
+  for (const name of ['bounded-child-process.js','terminate-process-group.js', 'assertion-evidence.js', 'test-run-lock.js', 'test-schedule.js']) {
     fs.copyFileSync(path.join(REPO, 'scripts', 'lib', name), path.join(root, 'scripts', 'lib', name));
   }
   fs.copyFileSync(path.join(REPO, 'tests', 'run-all.js'), path.join(root, 'tests', 'run-all.js'));
-  fs.copyFileSync(path.join(REPO, 'tests', '_lib', 'on-demand-prebuild.js'), path.join(root, 'tests', '_lib', 'on-demand-prebuild.js'));
-  fs.writeFileSync(path.join(root, '.gitignore'), '/dist/on-demand/\n/timing.json\n/dependent-ran.flag\n');
+  fs.copyFileSync(path.join(REPO, 'tests', '_lib', 'checkout-state.js'), path.join(root, 'tests', '_lib', 'checkout-state.js'));
+  fs.writeFileSync(path.join(root, '.gitignore'), '/timing.json\n');
   for (const [name, content] of Object.entries(testFiles)) {
     fs.writeFileSync(path.join(root, 'tests', name), content);
   }
