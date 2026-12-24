@@ -21,9 +21,6 @@ const {
 const CLAUDE_PLUGIN_ID = 'dhpk@dhpk';
 const CLAUDE_PLUGIN_PROVISION_SCHEMA = 'dhpk.claude-plugin-provision.v1';
 const CLAUDE_PLUGIN_CATALOG_SCHEMA = 'dhpk.claude-marketplace-catalog.v1';
-const CLAUDE_PLUGIN_STATUSES = Object.freeze([
-  'ENABLED', 'DISABLED', 'NOT_APPLICABLE', 'ABSENT', 'INACTIVE', 'CLI_NOT_INSTALLED', 'UNKNOWN',
-]);
 const PROBE_SOURCE = 'claude-plugin-list';
 const QUERY_TIMEOUT_MS = 30000;
 const QUERY_OUTPUT_LIMIT_BYTES = 1024 * 1024;
@@ -140,10 +137,6 @@ function resolveSafeHostExecutable(binaryName, { env = process.env, projectRoot 
     }
   }
   return { executable: null, insideProject };
-}
-
-function resolveClaudeExecutable(options) {
-  return resolveSafeHostExecutable('claude', options);
 }
 
 function runSafeProbe(command, args, options = {}) {
@@ -1154,14 +1147,14 @@ function inspectDuplicateDiscovery({ projectRoot, home, codexHome, host, offline
 }
 
 module.exports = {
-  CLAUDE_PLUGIN_ID, CLAUDE_PLUGIN_PROVISION_SCHEMA, CLAUDE_PLUGIN_CATALOG_SCHEMA, CLAUDE_PLUGIN_STATUSES,
+  CLAUDE_PLUGIN_ID, CLAUDE_PLUGIN_PROVISION_SCHEMA, CLAUDE_PLUGIN_CATALOG_SCHEMA,
   CODEX_NATIVE_PLUGIN_ID, CODEX_PLUGIN_LIST_ARGS, CODEX_PLUGIN_LIST_COMMAND, SCHEMA, VERDICTS,
-  classifyClaudePluginRecords, resolveClaudeExecutable, resolveSafeHostExecutable,
+  classifyClaudePluginRecords,
   readClaudePluginCatalog: readVerifiedClaudePluginCatalog,
   probeClaudePluginProvision, probeClaudePluginState,
   normalizeClaudePluginStateOverride, resolveClaudePluginProvision,
   probeCodexNativeActivation: probeCodexPluginState, probeCodexPluginState, normalizeActivationOverride, parseCodexInstalledPlugins,
-  resolveCodexProbeTimeoutMs, inspectCodexActivation, inspectCodexDiscovery, inspectDuplicateDiscovery, createDuplicateDiscoveryReport,
+  resolveCodexProbeTimeoutMs, inspectCodexActivation, inspectCodexDiscovery, createDuplicateDiscoveryReport,
   parseClaudePluginListing, parseClaudeTextPluginList, parseCodexSkillListing, codexLiveDuplicates, classifyProbeOutcome, runProbe,
-  reportExitCode, runSafeProbe, runCodexPluginList, projectOverlapsSource, projectIsSource,
+  reportExitCode, runSafeProbe, projectOverlapsSource, projectIsSource,
 };

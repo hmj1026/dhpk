@@ -162,7 +162,5 @@ module.exports = {
   main,
   hookScripts,
   SHELLCHECK_VERSION,
-  SHELLCHECK_LINUX_ASSET,
   SHELLCHECK_LINUX_SHA256,
-  SHELLCHECK_RELEASE,
 };

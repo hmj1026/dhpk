@@ -150,4 +150,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { parseArgs, parseModelOverrides, buildPlan, CELL_CAP_HOSTS };
+module.exports = { parseArgs, buildPlan };

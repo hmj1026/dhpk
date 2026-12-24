@@ -710,9 +710,5 @@ function rehearseReleaseUpgrade({
 
 module.exports = {
   SCHEMA,
-  parseSemver,
-  compareSemver,
-  resolveTargetVersion,
-  resolvePriorReleaseTag,
   rehearseReleaseUpgrade,
 };

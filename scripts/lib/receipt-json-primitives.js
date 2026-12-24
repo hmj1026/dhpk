@@ -241,7 +241,6 @@ function deepFreeze(value, seen = new WeakSet()) {
 }
 
 module.exports = {
-  DEFAULT_LIMITS,
   ReceiptJsonPrimitiveError,
   cloneBoundedJson,
   deepFreeze,

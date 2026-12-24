@@ -295,7 +295,6 @@ function formatConsumerVerifyReport(report) {
 }
 
 module.exports = {
-  CONSUMER_VERIFY_SCHEMA,
   PROJECT_SURFACES,
   ALL_SURFACES,
   SEVERITY_CLASSIFICATION,

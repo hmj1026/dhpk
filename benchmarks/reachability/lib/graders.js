@@ -222,4 +222,4 @@ function grade(task, trace, { sources = [], workCheck = null } = {}) {
   };
 }
 
-module.exports = { grade, answerRules, traceRules, NEGATIVE_TASKS };
+module.exports = { grade, answerRules, NEGATIVE_TASKS };

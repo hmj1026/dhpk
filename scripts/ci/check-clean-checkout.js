@@ -93,9 +93,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  DIRTY_PATH_LIMIT,
   parseArgs,
-  formatDirtyCheckoutMessage,
-  checkCleanCheckout,
   main,
 };

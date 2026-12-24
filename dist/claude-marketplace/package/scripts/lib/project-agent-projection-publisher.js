@@ -3271,8 +3271,6 @@ function rollbackAgentsSkillsProjection(options = {}) {
 }
 
 module.exports = {
-  PROJECT_RECEIPT_SCHEMA,
-  PROJECT_ROLLBACK_SCHEMA,
   PROJECT_TRANSACTION_SCHEMA,
   GENERATOR_VERSION,
   materializeRelocatableAgentsSkillsProjection,
@@ -3280,9 +3278,7 @@ module.exports = {
   uninstallAgentsSkillsProjection,
   rollbackAgentsSkillsProjection,
   recoverAgentsSkillsProjection: (options = {}) => recoverProjectProjectionTransaction(operationRoots(options), { afterStep: options.afterStep || null }),
-  readProjectProjectionReceipt,
   inspectHostBindingReceipt,
-  planClaudePluginBindings,
   previewClaudePluginBindingWithdrawal,
   withdrawClaudePluginBindings,
   previewClaudeSkillsDirectoryConversion,

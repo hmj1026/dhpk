@@ -190,7 +190,6 @@ function agyPathMatchers(contract) {
 }
 
 module.exports = {
-  PATH_CONTRACT_SCHEMA,
   DEFAULT_PATH_CONTRACT,
   validateAgyPathContract,
   loadAgyPathContract,

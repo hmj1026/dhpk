@@ -171,6 +171,5 @@ function main(argv = process.argv) {
 if (require.main === module) main();
 
 module.exports = {
-  VERDICT_PLACEMENT_EXEMPTIONS,
   collectVerdictPlacementErrors,
 };

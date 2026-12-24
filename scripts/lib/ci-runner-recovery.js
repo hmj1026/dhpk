@@ -167,7 +167,6 @@ async function loadCiRunnerEvidence({ repository, runId, pullRequestNumber, requ
 module.exports = {
   MINIMUM_RUNNER_WAIT_MS,
   CI_WORKFLOW_PATH,
-  AGGREGATE_JOB_NAME,
   projectJobEvidence,
   classifyJobOutcome,
   loadCiRunnerEvidence,

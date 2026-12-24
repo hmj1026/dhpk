@@ -224,4 +224,4 @@ function isDestructiveInvocation({ sub, args }) {
 const isStashWrite = (command) => gitInvocations(command).some(isStashWriteInvocation);
 const isDestructive = (command) => gitInvocations(command).some(isDestructiveInvocation);
 
-module.exports = { tokenize, simpleCommands, parseGit, isStashWrite, isDestructive };
+module.exports = { tokenize, isStashWrite, isDestructive };

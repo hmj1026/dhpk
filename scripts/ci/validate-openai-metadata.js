@@ -480,4 +480,4 @@ function validateRepository(root) {
 
 if (require.main === module) main();
 
-module.exports = { validateRepository, derivePhysicalSources, fingerprintDirectory, referenceContract };
+module.exports = { validateRepository, derivePhysicalSources, fingerprintDirectory };

@@ -575,7 +575,6 @@ function createEvidenceResult(input = {}) {
 }
 
 module.exports = {
-  CONTRACT_SCHEMA,
   VERIFICATION_STAGES,
   VERDICTS,
   SYMLINK_POLICIES,
@@ -586,7 +585,6 @@ module.exports = {
   normalizeExternalSkillPackages,
   externalSkillPackagesFingerprint,
   PROVENANCE_SCHEMA,
-  USAGE_SCHEMA,
   projectionError,
   resolveInventoryRevision,
   createDistributionPlan,

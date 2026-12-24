@@ -200,4 +200,4 @@ function run(args = process.argv.slice(2), io = process) {
 
 if (require.main === module) process.exitCode = run();
 
-module.exports = { parseArguments, scanWorkspace, scanHistory, run };
+module.exports = { parseArguments, scanWorkspace, run };

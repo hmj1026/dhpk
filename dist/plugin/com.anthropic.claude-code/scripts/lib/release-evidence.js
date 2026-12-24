@@ -990,5 +990,4 @@ module.exports = {
   normalizeConsumerEvidence,
   combineConsumerEvidence,
   normalizeConsumerCheckIdentity,
-  normalizeConsumerResult: normalizeConsumerEvidence,
 };

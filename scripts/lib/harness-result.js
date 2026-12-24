@@ -179,9 +179,7 @@ module.exports = {
   REQUIRED_RUNTIME_SURFACES,
   OUTCOMES,
   LIFECYCLE_PHASES,
-  EXIT_CODES,
   exitCodeForOutcome,
   createResult,
-  assertSurfaceList,
   aggregateRequiredSurfaces,
 };

@@ -159,13 +159,7 @@ function compilePublicPluginTree({ root, inventory, publicationView, manifest, s
 }
 
 module.exports = {
-  OPENAI_MANIFEST_PATH,
-  CODEX_MANIFEST_PATH,
-  normalizePublicSkillFile,
   buildRuntimeDataFile,
   RUNTIME_DATA_PATH,
-  renderCodexPluginManifest,
-  publicPluginManifestFiles,
-  preparePublicPlugin,
   compilePublicPluginTree,
 };

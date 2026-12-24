@@ -585,7 +585,6 @@ if (require.main === module) process.exit(main());
 module.exports = {
   DEFAULT_OUTPUT,
   DEFAULT_STACKS_OUTPUT,
-  DEFAULT_DIRECTORY_OUTPUT,
   PACKAGE_PATHS,
   buildCanonicalRuntimeMap,
   planStacksTree,

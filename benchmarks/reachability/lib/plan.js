@@ -83,4 +83,4 @@ function expandCells(armId, tree, tasks, n, extra = {}) {
 
 const countCells = (plan, n) => (plan.baselineTasks.length + plan.arms.reduce((s, a) => s + a.tasks.length, 0)) * n;
 
-module.exports = { planArms, selectSections, expandCells, countCells };
+module.exports = { planArms, expandCells, countCells };

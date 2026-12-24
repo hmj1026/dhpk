@@ -239,6 +239,6 @@ function liveLayer(host, { offline, probes, baselineEntries = [], inventoryNames
 }
 
 module.exports = {
-  SKILL_NAME, familyOf, skillIdentityOf, parseCodexSkillListing, parseClaudePluginListing,
-  codexLiveDuplicates, claudeLiveDuplicates, liveLayer, splitDuplicateGroups, classifyLiveGroups,
+  SKILL_NAME, familyOf, parseCodexSkillListing, parseClaudePluginListing,
+  codexLiveDuplicates, liveLayer, splitDuplicateGroups,
 };

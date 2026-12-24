@@ -159,4 +159,4 @@ function readSkillDirectories(root) {
   return entries.sort((a, b) => a.id.localeCompare(b.id, 'en'));
 }
 
-module.exports = { DISTRIBUTION_SCHEMA, BULK_KEYS,parseDistribution, readSkillDirectory, readSkillDirectories };
+module.exports = { DISTRIBUTION_SCHEMA, parseDistribution, readSkillDirectory, readSkillDirectories };

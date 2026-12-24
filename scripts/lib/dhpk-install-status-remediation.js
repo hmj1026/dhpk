@@ -301,5 +301,4 @@ module.exports = {
   REMEDIATION_BY_CODE,
   WARNING_ONLY_CODES,
   completeSurfaceRemediation,
-  docRef,
 };

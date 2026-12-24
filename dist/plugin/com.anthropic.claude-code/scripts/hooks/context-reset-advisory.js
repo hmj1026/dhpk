@@ -344,10 +344,7 @@ function main() {
 if (require.main === module) main();
 
 module.exports = {
-  ADVISORY_INTERVAL_TOKENS,
-  DEFAULT_THRESHOLD_TOKENS,
   MAX_TRANSCRIPT_READ_BYTES,
-  MAX_TRANSCRIPT_TAIL_BYTES,
   latestPromptUsage,
   processEvent,
 };

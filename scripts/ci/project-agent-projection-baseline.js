@@ -484,5 +484,4 @@ module.exports = {
   normalizeRuntimeRows,
   hostLabel,
   classifyCapability,
-  profileStableIds,
 };

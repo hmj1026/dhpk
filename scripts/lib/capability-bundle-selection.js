@@ -721,11 +721,8 @@ function bindSurfaceSelection({ selection, surface, supportedStableIds = null, e
 }
 
 module.exports = {
-  SELECTION_POLICY_VERSION,
   canonicalize,
   fingerprint,
-  profileCommandIds,
-  resolveModuleClosure,
   resolveCapabilitySelection,
   validateProfileDefinitions,
   bindSurfaceSelection,

@@ -166,4 +166,4 @@ function extractInvocationClass(content) {
   };
 }
 
-module.exports = { extract, findEmbeddedDelimiters, isEmpty, unquote, extractInvocationClass, extractMetadata, KNOWN_INVOCATION_CLASSES, KNOWN_METADATA_KEYS };
+module.exports = { extract, findEmbeddedDelimiters, isEmpty, unquote, extractInvocationClass, extractMetadata, KNOWN_INVOCATION_CLASSES };

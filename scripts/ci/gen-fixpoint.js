@@ -107,4 +107,4 @@ if (require.main === module) {
   process.exit(result.ok ? 0 : result.exitCode || 1);
 }
 
-module.exports = { GENERATORS, runFixpoint, diffPaths };
+module.exports = { GENERATORS, runFixpoint };

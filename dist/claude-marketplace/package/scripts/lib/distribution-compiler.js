@@ -508,5 +508,4 @@ module.exports = {
   materializeDistribution,
   verifyDistribution,
   inventoryEntries,
-  resolveSelectionIds,
 };

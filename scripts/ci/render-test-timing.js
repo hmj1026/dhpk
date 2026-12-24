@@ -148,10 +148,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  formatDuration,
-  formatSuiteEvidence,
   parseArgs,
   readTimingFile,
   summarizeTiming,
-  writeSummary,
 };

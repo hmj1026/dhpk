@@ -236,10 +236,8 @@ module.exports = {
   syncedOutputs,
   readSourceVersion,
   readDeclaredVersion,
-  renderSyncedManifest,
   syncedManifestDrift,
   writeSyncedManifest,
   undeclaredManifests,
-  listManifestFiles,
   renderOpenaiSubmissionManifest,
 };

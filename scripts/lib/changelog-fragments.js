@@ -184,7 +184,6 @@ function checkCoverage({ changedFiles, fragments, markers, releaseSectionAdded =
 
 module.exports = {
   CATEGORIES,
-  CATEGORY_RANK,
   readFragments,
   validateFragments,
   renderSection,

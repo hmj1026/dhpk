@@ -739,7 +739,6 @@ if (require.main === module) main();
 module.exports = {
   checkHelpClaimsAsync,
   validateRepoAsync,
-  MAX_ROOT_GUIDANCE_LINES,
   checkRootGuidance,
   checkGuidanceLinks,
   checkNoTrackedSuperpowers,
@@ -748,7 +747,5 @@ module.exports = {
   checkNumberedRuleReferences,
   checkSectionPointers,
   validateCommitMessage,
-  checkCommitRange,
-  collectAnchors,
   githubSlug,
 };

@@ -6,7 +6,6 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { redactSensitiveText } = require('./redaction');
 const {
-  DEFAULT_LIMITS,
   ReceiptJsonPrimitiveError,
   cloneBoundedJson,
   deepFreeze,
@@ -442,7 +441,6 @@ function validateGitBinding(root, sourceCommit, sourceTree, {
 }
 
 module.exports = {
-  DEFAULT_LIMITS,
   ReceiptJsonPrimitiveError,
   cloneBoundedJson,
   deepFreeze,
@@ -450,7 +448,6 @@ module.exports = {
   COMMIT,
   TREE,
   SAFE_ID,
-  FINGERPRINT,
   sha256,
   canonicalJson,
   isFingerprint,
