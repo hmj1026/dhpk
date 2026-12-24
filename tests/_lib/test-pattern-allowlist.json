@@ -35,6 +35,12 @@
       "reason": "asserts the copy scan finishes in under 15000 ms to catch super-linear growth; replace with a work-count assertion; #2107"
     }
   },
+  "codex-native-probe-timeout.test.js": {
+    "fixed-wait": {
+      "count": 1,
+      "reason": "codex stub that answers after 0.3 s, longer than the short probe budget, so a late answer is pinned as read; no wait in the test process; #2535"
+    }
+  },
   "command-shapes.test.js": {
     "wall-clock-bound": {
       "count": 1,
