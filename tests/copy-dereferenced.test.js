@@ -4,6 +4,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { copyDereferenced } = require('../scripts/lib/copy-dereferenced');
@@ -123,6 +124,61 @@ test('two links to one directory that are not nested are both copied', () => {
     for (const name of ['first', 'second']) {
       assert.strictEqual(fs.readFileSync(path.join(destination, name, 'data.txt'), 'utf8'), 'data\n');
     }
+  });
+});
+
+test('a special file is refused and named', () => {
+  for (const make of [
+    (target) => assert.strictEqual(spawnSync('mkfifo', [target]).status, 0, 'mkfifo'),
+    (target) => fs.symlinkSync('/dev/null', target),
+  ]) {
+    withTree(({ source, destination }) => {
+      const special = path.join(source, 'special');
+      make(special);
+
+      assert.throws(
+        () => copyDereferenced(source, destination),
+        (error) => /not a regular file/.test(error.message) && error.message.includes(special),
+      );
+    });
+  }
+});
+
+test('a destination inside the source is refused before anything is written', () => {
+  withTree(({ tmp, source }) => {
+    fs.writeFileSync(path.join(source, 'data.txt'), 'data\n');
+    const alias = path.join(tmp, 'alias');
+    fs.symlinkSync(source, alias, 'dir');
+
+    for (const destination of [source, path.join(source, 'out', 'deep'), path.join(alias, 'out')]) {
+      assert.throws(() => copyDereferenced(source, destination), /inside the source/);
+    }
+    assert.deepStrictEqual(fs.readdirSync(source), ['data.txt']);
+  });
+});
+
+test('a destination inside a linked directory of the source is refused', () => {
+  withTree(({ tmp, source }) => {
+    const shared = path.join(tmp, 'shared');
+    fs.mkdirSync(shared);
+    fs.symlinkSync(shared, path.join(source, 'link'), 'dir');
+
+    assert.throws(() => copyDereferenced(source, path.join(shared, 'out')), /inside the source/);
+    assert.deepStrictEqual(fs.readdirSync(path.join(shared, 'out')), []);
+  });
+});
+
+test('set-id and sticky bits are kept', () => {
+  withTree(({ source, destination }) => {
+    fs.mkdirSync(path.join(source, 'group'));
+    fs.chmodSync(path.join(source, 'group'), 0o2775);
+    fs.writeFileSync(path.join(source, 'tool'), 'x\n');
+    fs.chmodSync(path.join(source, 'tool'), 0o4755);
+
+    copyDereferenced(source, destination);
+
+    assert.strictEqual(fs.statSync(path.join(destination, 'group')).mode & 0o7777, 0o2775);
+    assert.strictEqual(fs.statSync(path.join(destination, 'tool')).mode & 0o7777, 0o4755);
   });
 });
 

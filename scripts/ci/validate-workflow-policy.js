@@ -12,9 +12,11 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const NODE_BASELINE = '26';
-// The ci.yml preflight job alone may also set up this version, to run the copy
-// tests where the Node behavior differs from the baseline.
+// The ci.yml preflight job alone may also set up this version, as the setup for
+// its last step: the copy tests, where the Node behavior differs from the baseline.
 const NODE_OLDEST_SUPPORTED = '24';
+const OLDEST_NODE_CONDITION = /^\s*if:\s*needs\.plan\.outputs\.mode == 'full'\s*$/;
+const OLDEST_NODE_STEP = /^\s*- name: Copy tests on the oldest supported Node\s*$/;
 const NODE_VERSION_FILE = '.nvmrc';
 // Every Linux job pins one explicit image so CI and Release never diverge and
 // a GitHub label migration (ubuntu-latest) is a reviewed change, not a surprise.
@@ -170,15 +172,24 @@ function stepBlocks(content) {
   });
 }
 
-function allowsOldestNode(file, content, line) {
+function isSetupNode(step) {
+  return step.lines.some((line) => /(?:-\s*)?uses:\s*actions\/setup-node@/.test(line));
+}
+
+function allowsOldestNode(file, content, setupStep) {
   if (path.basename(file) !== 'ci.yml') return false;
-  return jobBlocks(content).some((job) => (
-    job.name === 'preflight' && line >= job.line && line < job.line + job.lines.length
-  ));
+  const job = jobBlocks(content).find((candidate) => candidate.name === 'preflight');
+  if (!job) return false;
+  const steps = stepBlocks(job.lines.join('\n')).filter((step) => /^      - /.test(step.lines[0]));
+  const last = steps.map(isSetupNode).lastIndexOf(true);
+  if (last === -1 || job.line + steps[last].line - 1 !== setupStep.line) return false;
+  const following = steps.slice(last + 1);
+  return steps[last].lines.some((line) => OLDEST_NODE_CONDITION.test(line))
+    && following.length === 1 && OLDEST_NODE_STEP.test(following[0].lines[0]);
 }
 
 function validateNodeBaseline(root, file, content, errors) {
-  const setupSteps = stepBlocks(content).filter((step) => step.lines.some((line) => /(?:-\s*)?uses:\s*actions\/setup-node@/.test(line)));
+  const setupSteps = stepBlocks(content).filter(isSetupNode);
   for (const step of setupSteps) {
     const versions = step.lines
       .map((line, offset) => {
@@ -191,7 +202,7 @@ function validateNodeBaseline(root, file, content, errors) {
       continue;
     }
     for (const version of versions) {
-      if (version.value === NODE_OLDEST_SUPPORTED && allowsOldestNode(file, content, version.line)) continue;
+      if (version.value === NODE_OLDEST_SUPPORTED && allowsOldestNode(file, content, step)) continue;
       if (version.value !== NODE_BASELINE) {
         addError(errors, root, file, version.line, `CI Runtime Baseline must be Node ${NODE_BASELINE}; found '${version.value}'`);
       }

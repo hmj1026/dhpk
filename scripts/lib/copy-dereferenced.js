@@ -10,32 +10,50 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const MODE_BITS = 0o7777;
+
+function isWithin(candidate, directory) {
+  return candidate === directory || candidate.startsWith(path.join(directory, path.sep));
+}
+
+// The real path of a path whose last parts may not exist yet.
+function plannedRealPath(target) {
+  const resolved = path.resolve(target);
+  if (fs.existsSync(resolved)) return fs.realpathSync(resolved);
+  return path.join(plannedRealPath(path.dirname(resolved)), path.basename(resolved));
+}
+
 // openDirectories holds the real paths of the directories that the current
 // branch of the recursion is copying.
-function copyEntry(source, destination, openDirectories) {
+function copyEntry(source, destination, { realDestination, openDirectories }) {
   const stat = fs.statSync(source);
-  if (!stat.isDirectory()) {
-    fs.mkdirSync(path.dirname(destination), { recursive: true });
-    fs.copyFileSync(source, destination);
-    fs.chmodSync(destination, stat.mode & 0o777);
+  if (stat.isDirectory()) {
+    const real = fs.realpathSync(source);
+    if (openDirectories.some((open) => isWithin(open, real))) {
+      throw new Error(`symlink cycle: ${source} points to its own parent directory ${real}`);
+    }
+    if (isWithin(realDestination, real)) {
+      throw new Error(`cannot copy ${source}: the destination ${realDestination} is inside the source ${real}`);
+    }
+    const existed = fs.existsSync(destination);
+    fs.mkdirSync(destination, { recursive: true });
+    const context = { realDestination, openDirectories: [...openDirectories, real] };
+    for (const name of fs.readdirSync(source)) {
+      copyEntry(path.join(source, name), path.join(destination, name), context);
+    }
+    // After the children, so a read-only source directory can still be filled.
+    if (!existed) fs.chmodSync(destination, stat.mode & MODE_BITS);
     return;
   }
-  const real = fs.realpathSync(source);
-  const prefix = path.join(real, path.sep);
-  if (openDirectories.some((open) => open === real || open.startsWith(prefix))) {
-    throw new Error(`symlink cycle: ${source} points to its own parent directory ${real}`);
-  }
-  const existed = fs.existsSync(destination);
-  fs.mkdirSync(destination, { recursive: true });
-  for (const name of fs.readdirSync(source)) {
-    copyEntry(path.join(source, name), path.join(destination, name), [...openDirectories, real]);
-  }
-  // After the children, so a read-only source directory can still be filled.
-  if (!existed) fs.chmodSync(destination, stat.mode & 0o777);
+  // A FIFO would block the copy, and a socket or device has no content.
+  if (!stat.isFile()) throw new Error(`cannot copy ${source}: not a regular file or directory`);
+  fs.mkdirSync(path.dirname(destination), { recursive: true });
+  fs.copyFileSync(source, destination);
+  fs.chmodSync(destination, stat.mode & MODE_BITS);
 }
 
 function copyDereferenced(source, destination) {
-  copyEntry(source, destination, []);
+  copyEntry(source, destination, { realDestination: plannedRealPath(destination), openDirectories: [] });
 }
 
 module.exports = { copyDereferenced };

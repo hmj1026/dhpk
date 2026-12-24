@@ -164,13 +164,29 @@ test('every setup-node step must configure the Node 26 baseline', () => {
   assert.ok(result.errors.some((error) => /setup-node.*node-version/i.test(error)), result.errors.join('\n'));
 });
 
-test('only the ci.yml preflight job may also set up the oldest supported Node version', () => {
-  const oldest = genericWorkflow({ nodeVersion: "'24'" });
-  const preflight = oldest.replace('\n  build:\n', '\n  preflight:\n');
+test('only the copy tests setup at the end of ci.yml preflight may use the oldest supported Node', () => {
   const rejected = (result) => result.errors.filter((error) => /CI Runtime Baseline must be Node 26; found '24'/.test(error));
-  assert.deepStrictEqual(rejected(runInTemp({ 'ci.yml': preflight })), []);
+  const oldest = genericWorkflow({ nodeVersion: "'24'" });
+  const condition = "if: needs.plan.outputs.mode == 'full'\n        with:\n          node-version: '24'";
+  const copyStep = '      - name: Copy tests on the oldest supported Node\n';
+  assert.deepStrictEqual(rejected(realRepoResult()), []);
   assert.strictEqual(rejected(runInTemp({ 'ci.yml': oldest })).length, 1, 'another ci.yml job');
-  assert.strictEqual(rejected(runInTemp({ 'release.yml': preflight })).length, 1, 'another workflow');
+  assert.strictEqual(rejected(runInTemp({ 'release.yml': oldest.replace('\n  build:\n', '\n  preflight:\n') })).length, 1, 'another workflow');
+
+  for (const [label, from, to] of [
+    ['the light-mode setup', "mode == 'light'\n        with:\n          node-version: '26'", "mode == 'light'\n        with:\n          node-version: '24'"],
+    ['an earlier setup', '      - name: Validate workflow policy\n', "      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n        if: needs.plan.outputs.mode == 'full'\n        with:\n          node-version: '24'\n      - name: Validate workflow policy\n"],
+    ['another condition', condition, condition.replace("== 'full'", "!= 'light'")],
+    ['no condition', condition, condition.replace("if: needs.plan.outputs.mode == 'full'\n        ", '')],
+    ['a step after the copy tests', '\n  tests:\n', '\n      - run: node scripts/ci/validate-agents.js\n\n  tests:\n'],
+    ['a step before the copy tests', copyStep, `      - run: node scripts/ci/validate-agents.js\n${copyStep}`],
+  ]) {
+    const result = runWorkflowPolicy('ci.yml', (workflow) => {
+      assert.ok(workflow.includes(from), `${label}: fixture text`);
+      return workflow.replace(from, to);
+    });
+    assert.strictEqual(rejected(result).length, 1, `${label}: ${result.errors.join('\n')}`);
+  }
 });
 
 // CI and Release must run on the same Linux image: a tool present on one

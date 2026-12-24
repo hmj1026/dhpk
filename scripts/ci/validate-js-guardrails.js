@@ -45,8 +45,16 @@ const RUNNER_GH_CALL = /(?:^|[^\w$.])(?!if\b|for\b|while\b|switch\b|catch\b|retu
 const DOTTED_RUNNER_GH_CALL = /\.\s*(?:run|runner|exec|spawn|spawnSync|execFile|execFileSync)\s*\(\s*['"`]gh['"`]\s*,/;
 
 const COPY_MODULE = 'scripts/lib/copy-dereferenced.js';
-// A dereference key inside one copy statement, unless its value is literally false.
-const RAW_DEREFERENCE_COPY = /\bcp(?:Sync)?\s*\([^;]*?[{,]\s*['"]?dereference\b['"]?(?=\s*[:,}])(?!\s*:\s*false\b)/;
+const COPY_CALL = /\bcp(?:Sync)?\s*\(/g;
+// A dereference key in the arguments of a copy call, unless its value is literally false.
+const RAW_DEREFERENCE_KEY = /[{,]\s*(?:dereference\b|'dereference'|"dereference")(?=\s*[:,}])(?!\s*:\s*false\b)/;
+const OPENING_BRACKETS = '([{';
+const CLOSING_BRACKETS = ')]}';
+// A slash after one of these (or at the start) opens a regular expression.
+const BEFORE_REGEX = /(?:^|[(,=:[!&|?{};+\-*%<>~^])\s*$/;
+const COMMENT_AT = /\/\/[^\n]*|\/\*[\s\S]*?\*\//y;
+const STRING_AT = /'(?:\\[\s\S]|[^'\\\n])*'|"(?:\\[\s\S]|[^"\\\n])*"/y;
+const REGEX_AT = /\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/[a-z]*/y;
 
 const WRITE_APIS = [
   'writeFileSync', 'writeFile', 'appendFileSync', 'appendFile', 'mkdirSync', 'mkdtempSync',
@@ -161,9 +169,59 @@ function directGhErrors(relativePath, source) {
   return [];
 }
 
+function matchAt(pattern, source, index) {
+  pattern.lastIndex = index;
+  const match = pattern.exec(source);
+  return match ? match[0] : null;
+}
+
+// Index after the template literal that opens at `start`.
+function templateEnd(source, start) {
+  let index = start + 1;
+  while (index < source.length && source[index] !== '`') {
+    if (source.startsWith('${', index)) index = scanBrackets(source, index + 1).end;
+    else index += source[index] === '\\' ? 2 : 1;
+  }
+  return index + 1;
+}
+
+// Reads from the bracket at `start` to its partner. Returns the end index and
+// the code with comments and string contents removed.
+function scanBrackets(source, start) {
+  let code = '';
+  let depth = 0;
+  let index = start;
+  while (index < source.length) {
+    const char = source[index];
+    const comment = matchAt(COMMENT_AT, source, index);
+    const string = matchAt(STRING_AT, source, index);
+    const regex = !comment && char === '/' && BEFORE_REGEX.test(code) ? matchAt(REGEX_AT, source, index) : null;
+    if (comment) {
+      code += ' ';
+      index += comment.length;
+    } else if (string) {
+      code += string.slice(1, -1) === 'dereference' ? string : "''";
+      index += string.length;
+    } else if (regex || char === '`') {
+      code += "''";
+      index = regex ? index + regex.length : templateEnd(source, index);
+    } else {
+      code += char;
+      index += 1;
+      if (OPENING_BRACKETS.includes(char)) depth += 1;
+      if (CLOSING_BRACKETS.includes(char)) depth -= 1;
+      if (depth === 0) break;
+    }
+  }
+  return { code, end: index };
+}
+
 function rawDereferenceErrors(relativePath, source) {
   const code = source.replace(BLOCK_COMMENT, '').replace(LINE_COMMENT, '');
-  if (!RAW_DEREFERENCE_COPY.test(code)) return [];
+  const raw = [...code.matchAll(COPY_CALL)].some((call) => (
+    RAW_DEREFERENCE_KEY.test(scanBrackets(code, call.index + call[0].length - 1).code)
+  ));
+  if (!raw) return [];
   return [`${relativePath}: copies with the raw dereference option; use copyDereferenced from ${COPY_MODULE}`];
 }
 
