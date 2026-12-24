@@ -27,6 +27,7 @@ const {
   AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, CURSOR_LOCAL_PACKAGES, completeSurfaceRemediation,
 } = require('./dhpk-install-status-remediation');
 const { REASON_CODE, RETIRED_PACKAGES, retiredRoute, leftoverReceiptRemediation } = require('./retired-install-routes');
+const { readSharedProjection, sharedProjectionDiagnostics } = require('./shared-projection-status');
 const { inspectClaudeSkillsAliasTracking } = require('./claude-skills-alias');
 const { agyPathMatchers, loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
 const {
@@ -1119,7 +1120,7 @@ function cursorCacheDrift(home, sourceVersion) {
   });
 }
 
-function inspectCursorSurface({ projectRoot, home, sourceVersion, sourceCommitSha, env }) {
+function inspectCursorSurface({ projectRoot, home, sourceVersion, sourceCommitSha, env, projection }) {
   const surface = 'cursor';
   const diagnostics = [];
   const effectivePaths = ['dhpk-agent', 'dhpk-cursor'].flatMap((name) => scanDirectoryLinks(
@@ -1170,11 +1171,14 @@ function inspectCursorSurface({ projectRoot, home, sourceVersion, sourceCommitSh
     diagnostics.push(retiredPackageDiagnostic(surface, retiredDirectories));
   }
 
+  const installed = userInstalled || caches.length > 0;
+  diagnostics.push(...sharedProjectionDiagnostics(projection, surface, installed));
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
   const driftDiagnostics = diagnostics.filter((d) => d.severity === 'drift');
-  const installed = userInstalled || caches.length > 0;
-  // Drift that the Cursor UI or the user's own packages own is not a stale install.
-  const isHostOwned = (d) => d.scope === 'user' && (d.code === 'CACHE_DRIFT' || 'packageName' in d || 'retiredPackages' in d);
+  // Drift that the Cursor UI or the user's own packages own is not a stale install,
+  // and neither is a shared projection beside a package.
+  const isHostOwned = (d) => d.code === 'PROJECTION_BESIDE_NATIVE'
+    || (d.scope === 'user' && (d.code === 'CACHE_DRIFT' || 'packageName' in d || 'retiredPackages' in d));
   const onlyHostOwnedDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
     && userInstalled && driftDiagnostics.length > 0 && driftDiagnostics.every(isHostOwned);
   let state = installed ? 'CURRENT' : 'ABSENT';
@@ -1316,6 +1320,7 @@ function inspectCodexNativeSurface({
   env,
   spawn,
   discovery,
+  projection,
 }) {
   const diagnostics = [];
   const effectivePaths = [];
@@ -1468,6 +1473,8 @@ function inspectCodexNativeSurface({
     diagnostics.push(leftover);
     remediation.push(...leftover.remediation);
   }
+  // A disabled plugin delivers nothing: the projection is then the only delivery.
+  diagnostics.push(...sharedProjectionDiagnostics(projection, 'codex-native', installed && cliStatus !== 'DISABLED'));
 
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
   const hasDrift = diagnostics.some((d) => d.severity === 'drift');
@@ -1565,7 +1572,7 @@ function inspectAgentPluginSurface({ home, sourceVersion, sourceCommitSha }) {
   };
 }
 
-function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
+function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha, projection }) {
   const diagnostics = [];
   const effectivePaths = [];
   const contract = loadAgyPathContract(root);
@@ -1588,6 +1595,7 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
   const found = agyTargetDiagnostic(existing, sourceVersion);
   if (found) diagnostics.push(found);
   const installed = existing.length > 0;
+  diagnostics.push(...sharedProjectionDiagnostics(projection, 'agy-plugin', installed));
   const installedVersion = existing.length === 1 ? agyInstalledVersion(existing[0]) : null;
   const classification = existing.length > 1 ? 'AMBIGUOUS_TARGETS' : (existing[0]?.classification || 'ABSENT');
 
@@ -1774,11 +1782,12 @@ function inspectStatus({
     })
     : null;
 
+  const projection = readSharedProjection(projectRoot, root);
   const surfaces = {};
   for (const surface of selectedSurfaces) {
     if (surface === 'cursor') {
       surfaces.cursor = inspectCursorSurface({
-        projectRoot, home, sourceVersion, sourceCommitSha, env,
+        projectRoot, home, sourceVersion, sourceCommitSha, env, projection,
       });
     } else if (surface === 'claude') {
       surfaces.claude = inspectClaudeSurface({
@@ -1806,6 +1815,7 @@ function inspectStatus({
         env,
         spawn,
         discovery: discoveryReport?.hosts?.codex || null,
+        projection,
       });
     } else if (surface === 'agent-plugin') {
       surfaces['agent-plugin'] = inspectAgentPluginSurface({
@@ -1819,6 +1829,7 @@ function inspectStatus({
         root,
         sourceVersion,
         sourceCommitSha,
+        projection,
       });
     } else {
       continue;

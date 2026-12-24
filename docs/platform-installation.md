@@ -378,6 +378,14 @@ directory without a question.
 `RETIRED_ROUTE`. It does not read the content of the receipt. It reports retired
 Cursor packages and a custom AGY install as `RETIRED_ROUTE` too.
 
+The uninstalls of the old release do not remove the shared projection. If the
+receipt `.agents/.dhpk-installed.json` stays after the Host uninstalls, run this
+with a checkout of this release:
+`node <checkout>/scripts/ci/gen-agents-skills.js --project-root <dir> --uninstall`.
+It removes the projection for every Host in the receipt. Links in
+`.claude/skills/` which dhpk does not own can be left dangling; remove them by
+hand.
+
 `codex-sync` is no surface of `dhpk-install`: its actions and `--recover` end with
 exit status 64. `cursor` keeps only `status`; its other actions end with
 `RETIRED_ROUTE` and exit status 2.
@@ -679,7 +687,8 @@ native route.
   diagnostics, exit `1` means drift diagnostics exist (`VERSION_DRIFT`,
   `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH`, `CACHE_DRIFT`,
   `DUPLICATE_DISCOVERY`, `BROKEN_LINK`, `LEGACY_MIGRATED_LINK`,
-  `ASSET_RECEIPT_STALE`, `VERSION_PIN_MISMATCH`), and exit `2` means blocked
+  `ASSET_RECEIPT_STALE`, `VERSION_PIN_MISMATCH`,
+  `PROJECTION_BESIDE_NATIVE`), and exit `2` means blocked
   diagnostics exist (boundary blockers, failed probes, invalid registries or
   receipts, `AMBIGUOUS_TARGETS`).
 - **Claude duplicate remediation**: a Claude `DUPLICATE_DISCOVERY` names the
@@ -724,6 +733,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH` | Compare the raw evidence in the report (see [status](#dhpk-install-status)), then re-run status |
 | `SURFACE_STALE` | Not reported: every route that had it is retired |
 | `RETIRED_ROUTE` (`codex-native`, `cursor` project scope) | A leftover project sync receipt. This release cannot uninstall it. Use [the last release with the uninstall](#last-release-with-uninstall), then the native steps of the Host |
+| `PROJECTION_BESIDE_NATIVE` (`codex-native`, `cursor`, `agy-plugin`) | The shared projection and the native package both deliver dhpk to the Host. `node <checkout>/scripts/ci/gen-agents-skills.js --project-root <dir> --uninstall` removes the projection for every Host in the receipt. For unreadable bindings, see [Recover receipt-owned shared skills](#recover-receipt-owned-shared-skills) |
 | `DUPLICATE_DISCOVERY` | Claude: the entries described under "Claude duplicate remediation"; Codex (`codex-native`): `check-duplicate-discovery.js --host codex` ([Check for duplicate Codex discovery](#check-for-duplicate-codex-discovery)) and keep one activation path. The Claude entries link [Duplicate Discovery](#duplicate-discovery-diagnostics) |
 | `CLAUDE_TEXT_PROBE_FAILED`, `CLAUDE_JSON_PROBE_FAILED`, `CLAUDE_JSON_PROBE_UNPARSEABLE` | Run `claude plugin list` or `claude plugin list --json` from the project directory to see the error; `--offline` skips live probes |
 | `CODEX_PROBE_FAILED`, `CODEX_PROBE_UNPARSEABLE` | Run `codex plugin list --json --marketplace dhpk` or `codex debug prompt-input` from the project directory to see the error |
