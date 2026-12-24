@@ -430,6 +430,18 @@ function upgradeStatus(diagnostics) {
   };
 }
 
+test('testBuildUpgradePlan_CacheDriftNotice_IsAnExpectedNoticeAndPlansNoChange', () => {
+  const status = upgradeStatus([
+    statusDiagnostic('cursor', 'CACHE_DRIFT', [remediation('manual-inspection', 'Use the Cursor UI.')], 'notice'),
+  ]);
+  const statusReport = { ...status, summary: { verdict: 'CURRENT' } };
+
+  assert.deepStrictEqual(buildUpgradePlan(statusReport), { verdict: 'READY', steps: [], blockers: [] });
+  const { classified } = consumerVerifyReport(statusReport);
+  assert.deepStrictEqual(classified.upgradeRequired, []);
+  assert.deepStrictEqual(classified.expectedNotices.map(({ code }) => code), ['CACHE_DRIFT']);
+});
+
 test('testBuildUpgradePlan_UnorderedStatus_EmitsSerializedUpdatesThenHostSteps', () => {
   const agyHint = 'Build with bin/dhpk distribution build agy-plugin first.';
   const claudeRecheck = remediation('manual-inspection', 'Check the result.', {

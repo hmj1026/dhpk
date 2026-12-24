@@ -55,6 +55,25 @@ test('update --all --yes keeps the stale Cursor cache host-owned', () => {
   assert.ok(fs.existsSync(stale), stale);
 });
 
+test('update --all prints the stale cache step and ignores the cache otherwise', () => {
+  for (const userPackage of [true, false]) {
+    const env = setup(`cursor-cache-only-${userPackage}`);
+    if (userPackage) installCursorUser(env);
+    const without = updateAll(env, { mode: '--yes' });
+    writeStaleCursorCache(env);
+
+    const report = updateAll(env, { mode: '--yes' });
+    const row = report.rows.find((item) => item.surface === 'cursor');
+
+    assert.strictEqual(report.exitCode, without.exitCode, JSON.stringify(report.rows));
+    assert.deepStrictEqual(report.reasonCodes, without.reasonCodes);
+    assert.match(cursorActions(report), /Plugins\/Marketplace UI/);
+    assert.strictEqual(report.skipped.includes('cursor'), !userPackage);
+    if (userPackage) assert.deepStrictEqual([row.result, row.reasonCode], ['HOST_OWNED', null], JSON.stringify(row));
+    else assert.strictEqual(row, undefined);
+  }
+});
+
 // The retired user-level Cursor packages (ADR-0045).
 function installStaleCursorPackages(env) {
   const local = path.join(env.home, '.cursor', 'plugins', 'local');

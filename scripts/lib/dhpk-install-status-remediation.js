@@ -1,7 +1,8 @@
 'use strict';
 
 // Remediation contract for `dhpk-install status` (#1620). Every drift or
-// blocked diagnostic must leave its surface with at least one remediation
+// blocked diagnostic, and the `cursor` `CACHE_DRIFT` notice, must leave its
+// surface with at least one remediation
 // entry that names a next step: a command that works today or a documentation
 // section. Entries reuse the plan-boundary shape (kind, summary, command).
 //
@@ -57,17 +58,6 @@ const WARNING_ONLY_CODES = Object.freeze([
 ]);
 
 const CLAUDE_HOST_UPDATE = 'In Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`.';
-
-// CACHE_DRIFT owner per status surface. `host-ui` means the host owns the
-// cache and only its UI can refresh it. `update-route` uses the surface's
-// VERSION_DRIFT route. A name missing from this table behaves as `update-route`.
-const CACHE_OWNER_BY_SURFACE = Object.freeze({
-  claude: 'update-route',
-  'codex-native': 'update-route',
-  'agent-plugin': 'update-route',
-  cursor: 'host-ui',
-  'agy-plugin': 'update-route',
-});
 
 // The user-level Cursor packages that status reads at
 // `~/.cursor/plugins/local/<name>`. `dhpk` is the native package, a copy of
@@ -152,9 +142,7 @@ function cursorMarketplaceCacheDrift(diag, ctx) {
 }
 
 function cacheDrift(diag, ctx) {
-  if (CACHE_OWNER_BY_SURFACE[ctx.surfaceName] === 'host-ui') {
-    return cursorMarketplaceCacheDrift(diag, ctx);
-  }
+  if (ctx.surfaceName === 'cursor') return cursorMarketplaceCacheDrift(diag, ctx);
   return surfaceUpdateOrDoc(diag, ctx);
 }
 
@@ -268,7 +256,9 @@ function generatedFor(diag, ctx) {
 }
 
 function needsRemediation(diag) {
-  return diag.severity === 'drift' || diag.severity === 'blocked';
+  if (diag.severity === 'drift' || diag.severity === 'blocked') return true;
+  // Only `cursor` reports this notice; its step is in the Cursor UI.
+  return diag.severity === 'notice' && diag.code === 'CACHE_DRIFT';
 }
 
 /**
@@ -293,7 +283,6 @@ function completeSurfaceRemediation(report, { projectRoot, root, env }) {
 
 module.exports = {
   AGY_BLOCKED_CLASSIFICATIONS,
-  CACHE_OWNER_BY_SURFACE,
   CURSOR_LOCAL_PACKAGES,
   cursorPackageAction,
   DOC_SECTIONS,

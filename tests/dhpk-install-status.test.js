@@ -550,6 +550,7 @@ test('cursor status reports hash-cache drift warnings and codex-native reports p
   const report = parseJson(res, 'cursor and codex-native');
   const cursorDrift = report.surfaces.cursor.diagnostics.find((d) => d.code === 'CACHE_DRIFT');
   assert.ok(cursorDrift, 'expected CACHE_DRIFT on cursor');
+  assert.strictEqual(cursorDrift.severity, 'notice');
   assert.match(cursorDrift.message, /cache=0\.0\.1/);
   assert.match(cursorDrift.message, /Cursor loads this stale cached marketplace copy, which can cause duplicate skills with mismatched content/);
   const cursorText = report.surfaces.cursor.remediation.map((entry) => `${entry.summary}\n${entry.command || ''}`).join('\n');
@@ -575,6 +576,35 @@ function cursorStatus(env, project = env.project, extra = []) {
     binDir: env.binDir,
   });
 }
+
+test('a stale Cursor marketplace cache alone is a notice that status --strict accepts', () => {
+  for (const { userVersion, state, exit } of [
+    { userVersion: null, state: 'ABSENT', exit: 0 },
+    { userVersion: SOURCE_VERSION, state: 'CURRENT', exit: 0 },
+    { userVersion: '0.0.2', state: 'DRIFT', exit: 1 },
+  ]) {
+    const env = setupCleanEnv(`cursor-cache-notice-${state}`);
+    cursorCacheFile(env.home, 'stalehash', { name: 'dhpk', version: '0.0.1' });
+    if (userVersion) {
+      writeJson(path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk', '.cursor-plugin', 'plugin.json'), { name: 'dhpk', version: userVersion });
+    }
+    const res = cursorStatus(env, env.project, ['--offline', '--strict']);
+    assert.strictEqual(res.status, exit, `${state}: ${res.stderr}\n${res.stdout}`);
+    const surface = parseJson(res, state).surfaces.cursor;
+    assert.strictEqual(surface.state, state, JSON.stringify(surface.diagnostics));
+    assert.strictEqual(surface.installed, Boolean(userVersion), state);
+    const notice = surface.diagnostics.find((d) => d.code === 'CACHE_DRIFT');
+    assert.strictEqual(notice.severity, 'notice');
+    assert.ok(notice.remediation.some((entry) => /Plugins\/Marketplace UI/.test(entry.summary)), JSON.stringify(notice));
+
+    const text = runInstallCli(['cursor', 'status', '--project-root', env.project, '--offline', '--strict'], {
+      home: env.home, codexHome: env.codexHome, binDir: env.binDir,
+    });
+    assert.strictEqual(text.status, exit, `${state}: ${text.stderr}\n${text.stdout}`);
+    assert.match(text.stdout, /\[CACHE_DRIFT\] \(notice\)/);
+    assert.match(text.stdout, /Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins\/Marketplace UI/);
+  }
+});
 
 test('cursor status emits no CACHE_DRIFT when the marketplace cache is absent', () => {
   const env = setupCleanEnv('cursor-cache-absent');
@@ -621,7 +651,7 @@ test('cursor CACHE_DRIFT stays read-only when Cursor is unavailable or status is
   }
 });
 
-test('cursor status treats an untrusted cache version as drift and shell-quotes the project root', () => {
+test('cursor status reports an untrusted cache version and shell-quotes the project root', () => {
   const env = setupCleanEnv('cursor-cache-untrusted');
   const project = path.join(env.root, "proj'ect");
   fs.mkdirSync(path.join(project, '.git'), { recursive: true });
@@ -1020,6 +1050,16 @@ test('a projection with no installed package is a notice that changes no state',
     assert.deepStrictEqual(found.map((d) => [d.code, d.severity]), [['PROJECTION_PRESENT', 'notice']], surface);
     assert.strictEqual(report.surfaces[surface].state, 'ABSENT', surface);
   }
+});
+
+test('a stale marketplace cache does not make Cursor an installed package beside a projection', () => {
+  const env = setupCleanEnv('projection-stale-cache');
+  cursorCacheFile(env.home, 'stalehash', { name: 'dhpk', version: '0.0.1' });
+  writeProjectionReceipt(env.project, ['cursor']);
+  const { exit, report } = projectionStatus(env);
+  assert.strictEqual(exit, 0, JSON.stringify(report.diagnostics));
+  assert.deepStrictEqual(projectionFindings(report, 'cursor').map((d) => [d.code, d.severity]), [['PROJECTION_PRESENT', 'notice']]);
+  assert.strictEqual(report.surfaces.cursor.state, 'ABSENT');
 });
 
 test('no receipt, or no binding for the Host, gives no projection diagnostic', () => {

@@ -24,7 +24,7 @@ const {
 const planBoundary = require('./plan-boundary-envelope');
 const { ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const {
-  AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, CURSOR_LOCAL_PACKAGES, completeSurfaceRemediation,
+  AGY_BLOCKED_CLASSIFICATIONS, CURSOR_LOCAL_PACKAGES, completeSurfaceRemediation,
 } = require('./dhpk-install-status-remediation');
 const { REASON_CODE, RETIRED_PACKAGES, retiredRoute, leftoverReceiptRemediation } = require('./retired-install-routes');
 const { readSharedProjection, sharedProjectionDiagnostics } = require('./shared-projection-status');
@@ -1136,7 +1136,7 @@ function inspectCursorSurface({ projectRoot, home, sourceVersion, sourceCommitSh
       surface,
       scope: 'user',
       code: 'CACHE_DRIFT',
-      severity: 'drift',
+      severity: 'notice',
       message: `Cursor marketplace hash cache drift at ${warning.path} (cache=${warning.cache_version}, expected=${warning.ssot_versions.join(',')}). Cursor loads this stale cached marketplace copy, which can cause duplicate skills with mismatched content.`,
       affectedPaths: [warning.path],
     });
@@ -1172,25 +1172,23 @@ function inspectCursorSurface({ projectRoot, home, sourceVersion, sourceCommitSh
     diagnostics.push(retiredPackageDiagnostic(surface, retiredDirectories));
   }
 
-  const installed = userInstalled || caches.length > 0;
-  diagnostics.push(...sharedProjectionDiagnostics(projection, surface, installed));
+  diagnostics.push(...sharedProjectionDiagnostics(projection, surface, userInstalled));
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
   const driftDiagnostics = diagnostics.filter((d) => d.severity === 'drift');
-  // Drift that the Cursor UI or the user's own packages own is not a stale install,
+  // Drift that the user's own packages own is not a stale install,
   // and neither is a shared projection beside a package.
   const isHostOwned = (d) => d.code === 'PROJECTION_BESIDE_NATIVE'
-    || (d.scope === 'user' && (d.code === 'CACHE_DRIFT' || 'packageName' in d || 'retiredPackages' in d));
-  const onlyHostOwnedDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
-    && userInstalled && driftDiagnostics.length > 0 && driftDiagnostics.every(isHostOwned);
-  let state = installed ? 'CURRENT' : 'ABSENT';
+    || (d.scope === 'user' && ('packageName' in d || 'retiredPackages' in d));
+  const onlyHostOwnedDrift = userInstalled && driftDiagnostics.length > 0 && driftDiagnostics.every(isHostOwned);
+  let state = userInstalled ? 'CURRENT' : 'ABSENT';
   if (driftDiagnostics.length > 0) state = onlyHostOwnedDrift ? 'DRIFT' : 'STALE';
   if (hasBlocked) state = 'BLOCKED';
 
   return {
     surface,
     state,
-    installed,
-    enabled: installed ? true : null,
+    installed: userInstalled,
+    enabled: userInstalled ? true : null,
     source: { version: sourceVersion, commitSha: sourceCommitSha },
     scopes: {
       project: { installed: false, installedVersion: null, resolvedPath: null },
@@ -1979,6 +1977,10 @@ function formatStatusReport(report) {
         }
       } else {
         lines.push(`    [${diag.code}] (${diag.severity}) ${diag.message}`);
+        // A notice with a step prints it: no other line of the text output does.
+        for (const entry of diag.severity === 'notice' ? diag.remediation || [] : []) {
+          lines.push(`      ${entry.summary}${entry.command ? ` \`${entry.command}\`` : ''}`);
+        }
       }
     }
   }

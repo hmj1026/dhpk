@@ -20,7 +20,7 @@ const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
 const {
-  AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorPackageAction,
+  AGY_BLOCKED_CLASSIFICATIONS, cursorPackageAction,
 } = require('./dhpk-install-status-remediation');
 const { updateClaudeSurface, staleCopyBlocker } = require('./dhpk-install-claude-update');
 
@@ -788,17 +788,13 @@ function nativeAgyOutcome(surfaceReport) {
 
 function hostOwnedOutcome(surface, surfaceReport, hostActions) {
   if (surface === 'cursor') {
-    const cacheDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
-      && (surfaceReport.diagnostics || []).some((item) => item && item.code === 'CACHE_DRIFT');
-    const actions = cacheDrift ? [CURSOR_CACHE_ACTION] : [];
-    const packageActions = (surfaceReport.diagnostics || [])
+    const actions = (surfaceReport.diagnostics || [])
       .filter((item) => item && item.packageName)
       .map(() => cursorPackageAction());
-    actions.push(...packageActions);
     hostActions.push(...actions.map((action) => ({ surface: 'cursor', action })));
     return retiredPackageOutcome(surfaceReport) || {
       result: 'HOST_OWNED',
-      reasonCode: cacheDrift ? 'CACHE_DRIFT' : (packageActions.length > 0 ? 'VERSION_DRIFT' : null),
+      reasonCode: actions.length > 0 ? 'VERSION_DRIFT' : null,
       reason: actions.join(' ') || 'Cursor user-scope packages are host-owned',
     };
   }
@@ -856,6 +852,10 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
 
   for (const surface of ALL_SURFACES) {
     const surfaceReport = before.surfaces[surface];
+    // A stale Cursor cache is information: it gives no row, result or reason.
+    if (surface === 'cursor' && surfaceReport?.diagnostics.some((item) => item.code === 'CACHE_DRIFT')) {
+      hostActions.push({ surface, action: CURSOR_CACHE_ACTION });
+    }
     if (!surfaceReport?.installed && !retiredPackageOutcome(surfaceReport)) {
       skipped.push(surface);
       continue;
