@@ -25,7 +25,6 @@ function createWorkspace() {
   const children = new Set();
   return {
     dir,
-    links,
     children,
     directory(...parts) {
       const target = path.join(dir, ...parts);

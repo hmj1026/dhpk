@@ -48,6 +48,11 @@ async function install(ctx, commands, env) {
   return result('install', true);
 }
 
+// The skills that a model may select; explicit-only ones are not listed.
+function implicitSkillNames(plugin) {
+  return names.packageSkills(plugin).filter((skill) => !skill.explicit).map((skill) => skill.name);
+}
+
 async function runCodex(ctx) {
   const codexHome = ctx.workspace.directory('codex-home');
   const env = { ...ctx.env, CODEX_HOME: codexHome };
@@ -111,7 +116,7 @@ function cursorChecks(expected, agents, runs) {
 
 async function runCursor(ctx) {
   const agents = names.markdownNames(path.join(ctx.plugin, 'com.cursor', 'agents'));
-  const skills = names.packageSkills(ctx.plugin).filter((skill) => !skill.explicit).map((skill) => skill.name);
+  const skills = implicitSkillNames(ctx.plugin);
   const runs = await cursorSessions(ctx, agents);
   const installed = result('install', true);
   if (runs.some((list) => !list)) return [installed, result('session', false)];
@@ -126,7 +131,7 @@ async function runAgy(ctx) {
   ctx.workspace.linkLogin(ctx.login, path.join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'));
   const listed = await listSession(ctx, ['--mode', 'plan', '--no-server', '--print', names.PROMPT], env);
   if (!listed) return [installed, result('session', false)];
-  const skills = names.packageSkills(ctx.plugin).filter((skill) => !skill.explicit).map((skill) => skill.name);
+  const skills = implicitSkillNames(ctx.plugin);
   const agents = names.markdownNames(path.join(ctx.plugin, 'agents'));
   const bareListed = listed.map(names.bare);
   return [installed, present('skills-listed', skills, bareListed), present('agents-listed', agents, bareListed), invented(listed)];

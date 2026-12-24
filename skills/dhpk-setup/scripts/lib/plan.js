@@ -151,8 +151,9 @@ function applyInstall({ codexDir, scope, version, desired, receipt, plan }) {
 
 function applyUninstall({ codexDir, receipt, plan }) {
   const record = { ...receipt, files: { ...receipt.files }, pending: { ...receipt.pending } };
-  removeFiles(codexDir, record, [...plan.remove, ...plan.gone]);
-  store.pruneEmptyDirectories(codexDir, [...plan.remove, ...plan.gone]);
+  const dropped = [...plan.remove, ...plan.gone];
+  removeFiles(codexDir, record, dropped);
+  store.pruneEmptyDirectories(codexDir, dropped);
   if (Object.keys(record.files).length || Object.keys(record.pending).length) saveReceipt(codexDir, record);
   else store.deleteReceipt(codexDir);
 }

@@ -617,7 +617,7 @@
       "sourcePath": "skills/dhpk-setup/scripts/lib/plan.js",
       "destination": "skills/dhpk-setup/scripts/lib/plan.js",
       "kind": "entry",
-      "sha256": "41d6bc31751291c26ef546a7e46ba8d646409ed2fecf641fa3f6336270b452cd"
+      "sha256": "cfce85ba1e4a63fb1f5b8502a9a85259fcdf9209aaf1d2a62a6414793c65971f"
     },
     {
       "skillId": "dhpk-setup",
