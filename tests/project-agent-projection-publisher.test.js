@@ -823,6 +823,29 @@ const noBackups = (projectRoot) => !fs.readdirSync(path.join(projectRoot, '.agen
     assert.strictEqual(fs.readFileSync(foreignFile, 'utf8'), '# User-owned content\n');
   });
 
+  scenario('direct uninstall removes an install whose Host link was deleted by hand', (ctx) => {
+    ctx.sample();
+    ctx.mat();
+    fs.unlinkSync(ctx.p('.cursor/skills/dhpk-sample'));
+    const removed = ctx.uninstall();
+    assert.strictEqual(removed.ok, true, JSON.stringify(removed));
+    assert.strictEqual(fs.existsSync(ctx.p(SAMPLE_SKILL)), false);
+    assert.strictEqual(fs.existsSync(ctx.receiptPath), false);
+  });
+
+  scenario('direct uninstall refuses a replaced Host link and keeps every file', (ctx) => {
+    ctx.sample();
+    ctx.mat();
+    const link = ctx.p('.cursor/skills/dhpk-sample');
+    fs.unlinkSync(link);
+    fs.symlinkSync('../../elsewhere', link);
+    const removed = ctx.uninstall();
+    assert.strictEqual(removed.code, 'MANAGED_CONTENT_CHANGED', JSON.stringify(removed));
+    assert.strictEqual(fs.readlinkSync(link), '../../elsewhere');
+    assert.ok(exists(ctx.projectRoot, SAMPLE_SKILL));
+    assert.ok(fs.existsSync(ctx.receiptPath));
+  });
+
   // Rewrites the Claude discovery receipt to the old portable-root shape (the defect the repair targets).
   function legacyClaudeReceipt(ctx, { relink = true } = {}) {
     const receipt = ctx.readReceipt();

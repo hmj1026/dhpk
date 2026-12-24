@@ -216,6 +216,8 @@ function createInstallerReconciliation({
   // Quarantine the receipt into the run's backups (kept as evidence).
   function archiveReceiptForUninstall(expectedFingerprint = null) {
     ensureManifestSafe();
+    // A Host directory that was deleted by hand holds no receipt.
+    if (!lstatOrNull(CODEX_ROOT)) return null;
     const root = openRelativeDirectory('', { create: false });
     const receiptName = path.basename(MANIFEST);
     if (!fdEntryExists(root, receiptName)) return null;
@@ -448,6 +450,26 @@ function createInstallerReconciliation({
     return null;
   }
 
+  // Says what happened to an old shared receipt; null when there was none.
+  function printLedgerRelease(release) {
+    if (!release) return;
+    if (release.nextSurface) {
+      print(`[install-codex-skills] ${SHARED_LEDGER} is still used by ${release.nextSurface}; next run: dhpk-install ${release.nextSurface} uninstall --project-root ${planBoundary.shellWord(PROJECT_ROOT)}`);
+      return;
+    }
+    const sharedDirs = ['.agents/skills', '.cursor/skills'].filter((dir) => lexists(path.join(PROJECT_ROOT, dir)));
+    const dirsText = sharedDirs.length ? sharedDirs.join(' and ') : '.agents/skills';
+    print(`[install-codex-skills] ${SHARED_LEDGER} archived to ${DEST_REL}/${BACKUP_DIR}/${session.BACKUP_RUN}/shared-receipt.json; move ${dirsText} outside the project before reinstalling (or restore shared-receipt.json to upgrade through 0.69.x)`);
+  }
+
+  // Without a Host receipt, an old shared receipt is released here.
+  function uninstallSharedState() {
+    const ledger = lexists(MANIFEST) ? null : readUnmarkedLedger();
+    if (ledger) return guarded(() => ({ nextSurface: releaseUnmarkedLedger(ledger) }), 'uninstall failed');
+    if (sharedProjectionHost()) uninstallSharedProjection();
+    return null;
+  }
+
   // Uninstall over a receipt this installer cannot interpret: release every
   // entry, quarantine the receipt, touch no destination, exit 0.
   function releaseUnmarkedReceiptForUninstall(receipt) {
@@ -461,8 +483,7 @@ function createInstallerReconciliation({
     }
     const orphanedRecords = receipt.orphaned_entries;
     if (isDict(orphanedRecords)) released.push(...Object.keys(orphanedRecords));
-    let nextSurface = null;
-    let archivedLedger = false;
+    let release = null;
     try {
       const root = openRelativeDirectory('', { create: false });
       const receiptFingerprint = fingerprintFdEntry(root, path.basename(MANIFEST));
@@ -471,10 +492,8 @@ function createInstallerReconciliation({
       }
       beginTransaction();
       const ledger = readUnmarkedLedger();
-      if (ledger) {
-        nextSurface = releaseUnmarkedLedger(ledger);
-        archivedLedger = !nextSurface;
-      } else if (sharedProjectionHost()) uninstallSharedProjection();
+      if (ledger) release = { nextSurface: releaseUnmarkedLedger(ledger) };
+      else if (sharedProjectionHost()) uninstallSharedProjection();
       archiveReceiptForUninstall(receiptFingerprint);
       commitTransaction();
     } catch (error) {
@@ -483,12 +502,7 @@ function createInstallerReconciliation({
     }
     for (const relative of pySorted(new Set(released))) print(`[install-codex-skills] released: ${relative} (removed from the receipt; its files stay in place)`);
     print('[install-codex-skills] receipt removed; the files of released entries stay in place');
-    if (archivedLedger) {
-      const sharedDirs = ['.agents/skills', '.cursor/skills'].filter((dir) => lexists(path.join(PROJECT_ROOT, dir)));
-      const dirsText = sharedDirs.length ? sharedDirs.join(' and ') : '.agents/skills';
-      print(`[install-codex-skills] ${SHARED_LEDGER} archived to ${DEST_REL}/${BACKUP_DIR}/${session.BACKUP_RUN}/shared-receipt.json; move ${dirsText} outside the project before reinstalling (or restore shared-receipt.json to upgrade through 0.69.x)`);
-    }
-    if (nextSurface) print(`[install-codex-skills] ${SHARED_LEDGER} is still used by ${nextSurface}; next run: dhpk-install ${nextSurface} uninstall --project-root ${planBoundary.shellWord(PROJECT_ROOT)}`);
+    printLedgerRelease(release);
     exit(0);
   }
 
@@ -619,15 +633,16 @@ function createInstallerReconciliation({
 
   function uninstallRun(run) {
     const { entries, orphaned, counts, collisions, receipt, pluginVersion, fingerprint, legacyPending } = run;
-    guarded(() => {
+    const release = guarded(() => {
       ensureCodexRootSafe();
-      if (sharedProjectionHost()) uninstallSharedProjection();
+      return uninstallSharedState();
     });
     if (!MANAGED_KINDS.some((kind) => Object.keys(entries[kind]).length) && Object.keys(orphaned).length === 0) {
       guarded(() => {
         archiveReceiptForUninstall();
         commitTransaction();
       }, 'uninstall receipt quarantine failed');
+      printLedgerRelease(release);
       print('[install-codex-skills] no managed receipt entries to uninstall');
       exit(0);
     }
@@ -704,6 +719,7 @@ function createInstallerReconciliation({
         });
       }
     }, 'uninstall failed; removed entries restored where possible');
+    printLedgerRelease(release);
     printSummary(counts, collisions, pySorted(Object.keys(orphaned)));
     exit(0);
   }
