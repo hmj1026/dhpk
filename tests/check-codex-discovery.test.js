@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { exportPortableCore } = require('../scripts/lib/portable-core-export');
+const { copyDereferenced } = require('../scripts/lib/copy-dereferenced');
 const {
   fingerprintPath,
 } = require('../scripts/release/consumer-gate');
@@ -78,7 +79,7 @@ test('check-codex-discovery blocks duplicate runtime providers while preserving 
   const skillName = 'flow-drive';
   const destination = path.join(project, '.codex', 'skills', skillName);
   try {
-    fs.cpSync(path.join(native, 'skills', skillName), destination, { recursive: true, dereference: true });
+    copyDereferenced(path.join(native, 'skills', skillName), destination);
     fs.writeFileSync(path.join(project, '.codex', '.dhpk-installed.json'), `${JSON.stringify({
       schema_version: 3,
       fingerprint_algorithm: 'tree-merkle-v1',
@@ -123,7 +124,7 @@ test('source-tree native artifact without an enabled Codex plugin passes', () =>
   const skillName = 'flow-drive';
   const destination = path.join(project, '.codex', 'skills', skillName);
   try {
-    fs.cpSync(path.join(native, 'skills', skillName), destination, { recursive: true, dereference: true });
+    copyDereferenced(path.join(native, 'skills', skillName), destination);
     fs.writeFileSync(path.join(project, '.codex', '.dhpk-installed.json'), `${JSON.stringify({
       schema_version: 3,
       fingerprint_algorithm: 'tree-merkle-v1',
@@ -162,7 +163,7 @@ test('disabled native Codex plugin passes', () => {
   const skillName = 'flow-drive';
   const destination = path.join(project, '.codex', 'skills', skillName);
   try {
-    fs.cpSync(path.join(native, 'skills', skillName), destination, { recursive: true, dereference: true });
+    copyDereferenced(path.join(native, 'skills', skillName), destination);
     fs.writeFileSync(path.join(project, '.codex', '.dhpk-installed.json'), `${JSON.stringify({
       schema_version: 3,
       fingerprint_algorithm: 'tree-merkle-v1',
@@ -202,7 +203,7 @@ test('indeterminate Codex activation warns without blocking', () => {
   const skillName = 'flow-drive';
   const destination = path.join(project, '.codex', 'skills', skillName);
   try {
-    fs.cpSync(path.join(native, 'skills', skillName), destination, { recursive: true, dereference: true });
+    copyDereferenced(path.join(native, 'skills', skillName), destination);
     fs.writeFileSync(path.join(project, '.codex', '.dhpk-installed.json'), `${JSON.stringify({
       schema_version: 3,
       fingerprint_algorithm: 'tree-merkle-v1',
@@ -239,7 +240,7 @@ test('--native-activation override selects the runtime judgment without a CLI pr
   const skillName = 'flow-drive';
   const destination = path.join(project, '.codex', 'skills', skillName);
   try {
-    fs.cpSync(path.join(native, 'skills', skillName), destination, { recursive: true, dereference: true });
+    copyDereferenced(path.join(native, 'skills', skillName), destination);
     fs.writeFileSync(path.join(project, '.codex', '.dhpk-installed.json'), `${JSON.stringify({
       schema_version: 3,
       fingerprint_algorithm: 'tree-merkle-v1',

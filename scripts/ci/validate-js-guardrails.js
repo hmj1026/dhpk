@@ -16,6 +16,8 @@
 // instead of calling process.exit() so piped JSON stdout drains cleanly. The
 // marker covers internal JSON CLIs; public consumer entrypoints stay in the
 // explicit registry of scripts/ci/validate-json-cli-termination.js.
+// No copy call passes the raw dereference option (a literal false excepted):
+// scripts/lib/copy-dereferenced.js is the one copy that resolves symlinks.
 //
 //   node scripts/ci/validate-js-guardrails.js
 
@@ -41,6 +43,18 @@ const GH_MODULE = 'scripts/lib/gh.js';
 const DIRECT_GH_SPAWN = /\b(?:spawn|spawnSync|execFile|execFileSync)\s*\(\s*['"`]gh['"`]\s*(?:,|\))/;
 const RUNNER_GH_CALL = /(?:^|[^\w$.])(?!if\b|for\b|while\b|switch\b|catch\b|return\b|throw\b|typeof\b|void\b|delete\b|new\b)[A-Za-z_$][\w$]*\s*\(\s*['"`]gh['"`]\s*,/;
 const DOTTED_RUNNER_GH_CALL = /\.\s*(?:run|runner|exec|spawn|spawnSync|execFile|execFileSync)\s*\(\s*['"`]gh['"`]\s*,/;
+
+const COPY_MODULE = 'scripts/lib/copy-dereferenced.js';
+const COPY_CALL = /\bcp(?:Sync)?\s*\(/g;
+// A dereference key in the arguments of a copy call, unless its value is literally false.
+const RAW_DEREFERENCE_KEY = /[{,]\s*(?:dereference\b|'dereference'|"dereference")(?=\s*[:,}])(?!\s*:\s*false\b)/;
+const OPENING_BRACKETS = '([{';
+const CLOSING_BRACKETS = ')]}';
+// A slash after one of these (or at the start) opens a regular expression.
+const BEFORE_REGEX = /(?:^|[(,=:[!&|?{};+\-*%<>~^])\s*$/;
+const COMMENT_AT = /\/\/[^\n]*|\/\*[\s\S]*?\*\//y;
+const STRING_AT = /'(?:\\[\s\S]|[^'\\\n])*'|"(?:\\[\s\S]|[^"\\\n])*"/y;
+const REGEX_AT = /\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/[a-z]*/y;
 
 const WRITE_APIS = [
   'writeFileSync', 'writeFile', 'appendFileSync', 'appendFile', 'mkdirSync', 'mkdtempSync',
@@ -155,6 +169,62 @@ function directGhErrors(relativePath, source) {
   return [];
 }
 
+function matchAt(pattern, source, index) {
+  pattern.lastIndex = index;
+  const match = pattern.exec(source);
+  return match ? match[0] : null;
+}
+
+// Index after the template literal that opens at `start`.
+function templateEnd(source, start) {
+  let index = start + 1;
+  while (index < source.length && source[index] !== '`') {
+    if (source.startsWith('${', index)) index = scanBrackets(source, index + 1).end;
+    else index += source[index] === '\\' ? 2 : 1;
+  }
+  return index + 1;
+}
+
+// Reads from the bracket at `start` to its partner. Returns the end index and
+// the code with comments and string contents removed.
+function scanBrackets(source, start) {
+  let code = '';
+  let depth = 0;
+  let index = start;
+  while (index < source.length) {
+    const char = source[index];
+    const comment = matchAt(COMMENT_AT, source, index);
+    const string = matchAt(STRING_AT, source, index);
+    const regex = !comment && char === '/' && BEFORE_REGEX.test(code) ? matchAt(REGEX_AT, source, index) : null;
+    if (comment) {
+      code += ' ';
+      index += comment.length;
+    } else if (string) {
+      code += string.slice(1, -1) === 'dereference' ? string : "''";
+      index += string.length;
+    } else if (regex || char === '`') {
+      code += "''";
+      index = regex ? index + regex.length : templateEnd(source, index);
+    } else {
+      code += char;
+      index += 1;
+      if (OPENING_BRACKETS.includes(char)) depth += 1;
+      if (CLOSING_BRACKETS.includes(char)) depth -= 1;
+      if (depth === 0) break;
+    }
+  }
+  return { code, end: index };
+}
+
+function rawDereferenceErrors(relativePath, source) {
+  const code = source.replace(BLOCK_COMMENT, '').replace(LINE_COMMENT, '');
+  const raw = [...code.matchAll(COPY_CALL)].some((call) => (
+    RAW_DEREFERENCE_KEY.test(scanBrackets(code, call.index + call[0].length - 1).code)
+  ));
+  if (!raw) return [];
+  return [`${relativePath}: copies with the raw dereference option; use copyDereferenced from ${COPY_MODULE}`];
+}
+
 function checkFiles(root, files, stats = { plannerFiles: [] }) {
   const errors = [];
   const testFiles = new Set(files.filter((relativePath) => (
@@ -197,6 +267,7 @@ function checkFiles(root, files, stats = { plannerFiles: [] }) {
       errors.push(`${relativePath}: json-cli module calls process.exit(); set process.exitCode so piped stdout can drain`);
     }
     errors.push(...directGhErrors(relativePath, source));
+    errors.push(...rawDereferenceErrors(relativePath, source));
     if (!PLANNER_MARKER_LINE.test(source)) continue;
     stats.plannerFiles.push(relativePath);
     errors.push(...plannerErrors(relativePath, source));

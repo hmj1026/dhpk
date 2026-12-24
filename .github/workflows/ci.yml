@@ -210,6 +210,24 @@ jobs:
           fi
           node scripts/ci/validate-agent-guidance.js "${GUIDANCE_ARGS[@]}"
 
+      # The copy of a tree with symlinks behaves differently before Node 26, so
+      # these files also run on the oldest supported version. Keep these last:
+      # every step above stays on the CI Runtime Baseline.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: needs.plan.outputs.mode == 'full'
+        with:
+          node-version: '24'
+      - name: Copy tests on the oldest supported Node
+        if: needs.plan.outputs.mode == 'full'
+        run: |
+          node tests/copy-dereferenced.test.js
+          node tests/build-stacks.test.js
+          node tests/validate-js-guardrails.test.js
+          node tests/agy-adapt-agents.test.js
+          node tests/check-codex-discovery.test.js
+          node tests/run-skill.test.js
+          node tests/stacks-plugin-package.test.js
+
   tests:
     name: Tests (shard ${{ matrix.shard }})
     needs: plan

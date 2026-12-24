@@ -384,4 +384,71 @@ test('scripts/lib/gh.js, non-gh calls, and method lookups with gh are allowed', 
   }), []);
 });
 
+// The call names are built so that the fixtures do not trip the rule in this file.
+const COPY_SYNC = ['cp', 'Sync'].join('');
+const COPY = ['c', 'p'].join('');
+
+test('a raw dereference option in a copy call is rejected and names the shared function', () => {
+  for (const call of [
+    `fs.${COPY_SYNC}(a, b, { recursive: true, dereference: true });`,
+    `fs.${COPY_SYNC}(path.join(a, 'x'), b, {\n  recursive: true,\n  dereference: true,\n});`,
+    `fs.promises.${COPY}(a, b, { dereference: true }).then(done);`,
+    `${COPY}(a, b, { 'dereference': true }, done);`,
+    `${COPY_SYNC}(a, b, { recursive: true, dereference });`,
+    `fs.${COPY_SYNC}(a, b, { dereference: follow });`,
+  ]) {
+    const errors = errorsFor({ 'scripts/lib/copy-user.js': `'use strict';\n${call}\n` });
+    assert.strictEqual(errors.length, 1, `${call} -> ${errors.join('; ')}`);
+    assert.ok(errors[0].startsWith('scripts/lib/copy-user.js:'), errors[0]);
+    assert.ok(errors[0].includes('scripts/lib/copy-dereferenced.js'), errors[0]);
+  }
+});
+
+test('comments, strings and regular expressions inside the call do not hide the option', () => {
+  for (const call of [
+    `fs.${COPY_SYNC}(a, b, {\n  recursive: true, // why\n  dereference: true,\n});`,
+    `fs.${COPY_SYNC}(a, b, {\n  recursive: true, // keep; see above\n  dereference: true,\n});`,
+    `fs.${COPY_SYNC}(a, b, { recursive: true, /* x */ dereference: true });`,
+    `fs.${COPY_SYNC}(a, b, { recursive: true, /* x; y */ dereference /* z */ : true });`,
+    `fs.${COPY_SYNC}(path.join(a, ';'), b, { dereference: true });`,
+    `fs.${COPY_SYNC}('http://host/x', 'a/*', { dereference: true }); /* end */`,
+    `fs.${COPY_SYNC}(a, b, { filter: (s) => !/[/'")]/.test(s), dereference: true });`,
+    `fs.${COPY_SYNC}(\`\${a}//\${b(\`)\`)}\`, c, { dereference: true });`,
+    `fs.${COPY_SYNC}(a, b, { filter: (s) => { count(); return s; }, dereference: true });`,
+  ]) {
+    const errors = errorsFor({ 'scripts/lib/copy-user.js': `'use strict';\n${call}\n` });
+    assert.strictEqual(errors.length, 1, `${call} -> ${errors.join('; ')}`);
+    assert.ok(errors[0].includes('scripts/lib/copy-dereferenced.js'), errors[0]);
+  }
+});
+
+test('an option that is only text, or belongs to a later call, is accepted', () => {
+  assert.deepStrictEqual(errorsFor({
+    'scripts/lib/copy-user.js': [
+      "'use strict';",
+      `fs.${COPY_SYNC}(a, b, { recursive: true /* , dereference: true */ });`,
+      `fs.${COPY_SYNC}(a, b, {\n  recursive: true, // , dereference: true\n});`,
+      `fs.${COPY_SYNC}(a, ', { dereference: true }');`,
+      `fs.${COPY_SYNC}(a, b, { dereference: /* the default */ false });`,
+      `fs.${COPY_SYNC}('(', b)\ntar({ dereference: true });`,
+      '',
+    ].join('\n'),
+  }), []);
+});
+
+test('copies without a raw dereference option are accepted', () => {
+  assert.deepStrictEqual(errorsFor({
+    'scripts/lib/copy-user.js': [
+      "'use strict';",
+      `fs.${COPY_SYNC}(a, b, { recursive: true });`,
+      `fs.${COPY_SYNC}(a, b, { recursive: true, dereference: false });`,
+      'copyDereferenced(a, b);',
+      "tar(a, { dereference: true });",
+      `// fs.${COPY_SYNC}(a, b, { dereference: true });`,
+      `/*\n * fs.${COPY_SYNC}(a, b, { dereference: true });\n */`,
+      '',
+    ].join('\n'),
+  }), []);
+});
+
 run('validate-js-guardrails');

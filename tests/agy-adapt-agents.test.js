@@ -11,6 +11,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { copyDereferenced } = require('../scripts/lib/copy-dereferenced');
 
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'agy-adapt-agents.js');
@@ -205,7 +206,7 @@ test('rejects symlinked staging roots and agents directories', () => {
     assert.match(rootResult.stderr, /symlinked staging package/i);
 
     const packageWithLinkedAgents = path.join(tmp, 'package-with-linked-agents');
-    fs.cpSync(packageRoot, packageWithLinkedAgents, { recursive: true, dereference: true });
+    copyDereferenced(packageRoot, packageWithLinkedAgents);
     const realAgents = path.join(tmp, 'real-agents');
     fs.rmSync(path.join(packageWithLinkedAgents, 'agents'), { recursive: true, force: true });
     fs.mkdirSync(realAgents, { recursive: true });

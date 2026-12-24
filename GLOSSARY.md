@@ -225,7 +225,7 @@ _Avoid_: Repro, feedback loop, smoke check, plausible trace
 ## Release Evidence
 
 **CI Runtime Baseline**:
-The single Node.js version used by repository-owned CI, release automation, and local development. It does not declare a minimum Node.js version for consumers or installation surfaces.
+The single Node.js version used by repository-owned CI, release automation, and local development. The one exception is the CI preflight job, which also runs the copy tests on the oldest supported Node.js version. It does not declare a minimum Node.js version for consumers or installation surfaces.
 _Avoid_: Consumer runtime requirement, Node support matrix
 
 **Published Pending**:

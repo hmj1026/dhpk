@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { copyDereferenced } = require('../scripts/lib/copy-dereferenced');
 
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'run-skill.sh');
@@ -22,7 +23,7 @@ function isolatedRunSkill({ inventory, helper, target }) {
   const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-run-skill-security-')));
   const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-run-skill-outside-')));
   try {
-    fs.cpSync(path.join(ROOT, 'scripts'), path.join(scratch, 'scripts'), { recursive: true, dereference: true });
+    copyDereferenced(path.join(ROOT, 'scripts'), path.join(scratch, 'scripts'));
     fs.mkdirSync(path.join(scratch, 'manifests'), { recursive: true });
     if (inventory !== undefined) {
       fs.writeFileSync(path.join(scratch, 'manifests', 'distribution-inventory.json'), inventory);
@@ -66,7 +67,7 @@ test('a skills directory above a root with another name is never used', () => {
   const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-run-skill-parent-skills-')));
   try {
     const root = path.join(scratch, 'other-root');
-    fs.cpSync(path.join(ROOT, 'scripts'), path.join(root, 'scripts'), { recursive: true, dereference: true });
+    copyDereferenced(path.join(ROOT, 'scripts'), path.join(root, 'scripts'));
     fs.mkdirSync(path.join(root, 'manifests'), { recursive: true });
     fs.copyFileSync(
       path.join(ROOT, 'manifests', 'distribution-inventory.json'),
@@ -109,7 +110,7 @@ test('resolves and execs a real .js skill script (read-only repo-intake scan)', 
 test('missing canonical skills root fails closed before script lookup', () => {
   const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-run-skill-no-skills-')));
   try {
-    fs.cpSync(path.join(ROOT, 'scripts'), path.join(scratch, 'scripts'), { recursive: true, dereference: true });
+    copyDereferenced(path.join(ROOT, 'scripts'), path.join(scratch, 'scripts'));
     fs.mkdirSync(path.join(scratch, 'manifests'), { recursive: true });
     fs.copyFileSync(
       path.join(ROOT, 'manifests', 'distribution-inventory.json'),
