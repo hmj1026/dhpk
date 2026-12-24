@@ -745,22 +745,4 @@ test('operation keys are idempotent and retries preserve prior identity and back
   });
 });
 
-test('rollback ownership fails closed for foreign surface or artifact identity', () => {
-  const current = sourceBinding('HEAD');
-  const target = {
-    taskId: 'task-identity',
-    attemptId: 'attempt-1',
-    surface: 'agent-plugin',
-    sourceCommit: current.sourceCommit,
-    sourceTree: current.sourceTree,
-    planFingerprint: PLAN,
-    artifactFingerprint: ARTIFACT,
-  };
-  assert.strictEqual(receipts.validateRollbackOwnership(target, { ...target }).ok, true);
-  const foreignSurface = receipts.validateRollbackOwnership(target, { ...target, surface: 'cursor-plugin' });
-  assert.strictEqual(foreignSurface.ok, false);
-  assert.match(foreignSurface.errors.join('\n'), /surface|ownership|identity/i);
-  assert.throws(() => receipts.assertRollbackOwnership(target, { ...target, artifactFingerprint: FOREIGN }), /rollback|ownership|artifact|fingerprint/i);
-});
-
 run('harness-receipt-identity-lifecycle');

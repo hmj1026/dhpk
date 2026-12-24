@@ -5,7 +5,6 @@ const {
   ReceiptJsonPrimitiveError,
   cloneBoundedJson,
   deepFreeze,
-  immutableJson,
 } = require('../scripts/lib/receipt-json-primitives');
 const receiptPrimitives = require('../scripts/lib/receipt-primitives');
 
@@ -20,7 +19,6 @@ function rejects(call, reason) {
 test('receipt primitives facade re-exports the bounded JSON seam', () => {
   assert.strictEqual(receiptPrimitives.cloneBoundedJson, cloneBoundedJson);
   assert.strictEqual(receiptPrimitives.deepFreeze, deepFreeze);
-  assert.strictEqual(receiptPrimitives.immutableJson, immutableJson);
 });
 
 test('descriptor traversal never invokes accessors or echoes hidden values', () => {
@@ -113,7 +111,7 @@ test('node, depth, string, key, and aggregate byte limits are configurable', () 
 
 test('clones are detached and deepFreeze recursively freezes all descendants', () => {
   const source = { nested: { list: [{ value: 1 }] } };
-  const clone = immutableJson(source);
+  const clone = deepFreeze(cloneBoundedJson(source));
   assert.notStrictEqual(clone, source);
   assert.ok(Object.isFrozen(clone));
   assert.ok(Object.isFrozen(clone.nested));

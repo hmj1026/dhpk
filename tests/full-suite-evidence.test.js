@@ -6,7 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { main } = require('../scripts/release/full-suite-evidence');
-const { memoryAdapter } = require('../scripts/lib/ci-evidence');
+const { memoryAdapter } = require('./_lib/memory-gh-adapter');
 const { zipOf } = require('./_lib/zip-of');
 
 const CLI = path.join(__dirname, '..', 'scripts', 'release', 'full-suite-evidence.js');

@@ -180,11 +180,6 @@ const PORTABLE_FRONTMATTER_ALLOWLIST = [
   'compatibility',
   'metadata',
 ];
-const CLIENT_METADATA_BOUNDARY = {
-  claude: ['disable-model-invocation', 'context', 'argument-hint'],
-  codex: ['agents/openai.yaml', 'policy.allow_implicit_invocation'],
-  cursor: ['rules/frontmatter', 'variables', 'hooks'],
-};
 const PROJECTION_CONTRACT_SCHEMA = 'dhpk.distribution-projection-contract.v1';
 const INSTALLATION_CONTRACT_SCHEMA = 'dhpk.installation-lifecycle.v1';
 const INSTALLATION_OPERATIONS = ['plan', 'install', 'verify', 'update', 'uninstall', 'status'];
@@ -1070,8 +1065,7 @@ function validateRenamedSkillNames({ inventory } = {}) {
 // Task 1 naming/topology contract. Kept separate from the v1 lifecycle
 // validator above so the existing release manifest can remain readable and
 // backwards-compatible until the package migration task changes its schema.
-// The function is pure; filesystem shape and projection checks live in
-// scripts/lib/skill-topology.js.
+// The function is pure and reads no filesystem.
 function validateDistributionInventoryV2(input = {}) {
   const inventory = input && Object.prototype.hasOwnProperty.call(input, 'inventory')
     ? input.inventory
@@ -1435,168 +1429,6 @@ function normalizeSkillRoutingFamilies({ inventory } = {}) {
   })).sort((left, right) => left.id.localeCompare(right.id));
 
   return freezeProjectionValue(normalized);
-}
-
-function routingLookupFamily(family, inventory) {
-  if (!family || typeof family !== 'object' || Array.isArray(family)) return null;
-  const hasSnakeRouter = Object.prototype.hasOwnProperty.call(family, 'router_id');
-  const hasCamelRouter = Object.prototype.hasOwnProperty.call(family, 'routerId');
-  if (hasSnakeRouter && hasCamelRouter && family.router_id !== family.routerId) return null;
-  const hasSnakeInvocation = Object.prototype.hasOwnProperty.call(family, 'invocation_class');
-  const hasCamelInvocation = Object.prototype.hasOwnProperty.call(family, 'invocationClass');
-  if (hasSnakeInvocation && hasCamelInvocation && family.invocation_class !== family.invocationClass) return null;
-
-  const routerId = hasCamelRouter ? family.routerId : family.router_id;
-  const invocationClass = hasCamelInvocation ? family.invocationClass : family.invocation_class;
-  if (typeof family.id !== 'string' || family.id.trim() === '' || typeof routerId !== 'string' || routerId.trim() === '') return null;
-  if (!['implicit-eligible', 'explicit-only'].includes(invocationClass)) return null;
-  if (!Array.isArray(family.surfaces) || family.surfaces.length === 0
-    || new Set(family.surfaces).size !== family.surfaces.length
-    || family.surfaces.some((surface) => !SURFACES.includes(surface))) return null;
-  if (!family.selectors || typeof family.selectors !== 'object' || Array.isArray(family.selectors) || Object.keys(family.selectors).length === 0) return null;
-
-  const selectors = {};
-  for (const [selector, reference] of Object.entries(family.selectors)) {
-    if (typeof selector !== 'string' || selector.trim() === '' || !isSafeInventoryPath(reference)) return null;
-    selectors[selector] = reference;
-  }
-
-  // When the caller supplies an inventory, conditional references must be
-  // rooted in the live family skill.  Raw family records are otherwise
-  // accepted only for the syntax-only compatibility API below.
-  const inventorySkills = inventory === undefined
-    ? null
-    : inventory && Array.isArray(inventory.skills) ? inventory.skills : [];
-  const skillById = inventorySkills === null
-    ? null
-    : new Map(inventorySkills
-      .filter((skill) => skill && typeof skill.id === 'string')
-      .map((skill) => [skill.id, skill]));
-  const canonical = skillById && skillById.get(family.id);
-  if (skillById) {
-    if (!canonical || canonical.lifecycle === 'deprecated') return null;
-    if (canonical.invocation_class !== undefined && canonical.invocation_class !== invocationClass) return null;
-    const referencePrefix = typeof canonical.path === 'string' ? `${canonical.path}/references/` : null;
-    if (!referencePrefix || Object.values(selectors).some((reference) => (
-      !reference.startsWith(referencePrefix)
-      || reference === referencePrefix
-      || !reference.endsWith('.md')
-    ))) return null;
-  }
-
-  if (family.aliases !== undefined && !Array.isArray(family.aliases)) return null;
-  const aliases = [];
-  for (const alias of family.aliases || []) {
-    if (!alias || typeof alias !== 'object' || Array.isArray(alias)) return null;
-    const aliasSnakeInvocation = Object.prototype.hasOwnProperty.call(alias, 'invocation_class');
-    const aliasCamelInvocation = Object.prototype.hasOwnProperty.call(alias, 'invocationClass');
-    if (aliasSnakeInvocation && aliasCamelInvocation && alias.invocation_class !== alias.invocationClass) return null;
-    const aliasInvocation = aliasCamelInvocation ? alias.invocationClass : alias.invocation_class;
-    if (typeof alias.id !== 'string' || alias.id.trim() === '' || typeof alias.selector !== 'string' || !Object.prototype.hasOwnProperty.call(selectors, alias.selector)) return null;
-    if (aliasInvocation !== invocationClass) return null;
-    if (!Array.isArray(alias.surfaces) || alias.surfaces.length === 0
-      || new Set(alias.surfaces).size !== alias.surfaces.length
-      || alias.surfaces.some((surface) => !SURFACES.includes(surface))) return null;
-    if (JSON.stringify([...alias.surfaces].sort()) !== JSON.stringify([...family.surfaces].sort())) return null;
-    if (skillById) {
-      const legacy = skillById.get(alias.id);
-      if (!legacy
-        || legacy.lifecycle !== 'deprecated'
-        || legacy.discoveryVisible !== false
-        || legacy.invocation_class !== invocationClass
-        || !Array.isArray(legacy.legacy_names)
-        || !legacy.legacy_names.includes(alias.id)
-        || !legacy.deprecation
-        || typeof legacy.deprecation !== 'object'
-        || Array.isArray(legacy.deprecation)
-        || ['since', 'compatibilityWindowEnds', 'migrationNote']
-          .some((field) => typeof legacy.deprecation[field] !== 'string' || legacy.deprecation[field].trim() === '')
-        || JSON.stringify([...legacy.surfaces || []].sort()) !== JSON.stringify([...alias.surfaces].sort())) return null;
-    }
-    aliases.push({ id: alias.id, selector: alias.selector, invocationClass: aliasInvocation, surfaces: [...alias.surfaces].sort() });
-  }
-  aliases.sort((left, right) => left.id.localeCompare(right.id));
-  for (let index = 1; index < aliases.length; index += 1) {
-    if (aliases[index - 1].id === aliases[index].id) return null;
-  }
-  const familyIdSet = new Set([family.id]);
-  if (aliases.some((alias) => familyIdSet.has(alias.id))) return null;
-  return { id: family.id, routerId, invocationClass, surfaces: [...family.surfaces].sort(), selectors, aliases };
-}
-
-// Resolve one exact selector or one retained alias.  A malformed family,
-// unsafe path, missing selector, duplicate alias, or conflicting selector is
-// deliberately indistinguishable from an unknown route: callers receive null
-// and can never fall back to sibling-version detail.
-function resolveSkillRoutingReference({ inventory, families, familyId, selector, id } = {}) {
-  const source = families === undefined
-    ? normalizeSkillRoutingFamilies({ inventory })
-    : families;
-  if (!Array.isArray(source) || source.length === 0) return null;
-  const records = source.map((family) => routingLookupFamily(family, inventory));
-  if (records.some((record) => record === null)) return null;
-
-  const familyIds = new Set(records.map((record) => record.id));
-  if (familyIds.size !== records.length) return null;
-  const aliasIds = new Set();
-  for (const record of records) {
-    for (const alias of record.aliases) {
-      if (familyIds.has(alias.id) || aliasIds.has(alias.id)) return null;
-      aliasIds.add(alias.id);
-    }
-  }
-
-  if (familyId !== undefined && (typeof familyId !== 'string' || familyId.trim() === '')) return null;
-  if (selector !== undefined && (typeof selector !== 'string' || selector.trim() === '')) return null;
-  if (id !== undefined && (typeof id !== 'string' || id.trim() === '')) return null;
-
-  let family = null;
-  let selectedSelector = selector;
-  if (id !== undefined) {
-    const matches = [];
-    for (const candidate of records) {
-      for (const alias of candidate.aliases) if (alias.id === id) matches.push({ family: candidate, alias });
-    }
-    if (matches.length !== 1) return null;
-    if (familyId !== undefined && matches[0].family.id !== familyId) return null;
-    if (selector !== undefined && matches[0].alias.selector !== selector) return null;
-    family = matches[0].family;
-    selectedSelector = matches[0].alias.selector;
-  } else {
-    if (familyId === undefined || selector === undefined) return null;
-    const matches = records.filter((candidate) => candidate.id === familyId);
-    if (matches.length !== 1) return null;
-    family = matches[0];
-  }
-
-  if (!family || !Object.prototype.hasOwnProperty.call(family.selectors, selectedSelector)) return null;
-  const reference = family.selectors[selectedSelector];
-  return isSafeInventoryPath(reference) ? reference : null;
-}
-
-function resolveSkillRoutingAlias({ families = [], id, inventory } = {}) {
-  if (!Array.isArray(families) || typeof id !== 'string' || id.trim() === '') return null;
-  const records = families.map((family) => routingLookupFamily(family, inventory));
-  if (records.some((record) => record === null)) return null;
-  const familyIds = new Set(records.map((record) => record.id));
-  if (familyIds.size !== records.length) return null;
-  const aliasIds = new Set();
-  const matches = [];
-  for (const family of records) {
-    for (const alias of family.aliases) {
-      if (familyIds.has(alias.id) || aliasIds.has(alias.id)) return null;
-      aliasIds.add(alias.id);
-      if (alias.id === id) matches.push({ family, alias });
-    }
-  }
-  if (matches.length !== 1) return null;
-  const { family, alias } = matches[0];
-  return {
-    familyId: family.id,
-    routerId: family.routerId,
-    selector: alias.selector,
-    reference: family.selectors[alias.selector],
-  };
 }
 
 // Resolve an identifier without introducing compatibility aliases. Active
@@ -2318,7 +2150,6 @@ module.exports = {
   REQUIRED_RUNTIME_SURFACES,
   PLATFORM_STATUSES,
   PORTABLE_FRONTMATTER_ALLOWLIST,
-  CLIENT_METADATA_BOUNDARY,
   PROJECTION_CONTRACT_SCHEMA,
   PROJECTION_SYMLINK_POLICIES,
   PROJECTION_STAGES,
@@ -2338,8 +2169,6 @@ module.exports = {
   validateDistributionInventoryV2,
   validateSkillRoutingFamilies,
   normalizeSkillRoutingFamilies,
-  resolveSkillRoutingReference,
-  resolveSkillRoutingAlias,
   resolveSkillIdentity,
   formatSkillIdentityDiagnostic,
   validateInventoryV2: validateDistributionInventoryV2,
@@ -2359,21 +2188,9 @@ module.exports = {
   computeScopedCounts,
 };
 
-// Re-export the topology primitive from the inventory module so CI callers can
-// consume one shared distribution API without importing two implementation
-// files. The require is intentionally at the end to keep the topology module
-// independent from inventory validation and avoid a circular dependency.
-const { validateSkillTopology, validateTopology } = require('./skill-topology');
-module.exports.validateSkillTopology = validateSkillTopology;
-module.exports.validateTopology = validateTopology;
-
 // Re-export the inventory-owned routing projection helpers so Claude, Codex,
 // and focused parity consumers share one normalized family/alias view. The
 // projection module resolves inventory normalization lazily to keep this
 // boundary free of a circular initialization hazard.
-const {
-  buildSkillRoutingProjection,
-  compareSkillRoutingProjections,
-} = require('./skill-routing-projection');
+const { buildSkillRoutingProjection } = require('./skill-routing-projection');
 module.exports.buildSkillRoutingProjection = buildSkillRoutingProjection;
-module.exports.compareSkillRoutingProjections = compareSkillRoutingProjections;

@@ -4,7 +4,7 @@
 // found, consumer-project paths and bare directory mentions are not.
 
 const { test, run, assert } = require('./_lib/tinytest');
-const { ALLOWED_CONSUMER_PATHS, findInternalPathReferences } = require('../scripts/lib/public-plugin-paths');
+const { ALLOWED_CONSUMER_PATHS, findInternalPathReferences } = require('./_lib/public-plugin-paths');
 
 const find = (file, text) => findInternalPathReferences(new Map([[file, Buffer.from(text)]]));
 

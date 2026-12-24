@@ -6,7 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('../_lib/tinytest');
 const {
-  loadDiscoveryBudgets,
+  loadDiscoveryBudgetManifest,
   inspectDiscoveryContext,
   inspectAggregateDiscoveryContext,
   renderBudgetReport,
@@ -16,7 +16,7 @@ const { evaluateAggregateDiscoveryBudget } = require('../../scripts/lib/discover
 const ROOT = path.join(__dirname, '..', '..');
 
 test('discovery budgets are declared by lifecycle and host surface', () => {
-  const budgets = loadDiscoveryBudgets(ROOT);
+  const { budgets } = loadDiscoveryBudgetManifest(ROOT);
   for (const lifecycle of ['promoted', 'optional', 'experimental', 'deprecated']) {
     for (const surface of ['claude-core', 'claude-module', 'codex-sync', 'codex-native']) {
       assert.ok(budgets[lifecycle][surface].words > 0, `${lifecycle}/${surface} words`);
@@ -169,38 +169,15 @@ test('aggregate CLI emits a JSON report with an exit code matching its verdict',
 // Consolidated source suite: discovery-budget-parity-separation.
 {
 
-  // RED acceptance coverage for decouple-discovery-budget-from-projection-parity.
-  // This file deliberately describes the post-separation boundary.  Production
-  // changes belong to the implementation wave, not to this characterization
-  // fixture.
+  // Discovery budget boundary, separate from projection parity.
 
   const { spawnSync } = require('node:child_process');
   const path = require('node:path');
   const { test, assert } = require('../_lib/tinytest');
-  const {
-    createDistributionArtifact,
-    createDistributionPlan,
-  } = require('../../scripts/lib/distribution-projection-contract');
   const { inspectDiscoveryContext } = require('../../scripts/ci/context-budget');
 
   const ROOT = path.join(__dirname, '..', '..');
   const CONTEXT_BUDGET_CLI = path.join(ROOT, 'scripts', 'ci', 'context-budget.js');
-
-  // The new owner is intentionally loaded lazily so budget-boundary failures
-  // remain observable while the parity module is still being introduced.
-  let projectionParity = null;
-  let projectionParityLoadError = null;
-  try {
-    projectionParity = require('../../scripts/lib/distribution-projection-parity');
-  } catch (error) {
-    projectionParityLoadError = error;
-  }
-
-  function parityApi() {
-    assert.ifError(projectionParityLoadError);
-    assert.strictEqual(typeof projectionParity.compareDistributionProjections, 'function');
-    return projectionParity;
-  }
 
   function skillInventory({ surface = 'claude-core', discoveryVisible } = {}) {
     const skill = {
@@ -236,67 +213,6 @@ test('aggregate CLI emits a JSON report with an exit code matching its verdict',
         [surface]: { words, tokens },
       },
     };
-  }
-
-  function makeProjection({ outputFingerprint = 'output-fixture', planFingerprint = null } = {}) {
-    const entry = {
-      stableId: 'fixture',
-      source: 'skills/dhpk-fixture/SKILL.md',
-      sourceFingerprint: 'source-fixture',
-      destination: 'skills/dhpk-fixture/SKILL.md',
-      owner: 'fixture',
-      transform: { id: 'identity', version: '1' },
-      expectedFingerprint: outputFingerprint,
-      mode: 0o644,
-      symlinkPolicy: 'forbid',
-    };
-    const planResult = createDistributionPlan({
-      compilerVersion: 'test-1',
-      surface: 'claude-profile',
-      inventoryFingerprint: 'inventory-fixture',
-      inputFingerprint: 'input-fixture',
-      ownershipRoot: '.claude-plugin',
-      profileSelection: {
-        id: 'minimal',
-        modules: ['core'],
-        version: 'claude-profile-v1',
-        inventoryFingerprint: 'inventory-fixture',
-        inputFingerprint: 'input-fixture',
-      },
-      selectionPolicy: {
-        source: 'profile',
-        version: 'claude-profile-v1',
-        profileId: 'minimal',
-      },
-      compatibilityMode: 'profile',
-      entries: [entry],
-      selectedStableIds: ['fixture'],
-    });
-    assert.strictEqual(planResult.ok, true);
-    const plan = planFingerprint
-      ? { ...planResult.value, planFingerprint }
-      : planResult.value;
-    const artifactResult = createDistributionArtifact({
-      planFingerprint: plan.planFingerprint,
-      adapter: { id: 'fixture-adapter', version: '1' },
-      outputs: [{
-        stableId: entry.stableId,
-        destination: entry.destination,
-        expectedFingerprint: outputFingerprint,
-      }],
-    });
-    assert.strictEqual(artifactResult.ok, true);
-    return {
-      surface: 'claude-profile',
-      profile: { id: 'minimal' },
-      plan,
-      artifact: artifactResult.value,
-    };
-  }
-
-  function parityVerdict(result) {
-    assert.ok(result && result.evidence, 'parity must return an EvidenceResult');
-    return result.evidence.verdict;
   }
 
   test('missing budget is a configuration failure, never a zero-limit content overflow', () => {
@@ -353,7 +269,7 @@ test('aggregate CLI emits a JSON report with an exit code matching its verdict',
     assert.strictEqual(report.entries[0].artifactFingerprint, 'plugin-manifest-fixture');
   });
 
-  test('a budget overflow remains independent while projection parity passes', () => {
+  test('a budget overflow is a violation and fails the report', () => {
     const budget = inspectDiscoveryContext({
       root: ROOT,
       inventory: skillInventory({ discoveryVisible: true }),
@@ -362,49 +278,6 @@ test('aggregate CLI emits a JSON report with an exit code matching its verdict',
     });
     assert.ok(budget.violations.length > 0);
     assert.strictEqual(budget.ok, false);
-
-    const projection = makeProjection();
-    const parity = parityApi().compareDistributionProjections({
-      expected: projection,
-      actual: projection,
-      stage: 'structural',
-    });
-    assert.strictEqual(parity.ok, true);
-    assert.strictEqual(parityVerdict(parity), 'PASS');
-  });
-
-  test('projection drift remains independent while the discovery budget passes', () => {
-    const budget = inspectDiscoveryContext({
-      root: ROOT,
-      inventory: skillInventory({ discoveryVisible: true }),
-      budgets: budgetsFor(),
-      readDescription: () => 'short description',
-    });
-    assert.strictEqual(budget.violations.length, 0);
-    assert.strictEqual(budget.ok, true);
-
-    const expected = makeProjection();
-    const actual = makeProjection({ outputFingerprint: 'output-drifted' });
-    const parity = parityApi().compareDistributionProjections({
-      expected,
-      actual,
-      stage: 'structural',
-    });
-    assert.strictEqual(parity.ok, false);
-    assert.strictEqual(parityVerdict(parity), 'FAIL');
-    assert.match(parity.evidence.diagnostics.join('\n'), /fixture|fingerprint/i);
-  });
-
-  test('stale or unknown plan identity fails parity closed', () => {
-    const expected = makeProjection();
-    const actual = makeProjection({ planFingerprint: 'unknown-plan' });
-    const parity = parityApi().compareDistributionProjections({
-      expected,
-      actual,
-      stage: 'structural',
-    });
-    assert.strictEqual(parity.ok, false);
-    assert.match(parity.evidence.diagnostics.join('\n'), /identity|fingerprint|stale/i);
   });
 
   test('legacy context-budget CLI keeps its summary headings and exit behavior', () => {

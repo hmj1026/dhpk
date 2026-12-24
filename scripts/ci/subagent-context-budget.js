@@ -20,7 +20,6 @@ const ESTIMATOR = Object.freeze({
   tokens: 'ceil-unicode-codepoints-divided-by-4',
   aggregation: 'measure-each-entry-then-sum',
 });
-const LOAD_PHASES = Object.freeze(['always', 'conditional', 'agent-spawn', 'hook-output']);
 // `inline` is a no-dispatch scenario mode, not an inheritance tier.
 const CONTEXT_TIERS = Object.freeze(['cold', 'bounded', 'full']);
 const PACKET_PARTS = Object.freeze([
@@ -705,7 +704,6 @@ if (require.main === module) process.exit(main());
 module.exports = {
   SCHEMA,
   ESTIMATOR,
-  LOAD_PHASES,
   CONTEXT_TIERS,
   PACKET_PARTS,
   DEFAULT_SCENARIOS,

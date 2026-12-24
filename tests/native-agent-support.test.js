@@ -8,7 +8,7 @@ const { builtPackage, writeAgyPackage } = require('./_lib/on-demand-packages-fix
 const { validateCursorPackage } = require('../scripts/lib/cursor-plugin-package');
 const { validateAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const { rewriteCursorHarnessBody, rewriteCursorNativeAgentBody } = require('../scripts/lib/cursor-harness-adapt');
-const { AGY_SUPPORT_FILES, NATIVE_AGENT_SUPPORT_FILES, rewriteAgyNativeAgentBody, rewriteAgyNativeSupportBody, rewriteCursorNativeSupportBody, cursorNativeAgentClosureErrors, agyNativeAgentClosureErrors } = require('../scripts/lib/native-agent-support');
+const { NATIVE_AGENT_SUPPORT_FILES,rewriteAgyNativeAgentBody, rewriteAgyNativeSupportBody, rewriteCursorNativeSupportBody, cursorNativeAgentClosureErrors, agyNativeAgentClosureErrors } = require('../scripts/lib/native-agent-support');
 const { NATIVE_AGENT_TRAP_FILES } = require('../scripts/lib/standalone-package-assets');
 
 const CLAUDE_ROOT = '${' + 'CLAUDE_PLUGIN_ROOT}';
@@ -17,7 +17,6 @@ const ROOT = path.join(__dirname, '..');
 const CLI_WORKER_CONTRACT = 'agent-traps/_common/cli-worker-contract.md';
 
 test('CLI agent roles link the shared worker contract and native packages ship it', () => {
-  assert.ok(AGY_SUPPORT_FILES.includes(CLI_WORKER_CONTRACT));
   assert.ok(NATIVE_AGENT_TRAP_FILES.includes(CLI_WORKER_CONTRACT));
 });
 
@@ -286,7 +285,7 @@ test('AGY native-agent closure assigns dispatch locators to their owning roles',
   ];
   try {
     fs.mkdirSync(path.join(root, 'agents'), { recursive: true });
-    for (const relative of AGY_SUPPORT_FILES) {
+    for (const relative of [...NATIVE_AGENT_SUPPORT_FILES, ...roles.flatMap((role) => role.support)]) {
       const target = path.join(root, relative);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, '# support\n');

@@ -167,13 +167,9 @@ function treeFingerprint(entries) {
 // one file or one subtree of a larger file list gets the same value as the
 // subtree hashed on its own. Entries follow treeFingerprint; nothing is read
 // from disk.
-function treeNodeFingerprint(entries, prefix = '') {
-  return treeNodeFingerprints(entries, [prefix]).get(String(prefix));
-}
-
-// treeNodeFingerprint for several prefixes over one tree: the node tree is built
-// once. Returns a Map from each prefix (as a string, first occurrence order) to
-// its digest, '' when nothing exists there.
+// The node tree is built once for all prefixes. Returns a Map from each prefix
+// (as a string, first occurrence order) to its digest, '' when nothing exists
+// there.
 function treeNodeFingerprints(entries, prefixes) {
   const root = buildTreeNodes(entries);
   const digests = new Map();
@@ -217,22 +213,6 @@ function versionBoundaryMessage(field, observed) {
 function requireTreeMerkle(value, field) {
   if (value === TREE_FINGERPRINT_ALGORITHM) return TREE_FINGERPRINT_ALGORITHM;
   throw new Error(versionBoundaryMessage(field, value));
-}
-
-// Selects the recipe a persisted tree value was written with from the record
-// that carries it. Only tree-merkle-v1 exists: an absent field, a non-object
-// record, or any other value throws the version-boundary diagnostic.
-function resolveFingerprintAlgorithm(record, field = 'fingerprintAlgorithm') {
-  const observed = record !== null && typeof record === 'object' && Object.prototype.hasOwnProperty.call(record, field)
-    ? record[field]
-    : undefined;
-  return requireTreeMerkle(observed, field);
-}
-
-// Validates a caller-supplied `algorithm` option: exactly tree-merkle-v1, else
-// the version-boundary diagnostic (absent included).
-function normalizeFingerprintAlgorithm(value) {
-  return requireTreeMerkle(value, 'algorithm');
 }
 
 
@@ -401,12 +381,9 @@ module.exports = {
   inventoryDigestKeySorted,
   TREE_FINGERPRINT_ALGORITHM,
   treeFingerprint,
-  treeNodeFingerprint,
   treeNodeFingerprints,
   versionBoundaryMessage,
   requireTreeMerkle,
-  resolveFingerprintAlgorithm,
-  normalizeFingerprintAlgorithm,
   packageContentAndModeFingerprints,
   directoryEntriesFingerprint,
   collectDirectoryEntries,

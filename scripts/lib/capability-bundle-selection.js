@@ -17,10 +17,6 @@ const SURFACE_ALIASES = Object.freeze({
   'claude-profile': ['claude-profile', 'claude-core', 'claude-module'],
   claude: ['claude', 'claude-core', 'claude-module'],
 });
-const NON_PASS_VERDICTS = Object.freeze([
-  'FAIL', 'NOT_RUN', 'NOT_CONFIGURED', 'SKIP_INCOMPATIBLE', 'BLOCKED', 'UNAVAILABLE',
-]);
-
 function clone(value) {
   if (Array.isArray(value)) return value.map(clone);
   if (value && typeof value === 'object') {
@@ -724,168 +720,8 @@ function bindSurfaceSelection({ selection, surface, supportedStableIds = null, e
   }) };
 }
 
-function validateSurfaceSelection({ selection, surface, emittedStableIds, supportedStableIds = null, transform = null } = {}) {
-  return bindSurfaceSelection({ selection, surface, emittedStableIds, supportedStableIds, transform });
-}
-
-function parseSelectionArgs(argv = []) {
-  if (!Array.isArray(argv)) throw new TypeError('selection arguments must be an array');
-  let profileId = null;
-  const skillIds = [];
-  const standaloneSkillIds = [];
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
-    if (arg === '--profile' || arg === '--skill' || arg === '--standalone') {
-      const value = argv[++index];
-      if (!value || value.startsWith('--')) throw new Error(`${arg} requires a value`);
-      if (arg === '--profile') profileId = value;
-      else if (arg === '--skill') skillIds.push(value);
-      else if (!standaloneSkillIds.includes(value)) standaloneSkillIds.push(value);
-    } else if (typeof arg === 'string' && arg.startsWith('--profile=')) {
-      profileId = arg.slice('--profile='.length);
-      if (!profileId) throw new Error('--profile requires a value');
-    } else if (typeof arg === 'string' && arg.startsWith('--skill=')) {
-      const value = arg.slice('--skill='.length);
-      if (!value) throw new Error('--skill requires a value');
-      skillIds.push(value);
-    } else if (typeof arg === 'string' && arg.startsWith('--standalone=')) {
-      const value = arg.slice('--standalone='.length);
-      if (!value) throw new Error('--standalone requires a value');
-      if (!standaloneSkillIds.includes(value)) standaloneSkillIds.push(value);
-    } else if (arg.startsWith('--')) {
-      throw new Error(`unknown selection option '${arg}'`);
-    } else {
-      throw new Error(`unexpected selection argument '${arg}'`);
-    }
-  }
-  if (standaloneSkillIds.length > 0 && (profileId || skillIds.length > 0)) {
-    throw new Error('--standalone cannot be combined with --profile or --skill');
-  }
-  return {
-    profileId: profileId || null,
-    skillIds,
-    ...(standaloneSkillIds.length > 0 ? { standaloneSkillIds } : {}),
-  };
-}
-
-function resolveReceiptSelection({ receipt, ...input } = {}) {
-  const existing = receipt && typeof receipt === 'object' ? receipt : {};
-  const standalone = existing.selectionMode === 'standalone' || existing.profileId === 'standalone';
-  if (standalone) {
-    const requested = Array.isArray(existing.requestedStableIds) && existing.requestedStableIds.length > 0
-      ? existing.requestedStableIds
-      : existing.selectedStableIds;
-    if (!Array.isArray(requested) || requested.length === 0) return fail('MISSING_STANDALONE_SELECTION', 'standalone receipt is missing requested stable IDs');
-    const result = resolveCapabilitySelection({ ...input, profileId: null, skillIds: undefined, standaloneSkillIds: requested });
-    if (!result.ok) return result;
-    return { ok: true, value: freeze({
-      ...result.value,
-      migration: existing.migration || null,
-      preservedStandalone: true,
-      preservedCompatibility: false,
-    }) };
-  }
-  const explicit = typeof existing.profileId === 'string' && existing.profileId !== '';
-  const profileId = explicit ? existing.profileId : 'compat-v1';
-  const profiles = input.profiles;
-  const legacyProfiles = profiles && profiles.legacy_profiles
-    && typeof profiles.legacy_profiles === 'object'
-    && !Array.isArray(profiles.legacy_profiles)
-    ? profiles.legacy_profiles
-    : {};
-  const legacyProfile = Object.prototype.hasOwnProperty.call(legacyProfiles, profileId)
-    ? legacyProfiles[profileId]
-    : null;
-  if (legacyProfile) {
-    const recordedIds = Array.isArray(existing.selectedStableIds)
-      ? existing.selectedStableIds
-      : profileSkillIds(legacyProfile);
-    if (!Array.isArray(recordedIds) || recordedIds.some((id) => typeof id !== 'string' || id.trim() === '')) {
-      return fail('MISSING_HISTORICAL_SELECTION', `historical receipt '${profileId}' has no stable-ID selection`);
-    }
-    return { ok: true, value: freeze({
-      profileId,
-      profileDefinition: clone(legacyProfile),
-      selectedStableIds: recordedIds.slice(),
-      selectedCommandIds: Array.isArray(existing.selectedCommandIds)
-        ? existing.selectedCommandIds.slice()
-        : profileCommandIds(legacyProfile),
-      moduleClosure: Array.isArray(existing.moduleClosure) ? existing.moduleClosure.slice() : [],
-      compatibilityMode: existing.compatibilityMode || (profileId === 'compat-v1' ? 'compat-v1' : 'profile'),
-      selectionMode: 'profile',
-      selectionPolicyVersion: existing.selectionPolicyVersion || null,
-      sourceFingerprint: existing.sourceFingerprint || null,
-      inventoryFingerprint: existing.inventoryFingerprint || null,
-      profileFingerprint: existing.profileFingerprint || null,
-      selectionFingerprint: existing.selectionFingerprint || null,
-      migration: existing.migration || null,
-      preservedCompatibility: true,
-      preservedStandalone: false,
-      materializationSupported: false,
-    }) };
-  }
-  const result = resolveCapabilitySelection({ ...input, profileId, skillIds: explicit ? undefined : undefined });
-  if (!result.ok) return result;
-  return { ok: true, value: freeze({
-    ...result.value,
-    migration: existing.migration || null,
-    preservedCompatibility: !explicit,
-  }) };
-}
-
-function resolveCapabilitySurfaceSelection({ surface, supportedStableIds, ...input } = {}) {
-  const resolved = resolveCapabilitySelection({ ...input, surface });
-  if (!resolved.ok) return { ...resolved, stage: 'resolve' };
-  const bound = bindSurfaceSelection({ selection: resolved.value, surface, supportedStableIds });
-  return bound.ok ? bound : { ...bound, stage: 'bind' };
-}
-
-function planProfileMigration({ receipt, targetProfileId, targetStandaloneSkillIds, ...input } = {}) {
-  const standaloneTarget = targetStandaloneSkillIds !== undefined && targetStandaloneSkillIds !== null;
-  if (standaloneTarget && targetProfileId) return fail('MIXED_SELECTION_MODES', 'migration target cannot combine a profile and standalone selection');
-  if (!standaloneTarget && (typeof targetProfileId !== 'string' || targetProfileId.trim() === '')) return fail('MIGRATION_PROFILE_REQUIRED', 'target profile is required');
-  const oldSelection = resolveReceiptSelection({ receipt, ...input });
-  if (!oldSelection.ok) return oldSelection;
-  if (oldSelection.value.materializationSupported === false) {
-    return fail('LEGACY_PROFILE_UPDATE_BLOCKED', 'historical profile selections cannot be migrated through the current selection plan');
-  }
-  const next = resolveCapabilitySelection({
-    ...input,
-    profileId: standaloneTarget ? null : targetProfileId,
-    standaloneSkillIds: standaloneTarget ? targetStandaloneSkillIds : undefined,
-  });
-  if (!next.ok) return next;
-  return { ok: true, value: freeze({
-    oldSelection: oldSelection.value,
-    newSelection: next.value,
-    migration: {
-      from: oldSelection.value.selectionFingerprint,
-      to: next.value.selectionFingerprint,
-      fromProfileId: oldSelection.value.profileId,
-      toProfileId: next.value.profileId,
-      fromSelectionMode: oldSelection.value.selectionMode,
-      toSelectionMode: next.value.selectionMode,
-    },
-  }) };
-}
-
-function evaluateActivation({ requiredRuntimeSurfaces = [], evidence = [] } = {}) {
-  const rows = Array.isArray(evidence) ? evidence : Object.entries(evidence || {}).map(([surface, value]) => ({ surface, ...value }));
-  const bySurface = new Map(rows.map((row) => [row && row.surface, row && row.verdict]));
-  const nonPassSurfaces = [...new Set(requiredRuntimeSurfaces.filter((surface) => bySurface.get(surface) !== 'PASS'))].sort();
-  const unexpected = rows.filter((row) => row && row.verdict && !['PASS', ...NON_PASS_VERDICTS].includes(row.verdict));
-  return freeze({
-    ok: nonPassSurfaces.length === 0 && unexpected.length === 0,
-    requiredRuntimeSurfaces: requiredRuntimeSurfaces.slice(),
-    nonPassSurfaces,
-    evidence: rows.map((row) => ({ ...row })),
-    diagnostics: unexpected.map((row) => `unsupported evidence verdict '${row.verdict}' for '${row.surface}'`),
-  });
-}
-
 module.exports = {
   SELECTION_POLICY_VERSION,
-  NON_PASS_VERDICTS,
   canonicalize,
   fingerprint,
   profileCommandIds,
@@ -893,10 +729,4 @@ module.exports = {
   resolveCapabilitySelection,
   validateProfileDefinitions,
   bindSurfaceSelection,
-  validateSurfaceSelection,
-  parseSelectionArgs,
-  resolveReceiptSelection,
-  resolveCapabilitySurfaceSelection,
-  planProfileMigration,
-  evaluateActivation,
 };

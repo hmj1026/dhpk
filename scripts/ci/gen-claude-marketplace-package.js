@@ -91,10 +91,6 @@ function stacksSharedHookLibraries(root = ROOT) {
   ])];
 }
 
-// Preserve the historical exported list for release tooling and tests while
-// deriving its Python helper portion from the source import graph.
-const STACKS_SHARED_HOOK_LIBS = Object.freeze(stacksSharedHookLibraries(ROOT));
-
 function usage() {
   console.error('usage: node scripts/ci/gen-claude-marketplace-package.js [--out <directory>] [--stacks-out <directory>] [--directory-out <directory>] [--check]');
   console.error('  Without --out, --stacks-out, or --directory-out, all three Claude packages are processed at their default paths.');
@@ -593,7 +589,7 @@ module.exports = {
   PACKAGE_PATHS,
   buildCanonicalRuntimeMap,
   planStacksTree,
-  STACKS_SHARED_HOOK_LIBS,
+  stacksSharedHookLibraries,
   resolveStacksSharedHookPythonLibs,
   check,
   // Host Adapter contract names: compile = plan the canonical tree, verify = check.

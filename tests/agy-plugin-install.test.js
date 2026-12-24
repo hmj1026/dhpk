@@ -11,7 +11,7 @@ const { writeAgyPackage } = require('./_lib/on-demand-packages-fixture');
 const { validateAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const { resolveAgyInstallCandidates, observeAgyInstallCandidate, installedAgyRoots } = require('../scripts/lib/agy-plugin-install');
 const {
-  DEFAULT_PATH_CONTRACT, agyPathMatchers, loadAgyPathContract, resolveAgyConsumerPath, resolveAgyInstallPaths, validateAgyPathContract,
+  DEFAULT_PATH_CONTRACT, agyPathMatchers, loadAgyPathContract,resolveAgyInstallPaths, validateAgyPathContract,
 } = require('../scripts/lib/agy-path-contract');
 
 const COMMIT = 'b'.repeat(40);
@@ -616,7 +616,6 @@ test('loads the inventory-owned canonical and legacy AGY paths', () => {
     '.gemini/config/plugins/dhpk': '1.5.32',
     '.gemini/antigravity-cli/plugins/dhpk': '1.4.12',
   });
-  assert.strictEqual(resolveAgyConsumerPath(contract), '/home/agy/.gemini/config/plugins/dhpk');
 });
 
 test('resolves canonical and legacy paths under an isolated home', () => {

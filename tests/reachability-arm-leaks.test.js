@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { findArmLeaks } = require('../benchmarks/reachability/lib/arm-leaks');
+const { findArmLeaks } = require('./_lib/arm-leaks');
 const { removeSection } = require('../benchmarks/reachability/lib/arms');
 const { cases } = require('./_lib/reachability-section-fixtures');
 

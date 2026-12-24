@@ -9,7 +9,7 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { compileMarketplacePublicationView } = require('../scripts/lib/marketplace-selection');
 const { compileOpenaiSubmissionPackage } = require('../scripts/lib/openai-submission-package');
-const { checkPublicPlugin } = require('../scripts/lib/publication-conformance');
+const { checkPublicPlugin } = require('./_lib/public-plugin-conformance');
 const { readSourceVersion, renderOpenaiSubmissionManifest } = require('../scripts/lib/host-manifests');
 
 const ROOT = path.join(__dirname, '..');

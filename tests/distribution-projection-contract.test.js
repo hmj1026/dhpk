@@ -19,7 +19,6 @@ const {
   externalSkillPackagesFingerprint,
 } = require('../scripts/lib/distribution-projection-contract');
 const { ProjectionArtifactStore } = require('../scripts/lib/projection-artifact-store');
-const { compareDistributionProjections } = require('../scripts/lib/distribution-projection-parity');
 const { generateClaudeSkillRoots, compileClaudeProjection } = require('../scripts/lib/claude-projection-adapter');
 const { compileCursorPackage } = require('../scripts/lib/cursor-plugin-package');
 const { compileMarketplacePublicationView } = require('../scripts/lib/marketplace-selection');
@@ -433,112 +432,6 @@ test('plans can derive the ownership binding from an inventory without changing 
   });
 }
 
-// Moved source suite: distribution-projection-parity.test.js
-{
-  function subject(ownershipFingerprint = undefined) {
-    const plan = {
-      schema: 'dhpk.distribution-projection-contract.v1',
-      surface: 'claude-profile',
-      profile: { id: 'minimal' },
-      planFingerprint: 'plan-parity-fixture',
-      selectedStableIds: ['fixture'],
-      entries: [{
-        stableId: 'fixture', source: 'skills/fixture/SKILL.md', destination: 'skills/fixture/SKILL.md', sourceFingerprint: 'source-fixture',
-        owner: 'fixture', transform: { id: 'identity', version: '1' }, expectedFingerprint: 'output-fixture',
-      }],
-    };
-    const artifact = {
-      planFingerprint: plan.planFingerprint,
-      artifactFingerprint: 'artifact-parity-fixture',
-      outputs: [{ stableId: 'fixture', destination: 'skills/fixture/SKILL.md', expectedFingerprint: 'output-fixture' }],
-    };
-    if (ownershipFingerprint !== undefined) {
-      plan.externalSkillPackagesFingerprint = ownershipFingerprint;
-      artifact.externalSkillPackagesFingerprint = ownershipFingerprint;
-    }
-    return { surface: plan.surface, profile: { id: 'minimal' }, plan, artifact };
-  }
-  const compare = (expected, actual, stage = 'structural') => compareDistributionProjections({ expected, actual, stage });
-  const diagnosticsOf = (result) => result.diagnostics.join('\n');
-
-  test('projection parity emits canonical structural evidence for equivalent declared inputs', () => {
-    const expected = subject();
-    const equivalent = compare(expected, subject());
-    assert.strictEqual(equivalent.ok, true);
-    assert.strictEqual(equivalent.evidence.verdict, 'PASS');
-    assert.deepStrictEqual(equivalent.mismatches, []);
-    assert.deepStrictEqual(equivalent.diagnostics, []);
-
-    const changedSource = subject();
-    changedSource.plan = {
-      ...changedSource.plan,
-      entries: changedSource.plan.entries.map((entry) => ({ ...entry, sourceFingerprint: 'source-drift' })),
-    };
-    const drift = compare(expected, changedSource);
-    assert.strictEqual(drift.ok, false);
-    assert.strictEqual(drift.evidence.verdict, 'FAIL');
-    assert.ok(drift.mismatches.some((mismatch) => mismatch.field === 'sourceFingerprint'));
-    assert.match(diagnosticsOf(drift), /sourceFingerprint|source fingerprint|source drift/i);
-  });
-
-  test('projection parity rejects an output fingerprint drift without reading budget state', () => {
-    const actual = subject();
-    actual.artifact = { ...actual.artifact, outputs: [{ ...actual.artifact.outputs[0], expectedFingerprint: 'drifted' }] };
-    const result = compare(subject(), actual);
-    assert.strictEqual(result.ok, false);
-    assert.strictEqual(result.evidence.verdict, 'FAIL');
-    assert.match(diagnosticsOf(result), /fingerprint|stale/i);
-  });
-
-  test('projection parity rejects duplicate stable IDs and unsupported runtime stages', () => {
-    const duplicate = subject();
-    duplicate.artifact = {
-      ...duplicate.artifact,
-      outputs: [...duplicate.artifact.outputs, { ...duplicate.artifact.outputs[0] }],
-    };
-    const duplicateResult = compare(subject(), duplicate);
-    assert.strictEqual(duplicateResult.ok, false);
-    assert.ok(duplicateResult.mismatches.some((mismatch) => mismatch.type === 'duplicate'));
-
-    const runtimeResult = compare(subject(), subject(), 'consumer-runtime');
-    assert.strictEqual(runtimeResult.ok, false);
-    assert.strictEqual(runtimeResult.evidence.verdict, 'NOT_CONFIGURED');
-    assert.match(diagnosticsOf(runtimeResult), /structural-only|not configured/i);
-  });
-
-  test('projection parity binds outer surface and profile labels to their compiler plan', () => {
-    const surfaceDrift = subject();
-    surfaceDrift.plan = { ...surfaceDrift.plan, surface: 'codex-native' };
-    const surfaceResult = compare(subject(), surfaceDrift);
-    assert.strictEqual(surfaceResult.ok, false);
-    assert.match(diagnosticsOf(surfaceResult), /surface identity|surface drift/i);
-
-    const profileDrift = subject();
-    profileDrift.plan = { ...profileDrift.plan, profile: { id: 'other' } };
-    const profileResult = compare(subject(), profileDrift);
-    assert.strictEqual(profileResult.ok, false);
-    assert.match(diagnosticsOf(profileResult), /profile identity/i);
-  });
-
-  test('projection parity rejects external ownership ledger drift and records provenance', () => {
-    const result = compare(subject('ownership-a'), subject('ownership-b'));
-    assert.strictEqual(result.ok, false);
-    assert.ok(result.mismatches.some((mismatch) => mismatch.field === 'externalSkillPackagesFingerprint'));
-    assert.match(diagnosticsOf(result), /external ownership|externalSkillPackagesFingerprint|ownership/i);
-    assert.strictEqual(result.externalSkillPackagesFingerprint, 'ownership-a');
-    assert.strictEqual(result.evidence.externalSkillPackagesFingerprint, 'ownership-a');
-    assert.strictEqual(result.receipt.externalSkillPackagesFingerprint, 'ownership-a');
-  });
-
-  test('projection parity rejects a stale ownership fingerprint between a plan and its artifact', () => {
-    const expected = subject('ownership-current');
-    expected.artifact = { ...expected.artifact, externalSkillPackagesFingerprint: 'ownership-stale' };
-    const result = compare(expected, subject('ownership-current'));
-    assert.strictEqual(result.ok, false);
-    assert.match(diagnosticsOf(result), /ownership|fingerprint|stale/i);
-  });
-}
-
 // Moved source suite: distribution-rollback-proof.test.js
 // Rollback uses the previous checked-in inventory revision. Snapshot the
 // canonical source before either generation to protect its unchanged bytes.
@@ -794,34 +687,6 @@ test('plans can derive the ownership binding from an inventory without changing 
     });
     assert.strictEqual(artifact.ok, false);
     assert.match(artifact.error.message, /metadata/i);
-  });
-
-  test('projection parity reports usage independently from provenance', () => {
-    const compiled = outputPlan();
-    ok(compiled);
-    const plan = compiled.value;
-    const drifted = 'c'.repeat(64);
-    const artifact = {
-      planFingerprint: plan.planFingerprint,
-      artifactFingerprint: 'artifact-fixture',
-      outputs: plan.entries.map(({ stableId, destination, usage, usageFingerprint: fp, provenance, expectedFingerprint }) => ({
-        stableId, destination, usage, usageFingerprint: fp, provenance, expectedFingerprint,
-      })),
-    };
-    const actual = {
-      surface: 'agent-plugin',
-      plan: {
-        ...plan,
-        entries: plan.entries.map((entry) => ({ ...entry, usageFingerprint: drifted })),
-        selectionEntries: plan.selectionEntries.map((entry) => ({ ...entry, usageFingerprint: drifted })),
-      },
-      artifact,
-    };
-    const result = compareDistributionProjections({ expected: { surface: 'agent-plugin', plan, artifact }, actual, stage: 'structural' });
-    assert.strictEqual(result.ok, false);
-    assert.ok(result.mismatches.some((mismatch) => mismatch.field === 'usageFingerprint'));
-    assert.ok(!result.mismatches.some((mismatch) => mismatch.type === 'provenance' || mismatch.field === 'provenance'));
-    assert.ok(!result.diagnostics.some((diagnostic) => /provenance/i.test(diagnostic)));
   });
 }
 

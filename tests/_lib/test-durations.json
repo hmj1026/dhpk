@@ -362,7 +362,6 @@
   "reachability-sections.test.js": 0.1,
   "receipt-json-primitives.test.js": 0.1,
   "receipt-primitives.test.js": 0.4,
-  "receipt-store-budget.test.js": 0.1,
   "redaction.test.js": 0.1,
   "reference-route-policy.test.js": 0.1,
   "regenerate-test-durations.test.js": 0.3,

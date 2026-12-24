@@ -13,6 +13,7 @@ const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const bundleApi = require('../scripts/lib/claude-capability-bundle');
+const { verifyDistribution } = require('../scripts/lib/distribution-compiler');
 const inventoryApi = require('../scripts/lib/distribution-inventory');
 const claudeProjection = require('../scripts/lib/claude-projection-adapter');
 const contextBudget = require('../scripts/ci/context-budget');
@@ -530,7 +531,7 @@ test('profile materialization uses the artifact store and publishes only planned
     assert.ok(fs.existsSync(path.join(packageRoot, 'skills', 'core-review', 'SKILL.md')));
     assert.ok(!fs.existsSync(path.join(packageRoot, 'skills', 'php-runtime', 'SKILL.md')));
     assert.ok(fs.existsSync(path.join(packageRoot, 'bundle-receipt.json')));
-    const structural = bundleApi.verifyClaudeCapabilityBundle(
+    const structural = verifyDistribution(
       'structural',
       artifact.value,
       bundleApi.createClaudeCapabilityBundleAdapter({ root, compiled: compiled.value }),
@@ -538,7 +539,7 @@ test('profile materialization uses the artifact store and publishes only planned
     assert.strictEqual(structural.ok, true, structural.error && structural.error.message);
     assert.strictEqual(structural.value.verdict, 'PASS');
     assert.strictEqual(structural.value.planFingerprint, artifact.value.planFingerprint);
-    const runtime = bundleApi.verifyClaudeCapabilityBundle(
+    const runtime = verifyDistribution(
       'consumer-runtime',
       artifact.value,
       bundleApi.createClaudeCapabilityBundleAdapter({ root, compiled: compiled.value }),
