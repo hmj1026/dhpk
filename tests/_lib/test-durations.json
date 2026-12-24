@@ -60,7 +60,6 @@
   "command-inspect.test.js": 37.2,
   "command-namespace.test.js": 0.1,
   "command-shapes.test.js": 34.8,
-  "consumer-evidence-reuse-cli.test.js": 14.6,
   "consumer-gate-cli.test.js": 44,
   "consumer-gate-fingerprint-algorithm.test.js": 1.1,
   "consumer-gate-portable-core-discovery.test.js": 0.8,

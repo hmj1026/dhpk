@@ -3,7 +3,6 @@
   "command-inspect-copies.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "command-inspect.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "command-shapes.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
-  "consumer-evidence-reuse-cli.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "consumer-gate-cli.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "consumer-platform-probe.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "credential-code-strings.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",

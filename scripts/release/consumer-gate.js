@@ -73,9 +73,6 @@ const CONSUMER_REQUIREMENT_TRIGGERS = new Set([
 ]);
 const MAX_REQUIREMENTS_BYTES = 64 * 1024;
 const MAX_REQUIREMENT_CHECKS = 64;
-const MAX_CONSUMER_EVIDENCE_BYTES = 4 * 1024 * 1024;
-const MAX_CONSUMER_EVIDENCE_ENVELOPES = 16;
-const MAX_CONSUMER_EVIDENCE_CHECKS = 100;
 const SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const REQUIREMENT_TEXT_CONTROL = /[\u0000-\u001f\u007f]/;
 
@@ -107,7 +104,7 @@ function readBoundedDescriptor(descriptor, openedStat, maximumBytes) {
     || openedStat.ctimeMs !== finalStat.ctimeMs) {
     return { status: 'CHANGED' };
   }
-  return { status: 'PASS', buffer, finalStat };
+  return { status: 'PASS', buffer };
 }
 
 function readRequirementsFileBounded(filePath) {
@@ -651,89 +648,6 @@ function applyCodexHostBindingOwnership(project, entries) {
   });
 }
 
-function readConsumerEvidenceFileBounded(filePath) {
-  let initialStat;
-  try {
-    initialStat = fs.lstatSync(filePath);
-  } catch (_) {
-    throw new Error('evidence input could not be read safely');
-  }
-  if (!initialStat.isFile() || initialStat.isSymbolicLink()) {
-    throw new Error('evidence input must be a physical regular file');
-  }
-
-  const flags = fs.constants.O_RDONLY
-    | (fs.constants.O_NONBLOCK || 0)
-    | (fs.constants.O_NOFOLLOW || 0);
-  let descriptor;
-  try {
-    descriptor = fs.openSync(filePath, flags);
-  } catch (_) {
-    throw new Error('evidence input could not be opened safely');
-  }
-  try {
-    const openedStat = fs.fstatSync(descriptor);
-    if (!openedStat.isFile()) throw new Error('evidence input must be a physical regular file');
-    if (initialStat.dev !== openedStat.dev || initialStat.ino !== openedStat.ino) {
-      throw new Error('evidence input changed before it could be read');
-    }
-    const snapshot = readBoundedDescriptor(descriptor, openedStat, MAX_CONSUMER_EVIDENCE_BYTES);
-    if (snapshot.status === 'TOO_LARGE') throw new Error('evidence input exceeds the 4 MiB size bound');
-    if (snapshot.status !== 'PASS') throw new Error('evidence input changed while it was read');
-    let pathStat;
-    try { pathStat = fs.lstatSync(filePath); } catch (_) { pathStat = null; }
-    if (!pathStat || !pathStat.isFile() || pathStat.isSymbolicLink()
-      || snapshot.finalStat.dev !== pathStat.dev || snapshot.finalStat.ino !== pathStat.ino) {
-      throw new Error('evidence input changed while it was read');
-    }
-    return snapshot.buffer;
-  } finally {
-    fs.closeSync(descriptor);
-  }
-}
-
-function collectConsumerEvidenceCandidates(filePath) {
-  let bytes;
-  try {
-    bytes = readConsumerEvidenceFileBounded(filePath);
-  } catch (error) {
-    throw new Error(`evidence file is invalid: ${error.message}`);
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(bytes.toString('utf8'));
-  } catch (_) {
-    throw new Error('evidence JSON is malformed');
-  }
-  const envelopes = Array.isArray(parsed) ? parsed : [parsed];
-  if (envelopes.length === 0 || envelopes.length > MAX_CONSUMER_EVIDENCE_ENVELOPES) {
-    throw new Error('evidence file must contain between 1 and 16 Consumer Evidence envelopes');
-  }
-
-  const candidates = [];
-  for (const [envelopeIndex, envelope] of envelopes.entries()) {
-    let normalized;
-    try {
-      normalized = normalizeConsumerEvidence(envelope);
-    } catch (_) {
-      throw new Error(`evidence envelope ${envelopeIndex} is not a valid normalized Consumer Evidence envelope`);
-    }
-    if (normalized.stage !== 'CONSUMER') {
-      throw new Error(`evidence envelope ${envelopeIndex} must use the CONSUMER stage`);
-    }
-    for (const surfaceResult of normalized.surfaceResults) {
-      const requirementEvidence = surfaceResult.requirementEvidence || {};
-      for (const [slot, evidence] of Object.entries(requirementEvidence)) {
-        candidates.push({ envelopeIndex, surface: surfaceResult.surface, slot, evidence });
-        if (candidates.length > MAX_CONSUMER_EVIDENCE_CHECKS) {
-          throw new Error('evidence file exceeds the 100 consumer check bound');
-        }
-      }
-    }
-  }
-  return candidates;
-}
-
 function parseArgs(argv) {
   const args = { root: DEFAULT_ROOT, skipClaudeReinstall: false };
   for (let i = 0; i < argv.length; i += 1) {
@@ -757,21 +671,13 @@ function parseArgs(argv) {
       }
       args.requirementsFile = value;
     }
-    else if (arg === '--evidence') {
-      const value = argv[++i];
-      if (!value || value.startsWith('--') || args.evidenceFile) {
-        console.error('consumer-gate: --evidence requires one JSON file path');
-        process.exit(2);
-      }
-      args.evidenceFile = value;
-    }
     else {
       console.error(`consumer-gate: unknown argument '${arg}'`);
       process.exit(2);
     }
   }
   if (!args.version) {
-    console.error('usage: consumer-gate.js --version X.Y.Z [--repo-root <path>] [--surface <surface>] [--requirements <json-file>] [--evidence <json-file>] [--skip-claude-reinstall]');
+    console.error('usage: consumer-gate.js --version X.Y.Z [--repo-root <path>] [--surface <surface>] [--requirements <json-file>] [--skip-claude-reinstall]');
     process.exit(2);
   }
   if (args.surface && !CONSUMER_SURFACES.includes(args.surface)) {
@@ -788,19 +694,6 @@ function parseArgs(argv) {
     if (args.surface && (args.requirements.selectedSurfaces.length !== 1
       || args.requirements.selectedSurfaces[0] !== args.surface)) {
       console.error('consumer-gate: --surface conflicts with the --requirements selected surface scope');
-      process.exit(2);
-    }
-  }
-  if (args.evidenceFile) {
-    if (!args.requirementsFile) {
-      console.error('consumer-gate: --evidence requires --requirements');
-      process.exit(2);
-    }
-    try {
-      // No remaining check reuses evidence; the input is still validated.
-      collectConsumerEvidenceCandidates(args.evidenceFile);
-    } catch (error) {
-      console.error(`consumer-gate: invalid --evidence: ${error.message}`);
       process.exit(2);
     }
   }

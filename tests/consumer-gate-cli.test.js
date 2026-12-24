@@ -1437,4 +1437,21 @@ exit 0
   });
 });
 
+test('--evidence is an unknown argument and the named file never reaches the output', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-consumer-evidence-'));
+  const supplied = path.join(directory, 'evidence.json');
+  const marker = 'EVIDENCE-CONTENT-MARKER';
+  try {
+    fs.writeFileSync(supplied, marker);
+    for (const extraArgs of [['--evidence', supplied], ['--evidence']]) {
+      const res = runCli({ PATH: NODE_BASH_ONLY_PATH }, extraArgs);
+      assert.strictEqual(res.status, 2, `${res.stdout}\n${res.stderr}`);
+      assert.match(res.stderr, /unknown argument '--evidence'/);
+      assert.doesNotMatch(`${res.stdout}\n${res.stderr}`, new RegExp(marker));
+    }
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 run('consumer-gate-cli');

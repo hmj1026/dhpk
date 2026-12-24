@@ -561,63 +561,6 @@ test('rejects malformed capability identity fields instead of filling missing va
   }
 });
 
-const EXPECTED_MATCH = {
-  checkKey: 'agent-plugin:package-loader:native',
-  evidenceKind: 'native',
-  identity: CONSUMER_CHECK_IDENTITY,
-};
-
-test('matches native evidence by exact capability identity while ignoring request attribution', () => {
-  assert.strictEqual(typeof releaseEvidence.matchConsumerCheckEvidence, 'function');
-  const oldEnvelope = normalizeConsumerEvidence(nativeReport({ authorized: true }));
-  oldEnvelope.producer = 'harness';
-  oldEnvelope.workflow = 'different-workflow';
-  const previous = evidenceOf(oldEnvelope);
-  previous.id = 'old-request-id';
-  previous.reason = 'old request reason';
-  previous.question = 'old request question';
-  const candidate = {
-    envelopeIndex: 0,
-    surface: 'agent-plugin',
-    slot: 'check1',
-    evidence: previous,
-    producer: oldEnvelope.producer,
-    workflow: oldEnvelope.workflow,
-  };
-
-  const selected = releaseEvidence.matchConsumerCheckEvidence(EXPECTED_MATCH, [candidate]);
-  assert.strictEqual(selected.decision, 'REUSED');
-  assert.strictEqual(selected.selected.id, 'old-request-id');
-  assert.deepStrictEqual(selected.mismatchFields, []);
-});
-
-test('reports each changed identity component and rejects non-native or contradictory candidates', () => {
-  assert.strictEqual(typeof releaseEvidence.matchConsumerCheckEvidence, 'function');
-  const match = (...candidates) => releaseEvidence.matchConsumerCheckEvidence(EXPECTED_MATCH, candidates);
-  const passEvidence = evidenceOf(normalizeConsumerEvidence(nativeReport({ authorized: true })));
-  const candidate = (evidence, envelopeIndex = 0) => ({ envelopeIndex, surface: 'agent-plugin', slot: 'check1', evidence });
-
-  for (const field of ['sourceFingerprint', 'artifactFingerprint', 'selectionFingerprint', 'hostVersion', 'configFingerprint']) {
-    const changed = {
-      ...passEvidence,
-      identity: { ...CONSUMER_CHECK_IDENTITY, [field]: field === 'hostVersion' ? 'cursor fixture 2.0' : sha('f') },
-    };
-    const rejected = match(candidate(changed));
-    assert.strictEqual(rejected.decision, 'REJECTED', field);
-    assert.ok(rejected.mismatchFields.includes(field), `${field}: ${JSON.stringify(rejected)}`);
-  }
-
-  const markerOnly = match(candidate({ ...passEvidence, nativeProof: undefined, runtimeVerified: true }));
-  assert.notStrictEqual(markerOnly.decision, 'REUSED', 'runtimeVerified alone cannot replace typed native proof');
-
-  const failed = evidenceOf(normalizeConsumerEvidence(requirementEvidenceReport({
-    identity: CONSUMER_CHECK_IDENTITY,
-    status: 'FAIL',
-    nativeProof: null,
-  })));
-  assert.strictEqual(match(candidate(passEvidence, 0), candidate(failed, 1)).decision, 'CONFLICT');
-});
-
 test('exports exactly the closed canonical consumer status vocabulary', () => {
   assert.ok(releaseEvidence.CONSUMER_EVIDENCE_STATUSES, 'RED: missing CONSUMER_EVIDENCE_STATUSES');
   assert.deepStrictEqual(Object.values(releaseEvidence.CONSUMER_EVIDENCE_STATUSES).sort(), [...CLOSED_STATUSES].sort());
