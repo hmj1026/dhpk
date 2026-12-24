@@ -221,6 +221,7 @@ jobs:
         if: needs.plan.outputs.mode == 'full'
         run: |
           node tests/copy-dereferenced.test.js
+          node tests/build-stacks.test.js
           node tests/validate-js-guardrails.test.js
           node tests/agy-adapt-agents.test.js
           node tests/check-codex-discovery.test.js
