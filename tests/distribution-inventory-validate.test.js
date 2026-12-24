@@ -774,13 +774,10 @@ test('checked-in inventory owns the two canonical required surfaces and projecti
   assert.deepStrictEqual(result.requiredRuntimeSurfaces, REQUIRED_RUNTIME);
 });
 
-test('generated Agent and Cursor manifests and provenance match inventory selections', () => {
-  const agentRoot = builtPackage('agent-plugin');
+test('generated Cursor manifest and provenance match inventory selections', () => {
   const cursorRoot = builtPackage('cursor-plugin');
-  const agent = readJson(agentRoot, 'plugin.json');
   const cursor = readJson(cursorRoot, '.cursor-plugin/plugin.json');
   const marketplace = readJson(cursorRoot, '.cursor-plugin/marketplace.json');
-  assert.strictEqual(agent.name, 'dhpk');
   assert.strictEqual(cursor.name, 'dhpk-cursor');
   assert.strictEqual(cursor.hooks, './hooks/hooks.json');
   const cursorProvenance = readJson(cursorRoot, 'provenance.json');
@@ -790,17 +787,12 @@ test('generated Agent and Cursor manifests and provenance match inventory select
   assert.ok(!fs.existsSync(path.join(cursorRoot, 'skills')));
   assert.strictEqual(cursorProvenance.sharedSkillSurface, 'agent-plugin');
   assert.strictEqual(cursorProvenance.sharedSkillSource, 'plugins/dhpk-agent/skills/');
-  const agentProvenance = readJson(agentRoot, 'provenance.json');
-  assert.deepStrictEqual(cursorProvenance.sharedSkillIds, agentProvenance.marketplacePublication.publicEntryIds);
-  for (const name of cursorProvenance.sharedSkillNames) {
-    assert.ok(fs.existsSync(path.join(agentRoot, 'skills', name, 'SKILL.md')), name);
-  }
   assert.strictEqual(marketplace.plugins.length, 1);
   assert.strictEqual(marketplace.plugins[0].source, '.');
 });
 
-test('generated Agent, Cursor, and AGY package Markdown links resolve within their packages', () => {
-  for (const packageRoot of [builtPackage('agent-plugin'), builtPackage('cursor-plugin'), builtPackage('agy-plugin')]) {
+test('generated Cursor and AGY package Markdown links resolve within their packages', () => {
+  for (const packageRoot of [builtPackage('cursor-plugin'), builtPackage('agy-plugin')]) {
     const broken = [];
     const walk = (directory) => {
       for (const entry of fs.readdirSync(path.resolve(ROOT, directory), { withFileTypes: true })) {

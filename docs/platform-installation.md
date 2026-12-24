@@ -731,7 +731,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | `BROKEN_LINK`, `LEGACY_MIGRATED_LINK` | Inspect the link named in the diagnostic; status never repairs links |
 | `INVALID_VERSION_PIN`, `VERSION_PIN_MISMATCH` | Inspect `.claude/dhpk-versions.json` ([Install troubleshooting](basic-operations.md#install-troubleshooting)) |
 | `INVALID_ASSET_RECEIPT`, `ASSET_RECEIPT_STALE` | Inspect the receipt; for a stale receipt preview `install-assets.sh ... --plan --json` ([Asset Receipt](#claude-project-asset-installer-and-standalone-asset-receipt)) |
-| `AMBIGUOUS_TARGETS`, `FOREIGN_CHECKOUT`, `INVALID_RECEIPT`, `MODIFIED_MANAGED`, `UNOWNED_TARGET`, `UNSAFE_TARGET`, `LEGACY_UNBOUND` (`agy-plugin`) | Inspect the target yourself. This release removes no AGY target ([AGY install-path contract](#agy-install-path-contract)) |
+| `AMBIGUOUS_TARGETS`, `FOREIGN_CHECKOUT`, `INVALID_RECEIPT`, `MODIFIED_MANAGED`, `LEGACY_UNBOUND` (`agy-plugin`) | Inspect the target yourself. This release removes no AGY target ([AGY install-path contract](#agy-install-path-contract)) |
 | Any other `drift` or `blocked` code | Resolve the reported finding with the help of this map, then re-run status |
 
 <a id="claude-plugin-cache-orphaned"></a>

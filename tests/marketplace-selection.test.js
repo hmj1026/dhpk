@@ -19,7 +19,6 @@ const DISCOVERY_BUDGETS = readJson('manifests/discovery-budgets.json');
 const ALIASES = Object.keys(readJson('skills/flow-guide/references/codex-usage-catalog.json').runtimeIndex.aliases);
 const PACKAGE_SKILL_CATALOGS = [
   { root: 'dist/plugin/skills', surface: 'portable-core', includeCommon: true },
-  { root: path.join(builtPackage('agent-plugin'), 'skills'), surface: 'agent-plugin', includeCommon: true },
   { root: path.join(builtPackage('agy-plugin'), 'skills'), surface: 'agy-plugin', includeCommon: true },
   // Cursor owns its Host-only overlay; its common entries are shared from Agent.
   { root: path.join(builtPackage('cursor-plugin'), 'skills'), surface: 'cursor-plugin', includeCommon: false },
@@ -240,7 +239,6 @@ test('every generated package lists skills under their inventory name, never an 
       assert.strictEqual(provenance.sharedSkillSurface, 'agent-plugin');
       assert.strictEqual(provenance.sharedSkillSource, 'plugins/dhpk-agent/skills/');
       assert.deepStrictEqual(provenance.sharedSkillIds, publication.publicEntries.map((entry) => entry.id).sort());
-      for (const entry of publication.publicEntries) assert.ok(fs.existsSync(path.join(builtPackage('agent-plugin'), 'skills', entry.name, 'SKILL.md')), entry.id);
       assert.ok(!fs.existsSync(root), 'shared-only Cursor must not duplicate the Skill tree');
       continue;
     }

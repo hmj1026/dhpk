@@ -7,12 +7,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-// The Agent, Cursor and AGY packages are not committed, so callers pass
+// The Cursor and AGY packages are not committed, so callers pass
 // `packageRoots` for a build. Without it the roots are the package names below
 // `root`.
 function createHostProjectionConformance({ root, assert, packageRoots = {} }) {
   const resolve = (relative) => path.join(root, relative.replace(/^\.\//, ''));
-  const agentRoot = packageRoots.agent || path.join(root, 'dhpk-agent');
   const agyRoot = packageRoots.agy || path.join(root, 'dhpk-agy');
   const cursorRoot = packageRoots.cursor || path.join(root, 'dhpk-cursor');
   return [
@@ -77,14 +76,8 @@ function createHostProjectionConformance({ root, assert, packageRoots = {} }) {
         if (provenance.sharedSkillSurface) {
           assert.strictEqual(provenance.sharedSkillSurface, 'agent-plugin');
           assert.strictEqual(provenance.sharedSkillSource, 'plugins/dhpk-agent/skills/');
-          const owner = JSON.parse(fs.readFileSync(path.join(agentRoot, 'provenance.json'), 'utf8'));
-          assert.deepStrictEqual(provenance.sharedSkillIds, owner.marketplacePublication.publicEntryIds);
-          assert.deepStrictEqual(provenance.sharedSkillNames, owner.selectedSkillNames);
           assert.ok(provenance.sharedSkillIds.includes('flow-drive'));
           assert.strictEqual(provenance.sharedSkillNames.length, provenance.sharedSkillIds.length);
-          for (const name of provenance.sharedSkillNames) {
-            assert.ok(fs.statSync(path.join(agentRoot, 'skills', name, 'SKILL.md')).isFile(), `missing shared Skill ${name}`);
-          }
         } else {
           assert.strictEqual(typeof value.skills, 'string', 'standalone Cursor requires skills');
         }

@@ -1,32 +1,23 @@
 'use strict';
 
-// Focused contract tests for the portable Agent Plugins projection. These use
-// disposable canonical roots so invalid siblings and escaping paths can be
-// tested without touching the tracked publication artifact.
+// Focused contract tests for the Agent Plugin validator. These use disposable
+// hand-written packages so invalid entries and escaping paths can be tested.
 
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
-const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 const {
   normalizePortableFrontmatter,
   AGENT_PLUGIN_SCHEMA,
   MCP_SCHEMA,
-  parseFrontmatter,
-  materializeAgentPluginPackage,
   validateAgentPluginPackage,
-  verifyAgentPluginPackage,
   validatePortableManifest,
   validateMcpConfig,
   fingerprintDir,
 } = require('../scripts/lib/agent-plugin-package');
-const { NATIVE_AGENT_SUPPORT_FILES } = require('../scripts/lib/native-agent-support');
 
-const ROOT = path.join(__dirname, '..');
 const { extractMetadata } = require('../scripts/ci/_lib/frontmatter');
-const MANIFEST = path.join(ROOT, 'manifests', 'distribution-inventory.json');
 const PLUGIN_SCHEMA_URL = 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json';
 
 const tmpDir = (prefix) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -42,68 +33,15 @@ function withTmp(prefixes, fn) {
   }
 }
 
-const readJson = (...parts) => JSON.parse(fs.readFileSync(path.join(...parts), 'utf8'));
-const readText = (...parts) => fs.readFileSync(path.join(...parts), 'utf8');
 const has = (...parts) => fs.existsSync(path.join(...parts));
-const entry = (id, name, lifecycle, surfaces = ['agent-plugin']) => ({ id, name, path: `skills/${name}`, lifecycle, surfaces });
 const sampleSkill = (root, name, description) => writeSkill(root, name, `name: ${name}\ndescription: ${description}`);
-const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
-const generatedSkillNames = (out) => fs.readdirSync(path.join(out, 'skills')).filter((name) => has(out, 'skills', name, 'SKILL.md')).sort();
-const catalogInputs = () => {
-  const sourceManifest = readJson(ROOT, '.claude-plugin', 'plugin.json');
-  return { inventory: readJson(MANIFEST), name: sourceManifest.name, version: sourceManifest.version, manifestMetadata: sourceManifest };
-};
-const priorSourceCommit = () => readJson(builtPackage('agent-plugin'), 'provenance.json').sourceCommit;
 const writeFixturePlugin = (dir, extra = {}) =>
   fs.writeFileSync(path.join(dir, 'plugin.json'), JSON.stringify({ $schema: PLUGIN_SCHEMA_URL, name: 'dhpk', version: '1.0.0', description: 'fixture', ...extra }));
 
-function writeSkill(root, name, frontmatter, body = '# body\n', resources = {}) {
+function writeSkill(root, name, frontmatter, body = '# body\n') {
   const dir = path.join(root, 'skills', name);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'SKILL.md'), `---\n${frontmatter}\n---\n\n${body}`);
-  for (const [rel, content] of Object.entries(resources)) {
-    const file = path.join(dir, rel);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, content);
-  }
-}
-
-function writeNativeAgentSupport(root, { scriptRoot = root } = {}) {
-  fs.mkdirSync(path.join(root, 'agents'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'agents', 'codex-worker.md'), '# worker support consumer\n');
-  for (const relative of NATIVE_AGENT_SUPPORT_FILES) {
-    const sourceRoot = relative.startsWith('scripts/') ? scriptRoot : root;
-    const file = path.join(sourceRoot, relative);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, relative.endsWith('.json') ? '{}\n' : `fixture support: ${relative}\n`);
-  }
-}
-
-const inventoryFor = (...entries) => ({ skills: entries });
-const nativeAgentSupportInventory = () => inventoryFor(entry('native-support', 'dhpk-native-support', 'promoted'));
-const flowGuideInventory = () => inventoryFor(entry('flow-guide', 'dhpk-flow-guide', 'promoted'));
-
-function packageFiles(root) {
-  const files = {};
-  const walk = (directory, relative = '') => {
-    for (const item of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-      if (item.name === '__pycache__' || item.name.endsWith('.pyc')) continue;
-      const absolute = path.join(directory, item.name);
-      const child = path.posix.join(relative, item.name);
-      if (item.isDirectory()) walk(absolute, child);
-      else if (item.isFile()) files[child] = fs.readFileSync(absolute);
-      else throw new Error(`unexpected package entry: ${child}`);
-    }
-  };
-  walk(root);
-  return files;
-}
-
-function assertPackageFilesEquivalent(actualFiles, expectedFiles) {
-  assert.deepStrictEqual(Object.keys(actualFiles).sort(), Object.keys(expectedFiles).sort());
-  for (const [key, content] of Object.entries(actualFiles)) {
-    assert.ok(content.equals(expectedFiles[key]), `Content mismatch for package entry: ${key}`);
-  }
 }
 
 test('portable normalization preserves nested handoff metadata semantics and is idempotent', () => {
@@ -168,104 +106,14 @@ test('portable manifest is closed and uses the Agent Plugins 1.0.0 schema', () =
   assert.ok(invalid.errors.some((error) => /unknown.*skills|skills.*unknown/i.test(error)));
 });
 
-
-
-test('materialization projects only selected skills and removes client policy from frontmatter', () => {
-  withTmp(['dhpk-agent-source-', 'dhpk-agent-out-'], (root, out) => {
-    writeSkill(root, 'dhpk-valid-skill', [
-      'name: dhpk-valid-skill',
-      "description: 'A valid portable skill'",
-      "allowed-tools: 'Read Grep'",
-      'disable-model-invocation: true',
-      'context: fork',
-      "argument-hint: '[input]'",
-      'metadata:',
-      '  dhpk-invocation-class: implicit-eligible',
-    ].join('\n'), 'Use the skill.\n', {
-      'references/guide.md': 'reference\n',
-      'agents/openai.yaml': 'client-only\n',
-    });
-    writeSkill(root, 'dhpk-invalid-skill', 'name: Not-Portable\ndescription: broken');
-
-    const inventory = inventoryFor(
-      entry('valid', 'dhpk-valid-skill', 'promoted'),
-      entry('invalid', 'dhpk-invalid-skill', 'promoted'),
-      entry('not-selected', 'dhpk-not-selected', 'promoted', ['claude-core']),
-    );
-    const result = materializeAgentPluginPackage({ inventory, root, outDir: out, version: '1.2.3', sourceCommit: 'abc123' });
-
-    assert.deepStrictEqual(result.skillIds, ['valid']);
-    assert.ok(has(out, 'skills', 'dhpk-valid-skill', 'SKILL.md'));
-    assert.ok(!has(out, 'skills', 'dhpk-invalid-skill'));
-    assert.ok(!has(out, 'skills', 'dhpk-not-selected'));
-    assert.ok(!has(out, 'skills', 'dhpk-valid-skill', 'agents'));
-    const portable = readText(out, 'skills', 'dhpk-valid-skill', 'SKILL.md');
-    for (const key of ['disable-model-invocation', 'context', 'argument-hint']) assert.ok(!new RegExp(`^${key}:`, 'm').test(portable));
-    for (const pattern of [/^name:\s*dhpk-valid-skill/m, /^description:/m, /^metadata:/m]) assert.match(portable, pattern);
-
-    const validation = validateAgentPluginPackage(out);
-    assert.ok(validation.skills.valid.some((skill) => skill.name === 'dhpk-valid-skill'));
-    assert.deepStrictEqual(validation.skills.invalid, []);
-  });
-});
-
-test('matrix-selected IDs are accepted while an unselected inventory skill remains absent', () => {
-  withTmp(['dhpk-agent-matrix-source-', 'dhpk-agent-matrix-out-'], (root, out) => {
-    sampleSkill(root, 'dhpk-one', 'One');
-    sampleSkill(root, 'dhpk-two', 'Two');
-    const inventory = {
-      skills: [entry('one', 'dhpk-one', 'promoted', ['claude-core']), entry('two', 'dhpk-two', 'promoted', ['claude-core'])],
-      platform_matrix: [{ source_id: 'two', surface: 'agent-plugin', component: 'skill', status: 'supported' }],
-    };
-    const result = materializeAgentPluginPackage({ inventory, root, outDir: out });
-    assert.deepStrictEqual(result.skillIds, ['two']);
-    assert.ok(has(out, 'skills', 'dhpk-two', 'SKILL.md'));
-    assert.match(readText(out, 'skills', 'dhpk-two', 'SKILL.md'), /^name: dhpk-two$/m);
-    assert.ok(!has(out, 'skills', 'dhpk-one'), 'inventory skills outside the selected matrix must not be emitted');
-  });
-});
-
-test('minimal selection carries declared transport runtime support without widening its selection identity', () => {
-  withTmp(['dhpk-agent-runtime-support-source-', 'dhpk-agent-runtime-support-out-'], (root, out) => {
-    sampleSkill(root, 'dhpk-core', 'Core');
-    sampleSkill(root, 'dhpk-agy-fast-worker', 'AGY wrapper');
-    sampleSkill(root, 'dhpk-cli-transport', 'Transport runtime');
-    sampleSkill(root, 'dhpk-codex-bridge', 'Codex wrapper');
-    const inventory = {
-      skills: [
-        entry('core', 'dhpk-core', 'promoted'),
-        entry('agy-fast-worker', 'dhpk-agy-fast-worker', 'promoted'),
-        entry('cli-transport', 'dhpk-cli-transport', 'optional'),
-        entry('codex-bridge', 'dhpk-codex-bridge', 'promoted'),
-      ],
-      surface_membership: { 'agent-plugin': ['core', 'agy-fast-worker', 'cli-transport', 'codex-bridge'] },
-      projection_contract: {
-        surfaces: {
-          'agent-plugin': { selection_policy: { source: 'surface_membership', precedence: ['surface_membership'] } },
-        },
-      },
-      internal_runtime_skills: {
-        'agent-plugin': ['agy-fast-worker', 'cli-transport', 'codex-bridge'],
-      },
-    };
-    const result = materializeAgentPluginPackage({
-      inventory,
-      root,
-      outDir: out,
-      profileSelection: { profileId: 'minimal', selectedStableIds: ['core'], selectionFingerprint: 'fixture-selection' },
-    });
-    assert.deepStrictEqual(result.skillIds, ['agy-fast-worker', 'cli-transport', 'codex-bridge', 'core']);
-    assert.deepStrictEqual(result.provenance.selectedStableIds, ['core']);
-    assert.ok(has(out, 'skills', 'dhpk-cli-transport', 'SKILL.md'));
-  });
-});
-
 test('missing MCP remains valid and invalid sibling MCP entries are isolated', () => {
-  withTmp(['dhpk-agent-mcp-source-', 'dhpk-agent-mcp-out-'], (root, out) => {
-    sampleSkill(root, 'dhpk-mcp-skill', 'MCP');
-    const noMcp = materializeAgentPluginPackage({ inventory: inventoryFor(entry('skill', 'dhpk-mcp-skill', 'promoted')), root, outDir: out });
+  withTmp(['dhpk-agent-mcp-out-'], (out) => {
+    writeFixturePlugin(out);
+    sampleSkill(out, 'dhpk-mcp-skill', 'MCP');
+    fs.writeFileSync(path.join(out, 'provenance.json'), JSON.stringify({ fingerprintAlgorithm: 'tree-merkle-v1' }));
     assert.ok(!has(out, 'mcp.json'));
-    assert.ok(validateAgentPluginPackage(out).ok);
+    const noMcp = validateAgentPluginPackage(out);
+    assert.strictEqual(noMcp.ok, true, noMcp.errors.join('\n'));
     assert.deepStrictEqual(noMcp.mcp.valid, []);
 
     fs.mkdirSync(path.join(out, 'bin'), { recursive: true });
@@ -288,29 +136,8 @@ test('missing MCP remains valid and invalid sibling MCP entries are isolated', (
   });
 });
 
-test('escaping selected source paths and symlinked package roots are rejected', () => {
-  withTmp(['dhpk-agent-escape-source-', 'dhpk-agent-escape-out-'], (root, out) => {
-    const linked = `${out}-link`;
-    const escaping = { ...entry('escape', 'dhpk-escape', 'promoted'), path: '../outside' };
-    assert.throws(() => materializeAgentPluginPackage({ inventory: inventoryFor(escaping), root, outDir: out }), /safe relative|escape|outside/i);
-    fs.symlinkSync(out, linked, 'dir');
-    try {
-      assert.throws(() => materializeAgentPluginPackage({ inventory: { skills: [] }, root, outDir: linked }), /symlink/i);
-    } finally {
-      rmAll(linked);
-    }
-  });
-});
-
-test('MCP paths fail closed for dot-segment placeholders, missing files, and source symlinks', () => {
-  withTmp(['dhpk-agent-mcp-security-source-', 'dhpk-agent-mcp-security-out-', 'dhpk-agent-mcp-security-outside-'], (root, out, outside) => {
-    sampleSkill(root, 'dhpk-secure', 'Secure');
-    fs.writeFileSync(path.join(outside, 'mcp.json'), JSON.stringify({ $schema: MCP_SCHEMA, mcpServers: {} }));
-    fs.symlinkSync(path.join(outside, 'mcp.json'), path.join(root, 'mcp.json'));
-    assert.throws(
-      () => materializeAgentPluginPackage({ inventory: inventoryFor(entry('secure', 'dhpk-secure')), root, outDir: out, mcpConfig: 'mcp.json' }),
-      /regular non-symlink|symlink/i,
-    );
+test('MCP paths fail closed for dot-segment placeholders and missing files', () => {
+  withTmp(['dhpk-agent-mcp-security-out-'], (out) => {
     const invalid = validateMcpConfig({
       $schema: MCP_SCHEMA,
       mcpServers: {
@@ -345,122 +172,6 @@ test('MCP executable configuration rejects credentials in args, env, and headers
   });
 });
 
-test('Agent Plugin materialization rejects output/source overlap before deleting anything', () => {
-  withTmp(['dhpk-agent-overlap-source-'], (root) => {
-    sampleSkill(root, 'dhpk-overlap', 'Overlap');
-    assert.throws(
-      () => materializeAgentPluginPackage({ inventory: inventoryFor(entry('overlap', 'dhpk-overlap')), root, outDir: root }),
-      /canonical root|overlap/i,
-    );
-    assert.ok(has(root, 'skills', 'dhpk-overlap', 'SKILL.md'));
-  });
-});
-
-test('Agent Plugin native support copies only from within the canonical root', () => {
-  withTmp(['dhpk-agent-native-support-source-', 'dhpk-agent-native-support-out-'], (root, out) => {
-    sampleSkill(root, 'dhpk-native-support', 'Native support fixture');
-    writeNativeAgentSupport(root);
-    materializeAgentPluginPackage({ inventory: nativeAgentSupportInventory(), root, outDir: out, version: '1.0.0' });
-    const sample = 'scripts/cli-dispatch/adapters/run-codex.sh';
-    assert.strictEqual(readText(out, sample), `fixture support: ${sample}\n`);
-    const validation = validateAgentPluginPackage(out);
-    assert.strictEqual(validation.ok, true, validation.errors.join('\n'));
-  });
-});
-
-test('Agent Plugin native support rejects a symlinked parent outside the canonical root', () => {
-  withTmp(['dhpk-agent-native-support-escape-source-', 'dhpk-agent-native-support-escape-outside-', 'dhpk-agent-native-support-escape-package-'], (root, outside, out) => {
-    sampleSkill(root, 'dhpk-native-support', 'Native support fixture');
-    writeNativeAgentSupport(root, { scriptRoot: outside });
-    fs.symlinkSync(path.join(outside, 'scripts'), path.join(root, 'scripts'), 'dir');
-
-    assert.throws(
-      () => materializeAgentPluginPackage({ inventory: nativeAgentSupportInventory(), root, outDir: out, version: '1.0.0' }),
-      /source symlink escapes canonical root|symlink|escapes canonical root|outside canonical/i,
-    );
-    assert.strictEqual(has(out, 'scripts/cli-dispatch/adapters/run-codex.sh'), false, 'outside-root support must not be materialized');
-  });
-});
-
-test('repeated generation has stable files, fingerprints, and provenance', () => {
-  withTmp(['dhpk-agent-deterministic-source-', 'dhpk-agent-deterministic-a-', 'dhpk-agent-deterministic-b-'], (root, outA, outB) => {
-    sampleSkill(root, 'dhpk-stable', 'Stable');
-    const inventory = inventoryFor(entry('stable', 'dhpk-stable', 'promoted'));
-    const generate = (outDir) => materializeAgentPluginPackage({ inventory, root, outDir, version: '1.0.0', sourceCommit: 'same' });
-    const a = generate(outA);
-    const b = generate(outB);
-    assert.deepStrictEqual(a.fingerprints, b.fingerprints);
-    assert.deepStrictEqual(a.provenance, b.provenance);
-    assert.strictEqual(fingerprintDir(outA), fingerprintDir(outB));
-    assert.deepStrictEqual(validateAgentPluginPackage(outA).errors, validateAgentPluginPackage(outB).errors);
-  });
-});
-
-test('untracked non-source CONTEXT.md does not change generated package bytes', () => {
-  withTmp(['dhpk-agent-context-absent-', 'dhpk-agent-context-present-', 'dhpk-agent-context-absent-out-', 'dhpk-agent-context-present-out-'], (absentRoot, presentRoot, absentOut, presentOut) => {
-    for (const sourceRoot of [absentRoot, presentRoot]) {
-      writeSkill(sourceRoot, 'dhpk-flow-guide', 'name: dhpk-flow-guide\ndescription: Flow guide', '# Flow guide\n', {
-        'references/review-gate-mechanics.md': '[Application Session](../../../CONTEXT.md#application-session)\n',
-      });
-    }
-    fs.writeFileSync(path.join(presentRoot, 'CONTEXT.md'), 'ignored local context\n');
-
-    const inventory = flowGuideInventory();
-    const generate = (root, outDir) => materializeAgentPluginPackage({ inventory, root, outDir, version: '1.0.0', sourceCommit: 'same-source' });
-    const absent = generate(absentRoot, absentOut);
-    const present = generate(presentRoot, presentOut);
-
-    assert.deepStrictEqual(present.fingerprints, absent.fingerprints);
-    assert.deepStrictEqual(present.provenance, absent.provenance);
-    assert.strictEqual(fingerprintDir(presentOut), fingerprintDir(absentOut));
-    assertPackageFilesEquivalent(packageFiles(presentOut), packageFiles(absentOut));
-  });
-});
-
-test('provenance-bound links ignore untracked files while preserving tracked targets', () => {
-  withTmp(['dhpk-agent-provenance-source-', 'dhpk-agent-provenance-out-'], (root, out) => {
-    writeSkill(root, 'dhpk-flow-guide', 'name: dhpk-flow-guide\ndescription: Flow guide', '# Flow guide\n', {
-      'references/review-gate-mechanics.md': [
-        '[Application Session](../../../CONTEXT.md#application-session)',
-        '[Published guide](../../../docs/guide.md#guide)',
-        '',
-      ].join('\n'),
-    });
-    fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
-    fs.writeFileSync(path.join(root, 'docs', 'guide.md'), '# Published guide\n');
-
-    git(root, 'init', '--quiet');
-    git(root, 'config', 'user.email', 'fixture@example.test');
-    git(root, 'config', 'user.name', 'dhpk fixture');
-    git(root, 'add', '--', 'docs/guide.md', 'skills/dhpk-flow-guide/SKILL.md', 'skills/dhpk-flow-guide/references/review-gate-mechanics.md');
-    git(root, 'commit', '--quiet', '-m', 'fixture');
-    const sourceCommit = git(root, 'rev-parse', 'HEAD').toString().trim();
-
-    fs.writeFileSync(path.join(root, 'CONTEXT.md'), 'ignored local context\n');
-    assert.strictEqual(git(root, 'status', '--short', '--', 'CONTEXT.md').toString().trim(), '?? CONTEXT.md');
-
-    materializeAgentPluginPackage({ inventory: flowGuideInventory(), root, outDir: out, version: '1.0.0', sourceCommit });
-
-    const reference = readText(out, 'skills', 'dhpk-flow-guide', 'references', 'review-gate-mechanics.md');
-    assert.match(reference, /^\[Application Session\]$/m);
-    assert.doesNotMatch(reference, /CONTEXT\.md/);
-    assert.match(reference, /^\[Published guide\]\(https:\/\/github\.com\/hmj1026\/dhpk\/blob\/main\/docs\/guide\.md#guide\)$/m);
-  });
-});
-
-test('unresolvable provenance commit fails closed instead of using physical source fallback', () => {
-  withTmp(['dhpk-agent-unresolvable-commit-source-', 'dhpk-agent-unresolvable-commit-out-'], (root, out) => {
-    writeSkill(root, 'dhpk-flow-guide', 'name: dhpk-flow-guide\ndescription: Flow guide', '# Flow guide\n', {
-      'references/review-gate-mechanics.md': '[Local context](../../../CONTEXT.md)\n',
-    });
-    fs.writeFileSync(path.join(root, 'CONTEXT.md'), 'physical fallback must not be used\n');
-    assert.throws(
-      () => materializeAgentPluginPackage({ inventory: flowGuideInventory(), root, outDir: out, version: '1.0.0', sourceCommit: '0'.repeat(40) }),
-      /provenance|source commit|published|git|resolve/i,
-    );
-  });
-});
-
 test('fingerprint traversal rejects excessive directory depth before unbounded recursion', () => {
   withTmp(['dhpk-agent-fingerprint-depth-'], (root) => {
     let current = root;
@@ -474,37 +185,7 @@ test('fingerprint traversal rejects excessive directory depth before unbounded r
   });
 });
 
-test('projection rejects an oversized source file before readFileSync allocates it', () => {
-  withTmp(['dhpk-agent-projection-budget-', 'dhpk-agent-projection-budget-out-'], (root, out) => {
-    sampleSkill(root, 'dhpk-budget-skill', 'Budget fixture');
-    fs.writeFileSync(path.join(root, 'skills', 'dhpk-budget-skill', 'large.txt'), '0123456789');
-    assert.throws(
-      () => materializeAgentPluginPackage({
-        inventory: inventoryFor(entry('budget', 'dhpk-budget-skill')),
-        root,
-        outDir: out,
-        projectionLimits: { maxBytes: 1 },
-      }),
-      /projected byte budget/i,
-    );
-  });
-});
-
-test('in-root symlink cycle throws fast without memory explosion', () => {
-  withTmp(['dhpk-agent-cycle-source-', 'dhpk-agent-cycle-out-'], (root, out) => {
-    sampleSkill(root, 'dhpk-cycle-skill', 'Cycle');
-    const skillDir = path.join(root, 'skills', 'dhpk-cycle-skill');
-    // Create a circular symlink inside the skill directory
-    fs.symlinkSync(skillDir, path.join(skillDir, 'loop'), 'dir');
-
-    assert.throws(
-      () => materializeAgentPluginPackage({ inventory: inventoryFor(entry('cycle', 'dhpk-cycle-skill', 'promoted')), root, outDir: out }),
-      /symlink cycle detected/i,
-    );
-  });
-});
-
-test('Agent Plugin verifier rejects symlinked package roots and ancestors before reading the package', () => {
+test('Agent Plugin validator rejects symlinked package roots and ancestors before reading the package', () => {
   withTmp(['dhpk-agent-verify-root-', 'dhpk-agent-verify-parent-', 'dhpk-agent-verify-link-'], (realParent, parentHolder, linkHolder) => {
     const packageRoot = path.join(realParent, 'package');
     fs.mkdirSync(packageRoot);
@@ -514,133 +195,24 @@ test('Agent Plugin verifier rejects symlinked package roots and ancestors before
     fs.symlinkSync(realParent, linkParent, 'dir');
     fs.symlinkSync(packageRoot, rootLink, 'dir');
     for (const candidate of [linkedRoot, rootLink]) {
-      const result = verifyAgentPluginPackage(candidate);
+      const result = validateAgentPluginPackage(candidate);
       assert.strictEqual(result.ok, false);
       assert.match(result.errors.join('\n'), /symlinked Agent Plugin package root ancestor|physical Agent Plugin package root/i);
     }
   });
 });
 
-test('Agent Plugin verifier turns a child fingerprint failure into a structural failure', () => {
+test('Agent Plugin validator turns a symlinked skill file into a structural failure', () => {
   withTmp(['dhpk-agent-verify-fingerprint-', 'dhpk-agent-verify-fingerprint-outside-'], (packageRoot, outside) => {
     fs.writeFileSync(path.join(packageRoot, 'plugin.json'), JSON.stringify({ $schema: AGENT_PLUGIN_SCHEMA, name: 'fixture', version: '1.0.0' }));
     sampleSkill(packageRoot, 'fixture-skill', 'Fixture');
     fs.writeFileSync(path.join(outside, 'secret.txt'), 'outside\n');
     fs.symlinkSync(path.join(outside, 'secret.txt'), path.join(packageRoot, 'skills', 'fixture-skill', 'secret.txt'));
 
-    const result = verifyAgentPluginPackage(packageRoot);
+    const result = validateAgentPluginPackage(packageRoot);
     assert.strictEqual(result.ok, false);
-    assert.match(result.errors.join('\n'), /fingerprint failed|symlink/i);
+    assert.match(result.errors.join('\n'), /package contains symlinks/i);
   });
-});
-
-test('default Agent Plugin generation publishes the canonical owner catalog', () => {
-  withTmp(['dhpk-agent-equivalence-out-'], (out) => {
-    const catalog = catalogInputs();
-    const { inventory } = catalog;
-    materializeAgentPluginPackage({ ...catalog, root: ROOT, outDir: out, sourceCommit: priorSourceCommit() });
-    const validation = validateAgentPluginPackage(out);
-    assert.strictEqual(validation.ok, true, validation.errors.join('\n'));
-    const guideLib = path.join(out, 'skills', 'flow-guide', 'scripts', '_lib');
-    const packagedMap = require(path.join(guideLib, 'skill-next-map.js'));
-    const metadata = Object.fromEntries(['doc-maintain', 'git-smart-commit'].map((name) => {
-      const portable = parseFrontmatter(readText(out, 'skills', name, 'SKILL.md'));
-      const values = { ...portable.metadata };
-      for (const key of ['dhpk-next', 'dhpk-modes']) {
-        if (typeof values[key] === 'string') values[key] = JSON.parse(values[key]);
-      }
-      return [name, { values }];
-    }));
-    const target = packagedMap.resolveNext(metadata, { name: 'doc-maintain', mode: 'update', state: 'PASS' });
-    assert.deepStrictEqual({
-      modes: metadata['doc-maintain'].values['dhpk-modes'],
-      next: metadata['doc-maintain'].values['dhpk-next']['update:PASS'],
-      target: target.name,
-      action: packagedMap.formatNextAction(target, { host: 'codex' }),
-    }, {
-      modes: ['update', 'codemap', 'refactor'], next: 'git-smart-commit',
-      target: 'git-smart-commit', action: '$git-smart-commit',
-    });
-
-    const selection = readJson(ROOT, 'manifests', 'marketplace-selection.json');
-    const inventoryById = new Map(inventory.skills.map((item) => [item.id, item]));
-    const commonIds = selection.skills.filter((item) => item.selection === 'common' && item.kind === 'entry')
-      .map((item) => item.id).sort();
-    const hostOnlyIds = selection.skills.filter((item) => item.selection === 'host-only'
-      && inventoryById.get(item.id).surfaces.includes('agent-plugin')).map((item) => item.id).sort();
-    const expectedIds = [...commonIds, ...hostOnlyIds].sort();
-    const provenance = readJson(out, 'provenance.json');
-    const actualNames = generatedSkillNames(out);
-    assert.strictEqual(commonIds.length, 17);
-    for (const id of ['agy-fast-worker', 'cli-dispatch-context', 'cli-transport', 'codex-bridge']) {
-      assert.ok(!expectedIds.includes(id), `${id} remains retired`);
-    }
-    for (const relative of [
-      'scripts/cli-dispatch/adapters/run-codex.sh',
-      'scripts/cli-dispatch/adapters/run-agy.sh',
-      'scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js',
-      'scripts/cli-dispatch/transport/prepare-cli-request.py',
-      'scripts/fast-worker-selector.js',
-      'scripts/lib/dispatch-config.js',
-      'scripts/lib/dispatch-contract.js',
-      'scripts/lib/dispatch-engine.js',
-      'scripts/lib/dispatch-capability-evidence.js',
-      'manifests/host-profiles.json',
-      'manifests/provider-model-catalog.json',
-    ]) assert.ok(has(out, relative), `Agent Plugin includes ${relative}`);
-    assert.deepStrictEqual(fs.readdirSync(path.join(out, 'skills', 'flow-drive', 'scripts')), ['plan-tickets.js']);
-    assert.deepStrictEqual(actualNames, expectedIds.map((id) => inventoryById.get(id).name).sort());
-    assert.deepStrictEqual(provenance.marketplacePublication.publicEntryIds, commonIds);
-    assert.deepStrictEqual(provenance.marketplacePublication.hostOnlyIds, hostOnlyIds);
-    assert.deepStrictEqual(provenance.selectedSkillIds, expectedIds);
-  });
-});
-
-test('Agent Plugin without a marketplace manifest preserves inventory-surface membership', () => {
-  withTmp(['dhpk-agent-legacy-source-', 'dhpk-agent-legacy-out-'], (legacyRoot, out) => {
-    const catalog = catalogInputs();
-    const { inventory } = catalog;
-    fs.mkdirSync(path.join(legacyRoot, 'manifests'), { recursive: true });
-    fs.copyFileSync(MANIFEST, path.join(legacyRoot, 'manifests', 'distribution-inventory.json'));
-    fs.cpSync(path.join(ROOT, 'skills'), path.join(legacyRoot, 'skills'), { recursive: true });
-    materializeAgentPluginPackage({ ...catalog, root: legacyRoot, outDir: out, sourceCommit: 'unknown' });
-    const inventoryById = new Map(inventory.skills.map((item) => [item.id, item]));
-    const membership = inventory.surface_membership && inventory.surface_membership['agent-plugin'];
-    const surfaceIds = Array.isArray(membership)
-      ? membership
-      : inventory.skills.filter((item) => item.surfaces && item.surfaces.includes('agent-plugin')).map((item) => item.id);
-    const expectedIds = [...new Set([...surfaceIds, ...inventory.internal_runtime_skills['agent-plugin']])]
-      .filter((id) => inventoryById.get(id) && inventoryById.get(id).lifecycle !== 'deprecated');
-    const expectedNames = expectedIds.map((id) => inventoryById.get(id).name || id).sort();
-    assert.deepStrictEqual(fs.readdirSync(path.join(out, 'skills')).sort(), expectedNames);
-  });
-});
-
-test('explicit Agent Plugin profile selection stays separate from the default catalog', () => {
-  withTmp(['dhpk-agent-profile-out-'], (out) => {
-    const catalog = catalogInputs();
-    const { inventory } = catalog;
-    const requiredCoreIds = inventory.profile_policy.required_core_ids.slice().sort();
-    const { resolveCapabilitySelection } = require('../scripts/lib/capability-bundle-selection');
-    const resolved = resolveCapabilitySelection({
-      inventory,
-      profileId: 'minimal',
-      profiles: { profiles: { minimal: { skillIds: requiredCoreIds, modules: [] } } },
-    });
-    assert.ok(resolved.ok, resolved.error && resolved.error.message);
-    materializeAgentPluginPackage({ ...catalog, root: ROOT, outDir: out, sourceCommit: priorSourceCommit(), profileSelection: resolved.value });
-    const provenance = readJson(out, 'provenance.json');
-    const inventoryById = new Map(inventory.skills.map((item) => [item.id, item]));
-    const expectedRootIds = [...requiredCoreIds, ...inventory.internal_runtime_skills['agent-plugin']];
-    assert.deepStrictEqual(generatedSkillNames(out), expectedRootIds.map((id) => inventoryById.get(id).name).sort());
-    assert.strictEqual(Object.prototype.hasOwnProperty.call(provenance, 'marketplacePublication'), false);
-    assert.strictEqual(provenance.profileId, 'minimal');
-  });
-});
-
-test('a built Agent Plugin package passes the structural gate', () => {
-  const result = validateAgentPluginPackage(builtPackage('agent-plugin'));
-  assert.strictEqual(result.ok, true, result.errors.join('\n'));
 });
 
 test('missing Agent Plugin package fails closed rather than becoming static PASS', () => {

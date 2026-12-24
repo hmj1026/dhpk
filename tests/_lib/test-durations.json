@@ -147,7 +147,6 @@
   "dispatch-tier-contract.test.js": 0.1,
   "distribution-inventory-regeneration.test.js": 0.1,
   "distribution-inventory-validate.test.js": 1,
-  "distribution-preview.test.js": 0.1,
   "distribution-projection-contract.test.js": 0.4,
   "doc-updater-owner-map.test.js": 0.1,
   "duplicate-discovery-claude-baseline.test.js": 5.6,

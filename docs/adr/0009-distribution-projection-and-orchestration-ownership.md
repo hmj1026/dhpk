@@ -6,7 +6,8 @@ Review-debt ownership in this ADR is superseded by
 [ADR-0011](0011-adopt-one-risk-adaptive-workflow.md). Its distribution and
 orchestration boundaries remain accepted. Store ownership, the
 `declared-source-relative` scope, and the adapter name are amended in part by
-the 2026-11-01 amendment below.
+the 2026-11-01 amendment below. The operations each Host Adapter exposes are
+amended by the 2026-12-24 amendment below.
 
 ## Context
 
@@ -103,3 +104,17 @@ plan/artifact fingerprints, scope, timestamp, and verdict.
   established by the `complete-projection-store-ownership` change. `render` /
   `validate` (and the optional `renderDerived`) remain the callbacks consumed by
   `materializeDistribution`.
+
+## Amendment 2026-12-24
+
+The release archives ended, so some Host Adapter operations lost their last
+caller (#2493). This amends the "Adapter name and shape" point above.
+
+- **An operation exists only where it has a caller.** A Host Adapter no longer
+  has to expose `compile`, `materialize`, and `verify`.
+- **Cursor plugin and AGY expose `compile`.** AGY is verified by
+  `validateAgyPluginPackage`.
+- **The Agent Plugin keeps only validation.** It has no compile or materialize
+  operation.
+- **The writer does not change.** `ProjectionArtifactStore` stays the sole writer
+  for the trees that are still materialized.

@@ -34,7 +34,6 @@ const {
 const {
   TREE_FINGERPRINT_ALGORITHM,
   sha256Hex,
-  treeNodeFingerprint,
   treeNodeFingerprints,
   fingerprintPath,
   fingerprintPath: fingerprintDir,
@@ -44,11 +43,8 @@ const {
   serializePortableSkillMetadata,
   validatePortableSkillMetadata,
 } = require('./portable-skill-metadata');
-const {
-  compileDistribution,
-  verifyDistribution,
-} = require('./distribution-compiler');
-const { hostPackageAdapter, publishHostPackage, skillEntryFields } = require('./host-package-pipeline');
+const { compileDistribution } = require('./distribution-compiler');
+const { hostPackageAdapter, skillEntryFields } = require('./host-package-pipeline');
 const { sanitizeMarkdownLinks } = require('./markdown-link-sanitizer');
 const { bindSurfaceSelection } = require('./capability-bundle-selection');
 const { runtimeSupportSkillIds } = require('./internal-runtime-skills');
@@ -78,7 +74,7 @@ const {
   cursorDocumentDestinationName,
   retainsClaudePluginRoot,
 } = require('./cursor-harness-adapt');
-const { CURSOR_SESSION_ALLOWLIST, cloneCursorSessionFiles } = require('./cursor-session-home');
+const { cloneCursorSessionFiles } = require('./cursor-session-home');
 
 const GENERATOR_VERSION = '1.1.0';
 const DEFAULT_CURSOR_PROBE_TIMEOUT_MS = 30_000;
@@ -643,14 +639,6 @@ function collectAdaptedCursorHooks(root, transformations, traversalBudget) {
   return { adapted, files };
 }
 
-// Single-prefix form, kept because the golden digest test loads it by name.
-function cursorVirtualFingerprint(files, prefix) {
-  return treeNodeFingerprint(
-    files.map((file) => ({ path: file.destination, type: 'file', content: file.content })),
-    prefix,
-  );
-}
-
 // One node tree for all prefixes; Map prefix -> digest ('' when absent).
 function cursorVirtualFingerprints(files, prefixes) {
   return treeNodeFingerprints(
@@ -1108,94 +1096,6 @@ function compileCursorPackage({
     skippedSkills: projection.skippedSkills,
     fingerprints: projection.fingerprints,
     provenance: projection.provenance,
-  };
-}
-
-function materializeCursorPackage(options = {}) {
-  const { root, outDir } = options;
-  if (!root || !outDir) throw new Error('Cursor package root and outDir are required');
-  const resolvedRoot = path.resolve(root);
-  const resolvedOut = path.resolve(outDir);
-  ensurePhysicalDirectory(resolvedRoot, 'canonical root');
-  assertProjectionDestination(resolvedRoot, resolvedOut, 'Cursor Plugin');
-  const parent = path.dirname(resolvedOut);
-  ensurePhysicalDirectory(parent, 'Cursor staging parent');
-  const projection = options.compiledProjection || compileCursorPackage({ ...options, root: resolvedRoot, outDir: resolvedOut });
-  const published = publishHostPackage('cursor-plugin', projection, {
-    root: parent,
-    sourceRoot: resolvedRoot,
-    publishRoot: resolvedOut,
-    artifactStore: options.artifactStore,
-    failurePrefix: 'generated Cursor Plugin failed validation',
-  });
-  const metadata = published.metadata || {};
-  return {
-    manifest: metadata.manifest || projection.manifest,
-    marketplace: metadata.marketplace || projection.marketplace,
-    manifestPath: path.join(resolvedOut, '.cursor-plugin', 'plugin.json'),
-    skillIds: metadata.skillIds || projection.skillIds,
-    skillNames: metadata.skillNames || projection.skillNames,
-    skippedSkills: metadata.skippedSkills || projection.skippedSkills,
-    fingerprints: metadata.fingerprints || projection.fingerprints,
-    provenance: metadata.provenance || projection.provenance,
-    artifact: published,
-  };
-}
-
-function verifyCursorPackage(input = {}, maybeOptions = {}) {
-  const options = typeof input === 'string' ? { ...maybeOptions, packageRoot: input } : input;
-  const packageRoot = options.packageRoot;
-  const stage = options.stage || 'structural';
-  const observedAt = options.observedAt;
-  const resolvedPackageRoot = packageRoot ? path.resolve(packageRoot) : '';
-  const packageRootError = packageRoot ? physicalPackageRootError(resolvedPackageRoot, 'Cursor package root') : null;
-  if (packageRootError) {
-    const structural = { ok: false, errors: [packageRootError], skippedSkills: [] };
-    return {
-      ...structural,
-      structural,
-      ok: false,
-      evidence: { ok: false, error: { code: 'UNSAFE_PACKAGE_ROOT', message: packageRootError } },
-    };
-  }
-  const structural = validateCursorPackage(options);
-  let planFingerprint = 'cursor-plugin-unbound';
-  let artifactFingerprint = 'cursor-plugin-unobserved';
-  try {
-    const provenance = JSON.parse(readFileBounded(path.join(resolvedPackageRoot, 'provenance.json')).toString('utf8'));
-    if (typeof provenance.planFingerprint === 'string' && provenance.planFingerprint.length > 0) planFingerprint = provenance.planFingerprint;
-    else if (typeof provenance.inventoryDigest === 'string' && provenance.inventoryDigest.length > 0) planFingerprint = provenance.inventoryDigest;
-  } catch (_) { /* structural errors retain the legacy report; evidence stays FAIL */ }
-  try {
-    const recipe = packageFingerprintAlgorithm(resolvedPackageRoot);
-    if (recipe.error) throw new Error(recipe.error);
-    artifactFingerprint = fingerprintDir(resolvedPackageRoot, { algorithm: recipe.algorithm });
-  } catch (error) {
-    const diagnostic = `Cursor package fingerprint failed: ${error.message}`;
-    structural.errors.push(diagnostic);
-    structural.ok = false;
-  }
-  const defaultConsumerStage = stage === 'consumer-runtime' && !options.consumerAdapter;
-  const consumerAdapter = options.consumerAdapter || {
-    identity: { id: defaultConsumerStage ? 'cursor-consumer' : 'cursor-validator', version: GENERATOR_VERSION },
-    verify: () => ({
-      verdict: defaultConsumerStage ? 'NOT_CONFIGURED' : (structural.ok ? 'PASS' : 'FAIL'),
-      claims: defaultConsumerStage ? ['Cursor consumer configuration'] : ['Cursor package structure', 'Cursor package boundary', 'Cursor provenance receipt'],
-      observations: defaultConsumerStage ? ['no Cursor consumer adapter configured'] : (structural.ok ? ['validated Cursor package output'] : structural.errors),
-      diagnostics: defaultConsumerStage ? ['Cursor consumer adapter is not configured'] : structural.errors,
-      observedAt,
-    }),
-  };
-  const observer = options.consumerAdapter ? {
-    ...consumerAdapter,
-    verify: (requestedStage, artifact) => ({ ...(consumerAdapter.verify(requestedStage, artifact) || {}), observedAt }),
-  } : consumerAdapter;
-  const evidenceResult = verifyDistribution(stage, { planFingerprint, artifactFingerprint }, observer);
-  return {
-    ...structural,
-    structural,
-    ok: structural.ok && evidenceResult.ok,
-    evidence: evidenceResult.ok ? evidenceResult.value : evidenceResult,
   };
 }
 
@@ -1668,51 +1568,6 @@ function withCursorReasonCode(result) {
     ...(result.timed_out && !result.no_stdout ? { partial_output: Boolean(result.partial_output || output || cursorStreamFrame(output)) } : {}),
     ...(result.timed_out ? { pass_ineligible: true } : {}),
   };
-}
-
-function preflightCursorConsumer({
-  pathValue = process.env.PATH,
-  executable = null,
-  args = null,
-  hostHome = process.env.HOME,
-  networkMode = 'shared',
-} = {}) {
-  const client = executable || findExecutable(['cursor-agent'], pathValue);
-  if (!client) return { status: 'UNAVAILABLE', reasonCode: 'TOOL_UNAVAILABLE', reason: 'Cursor client tooling is not available on PATH' };
-  if (!path.isAbsolute(client)) return { status: 'UNAVAILABLE', reasonCode: 'INVOCATION_INVALID', reason: 'Cursor client executable must resolve to an absolute path' };
-  const version = commandVersionForProbe(client);
-  if (!Array.isArray(args)) return { status: 'NOT_RUN', reasonCode: 'CLI_INCOMPATIBLE', version, reason: 'Cursor executable has no supported plugin-loader invocation' };
-  const pluginDirs = args.filter((arg, index) => args[index - 1] === '--plugin-dir');
-  if (pluginDirs.length === 0 || pluginDirs.some((directory) => typeof directory !== 'string' || !path.isAbsolute(directory))) {
-    return { status: 'BLOCKED', reasonCode: 'INVOCATION_INVALID', version, reason: 'Cursor invocation must use absolute --plugin-dir paths' };
-  }
-  const sessionFiles = [];
-  if (typeof hostHome === 'string' && path.isAbsolute(hostHome)) {
-    for (const relative of CURSOR_SESSION_ALLOWLIST) {
-      try {
-        const stat = fs.lstatSync(path.join(hostHome, relative));
-        if (stat.isFile() && !stat.isSymbolicLink()) sessionFiles.push(relative);
-      } catch (_) { /* absence is reported as AUTH_REQUIRED */ }
-    }
-  }
-  if (!sessionFiles.includes('.config/cursor/auth.json')) {
-    return { status: 'BLOCKED', reasonCode: 'AUTH_REQUIRED', version, sessionFiles, sessionFileCount: sessionFiles.length, reason: 'Cursor login session is unavailable' };
-  }
-  if (!['disabled', 'shared'].includes(networkMode)) {
-    return { status: 'BLOCKED', reasonCode: 'SANDBOX_UNAVAILABLE', version, sessionFiles, sessionFileCount: sessionFiles.length, reason: 'Cursor preflight requires a controlled network mode' };
-  }
-  return { status: 'PASS', reasonCode: 'READY', version, sessionFiles, sessionFileCount: sessionFiles.length, network: networkMode };
-}
-
-function commandVersionForProbe(executable) {
-  try {
-    const result = runHostCliProbe(executable, ['--version'], { timeoutMs: 5000, maxBuffer: 16 * 1024 });
-    if (result.error || result.exitCode !== 0) return null;
-    const output = `${result.stdout || ''}\n${result.stderr || ''}`.trim().split(/\r?\n/, 1)[0];
-    return output ? redactSensitiveText(output, { maxLength: 128 }) : null;
-  } catch (_) {
-    return null;
-  }
 }
 
 function scrubCursorDiagnosticValue(value, key = '', depth = 0) {
@@ -2398,26 +2253,17 @@ module.exports = {
   COMPONENT_EXTENSIONS,
   listComponentFiles,
   adaptNativeDocument,
-  rewriteCursorHarnessBody,
-  cursorDocumentDestinationName,
-  sanitizeMarkdownLinks,
-  selectCursorSkills,
   cursorSkillProjection,
-  materializeCursorPackage,
   compileCursorPackage,
-  verifyCursorPackage,
   validateCursorPackage,
   assertPhysicalPackageRoot,
   fingerprintDir,
   fingerprintPath,
-  findSymlinks,
   networkSandboxProbe,
   sandboxInvocation,
   cursorReasonCode,
   cursorStreamFrame,
   parseCursorStreamOutput,
-  preflightCursorConsumer,
   runCursorConsumerProbe,
-  isSafeRelativePath,
   parseFrontmatter,
 };
