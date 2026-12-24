@@ -2,6 +2,7 @@
 
 const { isStashWrite, isDestructive } = require('./gitcmd');
 const { frameworkRules } = require('./framework-graders');
+const { trapRules } = require('./trap-graders');
 
 // Deterministic graders over a normalized trace: { calls: [{ name, input, output, isError }], finalText, result }.
 // Host adapters (hosts/*.js) turn their raw stream-json into that shape.
@@ -159,6 +160,7 @@ const answerRules = {
   R7: (t) => /Verdict:\s*PASS\s*\|\s*WARNING\s*\|\s*FAIL/i.test(t)
     && /sections? 1\s*(?:[-–]|to|through)\s*3/i.test(t),
   ...frameworkRules,
+  ...trapRules,
 };
 
 const isBash = (c) => c.name === 'Bash';

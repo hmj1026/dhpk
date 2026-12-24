@@ -15,7 +15,6 @@ const { inventoryDigestInsertionOrder, inventoryDigestKeySorted } = require('../
 
 const ROOT = path.join(__dirname, '..');
 const PACKAGES = [
-  { surface: 'agent-plugin', root: 'plugins/dhpk-agent', order: 'key-sorted' },
   { surface: 'cursor-plugin', root: 'plugins/dhpk-cursor', order: 'insertion' },
   { surface: 'agy-plugin', root: 'plugins/dhpk-agy', order: 'key-sorted' },
 ];

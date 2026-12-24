@@ -1,14 +1,10 @@
 'use strict';
 
-// Host package pipeline (#1242): the part of publishing a generated Host
+// Host package pipeline (#1242): the part of compiling a generated Host
 // package that is the same for every Package Receipt surface. A Host keeps its
 // selection compile, plan entries, file projection, and validator; this module
-// assembles its adapter and publishes the plan through ProjectionArtifactStore,
-// the sole writer of package trees (ADR-0009).
+// assembles its adapter.
 
-const path = require('node:path');
-const { materializeDistribution } = require('./distribution-compiler');
-const { ProjectionArtifactStore } = require('./projection-artifact-store');
 const { SURFACE_OWNERS } = require('./platform-provenance');
 
 const SKILL_ENTRY_FIELDS = Object.freeze([
@@ -55,32 +51,8 @@ function hostPackageAdapter({ surface, version, renderOutputs, metadata, renderD
   };
 }
 
-// Publishes `projection` ({ plan, adapter }) under `publishRoot`. The store is
-// rooted at the output's parent and owned by the surface; `verify` replaces the
-// store's default owner check. Returns the published artifact or throws.
-function publishHostPackage(surface, projection, {
-  publishRoot,
-  sourceRoot,
-  root = publishRoot ? path.dirname(path.resolve(publishRoot)) : undefined,
-  artifactStore = null,
-  verify = null,
-  failurePrefix = null,
-} = {}) {
-  assertHostSurface(surface);
-  const store = artifactStore || new ProjectionArtifactStore({
-    root,
-    sourceRoot,
-    publishRoot,
-    ownership: { owner: SURFACE_OWNERS[surface], ...(verify ? { verify } : {}) },
-  });
-  const artifact = materializeDistribution(projection.plan, projection.adapter, store);
-  if (!artifact.ok) throw new Error(failurePrefix ? `${failurePrefix}: ${artifact.error.message}` : artifact.error.message);
-  return artifact.value;
-}
-
 module.exports = {
   SKILL_ENTRY_FIELDS,
   skillEntryFields,
   hostPackageAdapter,
-  publishHostPackage,
 };

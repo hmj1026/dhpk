@@ -14,7 +14,14 @@ const LEAKAGE_PATHS = [
   'benchmarks/reachability',
   'tests/reachability-*.test.js',
   'tests/_lib/reachability-*.js',
-  'changelog.d/*reachability-eval*.md',
+  // Graded answers, and changelog text that restates rules. TEMPLATE.md and the `.none` markers stay.
+  'tests/fixtures/reachability-*',
+  'changelog.d/*.*.md',
+  'CHANGELOG.md',
+  // These two specs restate the e2e-runner trap sheet. They are not delivered guidance, so they
+  // must not answer for a row that an arm removes. The rest of openspec/ stays in the arms.
+  'openspec/specs/e2e-verdict-integrity',
+  'openspec/specs/e2e-native-dialog-handling',
 ];
 
 const SOURCES = {
@@ -39,7 +46,12 @@ const SECTION_FILES = {
   'laravel-10': 'skills/laravel/references/10.md',
   'laravel-11': 'skills/laravel/references/11.md',
   'laravel-mix': 'skills/laravel/references/mix.md',
+  'anti-rationalization': 'rules/anti-rationalization.md',
+  'e2e-playwright': 'agent-traps/e2e-runner/playwright.md',
+  'database-fastapi': 'agent-traps/database-reviewer/fastapi.md',
 };
+// Files whose table body rows are removable units, in addition to their `## ` sections.
+const ROW_FILES = new Set(['anti-rationalization', 'e2e-playwright', 'database-fastapi']);
 // Copy scan skips these top-level trees (tests, docs and specs quote rule text but are not delivered rules).
 const COPY_SKIP_TOP = new Set(['tests', 'docs', 'benchmarks', 'openspec', 'node_modules', '.git']);
 const COPY_EXTENSIONS = new Set(['.md', '.mdc', '.sh', '.toml']);
@@ -101,8 +113,8 @@ function fileLines(text) {
   return lines;
 }
 
-function headingsOutsideFences(lines) {
-  const headings = [];
+function linesOutsideFences(lines) {
+  const outside = [];
   let fence = null;
   for (let i = 0; i < lines.length; i += 1) {
     if (/^(?:```|~~~)/.test(lines[i])) {
@@ -111,29 +123,79 @@ function headingsOutsideFences(lines) {
       else if (fence === marker) fence = null;
       continue;
     }
-    if (fence === null && lines[i].startsWith('## ')) headings.push({ heading: lines[i].slice(3), index: i });
+    if (fence === null) outside.push({ line: lines[i], index: i });
   }
-  return headings;
+  return outside;
 }
 
-// Enumerate candidate sections by their literal level-two heading boundaries.
+function headingsOutsideFences(lines) {
+  return linesOutsideFences(lines)
+    .filter(({ line }) => line.startsWith('## '))
+    .map(({ line, index }) => ({ heading: line.slice(3), index }));
+}
+
+const TABLE_DELIMITER = /^\|(?:\s*:?-+:?\s*\|)+\s*$/;
+const firstCell = (line) => line.slice(1).split(/(?<!\\)\|/)[0].trim();
+
+// Table body rows: the unbroken run of `|` lines after a delimiter line.
+function rowsOutsideFences(lines) {
+  const rows = [];
+  let last = null;
+  for (const { line, index } of linesOutsideFences(lines)) {
+    if (TABLE_DELIMITER.test(line)) last = index;
+    else if (last === index - 1 && line.startsWith('|')) {
+      rows.push({ heading: firstCell(line), index });
+      last = index;
+    }
+  }
+  return rows;
+}
+
+function onlyMatch(matches, { kind, file, heading }) {
+  if (matches.length !== 1) {
+    throw new Error(`${kind} must appear exactly once in ${file}, found ${matches.length}: ${heading}`);
+  }
+  return matches[0];
+}
+
+function sectionUnits(lines) {
+  const headings = headingsOutsideFences(lines);
+  return headings.map(({ heading, index }, i) => {
+    const end = i + 1 < headings.length ? headings[i + 1].index : lines.length;
+    return { heading, first: index + 1, last: end, line: index + 1, text: lines.slice(index, end).join('\n') };
+  });
+}
+
+function rowUnits(lines, file) {
+  const rows = rowsOutsideFences(lines);
+  return rows.map(({ heading, index }) => {
+    onlyMatch(rows.filter((row) => row.heading === heading), { kind: 'row first cell', file, heading });
+    return { heading, first: index + 1, last: index + 1, line: index + 1, text: lines[index], row: true };
+  });
+}
+
+// Enumerate candidate units: level-two sections, plus table rows in the row files, in line order.
 function listSections(tree, registry = SECTION_FILES) {
   const sections = [];
   for (const [fileKey, file] of Object.entries(registry)) {
     const full = path.join(tree, file);
     if (!fs.existsSync(full)) continue;
     const lines = fileLines(fs.readFileSync(full, 'utf8'));
-    const headings = headingsOutsideFences(lines);
-    headings.forEach(({ heading, index }, i) => {
-      const end = i + 1 < headings.length ? headings[i + 1].index : lines.length;
-      sections.push({
-        id: `${fileKey}-${i + 1}`, fileKey, file, heading,
-        first: index + 1, last: end, line: index + 1,
-        text: lines.slice(index, end).join('\n'),
-      });
-    });
+    const rows = ROW_FILES.has(fileKey) ? rowUnits(lines, file) : [];
+    [...sectionUnits(lines), ...rows]
+      .sort((left, right) => left.line - right.line)
+      .forEach((unit, i) => sections.push({ id: `${fileKey}-${i + 1}`, fileKey, file, ...unit }));
   }
   return sections;
+}
+
+// Returns `original` without the row, or null when it is optional and absent.
+function removeRowFromText(original, heading, { file, optional }) {
+  const lines = fileLines(original);
+  const matches = rowsOutsideFences(lines).filter((item) => item.heading === heading);
+  if (matches.length === 0 && optional) return null;
+  lines.splice(onlyMatch(matches, { kind: 'row first cell', file, heading }).index, 1);
+  return original.endsWith('\n') ? `${lines.join('\n')}\n` : lines.join('\n');
 }
 
 // Returns `original` without the section, or null when it is optional and absent.
@@ -141,10 +203,7 @@ function removeSectionFromText(original, heading, { file, optional }) {
   const lines = fileLines(original);
   const matches = headingsOutsideFences(lines).filter((item) => item.heading === heading);
   if (matches.length === 0 && optional) return null;
-  if (matches.length !== 1) {
-    throw new Error(`section heading must appear exactly once in ${file}, found ${matches.length}: ${heading}`);
-  }
-  const start = matches[0].index;
+  const start = onlyMatch(matches, { kind: 'section heading', file, heading }).index;
   const next = headingsOutsideFences(lines).find((item) => item.index > start);
   let end = next ? next.index : lines.length;
   if (!next && file.endsWith('.toml')) {
@@ -158,36 +217,43 @@ function removeSectionFromText(original, heading, { file, optional }) {
   return result;
 }
 
+const atSuffix = (rel, file) => rel === file || rel.endsWith(`/${file}`);
+const isAgentFile = (file) => file.startsWith('agents/') && file.endsWith('.md');
+const isTrapFile = (file) => file.startsWith('agent-traps/');
+
 // Which files of a tree hold a copy of the canonical section file, and in which form:
-// 'copy' by path suffix, 'codex' the Codex agent of an `agents/` file, and 'payload'
-// the dhpk-setup JSON that holds the text of that Codex agent as one entry.
+// 'copy' by path suffix (and the Cursor `.mdc` form of a `rules/` file), 'codex' the Codex
+// agent of an `agents/` file, and 'payload' the dhpk-setup JSON that holds the text of that
+// Codex agent, or of an `agent-traps/` file, as one entry.
 function sectionCopyKind(file, rel) {
-  if (rel === file || rel.endsWith(`/${file}`)) return 'copy';
-  if (!file.startsWith('agents/') || !file.endsWith('.md')) return null;
-  if (rel === `codex/${codexAgentEntry(file)}`) return 'codex';
-  return isAgentPayload(rel) ? 'payload' : null;
+  if (atSuffix(rel, file)) return 'copy';
+  if (file.startsWith('rules/') && file.endsWith('.md') && atSuffix(rel, `${file.slice(0, -3)}.mdc`)) return 'copy';
+  if (isAgentFile(file) && rel === `codex/${codexAgentEntry(file)}`) return 'codex';
+  return (isAgentFile(file) || isTrapFile(file)) && isAgentPayload(rel) ? 'payload' : null;
 }
 
 function isAgentPayload(rel) {
-  return rel === AGENT_PAYLOAD || rel.endsWith(`/${AGENT_PAYLOAD}`);
+  return atSuffix(rel, AGENT_PAYLOAD);
 }
 
 function codexAgentEntry(file) {
   return `agents/${path.posix.basename(file, '.md')}.toml`;
 }
 
-function removeSectionFromCopy(full, heading, { file, kind }) {
+function removeSectionFromCopy(full, { heading, row }, { file, kind }) {
   const original = fs.readFileSync(full, 'utf8');
+  const remove = row ? removeRowFromText : removeSectionFromText;
   if (kind !== 'payload') {
-    const result = removeSectionFromText(original, heading, { file: full, optional: kind === 'codex' });
+    const result = remove(original, heading, { file: full, optional: kind === 'codex' });
     if (result === null) return false;
     fs.writeFileSync(full, result);
     return true;
   }
   const document = JSON.parse(original);
-  const name = codexAgentEntry(file);
+  // A trap entry is a verbatim copy, so it must hold the unit; a Codex agent may not.
+  const name = isTrapFile(file) ? `dhpk/${file}` : codexAgentEntry(file);
   const text = document.files[name];
-  const result = text === undefined ? null : removeSectionFromText(text, heading, { file: name, optional: true });
+  const result = text === undefined ? null : remove(text, heading, { file: name, optional: !isTrapFile(file) });
   if (result === null) return false;
   document.files[name] = result;
   fs.writeFileSync(full, `${JSON.stringify(document, null, 2)}\n`);
@@ -202,7 +268,7 @@ function removeSection(tree, section) {
   for (const rel of walkFiles(tree)) {
     const kind = sectionCopyKind(file, rel);
     if (!kind || (kind !== 'payload' && !isTextFile(rel))) continue;
-    if (removeSectionFromCopy(path.join(tree, rel), section.heading, { file, kind })) changed.push(rel);
+    if (removeSectionFromCopy(path.join(tree, rel), section, { file, kind })) changed.push(rel);
   }
   if (!changed.includes(file)) throw new Error(`section file is missing from arm tree: ${file}`);
   return changed.sort();

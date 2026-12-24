@@ -13,7 +13,6 @@ const {
   assertCleanSourceCheckout,
   resolveGeneratedFromTree,
   validateSurfaceReceipt,
-  resolveSourceCommitOrUnknown,
   readProvenanceForValidation,
 } = require('../scripts/lib/platform-provenance');
 
@@ -165,7 +164,6 @@ test('installation receipt identity rejects cross-owner cleanup roots and mismat
 test('tracked package receipts emit the shared installation identity', () => {
   const root = path.join(__dirname, '..');
   for (const relative of [
-    path.join(builtPackage('agent-plugin'), 'provenance.json'),
     path.join(builtPackage('cursor-plugin'), 'provenance.json'),
     path.join(builtPackage('agy-plugin'), 'provenance.json'),
   ]) {
@@ -322,7 +320,7 @@ test('receipt validation rejects an owner or surface swap', () => {
     const PLATFORM_CONFORMANCE = createHostProjectionConformance({
       root: ROOT,
       assert,
-      packageRoots: { agent: builtPackage('agent-plugin'), agy: builtPackage('agy-plugin'), cursor: builtPackage('cursor-plugin') },
+      packageRoots: { agy: builtPackage('agy-plugin'), cursor: builtPackage('cursor-plugin') },
     });
 
     test('four platforms retain their projected manifest format contracts', () => {
@@ -333,31 +331,12 @@ test('receipt validation rejects an owner or surface swap', () => {
       }
     });
 
-    test('Cursor may omit a local skills field only with a complete shared Agent owner', () => {
+    test('a Cursor skills field that names a missing directory is refused', () => {
       const cursor = PLATFORM_CONFORMANCE.find((entry) => entry.platform === 'cursor');
       const value = manifest(cursor.manifest);
-      const temporary = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'dhpk-cursor-conformance-'));
-      try {
-        const missingOwner = createHostProjectionConformance({ root: temporary, assert }).find((entry) => entry.platform === 'cursor');
-        assert.throws(() => missingOwner.assertFormat(value), /provenance|ENOENT|shared/i);
-        assert.throws(() => cursor.assertFormat({ ...value, skills: './missing-skills/' }), /missing|skills/i);
-      } finally {
-        fs.rmSync(temporary, { recursive: true, force: true });
-      }
+      assert.throws(() => cursor.assertFormat({ ...value, skills: './missing-skills/' }), /missing|skills/i);
     });
   }
-
-test('resolveSourceCommitOrUnknown returns HEAD inside a repository and unknown outside one', () => {
-  const { root } = gitFixture();
-  const bare = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-no-git-')));
-  try {
-    assert.strictEqual(resolveSourceCommitOrUnknown(root), git(root, ['rev-parse', 'HEAD']));
-    assert.strictEqual(resolveSourceCommitOrUnknown(path.join(bare, 'missing')), 'unknown');
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-    fs.rmSync(bare, { recursive: true, force: true });
-  }
-});
 
 test('readProvenanceForValidation reports absent, parsed, and unreadable provenance', () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-provenance-read-')));

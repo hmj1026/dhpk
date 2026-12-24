@@ -378,9 +378,22 @@ directory without a question.
 `RETIRED_ROUTE`. It does not read the content of the receipt. It reports retired
 Cursor packages and a custom AGY install as `RETIRED_ROUTE` too.
 
+The uninstalls of the old release do not remove the shared projection. If the
+receipt `.agents/.dhpk-installed.json` stays after the Host uninstalls, run this
+with a checkout of this release:
+`node <checkout>/scripts/ci/gen-agents-skills.js --project-root <dir> --uninstall`.
+It removes the projection for every Host in the receipt. Links in
+`.claude/skills/` which dhpk does not own can be left dangling; remove them by
+hand.
+
 `codex-sync` is no surface of `dhpk-install`: its actions and `--recover` end with
 exit status 64. `cursor` keeps only `status`; its other actions end with
 `RETIRED_ROUTE` and exit status 2.
+
+A project `.codex/config.toml` can keep `[agents.<name>]` tables whose
+`config_file` no longer exists. `dhpk-install status` reports them on
+`codex-native` as `CODEX_ROLE_FILE_MISSING`. Remove each named table, or restore
+the file, and start a new Codex session. dhpk never edits `config.toml`.
 
 <a id="last-release-with-archives"></a>
 
@@ -674,11 +687,13 @@ native route.
   drift diagnostic `RETIRED_ROUTE`. Status does not read the receipt, runs no
   installer and copies no project.
 - **Exit codes**: default runs exit `0` (`64` on invalid arguments such as bare
-  `codex`). With `--strict`, exit `0` means `CURRENT`/`ABSENT` with no
+  `codex`). A default run also exits `2` when the command itself fails. With
+  `--strict`, exit `0` means `CURRENT`/`ABSENT` with no
   diagnostics, exit `1` means drift diagnostics exist (`VERSION_DRIFT`,
   `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH`, `CACHE_DRIFT`,
   `DUPLICATE_DISCOVERY`, `BROKEN_LINK`, `LEGACY_MIGRATED_LINK`,
-  `ASSET_RECEIPT_STALE`, `VERSION_PIN_MISMATCH`), and exit `2` means blocked
+  `ASSET_RECEIPT_STALE`, `VERSION_PIN_MISMATCH`,
+  `PROJECTION_BESIDE_NATIVE`, `CODEX_ROLE_FILE_MISSING`), and exit `2` means blocked
   diagnostics exist (boundary blockers, failed probes, invalid registries or
   receipts, `AMBIGUOUS_TARGETS`).
 - **Claude duplicate remediation**: a Claude `DUPLICATE_DISCOVERY` names the
@@ -723,15 +738,17 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH` | Compare the raw evidence in the report (see [status](#dhpk-install-status)), then re-run status |
 | `SURFACE_STALE` | Not reported: every route that had it is retired |
 | `RETIRED_ROUTE` (`codex-native`, `cursor` project scope) | A leftover project sync receipt. This release cannot uninstall it. Use [the last release with the uninstall](#last-release-with-uninstall), then the native steps of the Host |
+| `PROJECTION_BESIDE_NATIVE` (`codex-native`, `cursor`, `agy-plugin`) | The shared projection and the native package both deliver dhpk to the Host. `node <checkout>/scripts/ci/gen-agents-skills.js --project-root <dir> --uninstall` removes the projection for every Host in the receipt. For unreadable bindings, see [Recover receipt-owned shared skills](#recover-receipt-owned-shared-skills) |
 | `DUPLICATE_DISCOVERY` | Claude: the entries described under "Claude duplicate remediation"; Codex (`codex-native`): `check-duplicate-discovery.js --host codex` ([Check for duplicate Codex discovery](#check-for-duplicate-codex-discovery)) and keep one activation path. The Claude entries link [Duplicate Discovery](#duplicate-discovery-diagnostics) |
 | `CLAUDE_TEXT_PROBE_FAILED`, `CLAUDE_JSON_PROBE_FAILED`, `CLAUDE_JSON_PROBE_UNPARSEABLE` | Run `claude plugin list` or `claude plugin list --json` from the project directory to see the error; `--offline` skips live probes |
 | `CODEX_PROBE_FAILED`, `CODEX_PROBE_UNPARSEABLE` | Run `codex plugin list --json --marketplace dhpk` or `codex debug prompt-input` from the project directory to see the error |
 | `CODEX_MARKETPLACE_SNAPSHOT_INVALID` | Run `codex plugin marketplace upgrade dhpk`. If you do not want the native plugin, `codex plugin marketplace remove dhpk` removes the leftover marketplace |
+| `CODEX_ROLE_FILE_MISSING` | In the project `.codex/config.toml`, remove each named `[agents.<name>]` table, or restore its role file; then start a new Codex session. dhpk never edits `config.toml` |
 | `INVALID_CLAUDE_REGISTRY`, `INVALID_CLAUDE_SETTINGS`, `INVALID_CODEX_PLUGIN_REGISTRY` | Inspect and fix or restore the file named in the diagnostic; status never rewrites it |
 | `BROKEN_LINK`, `LEGACY_MIGRATED_LINK` | Inspect the link named in the diagnostic; status never repairs links |
 | `INVALID_VERSION_PIN`, `VERSION_PIN_MISMATCH` | Inspect `.claude/dhpk-versions.json` ([Install troubleshooting](basic-operations.md#install-troubleshooting)) |
 | `INVALID_ASSET_RECEIPT`, `ASSET_RECEIPT_STALE` | Inspect the receipt; for a stale receipt preview `install-assets.sh ... --plan --json` ([Asset Receipt](#claude-project-asset-installer-and-standalone-asset-receipt)) |
-| `AMBIGUOUS_TARGETS`, `FOREIGN_CHECKOUT`, `INVALID_RECEIPT`, `MODIFIED_MANAGED`, `UNOWNED_TARGET`, `UNSAFE_TARGET`, `LEGACY_UNBOUND` (`agy-plugin`) | Inspect the target yourself. This release removes no AGY target ([AGY install-path contract](#agy-install-path-contract)) |
+| `AMBIGUOUS_TARGETS`, `FOREIGN_CHECKOUT`, `INVALID_RECEIPT`, `MODIFIED_MANAGED`, `LEGACY_UNBOUND` (`agy-plugin`) | Inspect the target yourself. This release removes no AGY target ([AGY install-path contract](#agy-install-path-contract)) |
 | Any other `drift` or `blocked` code | Resolve the reported finding with the help of this map, then re-run status |
 
 <a id="claude-plugin-cache-orphaned"></a>

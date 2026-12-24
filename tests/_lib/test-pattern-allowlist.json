@@ -127,10 +127,16 @@
       "reason": "reads shipped agents/agy-worker.md to assert retirement wording; to be replaced by a structural check; #2107"
     }
   },
+  "maintainer-verification-run-overview.test.js": {
+    "fixed-wait": {
+      "count": 1,
+      "reason": "a 10 ms poll sleep in the test while waiting for a record file; replace with a ready event; #2107"
+    }
+  },
   "maintainer-verification-run.test.js": {
     "fixed-wait": {
-      "count": 5,
-      "reason": "10 to 30 ms poll sleeps in the test while waiting for a record file, a 5000 ms CLI kill guard, and a child script that polls for a ready file; replace with exit or ready events; #2107"
+      "count": 4,
+      "reason": "10 and 30 ms poll sleeps in the test while waiting for a ready file or a record status, a preload that blocks the first record rename for 1000 ms (#2500), and a child script that exits after 250 ms; replace with exit or ready events; #2107"
     }
   },
   "manual-procedure-drift.test.js": {

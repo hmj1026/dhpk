@@ -5,12 +5,11 @@ const { test, run, assert } = require('./_lib/tinytest');
 
 const ROOT = path.resolve(__dirname, '..');
 
-// Every registered Host Adapter (GLOSSARY, ADR-0009) exposes compile,
-// materialize, and verify.  Entries name the exported functions per adapter.
+// Every registered Host Adapter (GLOSSARY, ADR-0009) exposes the contract
+// operations that have a caller.  Entries name the exported functions per adapter.
 const HOST_ADAPTERS = [
-  { id: 'agent-plugin', module: 'scripts/lib/agent-plugin-package.js', compile: 'compileAgentPluginPackage', materialize: 'materializeAgentPluginPackage', verify: 'verifyAgentPluginPackage' },
-  { id: 'cursor-plugin', module: 'scripts/lib/cursor-plugin-package.js', compile: 'compileCursorPackage', materialize: 'materializeCursorPackage', verify: 'verifyCursorPackage' },
-  { id: 'agy-plugin', module: 'scripts/lib/agy-plugin-package.js', compile: 'compileAgyPluginPackage', materialize: 'materializeAgyPluginPackage', verify: 'verifyAgyPluginPackage' },
+  { id: 'cursor-plugin (compile)', module: 'scripts/lib/cursor-plugin-package.js', compile: 'compileCursorPackage' },
+  { id: 'agy-plugin (compile, verify)', module: 'scripts/lib/agy-plugin-package.js', compile: 'compileAgyPluginPackage', verify: 'validateAgyPluginPackage' },
   { id: 'cursor-sync', module: 'scripts/lib/cursor-sync-package.js', compile: 'compileCursorSyncProjection', materialize: 'materializeCursorSyncTree', verify: 'verifyCursorSyncTree' },
   { id: 'claude-marketplace', module: 'scripts/ci/gen-claude-marketplace-package.js', compile: 'compileClaudeMarketplacePackage', materialize: 'materialize', verify: 'verifyClaudeMarketplacePackage' },
   { id: 'claude-capability-bundle', module: 'scripts/lib/claude-capability-bundle.js', compile: 'compileClaudeCapabilityBundle', materialize: 'materializeClaudeCapabilityBundle', verify: 'verifyClaudeCapabilityBundle' },

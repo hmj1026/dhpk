@@ -22,6 +22,19 @@ function printRemediation(result) {
   }
 }
 
+function printRowFailure(row) {
+  if (['BLOCKED', 'UNAVAILABLE', 'FAILED'].includes(row.result)) process.stderr.write(`dhpk-install: ${row.reasonCode}: ${row.reason}\n`);
+}
+
+// A run that only reads or previews leaves no history record, whether it passes or throws.
+function writesHistory(request) {
+  if (request.action === 'status') return false;
+  if (request.action === 'verify') return Boolean(request.surface);
+  if (request.action !== 'update') return true;
+  if (request.reset) return Boolean(request.yes && !request.dryRun);
+  return !(request.all && request.dryRun);
+}
+
 function formatResult(request, result) {
   if (request.json) {
     const { exitCode, ...report } = result;
@@ -37,7 +50,7 @@ function formatResult(request, result) {
     for (const cachePath of paths) process.stdout.write(`${cachePath}\n`);
     for (const row of result.rows || []) {
       process.stdout.write(`${row.surface}\t${row.oldVersion || '-'}\t${row.newVersion || '-'}\t${row.result}\n`);
-      if (['BLOCKED', 'UNAVAILABLE'].includes(row.result)) process.stderr.write(`dhpk-install: ${row.reasonCode}: ${row.reason}\n`);
+      printRowFailure(row);
     }
     for (const item of result.hostActions || []) {
       process.stdout.write(`host-owned\t${item.surface}\t${item.action}\n`);
@@ -61,6 +74,7 @@ function formatResult(request, result) {
       const columns = [row.surface, row.oldVersion || '-', row.newVersion || '-', row.result];
       if (request.dryRun) columns.push(row.action || 'No action');
       process.stdout.write(`${columns.join('\t')}\n`);
+      printRowFailure(row);
     }
     for (const row of rows.filter((item) => item.result === 'RETIRED')) printRemediation(row);
     if (request.dryRun && rows.some((row) => row.result === 'PLANNED')) {
@@ -101,7 +115,7 @@ function reportRuntimeFailure(request, error) {
   } else {
     process.stdout.write(`BLOCKED: ${request.surface || 'dhpk-install'} ${request.action} (${code})\n`);
   }
-  if (request.action !== 'status') {
+  if (writesHistory(request)) {
     appendInstallHistory({
       surface: request.surface || 'dhpk-install', action: request.action, scope: request.scope,
       projectRoot: request.projectRoot ? path.resolve(request.projectRoot) : null,
@@ -112,9 +126,21 @@ function reportRuntimeFailure(request, error) {
 }
 
 function main(argv) {
+  let lifecycle;
+  try {
+    // The module reads the inventory when it loads; a failure here is not a usage error.
+    lifecycle = require('./lib/dhpk-install-lifecycle');
+  } catch (error) {
+    process.stderr.write(`dhpk-install: ${error.message}\n`);
+    appendInstallHistory({
+      surface: 'dhpk-install', action: 'load', scope: null, sourceVersion, exitCode: 2,
+      verdict: 'BLOCKED', reasonCodes: [error.code || 'UNEXPECTED_FAILURE'],
+    });
+    return 2;
+  }
+  const { parseRequest, helpFor, execute } = lifecycle;
   let request;
   try {
-    const { parseRequest, helpFor, execute } = require('./lib/dhpk-install-lifecycle');
     request = parseRequest(argv);
     if (request.help) {
       process.stdout.write(helpFor(request));
@@ -125,7 +151,7 @@ function main(argv) {
     const result = execute(request, inventory, { ...manifests, root, sourceVersion, env: process.env });
     const exitCode = result.exitCode ?? (result.lifecycle.verdict === 'BLOCKED' ? 2 : 0);
     formatResult(request, result);
-    if (request.action !== 'status' && !(request.action === 'verify' && !request.surface) && !(request.action === 'update' && request.all && request.dryRun) && !(request.action === 'update' && request.reset && result.preview)) {
+    if (writesHistory(request)) {
       appendInstallHistory({
         surface: request.surface || 'dhpk-install', action: request.action, scope: request.scope,
         projectRoot, sourceVersion,

@@ -1,22 +1,22 @@
 {
   "schema": "dhpk.portable-core-package.v1",
-  "sourceVersion": "0.106.0",
+  "sourceVersion": "0.107.0",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "0d4c913b0a32edc4402bd38019b9b79aff06958c22be4b3952ee405692f8e24f"
+      "sha256": "5df689ce0902e9bdd6f1a019f3c3c613498d7ddd5999b7c4523a07c64aa735fe"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "002d4a4bd990567f27db10cb604b2548b19ccd45e6925d344f2feefe9e20f06c"
+      "sha256": "8240e5516149fa0075fef0b1fa5995337ed1c96fda80fcf83cf084e0e7b326d1"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "dedf1b2a622ea0af973b0280a79aa353e4dc800e5975ba3a823499d982902fad"
+      "sha256": "435ef8f5893b44fedb5feadb5a2ae803c172e9e52c1319fd077cbaa5d2e5aaca"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "135c33a895df85cb594e88f9b0f2ffa47c41c48a9685e2d57ddc4692e299ccbb"
+      "sha256": "3de704e04f6ea0bd129761011bf220cef668c5df3b588b413c65acf9f0953df5"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -52,7 +52,7 @@
     },
     {
       "path": "agent-traps/e2e-runner/playwright.md",
-      "sha256": "31beb80331cacbf80d5dad5fe63ad2ed333dc5904c05c56e52a0ae3678c0d91b"
+      "sha256": "02af993c2339c0e681dcd2ff828598b0ea13ead4515b292d754194ce9708711d"
     },
     {
       "path": "agents/agy-worker.md",
@@ -236,7 +236,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/e2e-runner/playwright.md",
-      "sha256": "31beb80331cacbf80d5dad5fe63ad2ed333dc5904c05c56e52a0ae3678c0d91b"
+      "sha256": "02af993c2339c0e681dcd2ff828598b0ea13ead4515b292d754194ce9708711d"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/migration-reviewer/ios.md",
@@ -1016,7 +1016,7 @@
     },
     {
       "path": "com.cursor/agent-traps/e2e-runner/playwright.md",
-      "sha256": "31beb80331cacbf80d5dad5fe63ad2ed333dc5904c05c56e52a0ae3678c0d91b"
+      "sha256": "02af993c2339c0e681dcd2ff828598b0ea13ead4515b292d754194ce9708711d"
     },
     {
       "path": "com.cursor/agents/agy-worker.md",
@@ -1468,7 +1468,7 @@
     },
     {
       "path": "skills/dhpk-setup/data/codex-agents.json",
-      "sha256": "54b8466ef21b55f0d3d1f0e2da2267433281adeb722df0c2b476345acf58cfa4"
+      "sha256": "f03dfdc37ac6372ced4397e5e4028ceb017d793baea15f75d412668bd2933ceb"
     },
     {
       "path": "skills/dhpk-setup/scripts/codex-agents.js",

@@ -4,8 +4,11 @@ Repeatable version of the 2026-12-04 agent-text reachability experiment (ADR 004
 model ships, run it to find guidance lines the weakest supported model no longer needs.
 
 Not packaged: no generator names this directory (same convention as `benchmarks/issue-534/`), and
-`tests/reachability-packaging.test.js` asserts no packaged surface contains it. It, `tests/reachability-*.test.js`, `tests/_lib/reachability-fixture.js` and
-`changelog.d/feat.reachability-eval.md` are also deleted from every arm tree, so the agent under test never sees the tasks, graders or answers.
+`tests/reachability-packaging.test.js` asserts no packaged surface contains it. It, `tests/reachability-*.test.js`, `tests/_lib/reachability-*.js`,
+`tests/fixtures/reachability-*`, the changelog fragments `changelog.d/<type>.<slug>.md` and the root `CHANGELOG.md` are also deleted from every arm
+tree, so the agent under test never sees the tasks, graders or answers. `changelog.d/TEMPLATE.md` and the `.none` markers stay.
+So are `openspec/specs/e2e-verdict-integrity` and `openspec/specs/e2e-native-dialog-handling`, which restate the e2e-runner
+trap sheet; the rest of `openspec/` stays.
 
 ## How it works
 
@@ -24,6 +27,12 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   inside backtick or tilde fences, and introductory text before the first section is never removed. `--sections`
   accepts comma-separated file keys (all their sections) and section ids such as `implementation-dispatch-3`;
   it can be combined with `--lines`. With no `--lines`, only section arms run. Section arms run on every host.
+- Row units: for the keys `anti-rationalization` (`rules/anti-rationalization.md`), `e2e-playwright`
+  (`agent-traps/e2e-runner/playwright.md`) and `database-fastapi` (`agent-traps/database-reviewer/fastapi.md`), each table
+  body row is also a unit, numbered in line order together with the `## ` sections. Its heading is the trimmed text of the
+  first cell, which must be unique in the file. The arm deletes that one line and keeps the table header, delimiter and
+  other rows. Besides path-suffix copies, removal covers the Cursor `.mdc` copy of a `rules/` file and the
+  `dhpk/agent-traps/` entry of each `dhpk-setup` `codex-agents.json` payload.
 - A section is removed from the canonical candidate and each eligible copy whose path ends with its repository path.
   Each copy uses its own matching `## ` heading and next-heading boundary, so rewritten copy bodies are removed too.
   A missing or repeated heading makes the arm unbuildable before any cell starts. The report lists changed files.
@@ -158,6 +167,15 @@ node benchmarks/reachability/run.js --mode calibrate --host claude --model haiku
 node benchmarks/reachability/run-batch.js --mode calibrate --hosts claude,grok-build,codex,agy --models agy=gemini-helium-low --arm-base HEAD --out-root /tmp/reach-out --dry-run
 node benchmarks/reachability/combine-reports.js --hosts claude,grok-build,codex,agy --out-root /tmp/reach-out
 ```
+
+## When to rerun
+
+Conditions set by the maintainer on 2026-12-22 (issue #2123):
+
+- The weakest model of a host changes: rerun that host only.
+- A section is about to be removed: test only those sections, without web access, with one task per content block, and
+  add a Sonnet spot check.
+- The text of a tested section changes in substance: rerun that section.
 
 ## Credentials and sensitive output
 

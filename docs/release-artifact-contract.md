@@ -13,7 +13,9 @@ The release workflow follows one explicit identity chain:
 Before the manifest, the `native-routes` stage of `release-verify.sh` requires
 `PASS` for `codex`, `cursor`, and `agy` in
 `manifests/native-route-evidence.json` (`native-route-gate.js`) and a committed
-package that matches its source (`build.js --check`).
+package that matches its source (`build.js --check`). A record dated more than
+30 days ago fails; `node scripts/maintainer/native-route-probe.js --host <host> --write`
+writes a new one.
 
 The manifest (`dhpk.release-artifact-manifest.v2`) is produced after those
 checks and is uploaded as a workflow-scoped artifact. It contains the target

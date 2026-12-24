@@ -100,6 +100,9 @@ jobs:
       - name: Validate JavaScript guardrails
         if: needs.plan.outputs.mode == 'full'
         run: node scripts/ci/validate-js-guardrails.js
+      - name: Validate unused exports
+        if: needs.plan.outputs.mode != 'light'
+        run: npm run validate:unused-exports
       - name: Validate plugin root resolution
         run: node scripts/ci/validate-plugin-root-resolution.js
 

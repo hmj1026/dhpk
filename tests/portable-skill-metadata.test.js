@@ -7,12 +7,11 @@ const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const {
   AGENT_PLUGIN_SCHEMA,
-  materializeAgentPluginPackage,
-  normalizePortableFrontmatter,
   validateAgentPluginPackage,
 } = require('../scripts/lib/agent-plugin-package');
-const { materializeAgyPluginPackage, validateAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
-const { materializeCursorPackage, validateCursorPackage } = require('../scripts/lib/cursor-plugin-package');
+const { validateAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
+const { validateCursorPackage } = require('../scripts/lib/cursor-plugin-package');
+const { writeAgyPackage, writeCursorPackage } = require('./_lib/on-demand-packages-fixture');
 const { compileOpenaiSubmissionPackage } = require('../scripts/lib/openai-submission-package');
 const {
   serializePortableSkillMetadata,
@@ -168,32 +167,6 @@ function refreshAgySkillFingerprint(packageRoot, relative) {
   fs.writeFileSync(provenancePath, `${JSON.stringify(provenance, null, 2)}\n`);
 }
 
-test('Agent Plugin output serializes non-string metadata and remains idempotent', () => {
-  const root = temporaryRoot('dhpk-portable-metadata-agent-');
-  try {
-    writeSkill(root, 'package-owner');
-    const inventory = surfaceInventory('agent-plugin');
-    const output = path.join(root, 'agent-plugin');
-    const result = materializeAgentPluginPackage({
-      root,
-      inventory,
-      outDir: output,
-      version: '1.2.3',
-      sourceCommit: 'abc123',
-    });
-    const projected = fs.readFileSync(path.join(output, 'skills/package-owner/SKILL.md'), 'utf8');
-
-    const repeated = normalizePortableFrontmatter(projected);
-    assert.strictEqual(repeated.ok, true, repeated.errors.join('\n'));
-    assert.strictEqual(repeated.output, projected, 'normalizing portable output again must not change it');
-    assertPortableMetadata(projected, 'package-owner', 'Agent Plugin output');
-    const validation = validateAgentPluginPackage(output);
-    assert.strictEqual(validation.ok, true, validation.errors.join('\n'));
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
 test('portable metadata preserves list-of-map values without dropping nested fields', () => {
   const source = [
     '---',
@@ -257,7 +230,7 @@ test('AGY output serializes non-string metadata', () => {
       surface_membership: { 'agy-plugin': ['package-owner'] },
       agy_plugin: { agents: ['sample.md'], rules: [] },
     };
-    const result = materializeAgyPluginPackage({
+    const result = writeAgyPackage({
       root,
       inventory,
       outDir: path.join(root, 'agy-plugin'),
@@ -281,7 +254,7 @@ test('Cursor output serializes bundled child metadata', () => {
     fs.mkdirSync(childDirectory, { recursive: true });
     fs.writeFileSync(path.join(childDirectory, 'SKILL.md'), skillMarkdown('child-guide'));
     const inventory = surfaceInventory('cursor-plugin');
-    materializeCursorPackage({ inventory, root: sourceRoot, outDir: output, version: '1.2.3', sourceCommit: SOURCE_COMMIT });
+    writeCursorPackage({ inventory, root: sourceRoot, outDir: output, version: '1.2.3', sourceCommit: SOURCE_COMMIT });
     const projected = fs.readFileSync(path.join(output, 'skills/package-owner/references/child-guide/SKILL.md'), 'utf8');
     assertPortableMetadata(projected, 'child-guide', 'Cursor bundled child output');
     fs.writeFileSync(path.join(output, 'skills/package-owner/references/child-guide/SKILL.md'), skillMarkdown('child-guide'));
@@ -358,59 +331,14 @@ test('Agent Plugin validation rejects raw metadata in nested bundled SKILL.md', 
   const root = temporaryRoot('dhpk-portable-metadata-agent-child-validator-');
   try {
     writeSkill(root, 'package-owner');
-    const childSource = path.join(root, 'skills/package-owner/references/child-guide/SKILL.md');
-    fs.mkdirSync(path.dirname(childSource), { recursive: true });
-    fs.writeFileSync(childSource, [
-      '---',
-      'name: child-guide',
-      'description: "Fixture skill."',
-      'metadata:',
-      '  retained: "keep this string"',
-      '  dhpk-next: "{\\"PASS\\":\\"none\\",\\"FAIL\\":\\"none\\"}"',
-      '  dhpk-modes: "[\\"update\\",\\"codemap\\"]"',
-      '---',
-      skillBody('child-guide').trimEnd(),
-      '',
-    ].join('\n'));
-    const output = path.join(root, 'agent-plugin');
-    materializeAgentPluginPackage({
-      root,
-      inventory: surfaceInventory('agent-plugin'),
-      outDir: output,
-      version: '1.2.3',
-      sourceCommit: 'abc123',
-    });
-
+    fs.writeFileSync(path.join(root, 'plugin.json'), JSON.stringify({ $schema: AGENT_PLUGIN_SCHEMA, name: 'dhpk' }));
     const nestedPath = 'skills/package-owner/references/child-guide/SKILL.md';
-    fs.writeFileSync(path.join(output, nestedPath), skillMarkdown('child-guide'));
-    const result = validateAgentPluginPackage(output);
+    fs.mkdirSync(path.dirname(path.join(root, nestedPath)), { recursive: true });
+    fs.writeFileSync(path.join(root, nestedPath), skillMarkdown('child-guide'));
+
+    const result = validateAgentPluginPackage(root);
     assert.strictEqual(result.ok, false, 'raw structured metadata in a nested skill must be rejected');
     assert.ok(result.errors.some((error) => error.includes(nestedPath) && /metadata/i.test(error)), result.errors.join('\n'));
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('Agent Plugin materialization serializes nested bundled SKILL.md metadata', () => {
-  const root = temporaryRoot('dhpk-portable-metadata-agent-child-output-');
-  try {
-    writeSkill(root, 'package-owner');
-    const childSource = path.join(root, 'skills/package-owner/references/child-guide/SKILL.md');
-    fs.mkdirSync(path.dirname(childSource), { recursive: true });
-    fs.writeFileSync(childSource, skillMarkdown('child-guide'));
-    const output = path.join(root, 'agent-plugin');
-    materializeAgentPluginPackage({
-      root,
-      inventory: surfaceInventory('agent-plugin'),
-      outDir: output,
-      version: '1.2.3',
-      sourceCommit: 'abc123',
-    });
-
-    const nestedPath = 'skills/package-owner/references/child-guide/SKILL.md';
-    const projected = fs.readFileSync(path.join(output, nestedPath), 'utf8');
-    assertPortableMetadata(projected, 'child-guide', 'Agent Plugin nested bundled output');
-    assert.strictEqual(validateAgentPluginPackage(output).ok, true);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -431,7 +359,7 @@ test('AGY validation rejects structured metadata in raw package output', () => {
       agy_plugin: { agents: ['sample.md'], rules: [] },
     };
     const output = path.join(root, 'agy-plugin');
-    materializeAgyPluginPackage({ root, inventory, outDir: output, version: '1.2.3', sourceCommit: SOURCE_COMMIT });
+    writeAgyPackage({ root, inventory, outDir: output, version: '1.2.3', sourceCommit: SOURCE_COMMIT });
     const relative = 'skills/package-owner/SKILL.md';
     fs.writeFileSync(path.join(output, relative), skillMarkdown('package-owner'));
     refreshAgySkillFingerprint(output, relative);

@@ -41,18 +41,19 @@ const DOC_SECTIONS = Object.freeze({
   assetReceipt: { file: PLATFORM_DOC, anchor: 'claude-project-asset-installer-and-standalone-asset-receipt' },
   agy: { file: PLATFORM_DOC, anchor: 'agy-install-path-contract' },
   troubleshooting: { file: BASIC_OPS_DOC, anchor: 'install-troubleshooting' },
+  sharedSkillsRecovery: { file: PLATFORM_DOC, anchor: 'recover-receipt-owned-shared-skills' },
 });
 
 // AGY target classifications that block status; shared with the AGY surface.
 const AGY_BLOCKED_CLASSIFICATIONS = Object.freeze([
-  'FOREIGN_CHECKOUT', 'INVALID_RECEIPT', 'MODIFIED_MANAGED', 'UNOWNED_TARGET', 'UNSAFE_TARGET', 'LEGACY_UNBOUND',
+  'FOREIGN_CHECKOUT', 'INVALID_RECEIPT', 'MODIFIED_MANAGED', 'LEGACY_UNBOUND',
 ]);
 
 // Codes status emits only as a warning or notice. They need no remediation entry.
 const WARNING_ONLY_CODES = Object.freeze([
   'CODEX_PROBE_TIMEOUT', 'CLAUDE_SCOPE_UNATTRIBUTED',
   'CODEX_CLI_NOT_FOUND', 'CODEX_CLI_LISTED_NO_DHPK', 'CODEX_PROBE_NOT_RUN',
-  'CANONICAL_CHECKOUT_OVERLAP',
+  'CANONICAL_CHECKOUT_OVERLAP', 'PROJECTION_PRESENT',
 ]);
 
 const CLAUDE_HOST_UPDATE = 'In Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`.';
@@ -215,7 +216,24 @@ function assetReceiptStale(diag, ctx) {
   return [inspect(`Preview the asset plan, which lists modified and missing files, before you update. See ${docRef(DOC_SECTIONS.assetReceipt)}.`, command)];
 }
 
+function projectionBesideNative(diag, ctx) {
+  if (diag.bindingsUnreadable) {
+    return docAndVerify('Inspect the shared projection receipt and restore it before you remove the projection.', DOC_SECTIONS.sharedSkillsRecovery)(diag, ctx);
+  }
+  const command = ['node', `${ctx.root}/scripts/ci/gen-agents-skills.js`, '--project-root', ctx.projectRoot, '--uninstall']
+    .map(planBoundary.shellWord).join(' ');
+  return [
+    inspect('Keep one delivery per Host. This removes the shared projection for every Host in the receipt.', command),
+    verifyAgain(ctx),
+  ];
+}
+
 const REMEDIATION_BY_CODE = Object.freeze({
+  PROJECTION_BESIDE_NATIVE: projectionBesideNative,
+  CODEX_ROLE_FILE_MISSING: (diag, ctx) => docAndVerify(
+    `In ${seePath(diag)}, remove each named \`[agents.<name>]\` table, or restore its role file; then start a new Codex session. dhpk never edits config.toml.`,
+    DOC_SECTIONS.map,
+  )(diag, ctx),
   INVALID_CLAUDE_REGISTRY: inspectFile(DOC_SECTIONS.status),
   INVALID_CLAUDE_SETTINGS: inspectFile(DOC_SECTIONS.status),
   INVALID_CODEX_PLUGIN_REGISTRY: inspectFile(DOC_SECTIONS.status),

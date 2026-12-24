@@ -1,8 +1,8 @@
 'use strict';
 
 // Running a Claude duplicate remediation: the update command that `status`
-// gives, the package remediation executable, and the receipt-owned binding
-// withdrawal under it.
+// (scripts/lib/dhpk-install-status.js) gives, the package remediation
+// executable, and the receipt-owned binding withdrawal under it.
 
 const fs = require('node:fs');
 const path = require('node:path');

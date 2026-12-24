@@ -8,10 +8,9 @@ const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const distribution = require('../scripts/lib/dhpk-distribution');
 const { resolveCapabilitySelection } = require('../scripts/lib/capability-bundle-selection');
-const agentPackage = require('../scripts/lib/agent-plugin-package');
+const { writeAgyPackage } = require('./_lib/on-demand-packages-fixture');
 const cursorPackage = require('../scripts/lib/cursor-plugin-package');
 const agyPackage = require('../scripts/lib/agy-plugin-package');
-const { createPreviewSourceSnapshot } = require('../scripts/lib/distribution-preview');
 
 const ROOT = path.join(__dirname, '..');
 const DISTRIBUTION_CHILD_TIMEOUT_MS = 120000;
@@ -171,80 +170,6 @@ test('rejects preview for the formal OpenAI submission surface', () => {
   assert.match(parsed.error, /unknown operation 'preview'/);
 });
 
-test('preview snapshot rejects a source symlink that escapes it', () => {
-  const root = fs.realpathSync(makeTempDir('dhpk-preview-escape-'));
-  try {
-    execFileSync('git', ['init', '-q'], { cwd: root });
-    execFileSync('git', ['config', 'user.name', 'Preview Test'], { cwd: root });
-    execFileSync('git', ['config', 'user.email', 'preview-test@example.invalid'], { cwd: root });
-    execFileSync('git', ['commit', '-qm', 'base', '--allow-empty'], { cwd: root });
-    fs.symlinkSync('/tmp', path.join(root, 'preview-escape-link'));
-    assert.throws(() => createPreviewSourceSnapshot(root), /symlink escapes snapshot root/i);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('preview snapshot retains tracked files that match ignore rules', () => {
-  const root = fs.realpathSync(makeTempDir('dhpk-preview-tracked-ignored-'));
-  try {
-    fs.writeFileSync(path.join(root, '.gitignore'), 'tracked-ignored.txt\n');
-    fs.writeFileSync(path.join(root, 'tracked-ignored.txt'), 'base bytes\n');
-    const binaryPath = path.join(root, 'tracked-binary.bin');
-    fs.writeFileSync(binaryPath, Buffer.alloc(2 * 1024 * 1024, 0x41));
-    execFileSync('git', ['init', '-q'], { cwd: root });
-    execFileSync('git', ['config', 'user.name', 'Preview Test'], { cwd: root });
-    execFileSync('git', ['config', 'user.email', 'preview-test@example.invalid'], { cwd: root });
-    execFileSync('git', ['add', '-f', '.gitignore', 'tracked-ignored.txt', 'tracked-binary.bin'], { cwd: root });
-    execFileSync('git', ['commit', '-qm', 'base'], { cwd: root });
-    fs.writeFileSync(path.join(root, 'tracked-ignored.txt'), 'preview bytes\n');
-    fs.writeFileSync(binaryPath, Buffer.alloc(2 * 1024 * 1024, 0xB2));
-    const snapshot = createPreviewSourceSnapshot(root);
-    try {
-      assert.strictEqual(fs.readFileSync(path.join(snapshot.root, 'tracked-ignored.txt'), 'utf8'), 'preview bytes\n');
-      assert.deepStrictEqual(fs.readFileSync(path.join(snapshot.root, 'tracked-binary.bin')), Buffer.alloc(2 * 1024 * 1024, 0xB2));
-      assert.match(execFileSync('git', ['ls-files', '--error-unmatch', 'tracked-ignored.txt'], { cwd: snapshot.root, encoding: 'utf8' }), /tracked-ignored\.txt/);
-    } finally {
-      snapshot.cleanup();
-    }
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('dirty tracked text preview snapshot matches the source worktree', () => {
-  const root = fs.realpathSync(makeTempDir('dhpk-preview-tracked-text-'));
-  try {
-    fs.writeFileSync(path.join(root, 'CONTEXT.md'), 'old\n');
-    execFileSync('git', ['init', '-q'], { cwd: root });
-    execFileSync('git', ['config', 'user.name', 'Preview Test'], { cwd: root });
-    execFileSync('git', ['config', 'user.email', 'preview-test@example.invalid'], { cwd: root });
-    execFileSync('git', ['add', 'CONTEXT.md'], { cwd: root });
-    execFileSync('git', ['commit', '-qm', 'base'], { cwd: root });
-    fs.writeFileSync(path.join(root, 'CONTEXT.md'), 'new\n');
-    const before = {
-      head: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }),
-      index: execFileSync('git', ['diff', '--cached', '--binary'], { cwd: root, encoding: 'buffer' }),
-      worktree: fs.readFileSync(path.join(root, 'CONTEXT.md')),
-    };
-    const snapshot = createPreviewSourceSnapshot(root);
-    try {
-      assert.strictEqual(fs.readFileSync(path.join(snapshot.root, 'CONTEXT.md'), 'utf8'), 'new\n');
-      assert.strictEqual(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }), before.head);
-      assert.deepStrictEqual(execFileSync('git', ['diff', '--cached', '--binary'], { cwd: root, encoding: 'buffer' }), before.index);
-      assert.deepStrictEqual(fs.readFileSync(path.join(root, 'CONTEXT.md')), before.worktree);
-      const snapshotRoot = snapshot.root;
-      snapshot.cleanup();
-      assert.strictEqual(fs.existsSync(snapshotRoot), false);
-    } catch (error) {
-      snapshot.cleanup();
-      throw error;
-    }
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
 test('standalone flow-guide materializes its declared dependency closure on every native surface', () => {
   const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
   const expected = [
@@ -256,27 +181,21 @@ test('standalone flow-guide materializes its declared dependency closure on ever
   const temporaryRoot = fs.mkdtempSync(path.join(physicalTmp, 'dhpk-standalone-surfaces-'));
   const sourceCommit = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
   try {
-    const compileCases = [
-      ['agent-plugin', agentPackage.compileAgentPluginPackage],
-      ['cursor-plugin', cursorPackage.compileCursorPackage],
-    ];
-    for (const [surface, compile] of compileCases) {
-      const selection = resolveCapabilitySelection({ inventory, surface, standaloneSkillIds: ['flow-guide'] });
-      assert.strictEqual(selection.ok, true, `${surface}: ${selection.error && selection.error.message}`);
-      const compiled = compile({
-        root: ROOT,
-        outDir: path.join(temporaryRoot, surface),
-        inventory,
-        profileSelection: selection.value,
-      });
-      const destinations = new Set(compiled.plan.entries.map((entry) => entry.destination));
-      for (const relative of expected) assert.ok(destinations.has(relative), `${surface} is missing ${relative}`);
-    }
+    const cursorSelection = resolveCapabilitySelection({ inventory, surface: 'cursor-plugin', standaloneSkillIds: ['flow-guide'] });
+    assert.strictEqual(cursorSelection.ok, true, cursorSelection.error && cursorSelection.error.message);
+    const cursor = cursorPackage.compileCursorPackage({
+      root: ROOT,
+      outDir: path.join(temporaryRoot, 'cursor-plugin'),
+      inventory,
+      profileSelection: cursorSelection.value,
+    });
+    const destinations = new Set(cursor.plan.entries.map((entry) => entry.destination));
+    for (const relative of expected) assert.ok(destinations.has(relative), `cursor-plugin is missing ${relative}`);
 
     const agySelection = resolveCapabilitySelection({ inventory, surface: 'agy-plugin', standaloneSkillIds: ['flow-guide'] });
     assert.strictEqual(agySelection.ok, true, agySelection.error && agySelection.error.message);
     const agyRoot = path.join(temporaryRoot, 'agy-plugin');
-    const agy = agyPackage.materializeAgyPluginPackage({
+    const agy = writeAgyPackage({
       root: ROOT,
       inventory,
       outDir: agyRoot,

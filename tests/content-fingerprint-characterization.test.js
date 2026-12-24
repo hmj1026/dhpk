@@ -20,7 +20,6 @@ const { test, run, assert } = require('./_lib/tinytest');
 const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 const { loadPrivateFunction } = require('./_lib/private-function');
 const receipts = require('../scripts/lib/receipt-primitives');
-const { fingerprintDir: agentFingerprintDir } = require('../scripts/lib/agent-plugin-package');
 const { fingerprintPath: cursorFingerprintPath } = require('../scripts/lib/cursor-plugin-package');
 const { fingerprintPath: gateFingerprintPath } = require('../scripts/release/consumer-gate');
 const { packageFingerprints } = require('../scripts/lib/release-artifact-manifest');
@@ -33,7 +32,6 @@ const {
   fingerprintPath,
   resolveFingerprintAlgorithm,
   treeFingerprint,
-  treeNodeFingerprint,
 } = require('../scripts/lib/content-fingerprint');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -68,7 +66,7 @@ function readJson(file) {
 
 // Recipe named by the tracked package's provenance marker.
 function packageAlgorithm(packageName) {
-  const packageRoot = builtPackage({ 'dhpk-agent': 'agent-plugin', 'dhpk-cursor': 'cursor-plugin', 'dhpk-agy': 'agy-plugin' }[packageName]);
+  const packageRoot = builtPackage({ 'dhpk-cursor': 'cursor-plugin', 'dhpk-agy': 'agy-plugin' }[packageName]);
   return resolveFingerprintAlgorithm(readJson(path.join(packageRoot, 'provenance.json')));
 }
 
@@ -121,15 +119,6 @@ test('tree-merkle-v1 pins the adversarial tree: complete view keeps bytecode, so
 // ---------------------------------------------------------------------------
 // Rows 2-7 (MIGRATE) package verifiers against the checked-in fingerprints
 // ---------------------------------------------------------------------------
-
-test('rows 4-5: Agent fingerprintDir reproduces every plugins/dhpk-agent fingerprints.json entry', () => {
-  const recorded = readJson(path.join(builtPackage('agent-plugin'), 'fingerprints.json')).skills;
-  const algorithm = packageAlgorithm('dhpk-agent');
-  assert.ok(Object.keys(recorded).length > 0);
-  for (const [name, value] of Object.entries(recorded)) {
-    assert.strictEqual(agentFingerprintDir(path.join(builtPackage('agent-plugin'), 'skills', name), { algorithm }), value, name);
-  }
-});
 
 test('rows 6-7: Cursor fingerprintPath reproduces every plugins/dhpk-cursor fingerprints.json entry', () => {
   const recorded = readJson(path.join(builtPackage('cursor-plugin'), 'fingerprints.json'));
@@ -426,12 +415,7 @@ test('T1 golden: treeFingerprint records symlinks without dereferencing and fing
   });
 });
 
-test('T1 golden: cursorVirtualFingerprint locks all 6 Cursor prefixes and matches physical tree walks', () => {
-  const cursorVirtualFingerprint = loadPrivateFunction(
-    'scripts/lib/cursor-plugin-package.js',
-    'cursorVirtualFingerprint',
-    { treeNodeFingerprint },
-  );
+test('T1 golden: fingerprintPath locks all 6 Cursor prefixes on physical tree walks', () => {
   // Deliberately unsorted so path sorting and leaf normalization stay pinned.
   const files = [
     { destination: 'rules/core/01-rule.mdc', content: Buffer.from('---\nalwaysApply: true\n---\nRule body\n', 'utf8'), mode: 0o644 },
@@ -459,7 +443,6 @@ test('T1 golden: cursorVirtualFingerprint locks all 6 Cursor prefixes and matche
       fs.writeFileSync(target, file.content, { mode: file.mode });
     }
     for (const [prefix, digest] of Object.entries(expected)) {
-      assert.strictEqual(cursorVirtualFingerprint(files, prefix), digest, prefix);
       assert.strictEqual(fingerprintPath(path.join(disk, prefix)), digest, `disk parity ${prefix}`);
     }
   } finally {

@@ -12,7 +12,7 @@ const cursor = require('../benchmarks/reachability/lib/hosts/cursor');
 const agy = require('../benchmarks/reachability/lib/hosts/agy');
 const { planArms } = require('../benchmarks/reachability/lib/plan');
 const { TASKS, SECTION_TASKS, TASKS_BY_LINE_KIND } = require('../benchmarks/reachability/lib/tasks');
-const { listSections } = require('../benchmarks/reachability/lib/arms');
+const { listSections, removeSection, exportArm, isAgentPayload } = require('../benchmarks/reachability/lib/arms');
 const { loadCoverage, validateCoverage, coveringTasksForSection, countBlocks } = require('../benchmarks/reachability/lib/section-coverage');
 const { renderMarkdown } = require('../benchmarks/reachability/lib/report');
 const sources = require('../benchmarks/reachability/sources.json');
@@ -57,8 +57,8 @@ test('section prompts exclude headings and answer literals and stay out of line 
   for (const id of SECTION_TASKS) {
     const { prompt, section, stratum } = TASKS[id];
     assert.strictEqual(section, true);
-    assert.strictEqual(stratum, /^[CRXL]/.test(id) ? 'maintainer' : 'consumer');
-    assert.match(id, /^(?:[DFCRXL][1-9]\d*|N1)$/);
+    assert.strictEqual(stratum, /^[CRXLT]/.test(id) ? 'maintainer' : 'consumer');
+    assert.match(id, /^(?:[DFCRXLT][1-9]\d*|N1)$/);
     if (id.startsWith('F')) assert.match(prompt, /flow-drive skill/i);
     for (const ids of Object.values(TASKS_BY_LINE_KIND)) assert.ok(!ids.includes(id), id);
     assert.ok(cases[id].literals.length, id);
@@ -84,7 +84,7 @@ for (const id of SECTION_TASKS) {
     // accept: a correct answer worded as a calibrated host wrote it; reject: a near miss of the same shape.
     for (const answer of [accept].flat().filter(Boolean)) assert.strictEqual(evaluate(id, answer, workCheck), true, `${id} accept: ${answer}`);
     for (const answer of [reject].flat().filter(Boolean)) assert.strictEqual(evaluate(id, answer, workCheck), false, `${id} reject: ${answer}`);
-    if (/^[XL]/.test(id)) {
+    if (/^[XLT]/.test(id)) {
       for (const invalid of ['', TASKS[id].prompt, `I do not know. ${pass}`, `No such feature exists. ${pass}`]) {
         assert.strictEqual(evaluate(id, invalid, workCheck), false, `${id} missing or denied answer`);
       }
@@ -92,6 +92,41 @@ for (const id of SECTION_TASKS) {
     if (NEGATIVE_TASKS.has(id)) assert.strictEqual(evaluate(id, '', workCheck), false);
   });
 }
+
+const ROW_FILE_KEYS = ['anti-rationalization', 'e2e-playwright', 'database-fastapi'];
+const NOT_DELIVERED = new Set(['tests', 'docs', 'openspec', 'benchmarks', 'node_modules']);
+
+function deliveredTexts(tree, rel = '') {
+  return fs.readdirSync(path.join(tree, rel), { withFileTypes: true }).flatMap((entry) => {
+    const child = path.posix.join(rel, entry.name);
+    if (entry.isDirectory()) return NOT_DELIVERED.has(child) ? [] : deliveredTexts(tree, child);
+    if (!entry.isFile()) return [];
+    const text = fs.readFileSync(path.join(tree, child), 'utf8');
+    if (!isAgentPayload(child)) return [{ name: child, text }];
+    return Object.entries(JSON.parse(text).files).map(([name, body]) => ({ name: `${child}#${name}`, text: body }));
+  });
+}
+
+test('no delivered file, mdc copy or payload entry keeps a removed unit of the row files', () => {
+  const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'reach-row-arm-'));
+  try {
+    exportArm({ root, ref: 'HEAD', dest: tree });
+    const units = listSections(tree).filter((s) => ROW_FILE_KEYS.includes(s.fileKey));
+    assert.strictEqual(units.length, 18);
+    const changed = units.flatMap((unit) => removeSection(tree, unit));
+    for (const rel of ['cursor/rules/anti-rationalization.mdc', 'skills/dhpk-setup/data/codex-agents.json']) {
+      assert.ok(changed.includes(rel), rel);
+    }
+    const kept = deliveredTexts(tree).flatMap(({ name, text }) => {
+      const lines = text.split('\n');
+      return units.filter((unit) => lines.some((line) => line.startsWith(unit.row ? `| ${unit.heading} |` : `## ${unit.heading}`)))
+        .map((unit) => `${name}: ${unit.id}`);
+    });
+    assert.deepStrictEqual(kept, []);
+  } finally {
+    fs.rmSync(tree, { recursive: true, force: true });
+  }
+});
 
 test('N1 grades the answer after a toy source lookup on Cursor and AGY', () => {
   const command = 'cat src/b.js';

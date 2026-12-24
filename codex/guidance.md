@@ -17,4 +17,5 @@ Codex installation and surface details live in [docs/platform-installation.md](.
 - Never name an absent or retired agent role in Codex instructions; `scripts/gen-codex-agents.js` rewrites mapped roles and `validate-agents.js` enforces coverage.
 - Advisory review runs per **completed implementation wave** (not on every edit).
 - Parent session owns sandbox and approval settings; custom agent TOMLs must never declare `sandbox_mode` (enforced by `scripts/ci/_lib/codex-runtime.js`).
-- `[agents.<name>]` metadata in `.codex/config.toml` is optional; per-agent `model_reasoning_effort` overrides global defaults, and `max_concurrent_threads_per_session` bounds fan-out.
+- Codex finds the role files in its agents directory by itself. Do not add an `[agents.<name>]` table to `.codex/config.toml` for an installed role without a `config_file`: Codex then ignores the role file.
+- Per-agent `model_reasoning_effort` overrides global defaults, and `max_concurrent_threads_per_session` bounds fan-out.

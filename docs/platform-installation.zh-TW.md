@@ -350,8 +350,18 @@ node dhpk-last-uninstall/scripts/ci/install-agy-plugin.js uninstall --target <ro
 `RETIRED_ROUTE`。它不讀取 receipt 內容。已退役的 Cursor 套件與自訂 AGY 安裝也回報為
 `RETIRED_ROUTE`。
 
+舊版的解除安裝不會移除共享 projection。若 Host 解除安裝後 receipt
+`.agents/.dhpk-installed.json` 仍在，請用本版的 checkout 執行：
+`node <checkout>/scripts/ci/gen-agents-skills.js --project-root <dir> --uninstall`。
+它會移除 receipt 中每個 Host 的 projection。`.claude/skills/` 內不屬於 dhpk 的 link
+可能因此成為斷鏈，需手動移除。
+
 `codex-sync` 不是 `dhpk-install` 的 surface：它的 action 與 `--recover` 以 exit status 64
 結束。`cursor` 只保留 `status`；其他 action 以 `RETIRED_ROUTE` 與 exit status 2 結束。
+
+專案的 `.codex/config.toml` 可能殘留 `config_file` 已不存在的 `[agents.<name>]` 表。
+`dhpk-install status` 在 `codex-native` 以 `CODEX_ROLE_FILE_MISSING` 回報它們。請移除每個
+列出的表，或還原該檔案，然後開啟新的 Codex session。dhpk 絕不編輯 `config.toml`。
 
 <a id="last-release-with-archives"></a>
 
@@ -578,11 +588,11 @@ CONSUMER_BLOCKED` 不是 projection `PASS`，也不能提升 support tier。已�
 - **殘留的 project sync**：receipt `.codex/.dhpk-installed.json` 回報在 `codex-native`，
   `.cursor/.dhpk-installed.json` 回報在 `cursor`，各為一個漂移診斷 `RETIRED_ROUTE`。
   status 不讀取 receipt、不執行任何 installer，也不複製專案。
-- **Exit codes**：預設執行以 `0` 結束（無效參數如裸 `codex` 回傳 `64`）。加上 `--strict`
+- **Exit codes**：預設執行以 `0` 結束（無效參數如裸 `codex` 回傳 `64`）。指令本身執行失敗時，預設執行也會回傳 `2`。加上 `--strict`
   時，無診斷且為 `CURRENT`/`ABSENT` 回傳 `0`；存在漂移診斷（`VERSION_DRIFT`、
   `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH`、`CACHE_DRIFT`、
   `DUPLICATE_DISCOVERY`、`BROKEN_LINK`、`LEGACY_MIGRATED_LINK`、
-  `ASSET_RECEIPT_STALE`、`VERSION_PIN_MISMATCH`）回傳 `1`；存在阻擋診斷（邊界阻擋、探測失敗、
+  `ASSET_RECEIPT_STALE`、`VERSION_PIN_MISMATCH`、`PROJECTION_BESIDE_NATIVE`、`CODEX_ROLE_FILE_MISSING`）回傳 `1`；存在阻擋診斷（邊界阻擋、探測失敗、
   無效 registry 或 receipt、`AMBIGUOUS_TARGETS`）回傳 `2`。
 - **Claude 重複的修復建議**：Claude 的 `DUPLICATE_DISCOVERY` 會依類別列出受影響的 identity，並在 Claude surface 與彙總的 `--all` 結果加入結構化 `remediation[]`。receipt-owned 的專案 binding 與已啟用的 plugin skill 並存時，會得到唯讀 preview 指令與 apply 指令，由 package 內的 `scripts/claude-duplicate-remediation.js` 執行檔承接。preview 為 `node <package-root>/scripts/claude-duplicate-remediation.js --project-root <dir> --preview --json`；apply 改為加上 `--apply`。plugin 項目保留，只撤回 receipt-owned 的 Claude link，共用內容與 Codex、Cursor、AGY 的 binding 不變。該執行檔及其本地 require closure 隨 Repository Marketplace 的 Full/core package 發布，不加入純指引的 Directory Plugin。plugin catalog 無法讀取時，summary 會指向下方的 `CLAUDE_PLUGIN_STATE_UNKNOWN` 復原步驟。dhpk 不擁有的項目或兩個重疊的 plugin 則得到 `command: null` 的 `manual-inspection` 項目；status 不會提供刪除使用者內容的指令。
 
@@ -607,15 +617,17 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH` | 比對報告中的原始證據（見 [status](#dhpk-install-status)），然後重跑 status |
 | `RETIRED_ROUTE`（`codex-native`、`cursor` project scope） | 殘留的 project sync receipt。本版不能解除安裝；使用[最後可解除安裝的版本](#last-release-with-uninstall)，再做該 Host 的 native 步驟 |
 | `SURFACE_STALE` | 不回報：原本回報它的途徑都已退役 |
+| `PROJECTION_BESIDE_NATIVE`（`codex-native`、`cursor`、`agy-plugin`） | 共享 projection 與 native 套件都把 dhpk 交付給該 Host。`node <checkout>/scripts/ci/gen-agents-skills.js --project-root <dir> --uninstall` 會移除 receipt 中每個 Host 的 projection。binding 無法讀取時，見英文版的 [Recover receipt-owned shared skills](platform-installation.md#recover-receipt-owned-shared-skills) |
 | `DUPLICATE_DISCOVERY` | Claude：「Claude 重複的修復建議」所述項目；Codex（`codex-native`）：`check-duplicate-discovery.js --host codex`（[檢查 Codex 重複 discovery](#檢查-codex-重複-discovery)），只保留一條啟用路徑；Claude 的項目連到 [Duplicate Discovery](#duplicate-discovery-diagnostics) |
 | `CLAUDE_TEXT_PROBE_FAILED`、`CLAUDE_JSON_PROBE_FAILED`、`CLAUDE_JSON_PROBE_UNPARSEABLE` | 在專案目錄執行 `claude plugin list` 或 `claude plugin list --json` 查看錯誤；`--offline` 會略過即時探測 |
 | `CODEX_PROBE_FAILED`、`CODEX_PROBE_UNPARSEABLE` | 在專案目錄執行 `codex plugin list --json --marketplace dhpk` 或 `codex debug prompt-input` 查看錯誤 |
 | `CODEX_MARKETPLACE_SNAPSHOT_INVALID` | 執行 `codex plugin marketplace upgrade dhpk`。不需要 native plugin 時，`codex plugin marketplace remove dhpk` 會移除殘留的 marketplace |
+| `CODEX_ROLE_FILE_MISSING` | 在專案的 `.codex/config.toml` 移除每個列出的 `[agents.<name>]` 表，或還原其角色檔；然後開啟新的 Codex session。dhpk 絕不編輯 `config.toml` |
 | `INVALID_CLAUDE_REGISTRY`、`INVALID_CLAUDE_SETTINGS`、`INVALID_CODEX_PLUGIN_REGISTRY` | 檢查診斷中指出的檔案並自行修正或還原；status 不會改寫它 |
 | `BROKEN_LINK`、`LEGACY_MIGRATED_LINK` | 檢查診斷中指出的連結；status 不會修復連結 |
 | `INVALID_VERSION_PIN`、`VERSION_PIN_MISMATCH` | 檢查 `.claude/dhpk-versions.json`（[Install troubleshooting](basic-operations.md#install-troubleshooting)） |
 | `INVALID_ASSET_RECEIPT`、`ASSET_RECEIPT_STALE` | 檢查 receipt；receipt 過期時先預覽 `install-assets.sh ... --plan --json`（[Asset Receipt](#claude-專案資產安裝程式與獨立-asset-receipt)） |
-| `AMBIGUOUS_TARGETS`、`FOREIGN_CHECKOUT`、`INVALID_RECEIPT`、`MODIFIED_MANAGED`、`UNOWNED_TARGET`、`UNSAFE_TARGET`、`LEGACY_UNBOUND`（`agy-plugin`） | 自行檢查目標。本版不移除任何 AGY 目標（[AGY install-path contract](#agy-install-path-contract)） |
+| `AMBIGUOUS_TARGETS`、`FOREIGN_CHECKOUT`、`INVALID_RECEIPT`、`MODIFIED_MANAGED`、`LEGACY_UNBOUND`（`agy-plugin`） | 自行檢查目標。本版不移除任何 AGY 目標（[AGY install-path contract](#agy-install-path-contract)） |
 | 其他任何 `drift` 或 `blocked` code | 依本表處理回報的 finding，再重跑 status |
 
 <a id="claude-plugin-cache-orphaned"></a>

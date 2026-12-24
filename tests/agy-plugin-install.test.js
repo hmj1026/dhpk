@@ -7,7 +7,8 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const { writeOwnedAgyInstall } = require('./_lib/agy-owned-install-fixture');
-const { materializeAgyPluginPackage, validateAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
+const { writeAgyPackage } = require('./_lib/on-demand-packages-fixture');
+const { validateAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const { resolveAgyInstallCandidates, observeAgyInstallCandidate, installedAgyRoots } = require('../scripts/lib/agy-plugin-install');
 const {
   DEFAULT_PATH_CONTRACT, agyPathMatchers, loadAgyPathContract, resolveAgyConsumerPath, resolveAgyInstallPaths, validateAgyPathContract,
@@ -31,7 +32,7 @@ const withTmp = (fn) => {
   try { return fn(root); } finally { fs.rmSync(root, { recursive: true, force: true }); }
 };
 const rt = (name, fn) => test(name, () => withTmp((root) => fn(root, path.join(root, 'package'))));
-const mat = (root, inventory, outDir, extra = {}) => materializeAgyPluginPackage({
+const mat = (root, inventory, outDir, extra = {}) => writeAgyPackage({
   root, inventory, outDir, version: '0.39.0', sourceVersion: extra.version || '0.39.0', sourceCommit: COMMIT, ...extra,
 });
 const ownedInstall = (home, relative = CANONICAL) => writeOwnedAgyInstall(path.join(home, relative), { version: SOURCE_VERSION });

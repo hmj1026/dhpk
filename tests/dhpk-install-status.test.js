@@ -912,4 +912,320 @@ test('testCodexSyncStatus_parentOfSourceRootWithDuplicate_reportsDriftWithoutOve
   assert.strictEqual(surface.diagnostics.some((d) => d.code === 'CANONICAL_CHECKOUT_OVERLAP'), false);
 });
 
+// Shared projection beside a native package (#2513).
+const PROJECTION_SURFACES = ['agy-plugin', 'codex-native', 'cursor'];
+const PROJECTION_CODES = ['PROJECTION_BESIDE_NATIVE', 'PROJECTION_PRESENT'];
+
+function projectionReceiptPath(project) {
+  return path.join(project, '.agents', '.dhpk-installed.json');
+}
+
+function writeProjectionReceipt(project, hosts) {
+  const bindings = Object.fromEntries(hosts.map((host) => [host, {}]));
+  writeJson(projectionReceiptPath(project), {
+    schema: 'dhpk.project-agent-projection-receipt.v3', bindings, hostBindings: bindings,
+  });
+}
+
+function installNativeAgy(home) {
+  const root = path.join(home, '.gemini', 'antigravity-cli', 'plugins', 'dhpk');
+  writeJson(path.join(root, '.antigravity-plugin', 'plugin.json'), { name: 'dhpk', version: SOURCE_VERSION });
+  writeJson(path.join(root, 'provenance.json'), { schema: 'dhpk.portable-core-package.v1' });
+}
+
+function installAllNative({ home, codexHome }) {
+  installNativeAgy(home);
+  writeJson(path.join(home, '.cursor', 'plugins', 'local', 'dhpk', '.cursor-plugin', 'plugin.json'), { name: 'dhpk', version: SOURCE_VERSION });
+  writeJson(path.join(codexHome, 'plugins', 'installed_plugins.json'), { installed: [{ pluginId: 'dhpk@dhpk', version: SOURCE_VERSION }] });
+}
+
+function projectionStatus({ project, home, codexHome }) {
+  const result = runInstallCli([
+    'status', '--all', '--project-root', project, '--strict', '--offline', '--json',
+  ], { home, codexHome });
+  return { exit: result.status, report: parseJson(result, 'projection status') };
+}
+
+function projectionFindings(report, surface) {
+  return report.surfaces[surface].diagnostics.filter((d) => PROJECTION_CODES.includes(d.code));
+}
+
+test('a projection binding beside an installed native package is drift on that surface', () => {
+  const env = setupCleanEnv('projection-beside');
+  installAllNative(env);
+  writeProjectionReceipt(env.project, ['agy', 'claude', 'codex', 'cursor']);
+  const { exit, report } = projectionStatus(env);
+  assert.strictEqual(exit, 1, JSON.stringify(report.diagnostics));
+  for (const surface of PROJECTION_SURFACES) {
+    const found = projectionFindings(report, surface);
+    assert.deepStrictEqual(found.map((d) => [d.code, d.scope, d.severity]), [['PROJECTION_BESIDE_NATIVE', 'project', 'drift']], surface);
+    assert.ok(found[0].message.includes(projectionReceiptPath(env.project)), found[0].message);
+    assert.match(found[0].message, /agy, claude, codex, cursor/);
+    assert.ok(found[0].remediation.some((e) => /gen-agents-skills\.js .*--uninstall$/.test(e.command || '')), surface);
+    assert.ok(found[0].remediation.some((e) => /every Host in the receipt/.test(e.summary)), surface);
+    assert.strictEqual(report.surfaces[surface].state, 'DRIFT', surface);
+  }
+});
+
+test('a projection beside a disabled Codex plugin is a notice, because it is the only active delivery', () => {
+  const env = setupCleanEnv('projection-disabled');
+  writeProjectionReceipt(env.project, ['codex']);
+  const bin = path.join(env.home, 'bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const listing = JSON.stringify({ installed: [{ pluginId: 'dhpk@dhpk', version: SOURCE_VERSION, installed: true, enabled: false }] });
+  const report = inspectStatus({
+    request: { surface: 'codex-native', action: 'status', projectRoot: env.project },
+    root: ROOT,
+    sourceVersion: SOURCE_VERSION,
+    env: { HOME: env.home, CODEX_HOME: env.codexHome, PATH: bin },
+    spawn: (_command, args) => ({ status: 0, stdout: args[0] === 'plugin' ? listing : '[]', stderr: '', pid: null }),
+  });
+  assert.strictEqual(report.surfaces['codex-native'].cli.status, 'DISABLED');
+  const found = projectionFindings(report, 'codex-native');
+  assert.deepStrictEqual(found.map((d) => [d.code, d.severity]), [['PROJECTION_PRESENT', 'notice']]);
+  assert.match(found[0].message, /no active dhpk package/);
+});
+
+test('an unreadable receipt with no installed package gives no projection diagnostic', () => {
+  const env = setupCleanEnv('projection-invalid-alone');
+  writeFile(projectionReceiptPath(env.project), '{not-json');
+  const { exit, report } = projectionStatus(env);
+  assert.strictEqual(exit, 0, JSON.stringify(report.diagnostics));
+  for (const surface of PROJECTION_SURFACES) assert.deepStrictEqual(projectionFindings(report, surface), [], surface);
+});
+
+test('only the surface of a bound Host reports the projection', () => {
+  const env = setupCleanEnv('projection-one-host');
+  installAllNative(env);
+  writeProjectionReceipt(env.project, ['agy']);
+  const { report } = projectionStatus(env);
+  assert.deepStrictEqual(PROJECTION_SURFACES.map((s) => projectionFindings(report, s).length), [1, 0, 0]);
+  assert.strictEqual(report.surfaces['agy-plugin'].state, 'DRIFT');
+});
+
+test('a projection with no installed package is a notice that changes no state', () => {
+  const env = setupCleanEnv('projection-only');
+  writeProjectionReceipt(env.project, ['agy', 'codex', 'cursor']);
+  const { exit, report } = projectionStatus(env);
+  assert.strictEqual(exit, 0, JSON.stringify(report.diagnostics));
+  for (const surface of PROJECTION_SURFACES) {
+    const found = projectionFindings(report, surface);
+    assert.deepStrictEqual(found.map((d) => [d.code, d.severity]), [['PROJECTION_PRESENT', 'notice']], surface);
+    assert.strictEqual(report.surfaces[surface].state, 'ABSENT', surface);
+  }
+});
+
+test('no receipt, or no binding for the Host, gives no projection diagnostic', () => {
+  for (const hosts of [null, ['claude']]) {
+    const env = setupCleanEnv('projection-none');
+    installAllNative(env);
+    if (hosts) writeProjectionReceipt(env.project, hosts);
+    const { exit, report } = projectionStatus(env);
+    assert.strictEqual(exit, 0, JSON.stringify(report.diagnostics));
+    for (const surface of PROJECTION_SURFACES) assert.deepStrictEqual(projectionFindings(report, surface), [], surface);
+  }
+});
+
+test('an invalid or unreadable receipt is reported as unreadable bindings without a removal command', () => {
+  const cases = {
+    'not JSON': (receipt) => writeFile(receipt, '{not-json'),
+    'no binding object': (receipt) => writeJson(receipt, { bindings: ['agy'] }),
+    'not a file': (receipt) => fs.mkdirSync(receipt, { recursive: true }),
+    'over the read limit': (receipt) => writeFile(receipt, ' '.repeat(4 * 1024 * 1024 + 1)),
+  };
+  for (const [label, prepare] of Object.entries(cases)) {
+    const env = setupCleanEnv('projection-invalid');
+    installAllNative(env);
+    fs.mkdirSync(path.join(env.project, '.agents'), { recursive: true });
+    prepare(projectionReceiptPath(env.project));
+    const { exit, report } = projectionStatus(env);
+    assert.strictEqual(exit, 1, `${label}: ${JSON.stringify(report.diagnostics)}`);
+    for (const surface of PROJECTION_SURFACES) {
+      const found = projectionFindings(report, surface);
+      assert.deepStrictEqual(found.map((d) => d.code), ['PROJECTION_BESIDE_NATIVE'], `${label} ${surface}`);
+      assert.match(found[0].message, /unreadable/);
+      assert.ok(found[0].remediation.some((e) => e.summary.includes('#recover-receipt-owned-shared-skills')), label);
+      assert.ok(!found[0].remediation.some((e) => /--uninstall/.test(e.command || '')), label);
+    }
+  }
+});
+
+test('the projection report prints only known Host names', () => {
+  const env = setupCleanEnv('projection-untrusted');
+  installAllNative(env);
+  writeProjectionReceipt(env.project, ['agy', 'rm -rf injected']);
+  const { report } = projectionStatus(env);
+  const [found] = projectionFindings(report, 'agy-plugin');
+  assert.match(found.message, /Host bindings: agy\)/);
+  assert.doesNotMatch(JSON.stringify(report), /injected/);
+});
+
+test('the dhpk source checkout does not report its own projection', () => {
+  const env = setupCleanEnv('projection-source');
+  writeProjectionReceipt(env.project, ['cursor']);
+  const request = { surface: 'cursor', action: 'status', offline: true, projectRoot: env.project };
+  const statusFrom = (root) => inspectStatus({ request, root, sourceVersion: SOURCE_VERSION, env: { HOME: env.home } });
+  assert.strictEqual(projectionFindings(statusFrom(ROOT), 'cursor').length, 1);
+  assert.deepStrictEqual(projectionFindings(statusFrom(env.project), 'cursor'), []);
+});
+
+function roleStatus(env) {
+  const result = runInstallCli([
+    'codex-native', 'status', '--project-root', env.project, '--strict', '--offline', '--json',
+  ], { home: env.home, codexHome: env.codexHome });
+  const report = parseJson(result, 'codex role files');
+  const surface = report.surfaces['codex-native'];
+  const found = surface.diagnostics.filter((d) => d.code === 'CODEX_ROLE_FILE_MISSING');
+  return { result, surface, found };
+}
+
+function roleProject(label, lines) {
+  const env = setupCleanEnv(label);
+  const config = path.join(env.project, '.codex', 'config.toml');
+  writeFile(config, `${lines.join('\n')}\n`);
+  return { ...env, config };
+}
+
+test('codex-native status reports each role whose config_file does not exist', () => {
+  const env = roleProject('role-missing', [
+    '[agents.worker]',
+    'config_file = "agents/worker.toml"',
+    '[agents."bug-investigator"] # quoted name',
+    "config_file = 'agents/bug-investigator.toml' # literal string",
+    "[agents.'ui-verifier']",
+    'description = "UI"',
+    'config_file="agents\\u002Fui-verifier.toml"',
+  ]);
+  const { result, surface, found } = roleStatus(env);
+  assert.strictEqual(result.status, 1, result.stdout);
+  assert.strictEqual(surface.state, 'DRIFT');
+  assert.strictEqual(found.length, 1, JSON.stringify(surface.diagnostics));
+  assert.strictEqual(found[0].scope, 'project');
+  assert.strictEqual(found[0].severity, 'drift');
+  assert.deepStrictEqual(found[0].affectedPaths, [env.config]);
+  for (const role of ['worker', 'bug-investigator', 'ui-verifier']) {
+    assert.ok(found[0].message.includes(`"${role}"`), found[0].message);
+    assert.ok(found[0].message.includes(`${role}.toml`), found[0].message);
+  }
+});
+
+test('codex-native status accepts existing role files, relative to config.toml or absolute', () => {
+  const env = roleProject('role-present', ['[agents.worker]', 'config_file = "agents/worker.toml"']);
+  writeFile(path.join(env.project, '.codex', 'agents', 'worker.toml'), 'name = "worker"\n');
+  const absolute = path.join(env.root, 'explorer.toml');
+  writeFile(absolute, 'name = "explorer"\n');
+  fs.appendFileSync(env.config, `[agents.explorer]\nconfig_file = '${absolute}'\n`);
+  const { result, surface, found } = roleStatus(env);
+  assert.deepStrictEqual(found, [], JSON.stringify(surface.diagnostics));
+  assert.strictEqual(result.status, 0, result.stdout);
+  assert.strictEqual(surface.state, 'ABSENT');
+});
+
+test('codex-native status ignores comments, other tables, multiline strings and non-string values', () => {
+  const env = roleProject('role-ignored', [
+    'config_file = "root.toml"',
+    '# [agents.commented]',
+    '# config_file = "commented.toml"',
+    '[agents]',
+    'config_file = "agents-table.toml"',
+    '[profiles.worker]',
+    'config_file = "profile.toml"',
+    '[agents.worker.extra]',
+    'config_file = "nested.toml"',
+    '[agents.worker]',
+    '# config_file = "commented.toml"',
+    'config_file = 7',
+    'config_file = ["array.toml"]',
+    'config_file = """triple.toml"""',
+    'config_file = "unterminated.toml',
+    'config_file = "bad\\qescape.toml"',
+    // Accepted limit: a home-relative (`~`) value is skipped, even when the file is absent.
+    'config_file = "~/home.toml"',
+    'developer_instructions = """',
+    '[agents.quoted]',
+    'config_file = "inside-string.toml"',
+    '"""',
+  ]);
+  const { result, surface, found } = roleStatus(env);
+  assert.deepStrictEqual(found, [], JSON.stringify(surface.diagnostics));
+  assert.strictEqual(result.status, 0, result.stdout);
+});
+
+test('codex-native status survives lines crafted to exhaust the role reader', () => {
+  const env = roleProject('role-crafted', [
+    `a = ${'""""""'.repeat(100000)}`,
+    `b = "${'\\"'.repeat(200000)}`,
+    '[agents.worker]',
+    'config_file = "agents/worker.toml"',
+  ]);
+  const { result, found } = roleStatus(env);
+  assert.strictEqual(result.status, 1, result.stderr);
+  assert.strictEqual(found.length, 1);
+});
+
+test('codex-native status honors an escaped quote in a multiline string', () => {
+  const env = roleProject('role-escaped-quotes', [
+    'a = """',
+    'x \\""" y',
+    '[agents.fake]',
+    'config_file = "fake.toml"',
+    '"""',
+    'b = """x \\""" y"""',
+    '[agents.worker]',
+    'config_file = "agents/worker.toml"',
+  ]);
+  const { found } = roleStatus(env);
+  assert.strictEqual(found.length, 1);
+  assert.match(found[0].message, /"worker"/);
+  assert.doesNotMatch(found[0].message, /fake/);
+});
+
+test('codex-native status reads a config with CRLF line ends', () => {
+  const env = setupCleanEnv('role-crlf');
+  writeFile(path.join(env.project, '.codex', 'config.toml'), '[agents.worker]\r\nconfig_file = "agents/worker.toml"\r\n');
+  const { found } = roleStatus(env);
+  assert.strictEqual(found.length, 1);
+  assert.match(found[0].message, /worker\.toml"\)$/);
+});
+
+test('codex-native status lists at most 20 missing roles and counts the rest', () => {
+  const env = roleProject('role-many', Array.from({ length: 23 }, (_, i) => `[agents.role${i}]\nconfig_file = "gone${i}.toml"`));
+  const { found } = roleStatus(env);
+  assert.ok(found[0].message.includes('"role19"'), found[0].message);
+  assert.ok(!found[0].message.includes('"role20"'), found[0].message);
+  assert.match(found[0].message, / and 3 more$/);
+});
+
+test('codex-native status does not take the user-level config for a project config', () => {
+  const env = setupCleanEnv('role-user-config');
+  writeFile(path.join(env.codexHome, 'config.toml'), '[agents.worker]\nconfig_file = "agents/worker.toml"\n');
+  const { surface, found } = roleStatus({ ...env, project: path.dirname(env.codexHome) });
+  assert.deepStrictEqual(found, [], JSON.stringify(surface.diagnostics));
+});
+
+test('codex-native status gives no role diagnostic without a readable regular config.toml', () => {
+  const table = '[agents.worker]\nconfig_file = "agents/worker.toml"\n';
+  const absent = setupCleanEnv('role-no-config');
+  const directory = setupCleanEnv('role-config-dir');
+  fs.mkdirSync(path.join(directory.project, '.codex', 'config.toml'), { recursive: true });
+  const oversized = roleProject('role-config-huge', [table, `#${'x'.repeat(4 * 1024 * 1024)}`]);
+  for (const env of [absent, directory, oversized]) {
+    const { result, surface, found } = roleStatus(env);
+    assert.deepStrictEqual(found, [], JSON.stringify(surface.diagnostics));
+    assert.strictEqual(result.status, 0, result.stdout);
+  }
+});
+
+test('codex-native status escapes project-controlled role names and paths', () => {
+  const env = roleProject('role-untrusted', [
+    '[agents."evil\\u001b[31m\\nname\\u202e"]',
+    'config_file = "gone\\u001b]0;x\\u0007.toml"',
+  ]);
+  const { found } = roleStatus(env);
+  assert.strictEqual(found.length, 1);
+  assert.doesNotMatch(found[0].message, /[\u0000-\u001f\u007f-\u009f\u202e]/);
+  assert.ok(found[0].message.includes('\\u001b'), found[0].message);
+});
+
 run('dhpk-install-status');

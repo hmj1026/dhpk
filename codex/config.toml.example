@@ -7,37 +7,6 @@ default_subagent_model = "gpt-6.1-sol"
 default_subagent_reasoning_effort = "medium"
 max_concurrent_threads_per_session = 6
 
-[agents.default]
-description = "General-purpose fallback role for small or ambiguous tasks."
-
-[agents.explorer]
-description = "Read-heavy repository exploration role for evidence gathering before implementation."
-config_file = "agents/explorer.toml"
-
-[agents.worker]
-description = "Execution-focused role for implementing scoped changes."
-config_file = "agents/worker.toml"
-
-[agents.monitor]
-description = "Long-running task monitor role for polling and waiting."
-config_file = "agents/monitor.toml"
-
-[agents."bug-investigator"]
-description = "Systematic root-cause investigator for bugs, regressions, and data flow anomalies."
-config_file = "agents/bug-investigator.toml"
-
-[agents."ui-verifier"]
-description = "UI verification role for rendered pages and stated acceptance criteria."
-config_file = "agents/ui-verifier.toml"
-
-[agents."docs-writer"]
-description = "Documentation author for a settled, bounded content task."
-config_file = "agents/docs-writer.toml"
-
-[agents."scoped-worker"]
-description = "Implementation role for a bounded packet with exact file ownership."
-config_file = "agents/scoped-worker.toml"
-
-[agents."quick-worker"]
-description = "Literal mechanical sweep role for a spec that names every file and exact edit."
-config_file = "agents/quick-worker.toml"
+# Codex finds the role files in its agents directory by itself, so this file
+# declares no role. Do not add an `[agents.<name>]` table for an installed role
+# without a `config_file`: Codex then ignores the role file.
