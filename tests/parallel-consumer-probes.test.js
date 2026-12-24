@@ -52,13 +52,13 @@ function runStubbedProbe(execution, {
     '',
   ].join('\n'));
   const workerArgs = [
-    CLI, '--worker', '--repo-root', root, '--surface', 'codex-sync', '--namespace', 'dhpk-release-probe-contract',
+    CLI, '--worker', '--repo-root', root, '--surface', 'codex-native', '--namespace', 'dhpk-release-probe-contract',
     ...(currentAcceptance ? ['--current-acceptance'] : []),
   ];
   const batchArgs = [
     CLI,
     '--repo-root', root,
-    '--surfaces', 'codex-sync',
+    '--surfaces', 'codex-native',
     '--concurrency', '1',
     '--timeout-ms', String(timeoutMs),
     '--task-id', 'parallel-contract',
@@ -89,28 +89,28 @@ function acceptanceExecution(verdict = 'PASS', status = 'PASS') {
     acceptance: {
       verdict,
       requiredChecks: [{
-        id: 'install.codex-sync',
-        surface: 'codex-sync',
+        id: 'install.codex-native',
+        surface: 'codex-native',
         kind: 'installation',
         reason: 'The selected installation contract result is recorded.',
         status,
-        evidenceRef: 'surfaceResults.codex-sync.installationEvidence',
+        evidenceRef: 'surfaceResults.codex-native.installationEvidence',
       }],
       excludedChecks: [{
-        id: 'native.codex-sync',
-        surface: 'codex-sync',
+        id: 'native.codex-native',
+        surface: 'codex-native',
         kind: 'native',
         reason: 'Native execution was not required.',
         status: 'NOT_RUN',
-        evidenceRef: 'surfaceResults.codex-sync.runtimeEvidence',
+        evidenceRef: 'surfaceResults.codex-native.runtimeEvidence',
       }],
     },
     surfaceResults: [{
-      surface: 'codex-sync',
+      surface: 'codex-native',
       status: 'NOT_RUN',
       stage: 'CONSUMER',
       producer: 'consumer-gate',
-      adapter: { id: 'codex-sync-installer', version: '1.0.0' },
+      adapter: { id: 'codex-native-installer', version: '1.0.0' },
       installationEvidence: { status },
       runtimeEvidence: { status: 'NOT_RUN' },
     }],
@@ -120,13 +120,14 @@ function acceptanceExecution(verdict = 'PASS', status = 'PASS') {
 test('parallel consumer coordinator requires canonical surfaces and bounds concurrency', () => {
   const args = parseArgs([
     '--repo-root', '/tmp/dhpk',
-    '--surfaces', 'claude-core,codex-sync',
+    '--surfaces', 'claude-core,codex-native',
     '--concurrency', '99',
     '--timeout-ms', '1000',
     '--task-id', 'release-test',
     '--attempt-id', 'attempt-test',
   ]);
-  assert.strictEqual(args.concurrency, 7);
+  // The cap is the number of required surfaces.
+  assert.strictEqual(args.concurrency, 2);
   assert.strictEqual(args.timeoutMs, 1000);
   assert.match(namespaceFor(args, 'claude-core', 0), /^dhpk-release-probe-release-test-attempt-test-claude-core-0$/);
   assert.throws(() => parseArgs(['--repo-root', '/tmp/dhpk', '--surfaces', 'unknown']), /canonical/);
@@ -135,7 +136,7 @@ test('parallel consumer coordinator requires canonical surfaces and bounds concu
 test('coordinator runs isolated child probes and reports each surface result', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-parallel-probe-coordinator-'));
   const preload = path.join(root, 'probe-harness.js');
-  const surfaces = ['claude-core', 'codex-sync'];
+  const surfaces = ['claude-core', 'codex-native'];
   const originalNodeOptions = process.env.NODE_OPTIONS || '';
   const hostPaths = {
     home: path.join(root, 'host-home'),
@@ -320,7 +321,6 @@ test('current probe with no consumer gate fails transport without reaching legac
   const releaseDirectory = path.join(root, 'scripts', 'release');
   const fallbackArgsFile = path.join(root, 'fallback-args.jsonl');
   fs.mkdirSync(releaseDirectory, { recursive: true });
-  fs.mkdirSync(path.join(root, 'plugins', 'dhpk-agent'), { recursive: true });
   fs.writeFileSync(path.join(releaseDirectory, 'consumer-platform-probe.js'), [
     "const fs = require('node:fs');",
     "fs.appendFileSync(process.env.DHPK_FALLBACK_ARGS_FILE, JSON.stringify(process.argv.slice(2)) + '\\n');",
@@ -331,7 +331,7 @@ test('current probe with no consumer gate fails transport without reaching legac
     const result = spawnSync(process.execPath, [
       CLI,
       '--repo-root', root,
-      '--surfaces', 'agent-plugin',
+      '--surfaces', 'codex-native',
       '--concurrency', '2',
       '--timeout-ms', '3000',
       '--task-id', 'current-no-gate',

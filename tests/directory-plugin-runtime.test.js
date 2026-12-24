@@ -81,11 +81,11 @@ test('build-only libraries and manifests are dropped while required runtime ones
     ['manifests/skill-resources.json', entry('{}')],
     ['manifests/host-profiles.json', entry('{}')],
     ['scripts/dhpk-install.js', entry('')],
-    ['scripts/hooks/install-codex-skills.sh', entry('')],
+    ['scripts/hooks/entry.sh', entry('')],
   ]);
   assert.deepStrictEqual(
     [...selectRuntimeFiles(files).keys()].sort(),
-    ['manifests/host-profiles.json', 'scripts/hooks/entry.js', 'scripts/hooks/install-codex-skills.sh', 'scripts/lib/dispatch-config.js'],
+    ['manifests/host-profiles.json', 'scripts/hooks/entry.js', 'scripts/hooks/entry.sh', 'scripts/lib/dispatch-config.js'],
   );
 });
 
@@ -146,23 +146,6 @@ test('every dhpk-install library module is excluded by default', () => {
     .filter((file) => /^dhpk-install-.*\.js$/.test(file))
     .map((file) => `scripts/lib/${file}`);
   assert.deepStrictEqual(selected(installFiles), []);
-});
-
-test('installer modules copied into harness-setup do not leak into the Full Plugin root', () => {
-  const installerModule = 'scripts/lib/install-adapters/example-helper.js';
-  const sharedModule = 'scripts/lib/content-fingerprint.js';
-  const skillCopy = (file) => `skills/harness-setup/${file}`;
-  const files = new Map([
-    ['scripts/hooks/entry.js', entry("require('../lib/content-fingerprint'); require('../lib/install-adapters/example-helper')")],
-    [installerModule, entry('module.exports = {}')],
-    [sharedModule, entry('module.exports = {}')],
-    [skillCopy(installerModule), entry('module.exports = {}')],
-    [skillCopy(sharedModule), entry('module.exports = {}')],
-  ]);
-  assert.deepStrictEqual(
-    [...selectRuntimeFiles(files).keys()].sort(),
-    ['scripts/hooks/entry.js', sharedModule, skillCopy(sharedModule), skillCopy(installerModule)].sort(),
-  );
 });
 
 test('selection returns a new Map and leaves its input intact', () => {

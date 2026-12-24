@@ -152,13 +152,21 @@ const NATIVE_IDENTITY = {
   sourceFingerprint: `sha256:${'3'.repeat(64)}`,
   artifactFingerprint: `sha256:${'4'.repeat(64)}`,
   selectionFingerprint: `sha256:${'5'.repeat(64)}`,
-  hostVersion: 'codex-cli fixture',
+  hostVersion: 'cursor fixture',
   configFingerprint: `sha256:${'6'.repeat(64)}`,
 };
-const NATIVE_REGISTRY = { disposableCodexHome: true, authReference: 'symlink', projectTrust: 'trusted', userConfigIgnored: false };
+const NATIVE_LOADER_PROOF = {
+  executionOrigin: 'native',
+  adapterRoute: 'agent-plugin-loader',
+  exit_code: 0,
+  network: 'shared',
+  challenge_verified: true,
+  loader_attestation: true,
+  session_files: ['.config/cursor/auth.json'],
+};
 const NATIVE_REUSE = {
   decision: 'REUSED',
-  origin: { envelopeIndex: 0, surface: 'codex-sync', slot: 'check1', checkId: 'selected-capability' },
+  origin: { envelopeIndex: 0, surface: 'agent-plugin', slot: 'check1', checkId: 'selected-capability' },
   mismatchFields: [],
 };
 const REDACTED = {
@@ -179,9 +187,9 @@ function nativeRequirementConsumerEvidence() {
     schemaVersion: 2,
     verdict: 'PASS',
     surfaceResults: [{
-      surface: 'codex-sync',
+      surface: 'agent-plugin',
       status: 'PASS',
-      adapter: { id: 'codex-named-role-probe', version: '1.0.0' },
+      adapter: { id: 'consumer-platform-probe', version: '1.0.0' },
       commands: [],
       environment: { CI: 'true' },
       artifacts: [],
@@ -199,24 +207,18 @@ function nativeRequirementConsumerEvidence() {
       requirementEvidence: {
         check1: {
           id: 'selected-capability',
-          host: 'codex',
-          capability: 'named-role-security-reviewer',
+          host: 'cursor',
+          capability: 'package-loader',
           trigger: 'explicit-native',
           reason: 'Verify only the selected capability.',
           question: 'Did the selected check pass?',
           requestedEvidenceKind: 'native',
           evidenceKind: 'native',
           authorized: true,
-          checkKey: 'codex-sync:named-role-security-reviewer:native',
+          checkKey: 'agent-plugin:package-loader:native',
           status: 'PASS',
-          adapter: { id: 'codex-named-role-probe', version: '1.0.0' },
-          nativeProof: {
-            executionOrigin: 'native',
-            adapterRoute: 'codex-named-role',
-            roles: [{ id: 'security-reviewer', agentTypeAccepted: true, threadId: 'thread-1', childCompleted: true }],
-            registryPreconditions: { ...NATIVE_REGISTRY },
-            cliVersion: 'codex-cli fixture',
-          },
+          adapter: { id: 'consumer-platform-probe', version: '1.0.0' },
+          nativeProof: JSON.parse(JSON.stringify(NATIVE_LOADER_PROOF)),
           identity: { ...NATIVE_IDENTITY },
           evidenceReuse: JSON.parse(JSON.stringify(NATIVE_REUSE)),
           runtimeVerified: true,
@@ -226,8 +228,8 @@ function nativeRequirementConsumerEvidence() {
     acceptance: {
       verdict: 'PASS',
       requiredChecks: [
-        installCheck('codex-sync', 'Selected installation contract passed.'),
-        requiredCheck('requirement.selected-capability', 'codex-sync', 'native', 'Verify only the selected capability.', 'surfaceResults.codex-sync.requirementEvidence.check1'),
+        installCheck('agent-plugin', 'Selected installation contract passed.'),
+        requiredCheck('requirement.selected-capability', 'agent-plugin', 'native', 'Verify only the selected capability.', 'surfaceResults.agent-plugin.requirementEvidence.check1'),
       ],
       excludedChecks: [],
     },
@@ -410,7 +412,7 @@ test('receipt creation and replay preserve typed v2 native proof without an aggr
   withRoot((root) => {
     const attempt = makeAttempt(root, {
       ...CONSUMER,
-      adapter: 'codex-named-role-probe',
+      adapter: 'consumer-platform-probe',
       outcome: 'PASS',
       surfaceResults: consumerEvidence.surfaceResults,
       consumerEvidence,
@@ -428,8 +430,7 @@ test('receipt creation and replay preserve typed v2 native proof without an aggr
     const nestedCheck = accepted.envelope.consumerEvidence.surfaceResults[0].requirementEvidence.check1;
     const topLevelCheck = accepted.envelope.surfaceResults[0].requirementEvidence.check1;
     for (const check of [nestedCheck, topLevelCheck]) {
-      assert.strictEqual(check.nativeProof.roles[0].id, 'security-reviewer');
-      assert.deepStrictEqual(check.nativeProof.registryPreconditions, NATIVE_REGISTRY);
+      assert.deepStrictEqual(check.nativeProof, NATIVE_LOADER_PROOF);
       assert.deepStrictEqual(check.identity, NATIVE_IDENTITY);
       assert.deepStrictEqual(check.evidenceReuse, NATIVE_REUSE);
       assert.strictEqual(check.runtimeVerified, true);

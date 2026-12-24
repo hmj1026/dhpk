@@ -4,7 +4,6 @@
 // controlled physical skill trees; expected identities do not use its compiler.
 const fs = require('node:fs');
 const { test, run, assert } = require('./_lib/tinytest');
-const { writeInstallerEntry } = require('./_lib/installer-entry-fixture');
 const os = require('node:os');
 const path = require('node:path');
 const { materializeAgentPluginPackage } = require('../scripts/lib/agent-plugin-package');
@@ -52,11 +51,6 @@ function fixture() {
   for (const directory of ['agent-traps', 'agents', 'commands', 'docs', 'hooks', 'manifests', 'modules', 'rules', 'scripts', 'scripts/hooks', 'skills', 'templates']) {
     fs.mkdirSync(path.join(root, directory), { recursive: true });
   }
-  fs.copyFileSync(
-    path.join(ROOT, 'scripts/hooks/install-codex-skills.sh'),
-    path.join(root, 'scripts/hooks/install-codex-skills.sh'),
-  );
-  writeInstallerEntry(root);
   for (const relative of NATIVE_AGENT_SUPPORT_FILES) {
     const source = path.join(ROOT, relative);
     const destination = path.join(root, relative);

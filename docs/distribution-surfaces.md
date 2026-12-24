@@ -12,7 +12,7 @@ coexistence, unique discovery, rollback, and publication authorization remain
 unchanged.
 
 How dhpk decides which skills and modules reach each consumer surface
-(Claude plugin, `dhpk-stacks`, Codex project-local sync, Public Plugin), and what each surface can and cannot filter.
+(Claude plugin, `dhpk-stacks`, the `codex/` projection, Public Plugin), and what each surface can and cannot filter.
 
 For exact installation commands, support tiers, status vocabulary, consumer
 evidence, and rollback, use the [platform installation SSOT](./platform-installation.md).
@@ -79,13 +79,13 @@ Every consumer-reachable skill and module carries exactly one lifecycle in
 | `deprecated` | Removed from promoted publication; canonical source and migration guidance remain during a compatibility window (see [Two-stage deprecation](#two-stage-deprecation)). |
 
 Each entry also declares its publication `surfaces`: `claude-core`,
-`claude-module`, `codex-sync` (the retired Codex project sync, ADR-0045),
+`claude-module`, `codex-sync` (the `codex/` tree; its project sync is removed, ADR-0045),
 `codex-native` (the Codex marketplace installation from Portable Core),
 `agent-plugin`, `cursor-plugin`, `agy-plugin`, and `cursor-sync` (the
-retired Cursor project sync, ADR-0045). `agent-plugin`,
-`cursor-plugin`, and `agy-plugin` identify the generated Agent Plugin, Cursor,
-and AGY publication packages; their shared portable skill ownership and Cursor-native overlay
-rules are defined below. `cursor-sync` is the Codex analog for consumer
+`cursor/` tree; its project sync is removed, ADR-0045). `agent-plugin`,
+`cursor-plugin`, and `agy-plugin` mark the entries that the build of the
+committed package reads for those Hosts. No separate package is published under
+these names. `cursor-sync` is the Codex analog for consumer
 `.cursor/` files.
 
 Directory placement and README prose are not authoritative — the checked-in
@@ -105,8 +105,7 @@ canonical packages, the module catalog, and per-skill Codex metadata
 
 The same inventory also owns Codex projection support files through
 `supporting_assets`. Each mapping declares a repository source and a safe
-project-local destination below `.codex/`; the installer records every materialized
-file in `.dhpk-installed.json`, and `codex-runtime` validation checks that generated
+project-local destination below `.codex/`, and `codex-runtime` validation checks that generated
 agent references resolve from a clean consumer projection. This keeps review traps,
 contracts, and execution policy available to Codex without carrying Claude-only
 plugin-root or lifecycle mechanics into the generated TOML.
@@ -141,7 +140,7 @@ Symlink policy is closed and fail-closed: `forbid`, `contained-relative`, or
 inside its artifact owner, while a declared-source-relative link must be
 relative, plan-declared, owned by the destination root, and resolve inside the
 plan-bound canonical source root. The retained `codex-sync` and `cursor-sync`
-compatibility routes may use the latter. Absolute or undeclared links are rejected.
+projections may use the latter. Absolute or undeclared links are rejected.
 
 Verification is stage-bound. `structural` and `package` `PASS` prove only the
 checked artifact/package claims; `consumer-runtime` requires a real consumer
@@ -150,14 +149,12 @@ claims runtime support. Evidence verdicts remain the closed vocabulary
 `PASS`, `FAIL`, `NOT_RUN`, `NOT_CONFIGURED`, `SKIP_INCOMPATIBLE`, `BLOCKED`, and
 `UNAVAILABLE`.
 
-## Published Packages and on-demand builds
+## Published Packages
 
 Three Published Packages are committed (plus the `dhpk-stacks` companion), per
-[ADR-0041](adr/0041-instruction-only-directory-plugin.md); under
-[ADR-0040](adr/0040-two-published-packages.md) every other Host package is
-built on demand. Do not enable both `dhpk` (Full Plugin) and
-`dhpk-lite` (Directory Plugin) in the same Claude session because their skills
-and subagents overlap.
+[ADR-0041](adr/0041-instruction-only-directory-plugin.md). Do not enable both
+`dhpk` (Full Plugin) and `dhpk-lite` (Directory Plugin) in the same Claude
+session because their skills and subagents overlap.
 
 | Package | Location | Audience | Acquire |
 | --- | --- | --- | --- |
@@ -165,18 +162,20 @@ and subagents overlap.
 | `dhpk-stacks` | `dist/stacks` (`dist/claude-marketplace/stacks-package` until retirement) | Claude Code; requires the Full Plugin | `/plugin install dhpk-stacks@dhpk` |
 | Directory Plugin (`dhpk-lite`) | `dist/claude-directory/package` | Claude Code (Official Plugin Directory, instruction-only) | `NOT_PUBLISHED` in the official Claude Plugin Directory (`dhpk-lite`); install the Full Plugin with `/plugin marketplace add hmj1026/dhpk` then `/plugin install dhpk@dhpk` |
 | Public Plugin (`dhpk`) | `dist/plugin` for `codex plugin add`; the directory submission is built outside the checkout | Codex and ChatGPT Work | Public Plugins Directory, or `codex plugin add dhpk@dhpk` |
-| `dhpk-agent` | `dist/on-demand/dhpk-agent` | Agent Plugins 1.0.0 clients | Retired for local install: use the [Cursor](platform-installation.md#native-cursor) or [AGY](platform-installation.md#native-agy) native route |
-| `dhpk-cursor` | `dist/on-demand/dhpk-cursor` | Cursor | Retired for local install: use the [native route](platform-installation.md#native-cursor) |
-| `dhpk-agy` | `dist/on-demand/dhpk-agy` | AGY | Retired for local install: use the [native route](platform-installation.md#native-agy) |
 
-The local installs of `dhpk-agent`, `dhpk-cursor` and `dhpk-agy` are retired
-(ADR-0045): only status and removal remain. The packages are still built and
-attached for the length of the retirement window.
+<a id="last-release-with-archives"></a>
 
-`dist/on-demand/` is ignored by Git. The release workflow builds the three
-on-demand packages and attaches `dhpk-agent`, `dhpk-cursor`, and `dhpk-agy`
-archives to each GitHub Release. Host surfaces stay independent: a Cursor or AGY
-build never changes the Published Packages.
+### Last release with the three archives
+
+The last release with the archives `dhpk-agent-<version>.tar.gz`,
+`dhpk-cursor-<version>.tar.gz` and `dhpk-agy-<version>.tar.gz` is **0.105.0**.
+Later releases do not build or attach them. The assets of earlier releases do
+not change. An installed copy keeps working at its version. It gets no update.
+The local installs are retired (ADR-0045): only status and removal remain. Use
+the native route of your Host:
+[Codex](platform-installation.md#native-codex),
+[Cursor](platform-installation.md#native-cursor) or
+[AGY](platform-installation.md#native-agy).
 
 ### Portable Core package (maintainers)
 
@@ -199,18 +198,12 @@ full `execution-policy.mdc`) at the end of every `com.cursor/agents/*.md` body
 under a generated `dhpk:rule-kernel` marker section. The build fails if an
 allowlisted heading disappears. Edit the kernel source, never the section.
 
-## Standard Agent Plugin and Cursor native ownership
+## Shared skills and Cursor native ownership
 
-The platform capability matrix gives identical portable skills one physical
-publication owner: `dist/on-demand/dhpk-agent/skills/`. The standard Agent Plugin owns
-that generated tree, while `dist/on-demand/dhpk-cursor/` contains only Cursor-native
-rules, agents, hooks, and variables by default. Cursor provenance
-records the shared stable IDs and `dist/on-demand/dhpk-agent/skills/` source; it does not
-create a second `skills/` tree. A Cursor-specific copy is allowed only when an
-explicit matrix row uses `projection_mode: overlay`, names the stable IDs, and
-records its transform, fallback, and independent fingerprint. Update and
-rollback therefore have one owner for shared portable skills and a separate
-owner for Cursor-native files.
+Identical portable skills have one physical publication owner:
+`dist/plugin/skills/`. Cursor-native files are in `dist/plugin/com.cursor/`. The
+build does not make a second `skills/` tree for Cursor. Edit the canonical
+sources, never the built files.
 
 The project-local `.agents/skills` compatibility projection is a generated
 adapter over that same canonical selection. The retained no-argument wrapper
@@ -224,11 +217,7 @@ plugin already provides, which keeps its selection but publishes no project
 binding ([ADR-0039](adr/0039-claude-plugin-provision-gates-project-bindings.md)).
 Claude-bound skills use the structured sibling tree under
 `.agents/claude-skills`; the portable tree at `.agents/skills` keeps metadata
-values as strings. Codex and Cursor project-local installers also write
-receipt-owned physical skill trees and serialize non-string `metadata` values
-as JSON text in YAML string scalars. These installed projections leave the
-canonical source tree unchanged, and their receipts bind raw source
-fingerprints separately from transformed destination fingerprints. AGY files
+values as strings. AGY files
 are self-contained by default, and sibling package references require a
 passing consumer probe. It does not re-home canonical skills and it does not
 make `.agents/agents` or `.agents/rules` official paths: Codex, Cursor, and AGY
@@ -405,11 +394,6 @@ evaluates the three preconditions.
 Product scripts clean up after themselves except where the file is evidence
 the user is told to read:
 
-- `bin/dhpk distribution <surface> preview` without `--output` writes the
-  preview under a fresh `dhpk-preview-output-*` directory in `TMPDIR` and
-  reports its path as `output`. A successful preview is kept for inspection and
-  is the caller's to delete; a failed preview removes the directory. Pass
-  `--output` to choose the location.
 - `scripts/release/source-gate.js` and `package-gate.js` (via
   `scripts/lib/gate-runner.js`) write a failed step's full output to a
   `dhpk-gate-*` directory in `TMPDIR` and cite it as

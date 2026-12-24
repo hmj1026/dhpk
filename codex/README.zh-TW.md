@@ -6,37 +6,28 @@ Claude Code **不會**載入此 `codex/` 目錄。這裡把 plugin 的 Claude-si
 agent 轉成 Codex CLI 格式，讓同時使用 Claude Code 與 Codex CLI 的專案不必維護
 第二份設定 repo。
 
-完整的 Supported project-local、native Public Plugin 與 standard Agent Plugin 路徑請見
+native Public Plugin 途徑與其他 distribution surface 請見
 [平台安裝 SSOT](../docs/platform-installation.zh-TW.md)。
 
 `codex/skills/` 每個項目都是指向 `../../skills/<public-name>/` flat canonical
 package 的 repo-relative symlink；這個 projection 沒有實體 skill copy。Codex
 Public Plugin 由 checkout 外的 `dist/plugin/` 建置。
 
-## Project sync（已退役）
+## 安裝
 
-同步到 `.codex/` 的 project sync 已退役（ADR-0045）。請用 native 途徑安裝與更新
-dhpk：
+native 途徑是唯一的安裝途徑：
 
 ```bash
 codex plugin marketplace add hmj1026/dhpk
 codex plugin add dhpk@dhpk
 ```
 
-接著開啟新的 Codex session 並執行 skill `$dhpk-setup`。project sync 的安裝、更新
-與 plan 會以 `RETIRED_ROUTE` 結束。既有的 sync 只保留以下指令：
-
-```bash
-dhpk-install codex-sync status --project-root <dir>
-dhpk-install codex-sync uninstall --project-root <dir>
-dhpk-install --recover --project-root <dir>
-bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --uninstall
-bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --recover
-```
+接著開啟新的 Codex session 並執行 skill `$dhpk-setup`。同步到 `.codex/` 的 project
+sync 已移除（ADR-0045）。
 
 ## 呼叫 skill
 
-Skill invocation 是 chat syntax，不是 plugin-management command。每個同步 skill
+Skill invocation 是 chat syntax，不是 plugin-management command。每個 skill
 都在 `agents/openai.yaml` 宣告 public trigger。四個通用 capability family 使用未加
 前綴名稱（`flow-guide`、`flow-drive`、
 `change-verdict`、`code-trace`）；其他 first-party skill 維持 `dhpk-` 前綴。失敗診斷是獨立的
@@ -87,10 +78,7 @@ fallback、capability-gated 或刻意不可用的 role 都必須在該檔案明�
 
 ## 移除
 
-```bash
-bash "$DHPK_ROOT/scripts/hooks/install-codex-skills.sh" --uninstall
-```
-
-只會移除未變更且 receipt-owned 的項目。已編輯 managed entry 會標記為 orphan 並
-保留，無關 `.codex` 內容不會被刪除。Uninstall 不需要 `--force`；該 flag 也不能
-強迫刪除。若 `.codex/` 內有 project-owned asset，不要移除整個目錄。
+移除 native plugin：先在 session 中執行 `$dhpk-setup uninstall`，再依
+[native Codex 步驟](../docs/platform-installation.zh-TW.md#native-codex)操作。殘留的
+project sync 見[最後可解除安裝的版本](../docs/platform-installation.zh-TW.md#last-release-with-uninstall)。
+若 `.codex/` 內有 project-owned asset，不要移除整個目錄。

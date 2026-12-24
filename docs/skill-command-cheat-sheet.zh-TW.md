@@ -88,8 +88,7 @@ Git、release、setup、review 與其他 skill 入口的完整清單在
 | Cursor | reload 後確認 Agent Plugin 或 project-local projection discovery | 安裝不等於 runtime；缺 client 時記 `NOT_RUN`、`BLOCKED` 或 `UNAVAILABLE` |
 | AGY | receipt-owned 安裝後執行 `agy agents` | native load 與 runtime 分開；沒有 probe 就不宣稱直接 skill 語法 |
 
-Codex 可先執行 `install-codex-skills.sh --plan --json --skill <stable-id>`
-預覽選裝，再以同一 `--skill` 套用 install/update。Claude 使用
+Codex 透過 [native 途徑](./platform-installation.zh-TW.md#native-codex)安裝。Claude 使用
 `/dhpk:flow-guide help` 尋找可用入口；目前安裝與選裝路徑請見[平台安裝 SSOT](./platform-installation.zh-TW.md)。
 Cursor 與 AGY 依各自 inventory-selected package；未實作的動態單技能寫入不可寫成可用功能。
 

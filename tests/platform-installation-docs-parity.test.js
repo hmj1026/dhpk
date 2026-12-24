@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { readEvidence, validateEvidence } = require('../scripts/maintainer/native-route/evidence');
-const { ROUTES, retiredRoute } = require('../scripts/lib/retired-install-routes');
+const { LAST_UNINSTALL_RELEASE, ROUTES, retiredRoute } = require('../scripts/lib/retired-install-routes');
 
 const ROOT = path.resolve(__dirname, '..');
 const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -130,7 +130,7 @@ const REQUIRED_SSOT_CONTRACTS = [
   ['dhpk.release-rehearsal.v1', /dhpk\.release-rehearsal\.v1/],
 ];
 
-test('EN and zh-TW platform-installation SSOT share matrix rows, anchors, pins, and contracts', () => {
+test('EN and zh-TW platform-installation SSOT share matrix rows, anchors, and contracts', () => {
   const en = readDoc('docs/platform-installation.md');
   const zh = readDoc('docs/platform-installation.zh-TW.md');
 
@@ -158,10 +158,42 @@ test('EN and zh-TW platform-installation SSOT share matrix rows, anchors, pins, 
     assert.match(en, pattern, `EN platform-installation.md missing ${label}`);
     assert.match(zh, pattern, `zh-TW platform-installation.zh-TW.md missing ${label}`);
   }
+});
 
-  const expectedAgyPin = `bin/dhpk distribution build agy-plugin --version=${PKG_VERSION} --json`;
-  assert.ok(en.includes(expectedAgyPin), `EN missing AGY generator pin ${expectedAgyPin}`);
-  assert.ok(zh.includes(expectedAgyPin), `zh-TW missing AGY generator pin ${expectedAgyPin}`);
+const RELEASE_DOCS = ['docs/platform-installation', 'docs/distribution-surfaces', 'RELEASE']
+  .flatMap((stem) => [`${stem}.md`, `${stem}.zh-TW.md`]).concat('docs/maintainer/ci-test-selection.md');
+// The commands, paths, stage and marker that ended with the three archives.
+const RETIRED_BUILD = /distribution +(?:build|agent-plugin|cursor-plugin|agy-plugin)\b|dist\/on-demand|host-packages|requires-on-demand-packages|--(?:agent|cursor)-package|<(?:agent|cursor)-package>/;
+
+test('no release document gives the build of a retired package', () => {
+  const problems = RELEASE_DOCS.flatMap((rel) => readDoc(rel).split(/\r?\n/)
+    .flatMap((line, index) => (RETIRED_BUILD.test(line) ? [`${rel}:${index + 1}: ${line.match(RETIRED_BUILD)[0]}`] : [])));
+  assert.deepStrictEqual(problems, [], problems.join('\n'));
+});
+
+test('the guides and the surface documents name the last release with the three archives', () => {
+  for (const rel of RELEASE_DOCS.filter((name) => /platform-installation|distribution-surfaces/.test(name))) {
+    const [, rest] = readDoc(rel).split('<a id="last-release-with-archives"></a>');
+    assert.ok(rest, `${rel} has no last-release-with-archives section`);
+    // The section is the first heading after the anchor and its text.
+    const section = rest.trimStart().split(/\n(?=<a id=|#{2,3} )/)[0];
+    assert.ok(section.includes(`**${LAST_UNINSTALL_RELEASE}**`), `${rel} does not name ${LAST_UNINSTALL_RELEASE}`);
+    for (const name of ['dhpk-agent', 'dhpk-cursor', 'dhpk-agy']) {
+      assert.ok(section.includes(`\`${name}-<version>.tar.gz\``), `${rel} does not name the ${name} archive`);
+    }
+    for (const anchor of ['native-codex', 'native-cursor', 'native-agy']) {
+      assert.ok(section.includes(`#${anchor})`), `${rel} does not link #${anchor}`);
+    }
+  }
+  // The fragment leaves changelog.d with the release that ships it.
+  const fragment = 'changelog.d/feat.remove-release-archives.md';
+  const short = ['README.md', 'README.zh-TW.md', 'RELEASE.md', 'RELEASE.zh-TW.md']
+    .concat(fs.existsSync(path.join(ROOT, fragment)) ? fragment : []);
+  for (const rel of short) {
+    const named = readDoc(rel).split(/\n\s*\n|\nnote:/).filter((text) => /dhpk-agy/.test(text))
+      .flatMap((text) => text.match(/\b\d+\.\d+\.\d+\b/g) || []);
+    assert.deepStrictEqual(named, [LAST_UNINSTALL_RELEASE], rel);
+  }
 });
 
 test('EN and zh-TW skill-platform-migration guides align with platform-installation SSOT and 1580 contracts', () => {
@@ -187,21 +219,15 @@ test('EN and zh-TW skill-platform-migration guides align with platform-installat
   }
 });
 
-test('harness-setup references align with Asset Receipt, DHPK_INSTALLER_ROOT, ADR-0042, and SSOT', () => {
+test('harness-setup references align with Asset Receipt and SSOT, with no project sync', () => {
   const claude = readDoc('skills/harness-setup/references/claude-setup.md');
-  const codex = readDoc('skills/harness-setup/references/codex-setup.md');
   const manual = readDoc('skills/harness-setup/references/manual-procedure.md');
 
   assert.match(claude, /\.dhpk-asset-receipt\.json/);
   assert.match(claude, /\.dhpk-asset-backups/);
-  assert.match(claude, /DHPK_INSTALLER_ROOT/);
   assert.match(claude, /https:\/\/github\.com\/hmj1026\/dhpk\/blob\/main\/docs\/platform-installation\.md/);
   assert.doesNotMatch(claude, /differing files are conflicts unless the operator explicitly supplied `--force`/);
-
-  assert.match(codex, /DHPK_INSTALLER_ROOT/);
-  assert.match(codex, /CLAUDE_PLUGIN_ROOT/);
-  assert.match(codex, /\.agents\/skills/);
-  assert.match(codex, /https:\/\/github\.com\/hmj1026\/dhpk\/blob\/main\/docs\/platform-installation\.md/);
+  for (const text of [claude, manual]) assert.doesNotMatch(text, /DHPK_INSTALLER_ROOT|\.codex\/\.dhpk-installed\.json/);
 
   assert.match(manual, /\.dhpk-asset-receipt\.json/);
   assert.match(manual, /\.dhpk-asset-backups/);
@@ -227,7 +253,7 @@ function surfaceStaleRow(markdown) {
   return row;
 }
 
-function codexSyncSection(markdown, heading) {
+function lastUninstallSection(markdown, heading) {
   const section = sectionBody(markdown, heading);
   assert.ok(section, `missing heading ${heading}`);
   return section;
@@ -242,7 +268,7 @@ test('EN and zh-TW platform-installation document Claude CLI update, the AGY and
       restart: /restart/i,
       requiresClaude: /requires the `claude` binary/,
       reloadInSession: /`\/reload-plugins` applies to the in-session route/,
-      codexHeading: 'Codex project-local sync (Retired)',
+      retiredHeading: 'Last release with the uninstall',
     },
     {
       rel: 'docs/platform-installation.zh-TW.md',
@@ -251,7 +277,7 @@ test('EN and zh-TW platform-installation document Claude CLI update, the AGY and
       restart: /重新啟動/,
       requiresClaude: /需要 `claude`/,
       reloadInSession: /`\/reload-plugins` 適用於 session 內途徑/,
-      codexHeading: 'Codex project-local sync（Retired）',
+      retiredHeading: '最後可解除安裝的版本',
     },
   ];
 
@@ -265,17 +291,16 @@ test('EN and zh-TW platform-installation document Claude CLI update, the AGY and
     assert.match(claudeRow, spec.requiresClaude, `${spec.rel} Claude row missing claude binary requirement`);
 
     const agyRow = surfaceMatrixRow(markdown, spec.agyNeedle);
-    assert.match(agyRow, /install-agy-plugin\.js uninstall --target/, `${spec.rel} AGY row missing the removal`);
+    assert.match(agyRow, /#last-release-with-uninstall\b/, `${spec.rel} AGY row missing the removal`);
     assert.match(agyRow, /dhpk-install agy-plugin status/, `${spec.rel} AGY row missing status`);
-    assert.doesNotMatch(agyRow, /distribution build|install-agy-plugin\.js (install|update|migrate|plan)/, `${spec.rel} AGY row names a retired write`);
+    assert.doesNotMatch(agyRow, /distribution build|install-agy-plugin\.js/, `${spec.rel} AGY row names a retired write`);
 
     const staleRow = surfaceStaleRow(markdown);
     assert.doesNotMatch(staleRow, /agy-plugin|dhpk-agy/, `${spec.rel} SURFACE_STALE row still offers an AGY update`);
 
-    const codex = codexSyncSection(markdown, spec.codexHeading);
-    assert.match(codex, /RETIRED_ROUTE/, `${spec.rel} Codex section must state the retirement`);
-    // The duplicate-discovery subsection quotes the checker's own wording.
-    assert.doesNotMatch(codex.split('\n### ')[0], /--migrate|--update\b|codex-sync (install|update) --/, `${spec.rel} Codex section names a retired write`);
+    const retired = lastUninstallSection(markdown, spec.retiredHeading);
+    assert.match(retired, /RETIRED_ROUTE/, `${spec.rel} section must state the retirement`);
+    assert.doesNotMatch(retired, /--migrate|--update\b|codex-sync (install|update) --/, `${spec.rel} section names a retired write`);
   }
 });
 
@@ -351,7 +376,8 @@ const DHPK_INSTALL = /dhpk[- ]install +(<[^>]+>|[a-z-]+)(?: +--[a-z-]+(?:[ =](?:
 // A retired write that a code span gives without the installer name.
 const BARE_WRITE = /(?<=`)(?:update --migrate|--migrate --update|cursor update)\b[^`]*(?=`)/g;
 const SYNC_SCRIPT = /install-(?:codex-skills|cursor-harness)\.sh/g;
-// The AGY installer needs an action, so only a name with a retired one is a call.
+// The scripts are deleted: every call of one is retired. The AGY installer needs
+// an action, so only a name with an action is a call.
 const AGY_ACTION = '(?:plan|status|install|update|migrate|uninstall|rollback)';
 const AGY_SCRIPT = new RegExp(
   `install-agy-plugin\\.js["'\`]?\\s+(?:的\\s*)?(?:--[a-z-]+(?:[= ]\\S+)?\\s+)*["'\`]?<?(${AGY_ACTION}(?:\\|${AGY_ACTION})*)`,
@@ -359,7 +385,6 @@ const AGY_SCRIPT = new RegExp(
 );
 // What may follow a script name that no `bash` precedes, to make it a call.
 const FLAG_AFTER = /^["'`]?\s*(?:(?:or|或)\s*)?["'`]?--/;
-const KEPT_FORM = /--(?:uninstall|recover|help)\b/;
 
 // The retired surfaces that a surface token stands for. `<surface>` is the one
 // the passage names.
@@ -374,9 +399,7 @@ function refusedCommands(line, passage) {
     const actions = action.replace(/[<>]/g, '').split('|').filter((name) => name !== 'action');
     if (surfacesOf(surface, passage).some((name) => actions.some((item) => retiredRoute(name, item)))) found.push(command);
   }
-  for (const [command, actions] of line.matchAll(AGY_SCRIPT)) {
-    if (actions.split('|').some((action) => retiredRoute('agy-plugin', action))) found.push(command);
-  }
+  for (const [command] of line.matchAll(AGY_SCRIPT)) found.push(command);
   return found;
 }
 
@@ -396,7 +419,7 @@ function refusedScriptCalls(line, inFence) {
     const after = line.slice(match.index + match[0].length);
     const args = callArguments(before, after);
     const called = inFence || /\bbash\s+\S*$/.test(before) || FLAG_AFTER.test(args);
-    return called && !KEPT_FORM.test(args);
+    return called;
   }).map((match) => match[0]);
 }
 
@@ -449,17 +472,20 @@ test('the retired command scan reads each form and honours only its marker', () 
     '`bash /x/install-codex-skills.sh --update` or `--uninstall`.',
     '```bash\nbash /x/install-codex-skills.sh --force # not --uninstall\n```',
     '| `bash /x/install-cursor-harness.sh` | then `--uninstall` it |',
-  ]) assert.strictEqual(problems(text), 1, text);
-  for (const text of [
     'Run dhpk-install cursor --yes uninstall to clean up.',
     'Run `dhpk-install cursor <status|uninstall>` or `dhpk-install claude update`.',
-    'The `claude` row: `dhpk-install <surface> plan`.',
     'node scripts/ci/install-agy-plugin.js <status|uninstall|rollback> --target <root>',
-    'The installer `install-agy-plugin.js` is retired; `dhpk-install agy-plugin status` stays.',
-    'The installer of `install-codex-skills.sh` and `install-cursor-harness.sh`.',
     'bash /x/install-codex-skills.sh <--uninstall|--recover>',
     'Run `bash "$ROOT/install-codex-skills.sh" --project-root <dir> --uninstall`.',
     'The script `install-codex-skills.sh` `--uninstall` removes it.',
+    'Run `dhpk-install codex-sync status`.',
+  ]) assert.strictEqual(problems(text), 1, text);
+  for (const text of [
+    'Run dhpk-install cursor --yes status to check.',
+    'Run `dhpk-install cursor <status>` or `dhpk-install claude update`.',
+    'The `claude` row: `dhpk-install <surface> plan`.',
+    'The installer `install-agy-plugin.js` is retired; `dhpk-install agy-plugin status` stays.',
+    'The installer of `install-codex-skills.sh` and `install-cursor-harness.sh`.',
     'Run `dhpk-install cursor --project-root x status`, then `dhpk-install claude --offline update`.',
     'The `agy-plugin` route runs `migrate` instead of `update`.',
     '<!-- retired-command: explains the refusal -->\n`dhpk-install cursor update` ends with `RETIRED_ROUTE`.',

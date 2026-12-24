@@ -9,7 +9,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { buildPackageFiles } = require('../scripts/build/build');
-const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
+const { snapshotTree } = require('./_lib/snapshot-tree');
 const publisher = require('../scripts/lib/project-agent-projection-publisher');
 const {
   REPO, REMEDIATION, writeJson, status, duplicateDiagnostics, syncedWhileInactive,

@@ -19,31 +19,30 @@ const ARTIFACT = sha('b');
 const CLOSED_STATUSES = ['PASS', 'FAIL', 'NOT_RUN', 'NOT_CONFIGURED', 'SKIP_INCOMPATIBLE', 'BLOCKED', 'UNAVAILABLE'];
 const PROBE_ADAPTER = { id: 'consumer-platform-probe', version: '1.0.0' };
 const GATE_ADAPTER = { id: 'consumer-gate', version: '1.0.0' };
-const REQ_REF = 'surfaceResults.codex-sync.requirementEvidence.check1';
+const REQ_REF = 'surfaceResults.agent-plugin.requirementEvidence.check1';
 
 const CONSUMER_CHECK_IDENTITY = {
   contractVersion: 'consumer-check-identity.v1',
   sourceFingerprint: sha('1'),
   artifactFingerprint: sha('2'),
   selectionFingerprint: sha('3'),
-  hostVersion: 'codex-cli fixture 1.0',
+  hostVersion: 'cursor fixture 1.0',
   configFingerprint: sha('4'),
 };
 
-function codexProof(threadId = 'thread-1', extra = {}) {
-  return {
-    executionOrigin: 'native',
-    adapterRoute: 'codex-named-role',
-    roles: [{ id: 'security-reviewer', agentTypeAccepted: true, threadId, childCompleted: true }],
-    registryPreconditions: { disposableCodexHome: true, authReference: 'symlink', projectTrust: 'trusted', userConfigIgnored: false },
-    ...extra,
-  };
-}
+const LOADER_PROOF = {
+  executionOrigin: 'native',
+  adapterRoute: 'agent-plugin-loader',
+  exit_code: 0,
+  network: 'shared',
+  challenge_verified: true,
+  loader_attestation: true,
+  session_files: ['.config/cursor/auth.json'],
+};
 
-const CODEX_NATIVE_PROOF = codexProof('thread-previous', { cliVersion: 'codex-cli fixture 1.0' });
 const REUSE = {
   decision: 'REUSED',
-  origin: { envelopeIndex: 0, surface: 'codex-sync', slot: 'check1', checkId: 'prior-capability' },
+  origin: { envelopeIndex: 0, surface: 'agent-plugin', slot: 'check1', checkId: 'prior-capability' },
   mismatchFields: [],
 };
 
@@ -73,14 +72,14 @@ const build = (SOURCE, PACKAGE, CONSUMER) => buildEvidence({ version: '1.0.0', s
 const pass = () => stage(VERDICTS.PASS);
 
 function requirementEvidenceReport({
-  surface = 'codex-sync',
-  host = 'codex',
-  capability = 'named-role-security-reviewer',
+  surface = 'agent-plugin',
+  host = 'cursor',
+  capability = 'package-loader',
   trigger = 'explicit-native',
   requestedEvidenceKind = 'native',
   evidenceKind = requestedEvidenceKind,
   status = 'PASS',
-  adapter = { id: 'codex-named-role-probe', version: '1.0.0' },
+  adapter = PROBE_ADAPTER,
   nativeProof = null,
   contractEvidence = null,
   identity = null,
@@ -138,20 +137,7 @@ function requirementEvidenceReport({
   };
 }
 
-const nativeReport = (overrides = {}) => requirementEvidenceReport({ identity: CONSUMER_CHECK_IDENTITY, nativeProof: CODEX_NATIVE_PROOF, ...overrides });
-const contractReport = (contractEvidence) => requirementEvidenceReport({
-  requestedEvidenceKind: 'contract',
-  evidenceKind: 'contract',
-  trigger: 'activation-defect',
-  adapter: { id: 'codex-role-materialization', version: '1.0.0' },
-  contractEvidence,
-});
-const roleContract = (resourcePath) => ({
-  status: 'PASS',
-  adapterRoute: 'codex-role-materialization',
-  role: { path: 'agents/security-reviewer.toml', sourceFingerprint: 'c'.repeat(64), destinationFingerprint: 'c'.repeat(64) },
-  resources: [{ path: resourcePath, sourceFingerprint: 'd'.repeat(64), destinationFingerprint: 'd'.repeat(64) }],
-});
+const nativeReport = (overrides = {}) => requirementEvidenceReport({ identity: CONSUMER_CHECK_IDENTITY, nativeProof: LOADER_PROOF, ...overrides });
 
 function normalize(input) {
   assert.strictEqual(
@@ -290,58 +276,58 @@ test('validateEvidence passes a well-formed evidence document', () => {
 });
 
 test('combines current consumer evidence in selected order without losing typed provenance', () => {
-  const codex = nativeReport({ authorized: false, evidenceReuse: REUSE });
-  codex.surfaceResults[0] = {
-    ...codex.surfaceResults[0],
-    producer: 'codex-row-producer',
-    commands: [{ cmd: 'probe codex-sync', exitCode: 0 }],
+  const agent = nativeReport({ authorized: false, evidenceReuse: REUSE });
+  agent.surfaceResults[0] = {
+    ...agent.surfaceResults[0],
+    producer: 'agent-row-producer',
+    commands: [{ cmd: 'probe agent-plugin', exitCode: 0 }],
     environment: { CI: 'true', DHPK_CONSUMER_PROBE_NETWORK: 'disabled' },
-    artifacts: [{ path: '<sandbox>/codex-sync.json', fingerprint: ARTIFACT }],
-    diagnostics: [{ stream: 'stdout', text: 'codex evidence retained' }],
-    reasons: ['codex raw observation'],
+    artifacts: [{ path: '<sandbox>/agent-plugin.json', fingerprint: ARTIFACT }],
+    diagnostics: [{ stream: 'stdout', text: 'agent evidence retained' }],
+    reasons: ['agent raw observation'],
     installationEvidence: {
       status: 'PASS',
-      producer: 'codex-installer',
-      adapter: { id: 'codex-installer', version: '1.0.0' },
+      producer: 'agent-installer',
+      adapter: { id: 'agent-installer', version: '1.0.0' },
       proof: { artifactFingerprint: ARTIFACT },
     },
-    runtimeEvidence: { status: 'PASS', adapter: { id: 'codex-runtime', version: '1.0.0' }, proof: CODEX_NATIVE_PROOF },
+    runtimeEvidence: { status: 'PASS', adapter: { id: 'agent-runtime', version: '1.0.0' }, proof: LOADER_PROOF },
   };
-  codex.acceptance.excludedChecks = [
-    chk('runtime.codex-sync', 'codex-sync', 'native', 'No current native execution was requested', 'PASS', 'surfaceResults.codex-sync.runtimeEvidence'),
+  agent.acceptance.excludedChecks = [
+    chk('runtime.agent-plugin', 'agent-plugin', 'native', 'No current native execution was requested', 'PASS', 'surfaceResults.agent-plugin.runtimeEvidence'),
     scopeExclusion('cursor-plugin'),
-    scopeExclusion('agent-plugin'),
+    scopeExclusion('agy-plugin'),
   ];
   const cursor = currentConsumerEnvelope({
     surface: 'cursor-plugin',
     observationStatus: 'NOT_RUN',
     runtimeStatus: 'PASS',
-    excludedChecks: [scopeExclusion('codex-sync'), scopeExclusion('agent-plugin')],
+    excludedChecks: [scopeExclusion('agent-plugin'), scopeExclusion('agy-plugin')],
   });
-  const inputs = [cursor, codex];
+  const inputs = [cursor, agent];
   const originalInputs = clone(inputs);
-  const combined = combineConsumerEvidence(inputs, ['codex-sync', 'cursor-plugin']);
+  const combined = combineConsumerEvidence(inputs, ['agent-plugin', 'cursor-plugin']);
 
   assert.strictEqual(combined.schemaVersion, 2);
   assert.strictEqual(combined.acceptance.verdict, 'PASS');
   assert.strictEqual(combined.producer, 'consumer-gate');
-  assert.deepStrictEqual(combined.surfaceResults.map((entry) => entry.surface), ['codex-sync', 'cursor-plugin']);
+  assert.deepStrictEqual(combined.surfaceResults.map((entry) => entry.surface), ['agent-plugin', 'cursor-plugin']);
   assert.deepStrictEqual(combined.surfaceResults.map((entry) => entry.status), ['PASS', 'NOT_RUN']);
   assert.deepStrictEqual(combined.acceptance.requiredChecks.map((check) => check.id), [
-    'install.codex-sync', 'requirement.selected-capability', 'install.cursor-plugin',
+    'install.agent-plugin', 'requirement.selected-capability', 'install.cursor-plugin',
   ]);
   assert.deepStrictEqual(combined.acceptance.excludedChecks.map((check) => check.id), [
-    'runtime.codex-sync', 'runtime.cursor-plugin', 'scope.agent-plugin',
+    'runtime.agent-plugin', 'runtime.cursor-plugin', 'scope.agy-plugin',
   ]);
-  assert.strictEqual(combined.surfaceResults[0].producer, 'codex-row-producer');
-  assert.deepStrictEqual(combined.surfaceResults[0].installationEvidence, codex.surfaceResults[0].installationEvidence);
-  assert.deepStrictEqual(combined.surfaceResults[0].runtimeEvidence.proof, CODEX_NATIVE_PROOF);
+  assert.strictEqual(combined.surfaceResults[0].producer, 'agent-row-producer');
+  assert.deepStrictEqual(combined.surfaceResults[0].installationEvidence, agent.surfaceResults[0].installationEvidence);
+  assert.deepStrictEqual(combined.surfaceResults[0].runtimeEvidence.proof, LOADER_PROOF);
   for (const field of ['commands', 'environment', 'artifacts', 'diagnostics', 'reasons']) {
     assert.deepStrictEqual(combined.surfaceResults[1][field], cursor.surfaceResults[0][field]);
   }
   const reused = evidenceOf(combined);
   assert.deepStrictEqual(reused.identity, CONSUMER_CHECK_IDENTITY);
-  assert.deepStrictEqual(reused.nativeProof, CODEX_NATIVE_PROOF);
+  assert.deepStrictEqual(reused.nativeProof, LOADER_PROOF);
   assert.deepStrictEqual(reused.evidenceReuse.origin, REUSE.origin);
   assert.notStrictEqual(combined.runtimeVerified, true, 'excluded runtime evidence cannot verify aggregate execution');
   assert.deepStrictEqual(inputs, originalInputs, 'combination must leave caller inputs unchanged');
@@ -376,10 +362,10 @@ test('required FAIL dominates and other required non-PASS states remain BLOCKED'
 });
 
 test('requires one installation check per selected surface and unique required IDs', () => {
-  const codex = nativeReport({ authorized: true });
-  const missingInstallation = clone(codex);
+  const agent = nativeReport({ authorized: true });
+  const missingInstallation = clone(agent);
   missingInstallation.acceptance.requiredChecks = missingInstallation.acceptance.requiredChecks.filter((check) => check.kind !== 'installation');
-  assert.throws(() => combineConsumerEvidence([missingInstallation], ['codex-sync']), /exactly one installation check/i);
+  assert.throws(() => combineConsumerEvidence([missingInstallation], ['agent-plugin']), /exactly one installation check/i);
 
   const duplicateRequirement = requirementEvidenceReport({
     surface: 'cursor-plugin',
@@ -389,7 +375,7 @@ test('requires one installation check per selected surface and unique required I
     adapter: PROBE_ADAPTER,
     authorized: false,
   });
-  assert.throws(() => combineConsumerEvidence([codex, duplicateRequirement], ['codex-sync', 'cursor-plugin']), /duplicate required acceptance check/i);
+  assert.throws(() => combineConsumerEvidence([agent, duplicateRequirement], ['agent-plugin', 'cursor-plugin']), /duplicate required acceptance check/i);
 });
 
 test('normalizes schema-v2 AGY requirement Host identity', () => {
@@ -547,14 +533,14 @@ test('roundtrips a flat capability identity and typed proof for an explicitly re
   const normalized = normalizeConsumerEvidence(clone(source));
   const evidence = evidenceOf(normalized);
   assert.deepStrictEqual(evidence.identity, CONSUMER_CHECK_IDENTITY);
-  assert.deepStrictEqual(evidence.nativeProof, CODEX_NATIVE_PROOF);
+  assert.deepStrictEqual(evidence.nativeProof, LOADER_PROOF);
   assert.strictEqual(evidence.authorized, false, 'reuse must not copy execution authorization');
   assert.strictEqual(evidence.evidenceReuse.decision, 'REUSED');
   assert.strictEqual(evidence.evidenceReuse.origin.checkId, 'prior-capability');
 
   const roundTripEvidence = evidenceOf(normalizeConsumerEvidence(clone(normalized)));
   assert.deepStrictEqual(roundTripEvidence.identity, CONSUMER_CHECK_IDENTITY);
-  assert.deepStrictEqual(roundTripEvidence.nativeProof, CODEX_NATIVE_PROOF);
+  assert.deepStrictEqual(roundTripEvidence.nativeProof, LOADER_PROOF);
   assert.strictEqual(roundTripEvidence.evidenceReuse.origin.envelopeIndex, 0);
   assert.strictEqual(roundTripEvidence.runtimeVerified, true);
 });
@@ -573,63 +559,6 @@ test('rejects malformed capability identity fields instead of filling missing va
   ]) {
     assert.throws(() => releaseEvidence.normalizeConsumerCheckIdentity(identity));
   }
-});
-
-const EXPECTED_MATCH = {
-  checkKey: 'codex-sync:named-role-security-reviewer:native',
-  evidenceKind: 'native',
-  identity: CONSUMER_CHECK_IDENTITY,
-};
-
-test('matches native evidence by exact capability identity while ignoring request attribution', () => {
-  assert.strictEqual(typeof releaseEvidence.matchConsumerCheckEvidence, 'function');
-  const oldEnvelope = normalizeConsumerEvidence(nativeReport({ authorized: true }));
-  oldEnvelope.producer = 'harness';
-  oldEnvelope.workflow = 'different-workflow';
-  const previous = evidenceOf(oldEnvelope);
-  previous.id = 'old-request-id';
-  previous.reason = 'old request reason';
-  previous.question = 'old request question';
-  const candidate = {
-    envelopeIndex: 0,
-    surface: 'codex-sync',
-    slot: 'check1',
-    evidence: previous,
-    producer: oldEnvelope.producer,
-    workflow: oldEnvelope.workflow,
-  };
-
-  const selected = releaseEvidence.matchConsumerCheckEvidence(EXPECTED_MATCH, [candidate]);
-  assert.strictEqual(selected.decision, 'REUSED');
-  assert.strictEqual(selected.selected.id, 'old-request-id');
-  assert.deepStrictEqual(selected.mismatchFields, []);
-});
-
-test('reports each changed identity component and rejects non-native or contradictory candidates', () => {
-  assert.strictEqual(typeof releaseEvidence.matchConsumerCheckEvidence, 'function');
-  const match = (...candidates) => releaseEvidence.matchConsumerCheckEvidence(EXPECTED_MATCH, candidates);
-  const passEvidence = evidenceOf(normalizeConsumerEvidence(nativeReport({ authorized: true })));
-  const candidate = (evidence, envelopeIndex = 0) => ({ envelopeIndex, surface: 'codex-sync', slot: 'check1', evidence });
-
-  for (const field of ['sourceFingerprint', 'artifactFingerprint', 'selectionFingerprint', 'hostVersion', 'configFingerprint']) {
-    const changed = {
-      ...passEvidence,
-      identity: { ...CONSUMER_CHECK_IDENTITY, [field]: field === 'hostVersion' ? 'codex-cli fixture 2.0' : sha('f') },
-    };
-    const rejected = match(candidate(changed));
-    assert.strictEqual(rejected.decision, 'REJECTED', field);
-    assert.ok(rejected.mismatchFields.includes(field), `${field}: ${JSON.stringify(rejected)}`);
-  }
-
-  const markerOnly = match(candidate({ ...passEvidence, nativeProof: undefined, runtimeVerified: true }));
-  assert.notStrictEqual(markerOnly.decision, 'REUSED', 'runtimeVerified alone cannot replace typed native proof');
-
-  const failed = evidenceOf(normalizeConsumerEvidence(requirementEvidenceReport({
-    identity: CONSUMER_CHECK_IDENTITY,
-    status: 'FAIL',
-    nativeProof: null,
-  })));
-  assert.strictEqual(match(candidate(passEvidence, 0), candidate(failed, 1)).decision, 'CONFLICT');
 });
 
 test('exports exactly the closed canonical consumer status vocabulary', () => {
@@ -801,19 +730,10 @@ test('legacy compatibility marker preserves top-level gate fields and does not c
   assert.strictEqual(evidence.surfaceResults[0].status, 'UNAVAILABLE');
 });
 
-test('accepts a bounded singleton Codex role proof only on its capability evidence', () => {
-  const normalized = normalizeConsumerEvidence(requirementEvidenceReport({
-    nativeProof: codexProof('thread-1', { cliVersion: 'codex-cli fixture' }),
-  }));
+test('accepts a package-loader proof only on its capability evidence', () => {
+  const normalized = normalizeConsumerEvidence(requirementEvidenceReport({ nativeProof: LOADER_PROOF }));
   const requirement = evidenceOf(normalized);
   assert.strictEqual(requirement.status, 'PASS');
-  assert.deepStrictEqual(requirement.nativeProof.roles, [{
-    id: 'security-reviewer',
-    agentTypeAccepted: true,
-    threadId: 'thread-1',
-    childCompleted: true,
-  }]);
-  assert.strictEqual(requirement.nativeProof.cliVersion, 'codex-cli fixture');
   assert.strictEqual(requirement.runtimeVerified, true);
   assert.notStrictEqual(normalized.runtimeVerified, true);
   assert.strictEqual(normalized.acceptance.requiredChecks[1].evidenceRef, REQ_REF);
@@ -848,37 +768,35 @@ test('accepts Cursor package-loader native proof only with a challenged sandboxe
   }
 });
 
-test('fixture and mismatched Codex role proofs cannot satisfy native acceptance', () => {
-  const proof = codexProof();
+test('fixture and mismatched loader proofs cannot satisfy native acceptance', () => {
   const origin = /native|proof|origin|evidence/i;
-  assert.throws(() => normalizeConsumerEvidence(requirementEvidenceReport({ nativeProof: { ...proof, executionOrigin: 'fixture' } })), origin);
-  assert.throws(() => normalizeConsumerEvidence(requirementEvidenceReport({ nativeProof: { ...proof, executionOrigin: 'static' } })), origin);
+  for (const executionOrigin of ['fixture', 'static']) {
+    assert.throws(() => normalizeConsumerEvidence(requirementEvidenceReport({ nativeProof: { ...LOADER_PROOF, executionOrigin } })), origin);
+  }
   assert.throws(
-    () => normalizeConsumerEvidence(requirementEvidenceReport({ capability: 'named-role-explorer', nativeProof: proof })),
-    /native|proof|role|capability/i,
+    () => normalizeConsumerEvidence(requirementEvidenceReport({ surface: 'cursor-plugin', nativeProof: LOADER_PROOF })),
+    /proof/i,
   );
   assert.throws(
-    () => normalizeConsumerEvidence(requirementEvidenceReport({ surface: 'codex-native', nativeProof: proof })),
-    /native|proof|surface|capability/i,
+    () => normalizeConsumerEvidence(requirementEvidenceReport({ surface: 'codex-native', host: 'codex', nativeProof: LOADER_PROOF })),
+    /unsupported capability/i,
   );
 });
 
-test('contract proof cannot set runtimeVerified and preserves receipt-bound hashes beyond envelope depth', () => {
-  const report = contractReport(roleContract('.codex/dhpk/agent-traps/_common/prompt-defense.md'));
+test('contract proof cannot set runtimeVerified', () => {
+  const report = requirementEvidenceReport({
+    requestedEvidenceKind: 'contract',
+    trigger: 'activation-defect',
+    contractEvidence: {
+      status: 'PASS',
+      adapterRoute: 'agent-plugin-package-contract',
+      evidenceRef: 'surfaceResults.agent-plugin.installationEvidence',
+    },
+  });
   evidenceOf(report).runtimeVerified = true;
   const normalized = normalizeConsumerEvidence(report);
-  const requirement = evidenceOf(normalized);
-  assert.strictEqual(requirement.contractEvidence.role.path, 'agents/security-reviewer.toml');
-  assert.strictEqual(requirement.contractEvidence.role.sourceFingerprint, 'c'.repeat(64));
-  assert.strictEqual(requirement.contractEvidence.role.destinationFingerprint, 'c'.repeat(64));
-  assert.strictEqual(requirement.contractEvidence.resources[0].sourceFingerprint, 'd'.repeat(64));
-  assert.notStrictEqual(requirement.runtimeVerified, true);
+  assert.notStrictEqual(evidenceOf(normalized).runtimeVerified, true);
   assert.notStrictEqual(normalized.runtimeVerified, true);
-});
-
-test('Codex role contract rejects resource paths that exceed the bounded evidence length', () => {
-  const report = contractReport(roleContract(`.codex/dhpk/${'a'.repeat(20_000)}.md`));
-  assert.throws(() => normalizeConsumerEvidence(report), /resource.*(?:invalid|bounded|length|path)|path.*(?:invalid|bounded|length)/i);
 });
 
 test('binds each requirement evidence slot bijectively to one exact required acceptance check', () => {
@@ -893,7 +811,7 @@ test('binds each requirement evidence slot bijectively to one exact required acc
       report.acceptance.excludedChecks.push(requirement);
     }],
     ['substituted installation reference', (report) => {
-      report.acceptance.requiredChecks[1].evidenceRef = 'surfaceResults.codex-sync.installationEvidence';
+      report.acceptance.requiredChecks[1].evidenceRef = 'surfaceResults.agent-plugin.installationEvidence';
     }],
     ['mismatched requirement id', (report) => {
       report.acceptance.requiredChecks[1].id = 'requirement.different-capability';
@@ -915,7 +833,7 @@ test('binds each requirement evidence slot bijectively to one exact required acc
   ];
 
   for (const [label, mutate] of invalidReports) {
-    const report = requirementEvidenceReport({ nativeProof: codexProof() });
+    const report = requirementEvidenceReport({ nativeProof: LOADER_PROOF });
     mutate(report);
     assert.throws(() => normalizeConsumerEvidence(report), /requirement|acceptance|evidenceRef/i, label);
   }
@@ -940,6 +858,18 @@ test('binds each requirement evidence slot bijectively to one exact required acc
 
   assert.doesNotThrow(() => normalizeConsumerEvidence(requirementEvidenceReport({ status: 'BLOCKED' })));
   assert.doesNotThrow(() => normalizeConsumerEvidence(requirementEvidenceReport({ status: 'FAIL' })));
+});
+
+test('a capability of the removed project sync can only be BLOCKED', () => {
+  const retired = {
+    surface: 'codex-sync', host: 'codex', capability: 'named-role-security-reviewer',
+    adapter: null, trigger: 'activation-defect', requestedEvidenceKind: 'contract',
+  };
+  assert.doesNotThrow(() => normalizeConsumerEvidence(requirementEvidenceReport({ ...retired, status: 'BLOCKED' })));
+  assert.throws(
+    () => normalizeConsumerEvidence(requirementEvidenceReport({ ...retired, status: 'FAIL' })),
+    /unsupported capability\/evidence pair must remain BLOCKED/,
+  );
 });
 
 run('release-evidence');

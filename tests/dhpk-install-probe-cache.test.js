@@ -1,12 +1,11 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-require('./_lib/ungated-installer');
 
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  setup, updateAll, runCli, parseJson, installCodexSync,
+  setup, updateAll, runCli, parseJson, leftoverReceipt,
 } = require('./_lib/dhpk-install-update-fixtures');
 
 const { PLUGIN_LIST_QUERY, stubCodex, queryCount } = require('./_lib/dhpk-install-probe-stub');
@@ -21,7 +20,7 @@ function stubLinkedCodex(env, options) {
 
 test('update --all dry-run runs each symlinked Codex query once per process', () => {
   const env = setup('probe-cache');
-  installCodexSync(env);
+  leftoverReceipt(env);
   const log = stubLinkedCodex(env);
 
   for (let index = 0; index < 2; index += 1) {
@@ -39,7 +38,7 @@ test('update --all dry-run runs each symlinked Codex query once per process', ()
 
 test('update --all reports one cached timeout with the existing diagnostic', () => {
   const env = setup('probe-timeout');
-  installCodexSync(env);
+  leftoverReceipt(env);
   const log = stubLinkedCodex(env, { timeout: true });
 
   const report = updateAll(env);

@@ -9,45 +9,17 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, assert, run } = require('./_lib/tinytest');
 const { setup, runLifecycle, writeFile, SOURCE_VERSION, ROOT } = require('./_lib/dhpk-install-update-fixtures');
-const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
-const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
-const { installAgyPlugin } = require('../scripts/lib/agy-plugin-install');
-const { retiredRoute } = require('../scripts/lib/retired-install-routes');
+const { snapshotTree } = require('./_lib/snapshot-tree');
+const { observeAgyInstallCandidate } = require('../scripts/lib/agy-plugin-install');
+const { writeOwnedAgyInstall } = require('./_lib/agy-owned-install-fixture');
+const { retiredRoute, LAST_UNINSTALL_RELEASE } = require('../scripts/lib/retired-install-routes');
 
 const CANONICAL = '.gemini/config/plugins/dhpk';
 const LEGACY = '.gemini/antigravity-cli/plugins/dhpk';
-const INSTALLER = /install-agy-plugin\.js/;
-const NATIVE_AGY = retiredRoute('agy-plugin', 'install').steps[0].command;
 const NATIVE_CURSOR = retiredRoute('cursor', 'install').steps[0].command;
 
-const builtPackages = new Map();
-function agyPackage(version = '0.0.1') {
-  if (builtPackages.has(version)) return builtPackages.get(version);
-  const root = setup('retired-agy-source').root;
-  const source = path.join(root, 'source');
-  writeFile(path.join(source, 'agents', 'sample.md'), '---\nname: sample\ndescription: Sample\ntools: []\nmodel: inherit\n---\n');
-  writeFile(path.join(source, 'rules', 'sample.md'), `# Rule ${version}\n`);
-  writeFile(path.join(source, 'skills', 'sample', 'SKILL.md'), '---\nname: sample\ndescription: Sample\n---\n');
-  const builtPackage = path.join(root, 'package');
-  materializeAgyPluginPackage({
-    root: source,
-    inventory: {
-      schema: 'dhpk.distribution-inventory.v2',
-      skills: [{ id: 'sample', path: 'skills/sample', surfaces: ['agy-plugin'] }],
-      modules: [],
-      surface_membership: { 'agy-plugin': ['sample'] },
-      agy_plugin: { agents: ['sample.md'], rules: ['rules/sample.md'] },
-    },
-    outDir: builtPackage, version, sourceVersion: version, sourceCommit: 'a'.repeat(40),
-  });
-  builtPackages.set(version, builtPackage);
-  return builtPackage;
-}
-
 function ownedInstall(env, relative = CANONICAL) {
-  const target = path.join(env.home, relative);
-  installAgyPlugin({ sourceRoot: agyPackage(), targetRoot: target, mode: 'install' });
-  return target;
+  return writeOwnedAgyInstall(path.join(env.home, relative));
 }
 
 function nativeInstall(env, version = SOURCE_VERSION) {
@@ -64,7 +36,15 @@ function statusOf(env, surface) {
 
 const commandsOf = (entries) => entries.map((entry) => entry.command).filter(Boolean);
 const driftCodes = (report) => report.diagnostics.filter((item) => item.severity === 'drift').map((item) => item.code);
-const uninstallTail = (target) => `uninstall --target ${target}`;
+const summariesOf = (entries) => entries.map((entry) => entry.summary).join('\n');
+
+// A custom AGY install gets no runnable removal: the entry says to back it up
+// and names the last release that can uninstall it.
+function assertManualRemoval(entries, target, label) {
+  assert.deepStrictEqual(commandsOf(entries), [], label);
+  const text = summariesOf(entries);
+  assert.ok(text.includes(target) && /[Bb]ack up/.test(text) && text.includes(LAST_UNINSTALL_RELEASE), `${label}: ${text}`);
+}
 
 // A printed command runs as printed and is not refused. `agy` is a stub on PATH
 // that records its arguments.
@@ -95,7 +75,14 @@ function assertNoRetiredAction(commands, label) {
   }
 }
 
-test('a receipt-owned AGY install is retired, and the printed uninstall removes it', () => {
+test('the owned AGY install fixture is observed as AGY_OWNED', () => {
+  const env = setup('retired-agy-fixture');
+  const root = writeOwnedAgyInstall(path.join(env.home, CANONICAL));
+  const observed = observeAgyInstallCandidate({ role: 'target', root });
+  assert.strictEqual(observed.classification, 'AGY_OWNED', JSON.stringify(observed));
+});
+
+test('a receipt-owned AGY install is retired, and no command is printed for it', () => {
   for (const relative of [CANONICAL, LEGACY]) {
     const env = setup('retired-agy-owned');
     const target = ownedInstall(env, relative);
@@ -103,31 +90,18 @@ test('a receipt-owned AGY install is retired, and the printed uninstall removes 
     const report = statusOf(env, 'agy-plugin');
     assert.strictEqual(report.state, 'STALE', relative);
     assert.deepStrictEqual(driftCodes(report), ['RETIRED_ROUTE'], relative);
-    const commands = commandsOf(report.remediation);
-    assert.ok(commands[0].endsWith(uninstallTail(target)), commands[0]);
-    assert.strictEqual(commands[1], NATIVE_AGY);
-    assertNoRetiredAction(commands, relative);
+    assertManualRemoval(report.remediation, target, relative);
     assert.strictEqual(snapshotTree(env.home), before, 'status writes nothing');
-    assert.strictEqual(runPrinted(env, commands[0]).status, 0);
-    assert.strictEqual(statusOf(env, 'agy-plugin').state, 'ABSENT', relative);
-    assert.strictEqual(runPrinted(env, commands[1]).status, 0);
-    assert.deepStrictEqual(agyCalls(env), [AGY_INSTALL_CALL]);
   }
 });
 
-test('the native AGY package is CURRENT and the installer removes none of it', () => {
+test('the native AGY package is CURRENT', () => {
   const env = setup('retired-agy-native');
   const target = path.join(env.home, CANONICAL);
   fs.cpSync(path.join(ROOT, 'dist', 'plugin'), target, { recursive: true });
-  const before = snapshotTree(env.home);
   const report = statusOf(env, 'agy-plugin');
   assert.deepStrictEqual([report.state, report.installed, driftCodes(report)], ['CURRENT', true, []]);
   assert.deepStrictEqual(report.diagnostics, []);
-  const uninstall = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'ci', 'install-agy-plugin.js'), 'uninstall', '--target', target], {
-    encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME: env.home, DHPK_NO_INSTALL_HISTORY: '1' },
-  });
-  assert.strictEqual(uninstall.status, 1, uninstall.stderr);
-  assert.strictEqual(snapshotTree(env.home), before);
 });
 
 test('an older native AGY package drifts with the native replacement step', () => {
@@ -154,7 +128,7 @@ test('an AGY manifest without the package receipt is not the native install', ()
 // The removal that each state of the AGY paths gets, from uninstall and status.
 test('AGY uninstall names only a removal that works for the installed state', () => {
   const cases = {
-    owned: [(env) => ownedInstall(env), 'installer'],
+    owned: [(env) => ownedInstall(env), null],
     native: [(env) => nativeInstall(env), 'agy'],
     modified: [(env) => fs.appendFileSync(path.join(ownedInstall(env), 'rules', 'sample.md'), 'changed\n'), null],
     unbound: [(env) => writeFile(path.join(env.home, CANONICAL, 'note.md'), 'x\n'), null],
@@ -172,43 +146,7 @@ test('AGY uninstall names only a removal that works for the installed state', ()
     }
     assert.strictEqual(commands.length, 1, state);
     assert.strictEqual(runPrinted(env, commands[0]).status, 0, state);
-    if (removal === 'agy') assert.deepStrictEqual(agyCalls(env), ['plugin uninstall dhpk']);
-    else assert.strictEqual(statusOf(env, 'agy-plugin').state, 'ABSENT', state);
-  }
-});
-
-const INSTALLER_CLI = path.join(ROOT, 'scripts', 'ci', 'install-agy-plugin.js');
-const RETIRED_ADVICE = /install-agy-plugin\.js'? (plan|install|update|migrate)|\b(migrat|retire the|AGY update|AGY install\b)/i;
-
-// `install-agy-plugin.js status` keeps its classification and exit code, and
-// names the removal and the native route only.
-test('the AGY installer status offers no retired action', () => {
-  const cases = {
-    current: [(env) => ownedInstall(env), '0.0.1', 0, 'AGY_OWNED'],
-    stale: [(env) => ownedInstall(env), '0.0.2', 0, 'AGY_OWNED'],
-    legacy: [(env) => ownedInstall(env, LEGACY), '0.0.1', 0, 'LEGACY_OWNED'],
-    absent: [() => {}, '0.0.1', 0, 'ABSENT'],
-    native: [(env) => nativeInstall(env), '0.0.1', 1, 'UNOWNED_TARGET'],
-    modified: [(env) => fs.appendFileSync(path.join(ownedInstall(env), 'rules', 'sample.md'), 'changed\n'), '0.0.1', 1, 'OWNED_CHANGED'],
-    ambiguous: [(env) => [ownedInstall(env), ownedInstall(env, LEGACY)], '0.0.1', 1, 'AMBIGUOUS_TARGETS'],
-  };
-  const removals = { current: 1, stale: 1, legacy: 1, absent: 0, native: 0, modified: 0, ambiguous: 2 };
-  for (const [state, [prepare, version, exit, classification]] of Object.entries(cases)) {
-    const env = setup('retired-agy-status');
-    prepare(env);
-    const result = spawnSync(process.execPath, [INSTALLER_CLI, 'status', '--source', agyPackage(version), '--json'], {
-      encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME: env.home, DHPK_NO_INSTALL_HISTORY: '1' },
-    });
-    assert.strictEqual(result.status, exit, `${state}\n${result.stdout}\n${result.stderr}`);
-    const report = JSON.parse(result.stdout);
-    assert.strictEqual(report.classification, classification, state);
-    assert.doesNotMatch(JSON.stringify([report.next_action, report.remediation]), RETIRED_ADVICE, state);
-    const commands = commandsOf(report.remediation);
-    assertNoRetiredAction(commands, state);
-    assert.strictEqual(commands.filter((command) => INSTALLER.test(command)).length, removals[state], state);
-    assert.strictEqual(commands.includes(NATIVE_AGY), !['native', 'modified'].includes(state), state);
-    if (state === 'native') assert.match(report.next_action, /native dhpk package is installed/);
-    for (const command of commands) assert.strictEqual(runPrinted(env, command).status, 0, `${state} ${command}`);
+    assert.deepStrictEqual(agyCalls(env), ['plugin uninstall dhpk']);
   }
 });
 
@@ -228,12 +166,7 @@ test('no entry prints the native AGY install over files that the installer does 
     const env = setup('retired-agy-overwrite');
     prepare(env);
     const before = snapshotTree(env.home);
-    const installer = (action) => JSON.parse(spawnSync(process.execPath, [INSTALLER_CLI, action, '--source', agyPackage(), '--json'], {
-      encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME: env.home, DHPK_NO_INSTALL_HISTORY: '1' },
-    }).stdout);
     const reports = {
-      'installer status': installer('status'),
-      'installer update': installer('update'),
       'dhpk-install status': statusOf(env, 'agy-plugin'),
       'dhpk-install update': runLifecycle(env, ['agy-plugin', 'update']),
       'update --all': rowOf(updateAllWith(env, ['--dry-run']), 'agy-plugin'),
@@ -244,9 +177,7 @@ test('no entry prints the native AGY install over files that the installer does 
       for (const command of commandsOf(remediation)) assert.doesNotMatch(command, /agy plugin/, label);
       assert.ok(entry === 'update --all' || remediation.length > 0, label);
     }
-    for (const entry of ['installer status', 'installer update', 'dhpk-install update']) {
-      assert.match(JSON.stringify(reports[entry].remediation), /[Bb]ack up/, `${state}: ${entry}`);
-    }
+    assert.match(JSON.stringify(reports['dhpk-install update'].remediation), /[Bb]ack up/, state);
     assert.strictEqual(snapshotTree(env.home), before, state);
   }
 });
@@ -254,9 +185,9 @@ test('no entry prints the native AGY install over files that the installer does 
 test('a refused AGY update names the steps for the installed state', () => {
   const states = {
     absent: [() => {}, [/^agy plugin install /]],
-    owned: [(env) => ownedInstall(env), [INSTALLER, /^agy plugin install /]],
+    owned: [(env) => ownedInstall(env), []],
     native: [(env) => nativeInstall(env), [/^agy plugin uninstall dhpk && agy plugin install /]],
-    both: [(env) => [nativeInstall(env), ownedInstall(env, LEGACY)], [INSTALLER, /^agy plugin uninstall dhpk && /]],
+    both: [(env) => [nativeInstall(env), ownedInstall(env, LEGACY)], []],
   };
   for (const [state, [prepare, expected]] of Object.entries(states)) {
     const env = setup('retired-agy-refusal');
@@ -268,7 +199,7 @@ test('a refused AGY update names the steps for the installed state', () => {
   }
 });
 
-test('a changed, unreadable or doubled AGY target stays BLOCKED and names the uninstall per owned root', () => {
+test('a changed, unreadable or doubled AGY target stays BLOCKED and names each owned root', () => {
   const states = {
     MODIFIED_MANAGED: (env) => {
       const target = ownedInstall(env);
@@ -287,11 +218,8 @@ test('a changed, unreadable or doubled AGY target stays BLOCKED and names the un
     const report = statusOf(env, 'agy-plugin');
     assert.strictEqual(report.state, 'BLOCKED', code);
     assert.ok(report.diagnostics.some((item) => item.code === code), code);
-    const commands = commandsOf(report.remediation);
-    assert.strictEqual(commands.length, roots.length, `${code} ${commands.join()}`);
-    for (const root of roots) assert.ok(commands.some((command) => command.endsWith(uninstallTail(root))), `${code} ${root}`);
-    assertNoRetiredAction(commands, code);
-    for (const command of commands) assert.strictEqual(runPrinted(env, command).status, 0, `${code} ${command}`);
+    assert.deepStrictEqual(commandsOf(report.remediation), [], code);
+    for (const root of roots) assertManualRemoval(report.remediation, root, `${code} ${root}`);
   }
 });
 
@@ -350,7 +278,7 @@ test('update --all and its reset leave a receipt-owned AGY install and the Curso
         assertNoRetiredAction(commandsOf(row.remediation), `${surface} ${flags.join(' ')}`);
       }
       assert.strictEqual(report.verdict === 'BLOCKED', false, flags.join(' '));
-      assert.ok(commandsOf(rowOf(report, 'agy-plugin').remediation)[0].endsWith(uninstallTail(target)), flags.join(' '));
+      assertManualRemoval(rowOf(report, 'agy-plugin').remediation, target, flags.join(' '));
       assert.ok(commandsOf(rowOf(report, 'cursor').remediation).includes(NATIVE_CURSOR), flags.join(' '));
       assert.strictEqual(snapshotTree(env.home), before, flags.join(' '));
     }

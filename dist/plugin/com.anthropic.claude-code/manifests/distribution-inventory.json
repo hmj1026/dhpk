@@ -3627,24 +3627,6 @@
           "status": "READ_ONLY"
         }
       },
-      "codex-sync": {
-        "adapter": "scripts/hooks/install-codex-skills.sh",
-        "support_tier": "supported",
-        "owner": ".codex/.dhpk-installed.json",
-        "owned_roots": [
-          ".codex/.dhpk-installed.json"
-        ],
-        "backup": "schema-v3-transaction",
-        "recovery": "schema-v3-recovery",
-        "operations": {
-          "plan": "READ_ONLY",
-          "install": "ADAPTER",
-          "verify": "READ_ONLY",
-          "update": "ADAPTER",
-          "uninstall": "ADAPTER",
-          "status": "READ_ONLY"
-        }
-      },
       "codex-native": {
         "adapter": "scripts/build/build.js",
         "support_tier": "package-only",
@@ -3682,7 +3664,7 @@
         }
       },
       "cursor": {
-        "adapter": "scripts/hooks/install-cursor-harness.sh",
+        "adapter": "scripts/build/build.js",
         "support_tier": "supported",
         "owner": ".cursor/.dhpk-installed.json",
         "owned_roots": [
@@ -3692,15 +3674,15 @@
         "recovery": "schema-v3-recovery",
         "operations": {
           "plan": "READ_ONLY",
-          "install": "ADAPTER",
+          "install": "BLOCKED",
           "verify": "READ_ONLY",
-          "update": "ADAPTER",
-          "uninstall": "ADAPTER",
+          "update": "BLOCKED",
+          "uninstall": "BLOCKED",
           "status": "READ_ONLY"
         }
       },
       "agy-plugin": {
-        "adapter": "scripts/ci/install-agy-plugin.js",
+        "adapter": "scripts/lib/agy-plugin-install.js",
         "support_tier": "supported",
         "owner": "plugins/dhpk-agy",
         "owned_roots": [
@@ -3742,20 +3724,11 @@
     "schema": "dhpk.platform-capability-matrix.v1",
     "required_surfaces": [
       "claude-core",
-      "codex-sync",
-      "codex-native",
-      "cursor-sync",
-      "cursor-plugin",
-      "agent-plugin",
-      "agy-plugin"
+      "codex-native"
     ],
     "required_runtime_surfaces": [
       "claude-core",
-      "codex-sync",
-      "codex-native",
-      "cursor-plugin",
-      "agent-plugin",
-      "agy-plugin"
+      "codex-native"
     ],
     "entries": [
       {

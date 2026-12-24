@@ -1,13 +1,12 @@
 'use strict';
-// dhpk:requires-on-demand-packages: agy-plugin
 
 const fs = require('node:fs');
 const path = require('node:path');
 const { assert, test, run } = require('./_lib/tinytest');
-const { ROOT, SOURCE_VERSION, setup, runLifecycle } = require('./_lib/dhpk-install-update-fixtures');
+const { SOURCE_VERSION, setup, runLifecycle } = require('./_lib/dhpk-install-update-fixtures');
 const { writeFile, writeJson } = require('./_lib/claude-status-fixtures');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
-const { installAgyPlugin } = require('../scripts/lib/agy-plugin-install');
+const { writeOwnedAgyInstall } = require('./_lib/agy-owned-install-fixture');
 
 function fixture() {
   const env = setup('host-reset');
@@ -179,12 +178,10 @@ test('Claude keeps a newer user version and reports a missing CLI without cleanu
   assert.ok(fs.existsSync(cache));
 });
 
-const sourceRoot = path.join(ROOT, 'dist/on-demand/dhpk-agy');
-
 test('a reset of agy-plugin is refused and keeps the install', () => {
   const env = fixture();
   const targetRoot = path.join(env.home, '.gemini/config/plugins/dhpk');
-  installAgyPlugin({ sourceRoot, targetRoot });
+  writeOwnedAgyInstall(targetRoot, { version: SOURCE_VERSION });
   const report = runLifecycle(env, ['agy-plugin', 'update', '--reset', '--yes']);
   assert.deepStrictEqual(report.reasonCodes, ['RETIRED_ROUTE']);
   assert.ok(fs.existsSync(path.join(targetRoot, 'provenance.json')));
@@ -193,7 +190,7 @@ test('a reset of agy-plugin is refused and keeps the install', () => {
 test('a reset of every surface keeps ambiguous AGY targets BLOCKED in preview and apply', () => {
   const env = fixture();
   const targets = ['config', 'antigravity-cli'].map((dir) => path.join(env.home, '.gemini', dir, 'plugins/dhpk'));
-  for (const targetRoot of targets) installAgyPlugin({ sourceRoot, targetRoot });
+  for (const targetRoot of targets) writeOwnedAgyInstall(targetRoot, { version: SOURCE_VERSION });
   for (const mode of ['--dry-run', '--yes']) {
     const row = runLifecycle(env, ['update', '--all', '--reset', mode]).rows.find((item) => item.surface === 'agy-plugin');
     assert.deepStrictEqual([row.result, row.reasonCode], ['BLOCKED', 'AMBIGUOUS_TARGETS']);

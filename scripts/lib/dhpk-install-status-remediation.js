@@ -22,7 +22,6 @@ const {
   RETIRED_PACKAGES, nativeUpdateRemediation, packageRemediation,
 } = require('./retired-install-routes');
 const { ownedAgyRemovals, agyNativeSteps } = require('./agy-plugin-install');
-const { projectSyncCommand, skillOmissionNote } = require('./project-sync-command');
 const { CODEX_PLUGIN_LIST_COMMAND } = require('./host-observation');
 
 const PLATFORM_DOC = 'docs/platform-installation.md';
@@ -54,7 +53,6 @@ const WARNING_ONLY_CODES = Object.freeze([
   'CODEX_PROBE_TIMEOUT', 'CLAUDE_SCOPE_UNATTRIBUTED',
   'CODEX_CLI_NOT_FOUND', 'CODEX_CLI_LISTED_NO_DHPK', 'CODEX_PROBE_NOT_RUN',
   'CANONICAL_CHECKOUT_OVERLAP',
-  'LEFTOVER_ENTRIES',
 ]);
 
 const CLAUDE_HOST_UPDATE = 'In Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`.';
@@ -64,7 +62,6 @@ const CLAUDE_HOST_UPDATE = 'In Claude Code run `/plugin marketplace update dhpk`
 // VERSION_DRIFT route. A name missing from this table behaves as `update-route`.
 const CACHE_OWNER_BY_SURFACE = Object.freeze({
   claude: 'update-route',
-  'codex-sync': 'update-route',
   'codex-native': 'update-route',
   'agent-plugin': 'update-route',
   cursor: 'host-ui',
@@ -179,25 +176,6 @@ function surfaceUpdateOrDoc(diag, ctx) {
   ];
 }
 
-function staleSurface(diag, ctx) {
-  const syncHosts = ['codex-sync', 'cursor'];
-  if (syncHosts.includes(ctx.surfaceName)) {
-    const migrate = ctx.plan?.requires_structural_migration === true;
-    const command = projectSyncCommand({
-      surface: ctx.surfaceName,
-      action: 'update',
-      projectRoot: ctx.projectRoot,
-      mode: ctx.surface?.scopes?.project?.mode === 'copy' ? 'copy' : 'recorded',
-      skillIds: ctx.skillIds,
-      migrate,
-    });
-    return [planBoundary.remediation('update',
-      `Apply the project update for this host; preview it first with \`plan\`. Status never writes.${skillOmissionNote(ctx.skillIds)}`,
-      { command })];
-  }
-  return surfaceUpdateOrDoc(diag, ctx);
-}
-
 function agyTarget(diag, ctx) {
   // Other surfaces emit the same codes; only an AGY target has an installer.
   if (ctx.surfaceName !== 'agy-plugin') return docAndVerify('Inspect the reported target yourself.', DOC_SECTIONS.map)(diag, ctx);
@@ -210,9 +188,6 @@ function agyTarget(diag, ctx) {
 function duplicateDiscovery(diag, ctx) {
   // The Claude duplicate path already attaches class-specific entries (#1608).
   if (ctx.surfaceName === 'claude' && ctx.surface.remediation.length > 0) return [];
-  if (ctx.surfaceName === 'codex-native' || diag.surface === 'codex-native') {
-    return planBoundary.codexNativeDuplicateRemediation({ projectRoot: ctx.projectRoot });
-  }
   const host = ctx.surfaceName === 'claude' ? 'claude' : 'codex';
   const section = host === 'claude' ? DOC_SECTIONS.duplicates : DOC_SECTIONS.codexDuplicates;
   const command = ['node', `${ctx.root}/scripts/ci/check-duplicate-discovery.js`, '--project-root', ctx.projectRoot, '--host', host]
@@ -227,24 +202,10 @@ function claudeProbe(args) {
 }
 
 function codexProbe(diag, ctx) {
-  const command = ctx.surfaceName === 'codex-native' ? CODEX_PLUGIN_LIST_COMMAND : 'codex debug prompt-input';
+  const command = diag.message.startsWith('codex debug prompt-input') ? 'codex debug prompt-input' : CODEX_PLUGIN_LIST_COMMAND;
   return hostCommand(command,
     'Run this from the project directory to see the error the probe hit; `--offline` skips live probes.',
     DOC_SECTIONS.status)(diag, ctx);
-}
-
-function unknownReceiptProfile(diag, ctx) {
-  return [
-    inspect(`Inspect ${seePath(diag)}. Compare receipt_profile_id with profileId in the read-only plan. Restore a known good receipt before updating.`,
-      `dhpk-install ${ctx.surfaceName} plan --project-root ${planBoundary.shellWord(ctx.projectRoot)} --offline --json`),
-    verifyAgain(ctx),
-  ];
-}
-
-function collision(diag, ctx) {
-  return [inspect(
-    `Preview the plan: it lists adoption guidance for each collision. Status never overwrites. See ${docRef(DOC_SECTIONS.status)}.`,
-    `dhpk-install ${ctx.surfaceName} plan --project-root ${planBoundary.shellWord(ctx.projectRoot)} --json`)];
 }
 
 function assetReceiptStale(diag, ctx) {
@@ -269,10 +230,6 @@ const REMEDIATION_BY_CODE = Object.freeze({
   CACHE_DRIFT: cacheDrift,
   SOURCE_MISMATCH: docAndVerify('Compare the text, JSON and registry evidence in this report.', DOC_SECTIONS.status),
   ENABLED_STATE_MISMATCH: docAndVerify('Compare the text and JSON evidence in this report.', DOC_SECTIONS.status),
-  UNMET_SKILL_DEPENDENCY: docAndVerify('Review the excluded dependency details in this report.', DOC_SECTIONS.status),
-  SURFACE_STALE: staleSurface,
-  UNKNOWN_RECEIPT_PROFILE: unknownReceiptProfile,
-  COLLISION: collision,
   DUPLICATE_DISCOVERY: duplicateDiscovery,
   BROKEN_LINK: inspectFile(DOC_SECTIONS.status),
   LEGACY_MIGRATED_LINK: inspectFile(DOC_SECTIONS.status),
@@ -298,10 +255,10 @@ function needsRemediation(diag) {
 
 /**
  * @param {object} report
- * @param {{ projectRoot: string, root: string, plan?: object|null, skillIds?: string[], env?: NodeJS.ProcessEnv }} options
+ * @param {{ projectRoot: string, root: string, env?: NodeJS.ProcessEnv }} options
  */
-function completeSurfaceRemediation(report, { projectRoot, root, plan = null, skillIds, env }) {
-  const ctx = { surface: report, surfaceName: report.surface, projectRoot, root, plan, skillIds, env };
+function completeSurfaceRemediation(report, { projectRoot, root, env }) {
+  const ctx = { surface: report, surfaceName: report.surface, projectRoot, root, env };
   const generated = [];
   const diagnostics = (report.diagnostics || []).map((diag) => {
     if (!needsRemediation(diag) || (diag.remediation || []).length > 0) return diag;

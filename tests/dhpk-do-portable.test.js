@@ -573,9 +573,6 @@ test('[5.1] minimal required_core includes flow-drive without a hard-coded famil
   const selectionSrc = fs.readFileSync(path.join(ROOT, 'scripts', 'lib', 'capability-bundle-selection.js'), 'utf8');
   assert.doesNotMatch(inventorySrc, /length !== 9|exactly nine/);
   assert.doesNotMatch(selectionSrc, /length !== 9|exactly nine/);
-
-  const installerSrc = fs.readFileSync(path.join(ROOT, 'scripts', 'hooks', 'install-codex-skills.sh'), 'utf8');
-  assert.doesNotMatch(installerSrc, /!= 9|length !== 9|exactly nine|exactly the nine/i);
 });
 
 run('dhpk-do-portable');

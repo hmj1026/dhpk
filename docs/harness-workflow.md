@@ -65,9 +65,8 @@ separate. A selected-scope installation acceptance may be `PASS` while a raw
 runtime observation is `NOT_RUN`; that does not claim runtime support. Release
 readiness combines SOURCE, PACKAGE, and the current acceptance verdict for the
 selected consumer scope. `COMPLETE` means those readiness gates passed; it is
-not publication or deployment authority. The seven supported consumer surface
-IDs are `claude-core`, `codex-sync`, `codex-native`, `cursor-sync`,
-`cursor-plugin`, `agent-plugin`, and `agy-plugin`.
+not publication or deployment authority. The two supported consumer surface
+IDs are `claude-core` and `codex-native`.
 
 An explicit requirements declaration stays atomic across the facade boundary.
 For example, `bin/dhpk harness release --requirements requirements.json --json`
@@ -165,7 +164,7 @@ harness receipt through the explicit human close gate.
 Existing commands remain valid during migration:
 
 ```sh
-bin/dhpk distribution <surface> <generate|validate|verify> --json
+bin/dhpk distribution openai-submission <generate|validate|verify> --json
 ```
 
 These adapters retain their characterized diagnostics and internal exit codes.

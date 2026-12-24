@@ -379,16 +379,6 @@ function consumerGateTransportDiagnostics(child, acceptance) {
   ];
 }
 
-function bindConsumerArtifacts(surfaceResults, artifactManifest) {
-  const artifactBySurface = new Map((artifactManifest && Array.isArray(artifactManifest.packages)
-    ? artifactManifest.packages
-    : []).map((entry) => [entry.surface, entry]));
-  return surfaceResults.map((row) => ({
-    ...row,
-    ...(artifactBySurface.has(row.surface) ? { artifactBinding: artifactBySurface.get(row.surface) } : {}),
-  }));
-}
-
 function runRequirementsConsumerGate(root, requirementsScope, selectedSurfaces, artifactManifest = null) {
   const gateScript = path.join(root, 'scripts', 'release', 'consumer-gate.js');
   const version = releaseVersion(root);
@@ -411,10 +401,9 @@ function runRequirementsConsumerGate(root, requirementsScope, selectedSurfaces, 
     const combined = combineConsumerEvidence([normalized], selectedSurfaces);
     const transportDiagnostics = consumerGateTransportDiagnostics(child, combined.acceptance);
     const transportStatus = transportDiagnostics.length > 0 ? 'FAIL' : 'PASS';
-    const surfaceResults = bindConsumerArtifacts(combined.surfaceResults, artifactManifest);
+    const { surfaceResults } = combined;
     return {
       ...combined,
-      surfaceResults,
       outcome: transportStatus === 'FAIL' && combined.acceptance.verdict === 'PASS'
         ? 'FAIL'
         : combined.acceptance.verdict,
@@ -487,7 +476,7 @@ function runConfiguredConsumerGate(root, requiredRuntimeSurfaces, artifactManife
       };
     }
     const combined = combineConsumerEvidence([normalized], canonicalSurfaces);
-    const surfaceResults = bindConsumerArtifacts(combined.surfaceResults, artifactManifest);
+    const { surfaceResults } = combined;
     const selectedRuntimeSurfaces = (Array.isArray(requiredRuntimeSurfaces) ? requiredRuntimeSurfaces : [])
       .filter((surface) => canonicalSurfaces.includes(surface));
     const aggregate = aggregateRequiredSurfaces({
@@ -747,27 +736,9 @@ function runDistribution(root, parsed, binding) {
   };
 }
 
-const PROBE_ADAPTERS = Object.freeze({
-  'agent-plugin': Object.freeze({
-    platform: 'agent-plugin',
-    consumerSurface: 'agent-plugin',
-    packagePath: ['dist', 'on-demand', 'dhpk-agent'],
-  }),
-  'cursor-plugin': Object.freeze({
-    platform: 'cursor',
-    consumerSurface: 'cursor-plugin',
-    packagePath: ['dist', 'on-demand', 'dhpk-cursor'],
-  }),
-});
-
 const CONSUMER_GATE_ADAPTERS = Object.freeze({
   'claude-core': Object.freeze({ gateSurface: 'claude-core', producerSurface: 'claude', adapterId: 'claude-plugin-cli' }),
-  'codex-sync': Object.freeze({ gateSurface: 'codex-sync', producerSurface: 'codex-sync', adapterId: 'codex-sync-installer' }),
   'codex-native': Object.freeze({ gateSurface: 'codex-native', producerSurface: 'codex-native', adapterId: 'codex-native-install-smoke' }),
-  'cursor-sync': Object.freeze({ gateSurface: 'cursor-sync', producerSurface: 'cursor-sync', adapterId: 'cursor-sync-installer' }),
-  'cursor-plugin': Object.freeze({ gateSurface: 'cursor-plugin', producerSurface: 'cursor-plugin', adapterId: 'cursor-plugin-package-install' }),
-  'agent-plugin': Object.freeze({ gateSurface: 'agent-plugin', producerSurface: 'agent-plugin', adapterId: 'agent-plugin-package-install' }),
-  'agy-plugin': Object.freeze({ gateSurface: 'agy-plugin', producerSurface: 'agy-plugin', adapterId: 'agy-plugin-package-install' }),
 });
 
 const PROBE_STATUSES = new Set([
@@ -779,23 +750,6 @@ const PROBE_STATUSES = new Set([
   'SKIP_INCOMPATIBLE',
   'UNAVAILABLE',
 ]);
-
-function probePackageVersion(packageRoot, platform) {
-  const candidates = platform === 'codex' || platform === 'agent-plugin'
-    ? ['plugin.json', '.codex-plugin/plugin.json']
-    : ['.cursor-plugin/plugin.json', 'plugin.json'];
-  for (const relative of candidates) {
-    const manifestPath = path.join(packageRoot, relative);
-    if (!fs.existsSync(manifestPath)) continue;
-    try {
-      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-      return typeof manifest.version === 'string' ? manifest.version : null;
-    } catch (_) {
-      return null;
-    }
-  }
-  return null;
-}
 
 function normalizeProbeCommands(commands, packageRoot) {
   if (!Array.isArray(commands)) return [];
@@ -883,91 +837,11 @@ function normalizedGateRow(surface, raw, root, childStatus, adapterId) {
   }
 }
 
-function normalizedProbeRow(surface, packageRoot, payload, childStatus, consumerSurface) {
-  const rawResults = payload && payload.surfaceResults;
-  if (rawResults !== undefined && (!Array.isArray(rawResults) || rawResults.length !== 1)) {
-    return failedProbeRow(
-      surface,
-      'FAIL',
-      'consumer probe must emit exactly one surface result',
-      packageRoot,
-      payload && payload.commands,
-    );
-  }
-  const raw = Array.isArray(rawResults)
-    ? rawResults[0]
-    : (payload && payload.surfaceEvidence);
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    const reportedStatus = payload && payload.status;
-    const status = PROBE_STATUSES.has(reportedStatus) ? reportedStatus : 'FAIL';
-    const reason = payload && payload.normalizationError
-      ? `consumer probe normalization failed: ${payload.normalizationError}`
-      : payload && payload.reason
-        ? payload.reason
-      : 'consumer probe did not emit a canonical surface result';
-    const outcome = childStatus !== 0 && !['FAIL', 'BLOCKED'].includes(status) ? 'FAIL' : status;
-    return failedProbeRow(surface, outcome, reason, packageRoot, payload && payload.commands);
-  }
-
-  if (raw.surface !== surface && raw.surface !== consumerSurface) {
-    return failedProbeRow(
-      surface,
-      'FAIL',
-      `consumer probe emitted unexpected surface '${raw.surface || '<missing>'}'`,
-      packageRoot,
-      raw.commands,
-    );
-  }
-
-  const payloadReason = payload && payload.reason;
-  const rawReasons = Array.isArray(raw.reasons) ? raw.reasons : raw.reason ? [raw.reason] : [];
-  const reasons = [...new Set([...rawReasons, ...(payloadReason ? [payloadReason] : [])])];
-  const rawDiagnostics = Array.isArray(raw.diagnostics)
-    ? raw.diagnostics
-    : raw.diagnostic ? [raw.diagnostic] : [];
-  const candidate = {
-    ...raw,
-    surface,
-    ...(reasons.length > 0 ? { reasons } : {}),
-    ...(rawDiagnostics.length > 0 ? { diagnostics: rawDiagnostics } : {}),
-    commands: normalizeProbeCommands(raw.commands || (payload && payload.commands), packageRoot),
-  };
-  let normalized;
-  try {
-    normalized = normalizeConsumerEvidence({
-      stage: 'CONSUMER',
-      producer: 'consumer-platform-probe',
-      adapter: raw.adapter || { id: 'consumer-platform-probe', version: '1.0.0' },
-      surfaceResults: [candidate],
-    }).surfaceResults[0];
-  } catch (error) {
-    return failedProbeRow(surface, 'FAIL', `consumer probe evidence is invalid: ${error.message}`, packageRoot, raw.commands);
-  }
-  if (childStatus !== 0 && !['FAIL', 'BLOCKED'].includes(normalized.status)) {
-    return failedProbeRow(
-      surface,
-      'FAIL',
-      `consumer probe exited ${childStatus} with producer status ${normalized.status}`,
-      packageRoot,
-      normalized.commands,
-    );
-  }
-  return {
-    ...normalized,
-    surface,
-    stage: 'CONSUMER',
-    producer: 'consumer-platform-probe',
-    adapter: normalized.adapter || { id: 'consumer-platform-probe', version: '1.0.0' },
-  };
-}
-
 function runConsumerProbe(root, parsed) {
   const surface = parsed.surface;
-  const adapter = PROBE_ADAPTERS[surface];
   const gateAdapter = CONSUMER_GATE_ADAPTERS[surface];
   const gateScript = path.join(root, 'scripts', 'release', 'consumer-gate.js');
-  const legacyProbeFallback = Boolean(adapter && !parsed.currentAcceptance && !fs.existsSync(gateScript));
-  if (parsed.currentAcceptance && (!gateAdapter || !fs.existsSync(gateScript))) {
+  if(parsed.currentAcceptance && (!gateAdapter || !fs.existsSync(gateScript))) {
     const reason = 'current consumer acceptance requires the canonical consumer gate';
     const row = failedProbeRow(
       surface,
@@ -993,7 +867,7 @@ function runConsumerProbe(root, parsed) {
       },
     };
   }
-  if (gateAdapter && !legacyProbeFallback) {
+  if (gateAdapter) {
     const version = releaseVersion(root);
     const args = [gateScript, '--repo-root', root, '--surface', gateAdapter.gateSurface];
     if (version) args.push('--version', version);
@@ -1080,75 +954,23 @@ function runConsumerProbe(root, parsed) {
       },
     };
   }
-  if (!adapter) {
-    const reason = surface === 'agent-plugin'
-      ? 'standard Agent Plugin has no verified consumer loader; Codex marketplace proof is reserved for codex-native'
-      : `consumer probe adapter is not configured for ${surface}`;
-    const row = {
-      surface,
-      status: 'NOT_CONFIGURED',
-      stage: 'CONSUMER',
-      producer: 'harness-facade',
-      adapter: { id: 'not-configured', version: '1.0.0' },
-      commands: [],
-      environment: isTrustedCiEnvironment() ? 'ci' : 'local',
-      artifacts: [],
-      diagnostics: [],
-      reasons: [reason],
-      checkedClaims: ['consumer-route'],
-    };
-    return {
-      outcome: row.status,
-      diagnostics: [reason],
-      surfaceResults: [row],
-      identity: {
-        surface,
-        stage: row.stage,
-        producer: row.producer,
-        adapter: row.adapter,
-      },
-    };
-  }
-
-  const packageRoot = path.resolve(root, ...adapter.packagePath);
-  const probeScript = path.join(root, 'scripts', 'release', 'consumer-platform-probe.js');
-  const version = probePackageVersion(packageRoot, adapter.platform);
-  const args = [probeScript, '--platform', adapter.platform, '--package-root', packageRoot];
-  if (adapter.platform === 'cursor') {
-    args.push('--inventory', path.join(root, 'manifests', 'distribution-inventory.json'));
-  }
-  if (version) args.push('--version', version);
-  if (['agent-plugin', 'cursor-plugin'].includes(surface) && allowsRealConsumerProbe()) args.push('--execute');
-  const child = spawnSync(process.execPath, args, {
-    cwd: root,
-    encoding: 'utf8',
-    timeout: 60000,
-    maxBuffer: 2 * 1024 * 1024,
-  });
-  let payload;
-  try {
-    payload = JSON.parse(child.stdout || '{}');
-  } catch (_) {
-    payload = {
-      status: 'FAIL',
-      reason: `consumer probe emitted invalid JSON (exit ${child.status === null ? 127 : child.status})`,
-      diagnostics: [child.stderr || child.stdout || 'no probe output'],
-    };
-  }
-  if (child.error && child.error.code === 'ETIMEDOUT') {
-    payload = { ...payload, status: 'BLOCKED', reason: 'consumer probe timed out' };
-  }
-  const row = normalizedProbeRow(
+  const reason = `consumer probe adapter is not configured for ${surface}`;
+  const row = {
     surface,
-    packageRoot,
-    payload,
-    child.status === null ? 127 : child.status,
-    adapter.consumerSurface,
-  );
-  const diagnostics = [...row.reasons, ...row.diagnostics].slice(0, 20);
+    status: 'NOT_CONFIGURED',
+    stage: 'CONSUMER',
+    producer: 'harness-facade',
+    adapter: { id: 'not-configured', version: '1.0.0' },
+    commands: [],
+    environment: isTrustedCiEnvironment() ? 'ci' : 'local',
+    artifacts: [],
+    diagnostics: [],
+    reasons: [reason],
+    checkedClaims: ['consumer-route'],
+  };
   return {
     outcome: row.status,
-    diagnostics,
+    diagnostics: [reason],
     surfaceResults: [row],
     identity: {
       surface,
@@ -1346,9 +1168,6 @@ function runReleaseProbes(root, requiredSurfaces, requiredRuntimeSurfacesOrExecu
       else if (count !== 1) batchIdentityErrors.push(`bounded consumer probe coordinator emitted worker surface '${surface}' ${count} times`);
     }
   }
-  const artifactBySurface = new Map((options.artifactManifest && Array.isArray(options.artifactManifest.packages)
-    ? options.artifactManifest.packages
-    : []).map((entry) => [entry.surface, entry]));
   const probeRecords = [];
   const surfaceResults = requiredSurfaces.map((surface) => {
     let execution;
@@ -1380,11 +1199,9 @@ function runReleaseProbes(root, requiredSurfaces, requiredRuntimeSurfacesOrExecu
     probeRecords.push({ surface, execution, probeNamespace, workerTransportStatus, workerDiagnostic });
     if (hasCurrentConsumerEnvelope(execution)) {
       const firstRow = Array.isArray(execution.surfaceResults) ? execution.surfaceResults[0] : null;
-      const artifactBinding = artifactBySurface.get(surface);
       return {
         ...(firstRow && typeof firstRow === 'object' ? firstRow : failedProbeRow(surface, 'FAIL', 'current consumer evidence omitted its surface observation', root)),
         ...(probeNamespace ? { probeNamespace } : {}),
-        ...(artifactBinding ? { artifactBinding } : {}),
       };
     }
     const normalized = normalizeReleaseProbeResult(root, surface, execution);
@@ -1395,11 +1212,9 @@ function runReleaseProbes(root, requiredSurfaces, requiredRuntimeSurfacesOrExecu
       const checked = runtimePreflight.comparePreflightIdentity(preflightIdentity, rowIdentity);
       if (!checked.ok) identityErrors.push(...checked.errors.map((error) => `consumer row '${surface}' has foreign preflight: ${error}`));
     }
-    const artifactBinding = artifactBySurface.get(surface);
     return {
       ...normalized,
       ...(probeNamespace ? { probeNamespace } : {}),
-      ...(artifactBinding ? { artifactBinding } : {}),
       ...(preflightIdentity ? { preflightIdentity: rowIdentity || preflightIdentity } : {}),
     };
   });
@@ -1433,7 +1248,6 @@ function runReleaseProbes(root, requiredSurfaces, requiredRuntimeSurfacesOrExecu
         currentRows.set(record.surface, {
           ...normalized.surfaceResults[0],
           ...(record.probeNamespace ? { probeNamespace: record.probeNamespace } : {}),
-          ...(artifactBySurface.has(record.surface) ? { artifactBinding: artifactBySurface.get(record.surface) } : {}),
           ...(preflightIdentity ? { preflightIdentity: rowIdentity || preflightIdentity } : {}),
         });
         if (record.workerTransportStatus === 'FAIL' || execution.transportStatus === 'FAIL' || record.workerDiagnostic) {

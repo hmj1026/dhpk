@@ -9,7 +9,10 @@ const { SOURCE_VERSION } = require('./dhpk-install-update-fixtures');
 // never answers a listing that is not scoped to the dhpk marketplace (#2379).
 const PLUGIN_LIST_QUERY = 'plugin list --json --marketplace dhpk';
 
-function stubCodex(env, { timeout = false, invalid = false, afterMutation = false, enabled = false } = {}) {
+// A readable `debug prompt-input` listing with no skills.
+const EMPTY_LISTING = `[{"type":"message","content":[{"type":"input_text","text":"<skills_instructions>\\n### Skill roots\\n### Available skills\\n</skills_instructions>"}]}]`;
+
+function stubCodex(env, { timeout = false, invalid = false, afterMutation = false, enabled = false, listing = EMPTY_LISTING } = {}) {
   const log = path.join(env.root, 'codex-queries.log');
   const state = path.join(env.root, 'codex-query-count');
   const script = `#!/bin/sh
@@ -41,7 +44,7 @@ if [ "$1" = "plugin" ] && [ "$2" = "list" ] && [ "$3" = "--json" ]; then
   exit 0
 fi
 if [ "$1" = "debug" ] && [ "$2" = "prompt-input" ]; then
-  printf '%s\\n' '[{"type":"message","content":[{"type":"input_text","text":"<skills_instructions>\\n### Skill roots\\n### Available skills\\n</skills_instructions>"}]}]'
+  printf '%s\\n' '${listing}'
   exit 0
 fi
 exit 0

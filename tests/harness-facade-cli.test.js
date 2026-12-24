@@ -9,7 +9,6 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { test: baseTest, run, assert } = require('./_lib/tinytest');
-const { installBuiltPackage } = require('./_lib/on-demand-packages-fixture');
 const receipts = require('../scripts/lib/harness-receipt');
 const harness = require('../scripts/lib/harness');
 
@@ -22,7 +21,7 @@ const DEFAULT_INVOKE_TIMEOUT_MS = 60_000;
 // every required surface sequentially, so the outer spawn must outlive that
 // cap instead of reporting status null on ETIMEDOUT.
 const RELEASE_INVOKE_TIMEOUT_MS = 150_000;
-const SURFACES = ['claude-core', 'codex-sync', 'codex-native', 'cursor-sync', 'cursor-plugin', 'agent-plugin', 'agy-plugin'];
+const SURFACES = ['claude-core', 'codex-native'];
 const RESULT_SCHEMA = 'dhpk.harness.result.v2';
 const RESTRICTED_GATE_ENV = { CI: 'false', DHPK_HARNESS_ALLOW_REAL_CONSUMER_PROBE: '0', GATE_EXIT_BY_VERDICT: '1' };
 
@@ -167,39 +166,6 @@ function temporaryPackageFixture({ mutateDistribution = false } = {}) {
   return root;
 }
 
-function temporaryProbeFixture(payload, platform = 'cursor') {
-  const root = tmpDir('dhpk-harness-probe-fixture-');
-  const packageRoot = platform === 'agent'
-    ? path.join(root, 'dist', 'on-demand', 'dhpk-agent')
-    : path.join(root, 'dist', 'on-demand', 'dhpk-cursor', '.cursor-plugin');
-  for (const directory of [path.join(root, 'bin'), path.join(root, 'manifests'), packageRoot, path.join(root, 'scripts', 'release')]) {
-    fs.mkdirSync(directory, { recursive: true });
-  }
-  fs.writeFileSync(path.join(root, 'manifests', 'distribution-inventory.json'), '{}\n');
-  fs.writeFileSync(path.join(packageRoot, 'plugin.json'), JSON.stringify({
-    name: platform === 'agent' ? 'dhpk-agent' : 'dhpk-cursor',
-    version: '0.45.0',
-  }) + '\n');
-  fs.writeFileSync(path.join(root, 'scripts', 'release', 'consumer-platform-probe.js'), script(
-    "const fs = require('node:fs');",
-    "const index = process.argv.indexOf('--package-root');",
-    "const packageRoot = index === -1 ? null : process.argv[index + 1];",
-    "const missing = !packageRoot || !fs.existsSync(packageRoot);",
-    "const configured = process.argv.includes('--execute');",
-    "const source = missing ? { status: 'BLOCKED', reason: 'package manifest is missing', commands: [] } : JSON.parse(process.env.PROBE_PAYLOAD);",
-    "const payload = !missing && process.env.REQUIRE_EXECUTE === '1' && !configured ? { ...source, status: 'NOT_RUN', surfaceResults: (source.surfaceResults || []).map((entry) => ({ ...entry, status: 'NOT_RUN', reasons: ['execute required'] })) } : source;",
-    'process.stdout.write(JSON.stringify(payload));',
-    "if (payload && payload.verdict) process.exit(['FAIL', 'BLOCKED'].includes(payload.verdict) ? 1 : 0);",
-    'if (missing) process.exit(1);',
-  ));
-  writeHarnessEntry(root);
-  writeDhpkBin(root);
-  fs.writeFileSync(path.join(root, '.probe-payload.json'), JSON.stringify(payload));
-  gitInit(root);
-  gitCommit(root, 'probe fixture');
-  return root;
-}
-
 function temporaryGateFixture(payload, inventory = '{}\n', markerPaths = []) {
   const root = fs.realpathSync(tmpDir('dhpk-harness-gate-fixture-'));
   fs.mkdirSync(path.join(root, 'bin'), { recursive: true });
@@ -316,17 +282,17 @@ function restrictedClaudeGateEvidence({ additionalRows = [], additionalChecks = 
   });
 }
 
-// The selected Cursor sync installation passes beside a restricted Claude installation.
-function cursorSyncBesideClaude(adapterId) {
-  const runtimeReason = 'Cursor runtime was not selected.';
+// The selected Codex installation passes beside a restricted Claude installation.
+function codexNativeBesideClaude(adapterId) {
+  const runtimeReason = 'Codex runtime was not selected.';
   return {
-    additionalRows: [consumerRow('cursor-sync', {
-      producerSurface: 'cursor-sync',
+    additionalRows: [consumerRow('codex-native', {
+      producerSurface: 'codex-native',
       adapter: { id: adapterId, version: '1.0.0' },
       runtimeEvidence: { status: 'NOT_RUN', reason: runtimeReason },
     })],
-    additionalChecks: [installCheck('cursor-sync', 'The selected Cursor installation contract passed.')],
-    additionalExclusions: [runtimeExclusion('cursor-sync', runtimeReason)],
+    additionalChecks: [installCheck('codex-native', 'The selected Codex installation contract passed.')],
+    additionalExclusions: [runtimeExclusion('codex-native', runtimeReason)],
   };
 }
 
@@ -570,7 +536,7 @@ test('operation replay binds requirements bytes and plural surface scope', () =>
   let executions = 0;
   const phaseExecutor = (_root, parsed) => {
     executions += 1;
-    const selected = parsed.surfaces || ['codex-sync'];
+    const selected = parsed.surfaces || ['codex-native'];
     return {
       outcome: 'COMPLETE',
       requiredSurfaces: selected,
@@ -584,20 +550,20 @@ test('operation replay binds requirements bytes and plural surface scope', () =>
     checks: [requirementCheck({
       id,
       surface,
-      host: surface === 'agy-plugin' ? 'agy' : 'codex',
+      host: surface === 'claude-core' ? 'claude' : 'codex',
       capability: 'plugin-install',
       reason: `Verify ${surface} installation.`,
       question: `Does ${surface} installation satisfy the contract?`,
     })],
   });
-  fs.writeFileSync(requirementsFile, `${JSON.stringify(requirement('codex-sync', 'codex-contract'))}\n`);
+  fs.writeFileSync(requirementsFile, `${JSON.stringify(requirement('codex-native', 'codex-contract'))}\n`);
   const releaseWith = (selector, name, key, executor) => execute([
     'release', ...selector, '--task-id', name, '--operation-key', key, '--json',
   ], executor);
   const firstRequirements = releaseWith(['--requirements', requirementsFile], 'replay-requirements', 'replay-requirements-key', phaseExecutor);
   assert.strictEqual(firstRequirements.status, 0);
 
-  fs.writeFileSync(requirementsFile, `${JSON.stringify(requirement('agy-plugin', 'agy-native-contract'))}\n`);
+  fs.writeFileSync(requirementsFile, `${JSON.stringify(requirement('claude-core', 'claude-native-contract'))}\n`);
   const changedRequirements = releaseWith(['--requirements', requirementsFile], 'replay-requirements', 'replay-requirements-key',
     () => { throw new Error('changed requirements must not replay'); });
   assert.strictEqual(changedRequirements.status, 2);
@@ -605,9 +571,9 @@ test('operation replay binds requirements bytes and plural surface scope', () =>
   assert.match(changedRequirements.result.diagnostics.join(' '), /intent|requirements|scope/i);
   assert.strictEqual(executions, 1);
 
-  const firstSurfaces = releaseWith(['--surfaces', 'codex-sync'], 'replay-surfaces', 'replay-surfaces-key', phaseExecutor);
+  const firstSurfaces = releaseWith(['--surfaces', 'codex-native'], 'replay-surfaces', 'replay-surfaces-key', phaseExecutor);
   assert.strictEqual(firstSurfaces.status, 0);
-  const changedSurfaces = releaseWith(['--surfaces', 'cursor-sync'], 'replay-surfaces', 'replay-surfaces-key',
+  const changedSurfaces = releaseWith(['--surfaces', 'claude-core'],'replay-surfaces', 'replay-surfaces-key',
     () => { throw new Error('changed surface scope must not replay'); });
   assert.strictEqual(changedSurfaces.status, 2);
   assert.strictEqual(changedSurfaces.result.outcome, 'BLOCKED');
@@ -724,7 +690,7 @@ test('generation records post-generation DIRTY binding and blocks a previous-rec
 
 test('release JSON preserves the gate-configured acceptance scope at the public boundary', () => {
   const { root, result, argsFile } = gateRun(
-    restrictedClaudeGateEvidence(cursorSyncBesideClaude('cursor-sync-installer')),
+    restrictedClaudeGateEvidence(codexNativeBesideClaude('codex-native-installer')),
     ['release', '--task-id', 'facade-release-surfaces', '--json'],
     { markers: ['.claude-plugin'], inventory: repoInventory(), env: RESTRICTED_GATE_ENV, timeout: RELEASE_INVOKE_TIMEOUT_MS },
   );
@@ -734,10 +700,10 @@ test('release JSON preserves the gate-configured acceptance scope at the public 
   assert.strictEqual(payload.exitCode, 1);
   assert.strictEqual(payload.outcome, 'BLOCKED');
   assert.strictEqual(payload.acceptance.verdict, 'BLOCKED');
-  assert.deepStrictEqual(payload.requiredSurfaces, ['claude-core', 'cursor-sync']);
-  assert.deepStrictEqual(payload.requiredRuntimeSurfaces, ['claude-core']);
+  assert.deepStrictEqual(payload.requiredSurfaces, ['claude-core', 'codex-native']);
+  assert.deepStrictEqual(payload.requiredRuntimeSurfaces, ['claude-core', 'codex-native']);
   assert.deepStrictEqual(payload.acceptance.requiredChecks.map((check) => check.id), [
-    'install.claude-core', 'install.cursor-sync',
+    'install.claude-core', 'install.codex-native',
   ]);
   assert.deepStrictEqual(payload.acceptance.requiredChecks.map((check) => check.status), ['BLOCKED', 'PASS']);
   assert.strictEqual(payload.acceptance.requiredChecks[0].evidenceRef, 'surfaceResults.claude-core.installationEvidence');
@@ -755,10 +721,10 @@ test('release JSON preserves the gate-configured acceptance scope at the public 
   );
   assert.ok(payload.surfaceResults.every((entry) => entry.stage === 'CONSUMER'));
   assert.ok(payload.surfaceResults.every((entry) => typeof entry.producer === 'string' && entry.producer.length > 0));
-  const cursorSync = payload.surfaceResults.find((entry) => entry.surface === 'cursor-sync');
-  assert.strictEqual(cursorSync.status, 'NOT_RUN', JSON.stringify(cursorSync));
-  assert.strictEqual(cursorSync.producer, 'consumer-gate');
-  assert.strictEqual(cursorSync.adapter.id, 'cursor-sync-installer');
+  const codexRow = payload.surfaceResults.find((entry) => entry.surface === 'codex-native');
+  assert.strictEqual(codexRow.status, 'NOT_RUN', JSON.stringify(codexRow));
+  assert.strictEqual(codexRow.producer, 'consumer-gate');
+  assert.strictEqual(codexRow.adapter.id, 'codex-native-installer');
   assert.strictEqual(result.status, payload.exitCode);
   const attempt = attemptOf(payload.receiptReference);
   const event = readJson(payload.receiptReference, 'events', '0001.json');
@@ -777,10 +743,7 @@ test('preflight and plan receipts preserve the required runtime surface list', (
     assert.ok([0, 2].includes(result.status), `${phase}: ${result.stderr}`);
     const payload = parseSingleJson(result.stdout);
     assert.strictEqual(result.status, payload.exitCode, `${phase}: process/result exit mismatch`);
-    assert.deepStrictEqual(payload.requiredRuntimeSurfaces, [
-      'claude-core', 'codex-sync', 'codex-native', 'cursor-plugin',
-      'agent-plugin', 'agy-plugin',
-    ]);
+    assert.deepStrictEqual(payload.requiredRuntimeSurfaces, SURFACES);
     assert.deepStrictEqual(attemptOf(payload.receiptReference).requiredRuntimeSurfaces, payload.requiredRuntimeSurfaces);
   }
 });
@@ -835,150 +798,26 @@ test('dirty-at-start receipt remains DIRTY when phase execution restores a clean
   assert.strictEqual(attempt.targetTree, invocation.result.targetTree);
 });
 
-function temporaryCursorProbeRoot() {
-  const root = fs.realpathSync(tmpDir('dhpk-harness-cursor-probe-'));
-  for (const directory of ['bin', '.claude-plugin', 'manifests', path.join('scripts', 'release')]) {
-    fs.mkdirSync(path.join(root, directory), { recursive: true });
+test('probe facade refuses a removed package surface as usage', () => {
+  for (const surface of ['agent-plugin', 'cursor-plugin', 'agy-plugin']) {
+    const result = invokeWithReceipts(ROOT, ['probe', '--surface', surface, '--task-id', 'facade-removed-surface', '--json']);
+    assert.strictEqual(result.status, 64, `${result.stderr}\n${result.stdout}`);
   }
-  fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(root, '.claude-plugin', 'plugin.json'));
-  fs.copyFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), path.join(root, 'manifests', 'distribution-inventory.json'));
-  for (const scriptName of ['consumer-gate.js', 'consumer-platform-probe.js']) {
-    const realScript = path.join(ROOT, 'scripts', 'release', scriptName);
-    fs.writeFileSync(path.join(root, 'scripts', 'release', scriptName), script(
-      "'use strict';",
-      "const { spawnSync } = require('node:child_process');",
-      `const result = spawnSync(process.execPath, [${JSON.stringify(realScript)}, ...process.argv.slice(2)], { stdio: 'inherit' });`,
-      'if (result.error) process.stderr.write(`${result.error.message}\\n`);',
-      'process.exitCode = result.status === null ? 1 : result.status;',
-    ));
-  }
-  writeHarnessEntry(root);
-  writeDhpkBin(root);
-  fs.writeFileSync(path.join(root, '.gitignore'), '/dist/on-demand/\n');
-  gitInit(root);
-  gitCommit(root, 'cursor probe root');
-  installBuiltPackage(root, 'agent-plugin');
-  installBuiltPackage(root, 'cursor-plugin');
-  return root;
-}
-
-test('probe acceptance stays separate from a runtime-unavailable surface observation', () => {
-  const root = temporaryCursorProbeRoot();
-  const result = invokeWithReceipts(root, ['probe', '--surface', 'cursor-plugin', '--task-id', 'facade-cursor-probe', '--json']);
-  const payload = expectPayload(result, 0);
-  assert.strictEqual(payload.schema, RESULT_SCHEMA);
-  assert.strictEqual(payload.outcome, 'PASS');
-  assert.strictEqual(payload.acceptance.verdict, 'PASS');
-  assert.strictEqual(payload.surfaceResults.length, 1);
-  const [cursorPlugin] = payload.surfaceResults;
-  assert.strictEqual(cursorPlugin.surface, 'cursor-plugin');
-  assert.strictEqual(cursorPlugin.status, 'UNAVAILABLE');
-  assert.ok(payload.surfaceResults.every((entry) => entry.stage === 'CONSUMER'));
-  assert.ok(payload.surfaceResults.every((entry) => entry.status !== 'PASS'));
-  assert.strictEqual(cursorPlugin.producer, 'consumer-gate');
-  assert.notStrictEqual(cursorPlugin.runtimeEvidence.status, 'PASS');
-  assert.match(JSON.stringify(cursorPlugin), /Cursor|loader|unavailable/i);
-  assert.ok(payload.receiptReference);
-  const attempt = attemptOf(payload.receiptReference);
-  assert.strictEqual(attempt.surface, 'cursor-plugin');
-  assert.strictEqual(attempt.stage, 'CONSUMER');
-  assert.strictEqual(attempt.producer, 'consumer-gate');
 });
 
-test('probe facade delegates the Cursor project-local sync route to the consumer gate', () => {
-  const result = invokeWithReceipts(ROOT, ['probe', '--surface', 'cursor-sync', '--task-id', 'facade-cursor-sync-probe', '--json']);
-  const payload = expectPayload(result, 0);
-  assert.strictEqual(payload.outcome, 'PASS');
-  assert.strictEqual(payload.acceptance.verdict, 'PASS');
-  assert.strictEqual(payload.surfaceResults.length, 1);
-  assert.strictEqual(payload.surfaceResults[0].surface, 'cursor-sync');
-  assert.strictEqual(payload.surfaceResults[0].status, 'NOT_RUN');
-  assert.strictEqual(payload.surfaceResults[0].producer, 'consumer-gate');
-  assert.strictEqual(payload.surfaceResults[0].adapter.id, 'cursor-sync-installer');
-});
-
-test('standard Agent Plugin rejects Codex marketplace evidence without a portable loader result', () => {
-  const producerPayload = {
-    surfaceResults: [{
-      surface: 'codex-marketplace',
-      status: 'PASS',
-      stage: 'CONSUMER',
-      commands: [],
-      environment: { network: 'disabled' },
-      artifacts: [],
-      diagnostics: [],
-      reasons: [],
-      checkedClaims: ['consumer-route'],
-    }],
-  };
-  const root = temporaryProbeFixture(producerPayload, 'agent');
-  const result = invokeWithReceipts(root, ['probe', '--surface', 'agent-plugin', '--task-id', 'facade-agent-execute', '--json'], {
-    CI: '1',
-    REQUIRE_EXECUTE: '1',
-    PROBE_PAYLOAD: JSON.stringify(producerPayload),
-  });
-  assert.strictEqual(result.status, 1, result.stderr);
-  const payload = parseSingleJson(result.stdout);
-  assert.strictEqual(payload.surfaceResults[0].surface, 'agent-plugin');
-  assert.strictEqual(payload.surfaceResults[0].status, 'FAIL');
-  assert.strictEqual(payload.surfaceResults[0].producer, 'consumer-platform-probe');
-  assert.strictEqual(payload.surfaceResults[0].adapter.id, 'consumer-platform-probe');
-  assert.match(payload.surfaceResults[0].reasons.join('\n'), /unexpected surface|codex-marketplace/i);
-});
-
-test('probe facade preserves BLOCKED status for a missing package producer result', () => {
-  const root = temporaryProbeFixture({ status: 'PASS' });
-  fs.rmSync(path.join(root, 'dist', 'on-demand', 'dhpk-cursor'), { recursive: true, force: true });
-  const result = invokeWithReceipts(root, ['probe', '--surface', 'cursor-plugin', '--task-id', 'facade-missing-package', '--json'], {
-    PROBE_PAYLOAD: JSON.stringify({ status: 'PASS' }),
-  });
-  assert.strictEqual(result.status, 2, result.stderr);
-  const payload = parseSingleJson(result.stdout);
-  assert.strictEqual(payload.outcome, 'BLOCKED');
-  assert.strictEqual(payload.surfaceResults.length, 1);
-  assert.strictEqual(payload.surfaceResults[0].status, 'BLOCKED');
-  assert.match(payload.diagnostics.join('\n'), /package manifest is missing/i);
-});
-
-test('probe facade fails closed for malformed or ambiguous producer evidence', () => {
+test('probe facade fails closed for malformed or ambiguous gate evidence', () => {
+  const row = { surface: 'codex-native', status: 'PASS', stage: 'CONSUMER', environment: 'local' };
   const cases = [
-    {
-      payload: {
-        status: 'PASS',
-        surfaceResults: [
-          { surface: 'cursor-plugin', status: 'PASS', environment: 'local' },
-          { surface: 'cursor-plugin', status: 'FAIL', environment: 'local' },
-        ],
-      },
-      diagnostic: /exactly one surface result/i,
-    },
-    {
-      payload: {
-        status: 'UNAVAILABLE',
-        surfaceResults: [{ surface: 'cursor-plugin', status: 'UNAVAILABLE', stage: 'PACKAGE', environment: 'local' }],
-      },
-      diagnostic: /evidence is invalid|stage/i,
-    },
-    {
-      payload: {
-        status: 'PASS',
-        surfaceResults: [{
-          surface: 'cursor-plugin',
-          status: 'PASS',
-          environment: 'local',
-          planFingerprint: `sha256:${'1'.repeat(64)}`,
-        }],
-      },
-      diagnostic: /evidence is invalid|artifact binding/i,
-    },
+    { rows: [row, { ...row, status: 'FAIL' }], diagnostic: /duplicate surface/i },
+    { rows: [{ ...row, status: 'UNKNOWN' }], diagnostic: /evidence is invalid|status/i },
+    { rows: [], diagnostic: /did not emit surface/i },
   ];
   for (const fixture of cases) {
-    const root = temporaryProbeFixture(fixture.payload);
-    const result = invokeWithReceipts(root, ['probe', '--surface', 'cursor-plugin', '--task-id', 'facade-malformed-probe', '--json'], {
-      PROBE_PAYLOAD: JSON.stringify(fixture.payload),
-    });
-    assert.strictEqual(result.status, 1, result.stderr);
-    const payload = parseSingleJson(result.stdout);
+    const { result } = gateRun(
+      { surfaceResults: fixture.rows },
+      ['probe', '--surface', 'codex-native', '--task-id', 'facade-malformed-probe', '--json'],
+    );
+    const payload = expectPayload(result, 1);
     assert.strictEqual(payload.outcome, 'FAIL');
     assert.strictEqual(payload.surfaceResults.length, 1);
     assert.strictEqual(payload.surfaceResults[0].status, 'FAIL');
@@ -990,10 +829,10 @@ test('probe facade delegates configured sync surfaces to the canonical consumer 
   const { root, result, argsFile } = gateRun(
     {
       surfaceResults: [{
-        surface: 'codex-sync',
+        surface: 'codex-native',
         status: 'PASS',
         stage: 'CONSUMER',
-        adapter: { id: 'codex-sync-installer', version: '1.0.0' },
+        adapter: { id: 'codex-native-installer', version: '1.0.0' },
         commands: [],
         environment: { network: 'disabled' },
         artifacts: [],
@@ -1002,15 +841,15 @@ test('probe facade delegates configured sync surfaces to the canonical consumer 
         checkedClaims: ['consumer-route'],
       }],
     },
-    ['probe', '--surface', 'codex-sync', '--task-id', 'facade-codex-sync-probe', '--json'],
+    ['probe', '--surface', 'codex-native', '--task-id', 'facade-codex-native-probe', '--json'],
     { env: { CI: 'false' } },
   );
   const payload = expectPayload(result, 0);
   assert.strictEqual(payload.surfaceResults.length, 1);
-  assert.strictEqual(payload.surfaceResults[0].surface, 'codex-sync');
+  assert.strictEqual(payload.surfaceResults[0].surface, 'codex-native');
   assert.strictEqual(payload.surfaceResults[0].stage, 'CONSUMER');
   assert.strictEqual(payload.surfaceResults[0].producer, 'consumer-gate');
-  assert.deepStrictEqual(readJson(argsFile), ['--repo-root', root, '--surface', 'codex-sync', '--skip-claude-reinstall']);
+  assert.deepStrictEqual(readJson(argsFile), ['--repo-root', root, '--surface', 'codex-native', '--skip-claude-reinstall']);
 });
 
 test('probe facade preserves current BLOCKED acceptance when Claude execution is restricted', () => {
@@ -1049,10 +888,10 @@ test('configured release forwards Claude cache restriction and keeps current acc
   assert.ok(readJson(argsFile).includes('--skip-claude-reinstall'));
 });
 
-test('requirements release keeps Claude BLOCKED and independent selected cursor evidence', () => {
+test('requirements release keeps Claude BLOCKED and independent selected Codex evidence', () => {
   const requirements = {
     schema: 'dhpk.consumer-requirements.v1',
-    selectedSurfaces: ['claude-core', 'cursor-sync'],
+    selectedSurfaces: ['claude-core', 'codex-native'],
     checks: [
       requirementCheck({
         id: 'claude-installation',
@@ -1063,19 +902,19 @@ test('requirements release keeps Claude BLOCKED and independent selected cursor 
         question: 'Did the Claude installation contract pass?',
       }),
       requirementCheck({
-        id: 'cursor-installation',
-        surface: 'cursor-sync',
-        host: 'cursor',
+        id: 'codex-installation',
+        surface: 'codex-native',
+        host: 'codex',
         capability: 'installation-contract',
-        reason: 'Verify the selected Cursor installation contract.',
-        question: 'Did the Cursor installation contract pass?',
+        reason: 'Verify the selected Codex installation contract.',
+        question: 'Did the Codex installation contract pass?',
       }),
     ],
   };
   const requirementsFile = tmpFile('dhpk-restricted-requirements');
   fs.writeFileSync(requirementsFile, `${JSON.stringify(requirements, null, 2)}\n`);
   const { result, argsFile } = gateRun(
-    restrictedClaudeGateEvidence(cursorSyncBesideClaude('cursor-sync-fixture')),
+    restrictedClaudeGateEvidence(codexNativeBesideClaude('codex-native-fixture')),
     ['release', '--requirements', requirementsFile, '--task-id', 'requirements-claude-restricted', '--json'],
     { inventory: repoInventory(), env: RESTRICTED_GATE_ENV, timeout: RELEASE_INVOKE_TIMEOUT_MS },
   );
@@ -1083,8 +922,8 @@ test('requirements release keeps Claude BLOCKED and independent selected cursor 
   const payload = expectPayload(result, 1);
   assert.strictEqual(payload.schema, RESULT_SCHEMA);
   assert.strictEqual(payload.acceptance.verdict, 'BLOCKED');
-  assert.deepStrictEqual(payload.requiredSurfaces, ['claude-core', 'cursor-sync']);
-  assert.deepStrictEqual(payload.surfaceResults.map((row) => row.surface), ['claude-core', 'cursor-sync']);
+  assert.deepStrictEqual(payload.requiredSurfaces, ['claude-core', 'codex-native']);
+  assert.deepStrictEqual(payload.surfaceResults.map((row) => row.surface), ['claude-core', 'codex-native']);
   assert.strictEqual(payload.surfaceResults[0].installationEvidence.status, 'BLOCKED');
   assert.strictEqual(payload.surfaceResults[0].runtimeEvidence.status, 'NOT_RUN');
   assert.strictEqual(payload.surfaceResults[1].installationEvidence.status, 'PASS');
@@ -1169,23 +1008,23 @@ function fixtureSurfaceRows(surfaces, runtimeEvidence = { status: 'NOT_RUN' }) {
 test('release forwards the complete requirements declaration in one consumer-gate call', () => {
   const requirements = {
     schema: 'dhpk.consumer-requirements.v1',
-    selectedSurfaces: ['codex-sync', 'cursor-plugin'],
+    selectedSurfaces: ['codex-native', 'claude-core'],
     checks: [
       requirementCheck({
         id: 'codex-installation',
-        surface: 'codex-sync',
+        surface: 'codex-native',
         host: 'codex',
         capability: 'plugin-install',
         reason: 'Verify the selected Codex installation contract.',
         question: 'Does the selected Codex installation satisfy the contract?',
       }),
       requirementCheck({
-        id: 'cursor-installation',
-        surface: 'cursor-plugin',
-        host: 'cursor',
+        id: 'claude-installation',
+        surface: 'claude-core',
+        host: 'claude',
         capability: 'plugin-install',
-        reason: 'Verify the selected Cursor installation contract.',
-        question: 'Does the selected Cursor installation satisfy the contract?',
+        reason: 'Verify the selected Claude installation contract.',
+        question: 'Does the selected Claude installation satisfy the contract?',
       }),
     ],
   };
@@ -1211,17 +1050,17 @@ test('release forwards the complete requirements declaration in one consumer-gat
 });
 
 test('release derives omitted requirements scope in declaration order without rewriting input bytes', () => {
-  const checks = ['cursor-sync', 'codex-sync', 'cursor-sync'].map((surface, index) => requirementCheck({
+  const checks = ['codex-native', 'claude-core', 'codex-native'].map((surface, index) => requirementCheck({
     id: `installation-${index + 1}`,
     surface,
-    host: surface.startsWith('cursor') ? 'cursor' : 'codex',
+    host: surface === 'claude-core' ? 'claude' : 'codex',
     capability: 'installation-contract',
     reason: `Verify the selected ${surface} installation contract.`,
     question: `Did the selected ${surface} installation satisfy the contract?`,
   }));
   const requirements = { schema: 'dhpk.consumer-requirements.v1', checks };
   const requirementsBytes = `${JSON.stringify(requirements, null, 2)}\n`;
-  const selectedSurfaces = ['cursor-sync', 'codex-sync'];
+  const selectedSurfaces = ['codex-native', 'claude-core'];
   const runtimeReason = 'Runtime evidence was not selected.';
   const requirementsFile = tmpFile('dhpk-derived-requirements');
   fs.writeFileSync(requirementsFile, requirementsBytes);
@@ -1247,7 +1086,7 @@ test('release derives omitted requirements scope in declaration order without re
 
 const bySurfaceEvidence = (surfaces, evidenceFor) => ({ bySurface: Object.fromEntries(surfaces.map((surface) => [surface, evidenceFor(surface)])) });
 
-test('release aggregates current consumer-gate acceptance across all seven selected surfaces', () => {
+test('release aggregates current consumer-gate acceptance across both selected surfaces', () => {
   const evidence = bySurfaceEvidence(SURFACES, (surface) => gateEvidence({
     required: [installCheck(surface)],
     excluded: [runtimeExclusion(surface, 'Native execution was not authorized by this facade probe.')],
@@ -1255,7 +1094,7 @@ test('release aggregates current consumer-gate acceptance across all seven selec
   }));
   const { result, callsFile } = gateRun(
     evidence,
-    ['release', '--surfaces', SURFACES.join(','), '--task-id', 'facade-seven-current-surfaces', '--json'],
+    ['release', '--surfaces', SURFACES.join(','), '--task-id', 'facade-both-current-surfaces', '--json'],
     { inventory: repoInventory(), calls: true, env: { DHPK_HARNESS_ALLOW_REAL_CONSUMER_PROBE: '1' }, timeout: RELEASE_INVOKE_TIMEOUT_MS },
   );
   const payload = expectPayload(result, 0);
@@ -1273,7 +1112,7 @@ test('release aggregates current consumer-gate acceptance across all seven selec
 });
 
 test('release explicit subset limits current acceptance to the selected surfaces', () => {
-  const selectedSurfaces = ['codex-sync', 'cursor-sync'];
+  const selectedSurfaces = ['codex-native'];
   const { result, callsFile } = gateRun(
     bySurfaceEvidence(selectedSurfaces, passingSurfaceEvidence),
     ['release', '--surfaces', selectedSurfaces.join(','), '--task-id', 'facade-current-subset', '--json'],
@@ -1334,25 +1173,25 @@ test('release current acceptance uses bounded coordinator and transports current
 });
 
 test('current install-only release completes when the unrequired raw runtime is unavailable', () => {
-  const surface = 'cursor-sync';
+  const surface = 'codex-native';
   const { result, callsFile } = gateRun(
     gateEvidence({
-      required: [installCheck(surface, 'The selected Cursor sync installation contract passed.')],
+      required: [installCheck(surface, 'The selected Codex installation contract passed.')],
       rows: [consumerRow(surface, {
         status: 'UNAVAILABLE',
-        adapter: { id: 'cursor-sync-installer', version: '1.0.0' },
-        reasons: ['Runtime execution is not part of Cursor sync installation acceptance.'],
+        adapter: { id: 'codex-native-installer', version: '1.0.0' },
+        reasons: ['Runtime execution is not part of Codex installation acceptance.'],
         runtimeEvidence: { status: 'UNAVAILABLE' },
       })],
     }),
-    ['release', '--surfaces', surface, '--task-id', 'facade-cursor-sync-install-only', '--json'],
+    ['release', '--surfaces', surface, '--task-id', 'facade-codex-native-install-only', '--json'],
     { inventory: repoInventory(), calls: true, timeout: RELEASE_INVOKE_TIMEOUT_MS },
   );
   const payload = expectPayload(result, 0);
   assert.strictEqual(payload.schema, RESULT_SCHEMA);
   assert.strictEqual(payload.acceptance.verdict, 'PASS');
   assert.deepStrictEqual(payload.requiredSurfaces, [surface]);
-  assert.deepStrictEqual(payload.requiredRuntimeSurfaces, []);
+  assert.deepStrictEqual(payload.requiredRuntimeSurfaces, [surface]);
   assert.strictEqual(payload.surfaceResults[0].status, 'UNAVAILABLE');
   assert.strictEqual(payload.surfaceResults[0].runtimeEvidence.status, 'UNAVAILABLE');
   assert.strictEqual(payload.outcome, 'COMPLETE');
@@ -1362,7 +1201,7 @@ test('current install-only release completes when the unrequired raw runtime is 
 });
 
 test('requirements files reject FIFOs, symlinks, and non-regular files without invoking the gate', () => {
-  const surface = 'codex-sync';
+  const surface = 'codex-native';
   const root = temporaryGateFixture(passingSurfaceEvidence(surface), repoInventory());
   const requirements = tmpFile('dhpk-invalid-requirements');
   const regularTarget = track(`${requirements}.target`);
@@ -1409,7 +1248,7 @@ test('requirements files reject FIFOs, symlinks, and non-regular files without i
 
 test('malformed current evidence redacts bearer and password canaries in both release catches', () => {
   const sensitiveStage = 'Authorization: Bearer CANARY_BEARER_853 password=CANARY_PASSWORD_853';
-  const surface = 'codex-sync';
+  const surface = 'codex-native';
   const root = temporaryGateFixture(gateEvidence({
     required: [installCheck(surface)],
     rows: [consumerRow(surface, { status: 'PASS', stage: sensitiveStage })],
@@ -1440,7 +1279,7 @@ test('malformed current evidence redacts bearer and password canaries in both re
 });
 
 test('release with no configured consumer surface returns the gate scope block', () => {
-  const surfaces = ['claude-core', 'codex-sync', 'codex-native', 'cursor-sync', 'agent-plugin', 'cursor-plugin', 'agy-plugin'];
+  const surfaces = SURFACES;
   const evidence = gateEvidence({
     verdict: 'BLOCKED',
     producer: 'consumer-gate',
@@ -1482,11 +1321,11 @@ test('release with no configured consumer surface returns the gate scope block',
 test('probe facade carries passing installation acceptance beside raw native NOT_RUN evidence', () => {
   const evidence = gateEvidence({
     runtimeVerified: false,
-    required: [installCheck('codex-sync')],
-    excluded: [runtimeExclusion('codex-sync', 'Native execution was not required.')],
-    rows: [consumerRow('codex-sync', { producerSurface: 'codex-sync' })],
+    required: [installCheck('codex-native')],
+    excluded: [runtimeExclusion('codex-native', 'Native execution was not required.')],
+    rows: [consumerRow('codex-native', { producerSurface: 'codex-native' })],
   });
-  const { result } = gateRun(evidence, ['probe', '--surface', 'codex-sync', '--task-id', 'facade-acceptance-probe', '--json']);
+  const { result } = gateRun(evidence, ['probe', '--surface', 'codex-native', '--task-id', 'facade-acceptance-probe', '--json']);
   const payload = expectPayload(result, 0);
   assert.strictEqual(payload.schema, RESULT_SCHEMA);
   assert.strictEqual(payload.outcome, 'PASS');
@@ -1501,10 +1340,10 @@ test('probe facade maps required BLOCKED acceptance to exit 1 while preserving r
   const evidence = gateEvidence({
     verdict: 'BLOCKED',
     runtimeVerified: false,
-    required: [installCheck('codex-sync', 'The selected installation contract is unavailable.', 'UNAVAILABLE')],
-    rows: [consumerRow('codex-sync', { producerSurface: 'codex-sync', installationEvidence: { status: 'UNAVAILABLE' } })],
+    required: [installCheck('codex-native', 'The selected installation contract is unavailable.', 'UNAVAILABLE')],
+    rows: [consumerRow('codex-native', { producerSurface: 'codex-native', installationEvidence: { status: 'UNAVAILABLE' } })],
   });
-  const { result } = gateRun(evidence, ['probe', '--surface', 'codex-sync', '--task-id', 'facade-blocked-acceptance', '--json']);
+  const { result } = gateRun(evidence, ['probe', '--surface', 'codex-native', '--task-id', 'facade-blocked-acceptance', '--json']);
   const payload = expectPayload(result, 1);
   assert.strictEqual(payload.schema, RESULT_SCHEMA, JSON.stringify(payload));
   assert.strictEqual(payload.outcome, 'BLOCKED');
@@ -1514,54 +1353,6 @@ test('probe facade maps required BLOCKED acceptance to exit 1 while preserving r
   assert.strictEqual(payload.surfaceResults[0].installationEvidence.status, 'UNAVAILABLE');
   assert.strictEqual(payload.surfaceResults[0].runtimeEvidence.status, 'NOT_RUN');
   assert.notStrictEqual(payload.runtimeVerified, true);
-});
-
-test('probe facade routes AGY installation through the consumer gate with native NOT_RUN evidence', () => {
-  const surface = 'agy-plugin';
-  const evidence = gateEvidence({
-    required: [installCheck(surface, 'The selected AGY installation contract passed.')],
-    excluded: [runtimeExclusion(surface, 'Native AGY execution was not required.')],
-    rows: [consumerRow(surface, { producerSurface: surface })],
-  });
-  const { result, argsFile } = gateRun(evidence, ['probe', '--surface', surface, '--task-id', 'facade-agy-install-probe', '--json']);
-
-  const payload = expectPayload(result, 0);
-  const gateArgs = readJson(argsFile);
-  assert.strictEqual(payload.schema, RESULT_SCHEMA);
-  assert.strictEqual(payload.outcome, 'PASS');
-  assert.deepStrictEqual(payload.acceptance, evidence.acceptance);
-  assert.strictEqual(payload.surfaceResults[0].producer, 'consumer-gate');
-  assert.strictEqual(payload.surfaceResults[0].status, 'NOT_RUN');
-  assert.strictEqual(payload.surfaceResults[0].installationEvidence.status, 'PASS');
-  assert.strictEqual(payload.surfaceResults[0].runtimeEvidence.status, 'NOT_RUN');
-  assert.ok(gateArgs.includes('--surface') && gateArgs.includes(surface), gateArgs.join(' '));
-  assert.ok(!gateArgs.includes('--execute'), gateArgs.join(' '));
-});
-
-test('probe facade preserves blocked AGY project installation evidence from the consumer gate', () => {
-  const surface = 'agy-plugin';
-  const reason = 'The physical AGY project receipt is invalid.';
-  const evidence = gateEvidence({
-    verdict: 'BLOCKED',
-    required: [installCheck(surface, reason, 'BLOCKED')],
-    excluded: [runtimeExclusion(surface, 'Native AGY execution was not required.')],
-    rows: [consumerRow(surface, {
-      producerSurface: surface,
-      adapter: { id: 'agy-project-direct-file', version: '1.0.0' },
-      reasons: [reason],
-      installationEvidence: { status: 'BLOCKED' },
-    })],
-  });
-  const { result } = gateRun(evidence, ['probe', '--surface', surface, '--task-id', 'facade-agy-project-probe', '--json']);
-
-  const payload = expectPayload(result, 1);
-  assert.strictEqual(payload.schema, RESULT_SCHEMA);
-  assert.strictEqual(payload.outcome, 'BLOCKED');
-  assert.strictEqual(payload.exitCode, 1);
-  assert.deepStrictEqual(payload.acceptance, evidence.acceptance);
-  assert.strictEqual(payload.surfaceResults[0].adapter.id, 'agy-project-direct-file');
-  assert.strictEqual(payload.surfaceResults[0].installationEvidence.status, 'BLOCKED');
-  assert.strictEqual(payload.surfaceResults[0].runtimeEvidence.status, 'NOT_RUN');
 });
 
 test('probe facade does not trust CI=false as permission for shared consumer probes', () => {

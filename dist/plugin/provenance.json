@@ -1,22 +1,22 @@
 {
   "schema": "dhpk.portable-core-package.v1",
-  "sourceVersion": "0.105.0",
+  "sourceVersion": "0.106.0",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "4ab2e22752a5674c4ffc0bac8eb46762ee4c0869fa03a834e937df15174b38d8"
+      "sha256": "0d4c913b0a32edc4402bd38019b9b79aff06958c22be4b3952ee405692f8e24f"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "8c049ac7d4ccfb702ef1c5319684876452c8a85bfe8ea16c22aad7ab8101c36c"
+      "sha256": "002d4a4bd990567f27db10cb604b2548b19ccd45e6925d344f2feefe9e20f06c"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "7a743f1a7a1106239c6862cb5c503cbb0e29b1ee3b6a97ee39503eb967e57bb5"
+      "sha256": "dedf1b2a622ea0af973b0280a79aa353e4dc800e5975ba3a823499d982902fad"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "e9ebe8de6477d4e22f9f9ec7ba3ac4554420f76901ab1c2b25cec9a4fdf3a598"
+      "sha256": "135c33a895df85cb594e88f9b0f2ffa47c41c48a9685e2d57ddc4692e299ccbb"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -416,7 +416,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "c5879c7f470b0b2ee745b09afdc8a0f9e770fc90e72b4922d46145934e1eae18"
+      "sha256": "ffb05f3431f2f012c355f8d500b2152da1fbbbab959e06c7a11f3ae7692c2691"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -703,14 +703,6 @@
       "sha256": "d716d7ef383ee3c28e0680b077e3c203c213be026498045136a235be927339aa"
     },
     {
-      "path": "com.anthropic.claude-code/scripts/hooks/install-codex-skills.sh",
-      "sha256": "976e75cd43d517b0ff0b19db1f83f206b443316f82e2e1359180f9978463a878"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/hooks/install-cursor-harness.sh",
-      "sha256": "334069f9b69638ec9ea5a0256fb222bba09c786273562d9cc408c0776c9499cf"
-    },
-    {
       "path": "com.anthropic.claude-code/scripts/hooks/post-edit-advisory.sh",
       "sha256": "70fb85b6d6b955c40eba6ccd6f35d50ac5c68390cd3995a7d2c43f18de227977"
     },
@@ -804,7 +796,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/claude-skills-alias.js",
-      "sha256": "3f8d1fffd98835190621d26513808b48a3a9b17d69350fc135475d6b4c0c092c"
+      "sha256": "05b5836c374f7d0d8202eaa2d70fcfe869e0c5c1c84560baeef1c3631f5c1697"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/content-fingerprint.js",
@@ -836,7 +828,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/distribution-inventory.js",
-      "sha256": "d69e2f8f975c2c33d01a7a51e1a5768e647716de3cbedc0e93dd2de48773ca26"
+      "sha256": "78a58f20f5fcbde3983b15d2c85ac9dc5568950ed9806573bf4fea7b23722db4"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/distribution-projection-contract.js",
@@ -856,7 +848,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/harness-surfaces.js",
-      "sha256": "59fb9a05a4bcecb000c45749bb9ae67e0b23c9a2083249b2bea680d3f70cb89f"
+      "sha256": "617a3aa7a80b1f1ac1beff3d4189795f316ee7e49a4c206facc7129dd174cd88"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-cli-probe.js",
@@ -888,7 +880,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/plan-boundary-envelope.js",
-      "sha256": "8c22be57d3bd1c01452111fafe3319e1ae75cb6f5cadff42a4c7faa4d1527c15"
+      "sha256": "d1e432ea24cf536a36822f8deac29a751885de9ef05a2472521610889faab547"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/portable-skill-metadata.js",
@@ -900,11 +892,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/project-agent-projection-publisher.js",
-      "sha256": "b934531a461e4f8843483d17698d7dd66d9143d0c024e566dfac536cb466cf75"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/lib/project-sync-command.js",
-      "sha256": "24940ca5457f75cdaa9651af475676f3005b3b23209d356adc63a30cfffc6351"
+      "sha256": "2c76f245acdb2b1c25508e4006110635a73ca3fa2687427c2382085f4f3fecfc"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/projection-artifact-store.js",
@@ -920,7 +908,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/release-evidence.js",
-      "sha256": "43c93a257f0a76243d89c1b00d9774109431ae136b4cf9ac5ac4fea1bc1c5086"
+      "sha256": "9abfa8f1b342cc464269ae3bb7ce4b0c8fd9ca0e48e96b183ffbb017fc3fe9dc"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/resolve-invocation-class.js",
@@ -936,7 +924,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/shared-projection-bindings.js",
-      "sha256": "65e703df5727ef18ad537c826a40059f638e168177948bbe2b26ad40b65fa004"
+      "sha256": "cd5d88d6e4077c17a3d2fde8b137abea8344d5425045fef91824969f3294eec7"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/skill-routing-projection.js",
@@ -1480,11 +1468,11 @@
     },
     {
       "path": "skills/dhpk-setup/data/codex-agents.json",
-      "sha256": "2d95dacac7dd1f58708132f70838c50aaaec2141331dd7257227d951a494e64d"
+      "sha256": "54b8466ef21b55f0d3d1f0e2da2267433281adeb722df0c2b476345acf58cfa4"
     },
     {
       "path": "skills/dhpk-setup/scripts/codex-agents.js",
-      "sha256": "f578a3a65df18084517155ef74f5b3b134a81ff25eadc39e4225d8f7e60b80d1"
+      "sha256": "078945eefa4b085b3cf2233a058f56391d9b296d1b00532ab51c31f49ff92a02"
     },
     {
       "path": "skills/dhpk-setup/scripts/lib/plan.js",
@@ -1932,7 +1920,7 @@
     },
     {
       "path": "skills/harness-setup/SKILL.md",
-      "sha256": "84b4678cdeb631126f45f482d6ab6228eb9003307d9249b4b23ec5975a6964ff"
+      "sha256": "c8f31381b6dd73166be7b76b7123b5011cd5318ab3ae032289b6ab866cd181e2"
     },
     {
       "path": "skills/harness-setup/data/module-catalog.json",
@@ -1940,11 +1928,7 @@
     },
     {
       "path": "skills/harness-setup/references/claude-setup.md",
-      "sha256": "a0196f58f47ce04680a345422190a7d40a8cf35783f50cec1f93096a894094c8"
-    },
-    {
-      "path": "skills/harness-setup/references/codex-setup.md",
-      "sha256": "916764239d3a1a8342dc0be14d60402748117396dc3dfce77adfb8023ce352a9"
+      "sha256": "fabf5c1fc5b1c2da9cbea17b78dd53c93eca6ee8cd2b641d8c9d7d2894dd45da"
     },
     {
       "path": "skills/harness-setup/references/harness-directory-contract.md",
@@ -1952,159 +1936,15 @@
     },
     {
       "path": "skills/harness-setup/references/manual-procedure.md",
-      "sha256": "c8e710c1c7ce06c1c67bf3ab9b0e0c1d6a1b99b6251f9cf3d04d0dc7ce0b0480"
+      "sha256": "be80bbc2ff3ca95f12f66ebbed5c6df2ea4175336ea1b4019a04ac572f4c562a"
     },
     {
       "path": "skills/harness-setup/scripts/install-assets.sh",
       "sha256": "594e90dde441daeca61ac087a4be44fb999fb5b9da19433466299006f6a5ca73"
     },
     {
-      "path": "skills/harness-setup/scripts/install-codex-project.sh",
-      "sha256": "ff8294879e4d2d821455521f946cebb7866c3e135273456af907b2a47eddb36e"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/agent-frontmatter.js",
-      "sha256": "35d3f56b8a61d4315f0f77480bca7e72a08fcb1538264f09f914ac29e62cbbff"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/bounded-child-process.js",
-      "sha256": "1ea25bb9d6fca4ae972825ae9eef0bae4f7d051733a8cc2d24c635d8e48fde79"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/bounded-filesystem.js",
-      "sha256": "6106cd0da7c675a267f851f05977db90cdf30f28eeaed38650bfb87890e1c38d"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/claude-skills-alias.js",
-      "sha256": "3f8d1fffd98835190621d26513808b48a3a9b17d69350fc135475d6b4c0c092c"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/content-fingerprint.js",
-      "sha256": "baf314fa59ad6ab8146bc69873101fdf0ef3f469933b6d120eed8c8171341ef3"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/distribution-compiler.js",
-      "sha256": "b13b954ce9176c36e0ead79669e3806b9de287db6f6b6b75dc0d81dfc45ac865"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/distribution-projection-contract.js",
-      "sha256": "1afc191aec267df918faed8e5d4ec1c522d91292178e798b98b15174156f5912"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/host-cli-probe.js",
-      "sha256": "759e1197866962785d82effb03948d96674a324749bcfdbbb5341d3a76e46f08"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/host-observation.js",
-      "sha256": "a9172c15ad4faeec97e198e04cbdb8e0f57d619287686c6d9234d46652a77b81"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/host-registry-state.js",
-      "sha256": "0611a445ba36142700723ee4209c28fc141964f26748e39297283011c56b7727"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/host-skill-listing.js",
-      "sha256": "4491a0bcfd2aacbc4cedbb50faf8b8049ea044cd17b662ba8aebcbe3acb75b13"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/install-adapters/codex-cli.js",
-      "sha256": "28767b7b0c24ab1a428f43e96d712e2cef870e53cd556c1de5ae5967b836a705"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/install-adapters/codex-filesystem.js",
-      "sha256": "07afb2487a5b7f1aff6e3eb81c76961a1724906f3d820a65ad3e2f3d54265a9b"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/install-adapters/codex-reconciliation.js",
-      "sha256": "1a551d486af00ec3de25ac052b42da4e453dc8d19af1cf4dc80e0e86d7cc9f65"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
-      "sha256": "c3479b91825fb1c5a128f7c4c3ba77efac15c9f2ce38b7a888a4f26aa21ebd63"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync-receipts.js",
-      "sha256": "be1d93585d65be914106cd99ac650baa38ae563f703674d916d9a4a1331f09b7"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync.js",
-      "sha256": "1e566b0839c44a6455d86b13bfc856df19a07800555dc3eb2495f866b4c6266e"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/install-adapters/python-compat.js",
-      "sha256": "a3f78a3b572dbb8a5d879c387a19f5bb6b8d368ad5cad7131106ba6df267fbd6"
-    },
-    {
       "path": "skills/harness-setup/scripts/lib/install-assets-writer.sh",
       "sha256": "768fc752b345326ebec478665cef96c41bf2e4c7fa7eaa587b494654dba6fcca"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/install-codex-skills.sh",
-      "sha256": "976e75cd43d517b0ff0b19db1f83f206b443316f82e2e1359180f9978463a878"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/install-history.js",
-      "sha256": "a7c60bcc2b1367b5741fdc040497c0865c3f8ec93859551f48d0c4ff120111a3"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/plan-boundary-envelope.js",
-      "sha256": "8c22be57d3bd1c01452111fafe3319e1ae75cb6f5cadff42a4c7faa4d1527c15"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/portable-skill-metadata.js",
-      "sha256": "4f302b75f776b619b9ffe7f69ea1bda4a839621c8820aa92e6307fa04d5beda4"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/project-agent-projection-plan.js",
-      "sha256": "be56bc3226ad301a87e4b5a92086086560a17b7141234634bda5bee31fa229e4"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/project-agent-projection-publisher.js",
-      "sha256": "b934531a461e4f8843483d17698d7dd66d9143d0c024e566dfac536cb466cf75"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/project-sync-command.js",
-      "sha256": "24940ca5457f75cdaa9651af475676f3005b3b23209d356adc63a30cfffc6351"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/projection-artifact-store.js",
-      "sha256": "331b7d769a163edab94dcb98398f13370d2c305235db2542fca1f9846d86971e"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/projection-journal.js",
-      "sha256": "337037ee8a604ed7586675ba20b5e9f4f57b66a4b5ebf1db62e648f91f9fd4f6"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/redaction.js",
-      "sha256": "0ffea5a2fb433c2d30d85294eed9ceaee83f76bcd6e4d7722e3e261cb7599d9d"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/release-evidence.js",
-      "sha256": "43c93a257f0a76243d89c1b00d9774109431ae136b4cf9ac5ac4fea1bc1c5086"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/retired-install-routes.js",
-      "sha256": "70e43f43086fff27fa55169e16b6c623c44555fc47b8b403c9bcd4e12bafe4ab"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/secret-patterns.js",
-      "sha256": "9793bfaf62db8ed5f8c1d8a172a477b4e0de945cc620211ed9cdf7f0f1bad35f"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/shared-projection-bindings.js",
-      "sha256": "65e703df5727ef18ad537c826a40059f638e168177948bbe2b26ad40b65fa004"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/skill-usage.js",
-      "sha256": "94bf27bbb8620dad52dca7befc6744999f42b2388df10b84ad8fe418fe101730"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/standalone-skill-dependencies.js",
-      "sha256": "1ab83b8a5c2bb3587449b03782259b6a8ff9f0769ccc274f5ea4f04160a923a9"
-    },
-    {
-      "path": "skills/harness-setup/scripts/lib/terminate-process-group.js",
-      "sha256": "f04b72d60a64e7058f732ee7ee5b86c7b07744307d43c34e7f92b92b96f7621c"
     },
     {
       "path": "skills/harness-setup/templates/settings.local.example.json",

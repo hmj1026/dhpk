@@ -7,14 +7,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-// The Agent, Cursor and AGY packages are built on demand, so their roots default
-// to the ignored build directory and callers pass `packageRoots` for a build
-// that lives elsewhere.
+// The Agent, Cursor and AGY packages are not committed, so callers pass
+// `packageRoots` for a build. Without it the roots are the package names below
+// `root`.
 function createHostProjectionConformance({ root, assert, packageRoots = {} }) {
   const resolve = (relative) => path.join(root, relative.replace(/^\.\//, ''));
-  const agentRoot = packageRoots.agent || path.join(root, 'dist', 'on-demand', 'dhpk-agent');
-  const agyRoot = packageRoots.agy || path.join(root, 'dist', 'on-demand', 'dhpk-agy');
-  const cursorRoot = packageRoots.cursor || path.join(root, 'dist', 'on-demand', 'dhpk-cursor');
+  const agentRoot = packageRoots.agent || path.join(root, 'dhpk-agent');
+  const agyRoot = packageRoots.agy || path.join(root, 'dhpk-agy');
+  const cursorRoot = packageRoots.cursor || path.join(root, 'dhpk-cursor');
   return [
     {
       platform: 'claude',

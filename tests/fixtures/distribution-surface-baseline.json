@@ -609,7 +609,7 @@
     "rootCount": 32
   },
   "codexSynced": {
-    "note": "scripts/hooks/install-codex-skills.sh syncs codex/skills/ (the supported project-local path) into a consumer project .codex/skills/. Symlink entries point at the canonical skills/<name> source; physical-dir entries are module-sourced mirrors that cannot be expressed as a same-directory symlink.",
+    "note": "The removed Codex project sync copied codex/skills/ into a consumer project .codex/skills/.Symlink entries point at the canonical skills/<name> source; physical-dir entries are module-sourced mirrors that cannot be expressed as a same-directory symlink.",
     "entries": [
       {
         "name": "agy-commit",

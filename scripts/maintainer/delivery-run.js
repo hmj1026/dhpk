@@ -123,8 +123,6 @@ function run({ action, root, evidence, assigned, values }) {
     execute('related', process.execPath, ['scripts/maintainer/related-tests.js', '--base', 'origin/develop']);
     const tests = fs.readFileSync(log, 'utf8').trim().split(/\r?\n/).filter(Boolean);
     if (!tests.length) throw new Error('no related tests');
-    execute('prepare', process.execPath, ['-e',
-      "require('./tests/_lib/on-demand-prebuild.js').ensureOnDemandPackages(process.cwd(), process.env)"]);
     execute('local', process.execPath, ['scripts/cli-dispatch/verify-handoff.js', '--root', root, '--handoff', receipt,
       ...changed.flatMap(file => ['--assigned-file', file]), '--require-committed', '--',
       process.execPath, 'tests/run-all.js', ...tests]);

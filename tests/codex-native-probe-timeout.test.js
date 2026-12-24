@@ -1,7 +1,6 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-require('./_lib/ungated-installer');
 
 // Status codex-native probe budget and timeout classification (#1613).
 
@@ -9,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
-const { setup, runLifecycle, installCodexSync } = require('./_lib/dhpk-install-update-fixtures');
+const { setup, runLifecycle } = require('./_lib/dhpk-install-update-fixtures');
 const { stubCodex } = require('./_lib/dhpk-install-probe-stub');
 const { inspectStatus, formatStatusReport } = require('../scripts/lib/dhpk-install-status');
 const { resolveCodexProbeTimeoutMs, classifyProbeOutcome } = require('../scripts/lib/host-observation');
@@ -60,7 +59,8 @@ function statusFor({
   }
   const spawn = (_command, args, options) => {
     if (args[0] === 'plugin') return onPluginList(options);
-    return okResult('[]');
+    // A readable `debug prompt-input` listing with no skills.
+    return okResult(JSON.stringify([{ content: [{ type: 'input_text', text: '<skills_instructions>\n### Skill roots\n### Available skills\n</skills_instructions>' }] }]));
   };
   try {
     return inspectStatus({
@@ -90,7 +90,7 @@ test('a hanging CLI is neither absent nor configured', () => {
   assert.deepStrictEqual(verify.classified.optionalSurfacesAbsent, []);
   assert.strictEqual(report.summary.counts.unavailable, 1);
   assert.strictEqual(report.summary.counts.absent, 0);
-  assert.deepStrictEqual(selectProbeHosts({ surfaces: { ...report.surfaces, 'codex-sync': { state: 'ABSENT' } } }), []);
+  assert.deepStrictEqual(selectProbeHosts(report), []);
 });
 
 function recordedBudget(env) {
@@ -228,27 +228,26 @@ const ABSENT_CASES = [
   { name: 'probe not run (offline)', opts: { offline: true, onPluginList: listsNothing }, cwd: false, status: 'NOT_RUN', code: 'CODEX_PROBE_NOT_RUN', message: /offline/ },
 ];
 
-for (const receipt of ['missing', 'installed', 'invalid']) {
-  test(`ABSENT native plugin is expected with project codex-sync receipt ${receipt}`, () => {
+for (const receipt of ['missing', 'present']) {
+  test(`ABSENT native plugin is named with a leftover project sync receipt ${receipt}`, () => {
     const env = setup('native-notice');
     stubCodex(env);
-    if (receipt !== 'missing') installCodexSync(env);
-    if (receipt === 'invalid') fs.writeFileSync(path.join(env.project, '.codex', '.dhpk-installed.json'), 'invalid-receipt');
+    if (receipt === 'present') {
+      fs.mkdirSync(path.join(env.project, '.codex'), { recursive: true });
+      fs.writeFileSync(path.join(env.project, '.codex', '.dhpk-installed.json'), 'invalid-receipt');
+    }
     for (const all of [false, true]) {
       const args = all ? ['status', '--all'] : ['codex-native', 'status'];
       const report = runLifecycle(env, [...args, '--strict']);
-      // The retired project sync is drift, which --strict counts.
-        assert.strictEqual(report.exitCode, all && receipt !== 'missing' ? 1 : 0);
+      // A leftover receipt is drift, which --strict counts.
+      assert.strictEqual(report.exitCode, receipt === 'present' ? 1 : 0);
       const surface = report.surfaces['codex-native'];
-      assert.strictEqual(surface.state, 'ABSENT');
+      assert.strictEqual(surface.state, receipt === 'present' ? 'DRIFT' : 'ABSENT');
+      assert.strictEqual(surface.installed, false);
       const notice = surface.diagnostics.find((d) => d.code === 'CODEX_CLI_LISTED_NO_DHPK');
       assert.strictEqual(notice?.severity, 'notice');
-      if (receipt === 'missing') {
-        assert.match(notice.message, /codex plugin add dhpk@dhpk/);
-        continue;
-      }
-      assert.match(notice.message, /codex-sync is installed for this project.*expected.*nothing is needed/i);
-      assert.doesNotMatch(notice.message, /codex plugin add|invalid-receipt/);
+      assert.match(notice.message, /codex plugin add dhpk@dhpk/);
+      assert.doesNotMatch(notice.message, /codex-sync|invalid-receipt/);
     }
   });
 }
@@ -378,7 +377,7 @@ test('verify and the consumer probes treat the snapshot warning like a probe tim
   assert.deepStrictEqual(verify.classified.optionalSurfacesAbsent, []);
   assert.strictEqual(report.summary.counts.unavailable, 1);
   assert.strictEqual(report.summary.counts.absent, 0);
-  assert.deepStrictEqual(selectProbeHosts({ surfaces: { ...report.surfaces, 'codex-sync': { state: 'ABSENT' } } }), []);
+  assert.deepStrictEqual(selectProbeHosts(report), []);
 });
 
 test('a snapshot error stays BLOCKED with a record or when its absence cannot be confirmed', () => {

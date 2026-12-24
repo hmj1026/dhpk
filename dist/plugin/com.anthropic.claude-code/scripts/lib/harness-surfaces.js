@@ -5,21 +5,12 @@
 
 const REQUIRED_SURFACES = Object.freeze([
   'claude-core',
-  'codex-sync',
   'codex-native',
-  'cursor-sync',
-  'cursor-plugin',
-  'agent-plugin',
-  'agy-plugin',
 ]);
 
 const REQUIRED_RUNTIME_SURFACES = Object.freeze([
   'claude-core',
-  'codex-sync',
   'codex-native',
-  'cursor-plugin',
-  'agent-plugin',
-  'agy-plugin',
 ]);
 
 module.exports = { REQUIRED_SURFACES, REQUIRED_RUNTIME_SURFACES };

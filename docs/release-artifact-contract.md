@@ -10,28 +10,32 @@ The release workflow follows one explicit identity chain:
 
 `tag checkout → SOURCE/PACKAGE gates → trusted artifact manifest → immutable GitHub Release → manifest download → exact target/provenance/bytes/modes verification → consumer evidence`
 
-The manifest is produced after `verify-platform-packages.js` and is uploaded as
-a workflow-scoped artifact. It contains the target commit/tree, generated-input
-commit/tree, public selection and dependency identity, generator/inventory
-inputs, producer identity, content fingerprint, executable-mode fingerprint,
-and a composite binding fingerprint for the three on-demand package surfaces
-(`agent-plugin`, `cursor-plugin`, and `agy-plugin`). These packages are bound
-under `dist/on-demand`. The consumer job refuses to probe when the manifest is
-missing, foreign, stale, malformed, or no longer matches the checked-out tag.
-The Codex consumer probe uses the tracked Portable Core at `dist/plugin`,
-whose version and bytes the PACKAGE gate verifies.
+Before the manifest, the `native-routes` stage of `release-verify.sh` requires
+`PASS` for `codex`, `cursor`, and `agy` in
+`manifests/native-route-evidence.json` (`native-route-gate.js`) and a committed
+package that matches its source (`build.js --check`).
 
-Reuse is bound to the verified release identity. A change to source,
-target, selection/profile, compiler/adapter inputs, supporting assets, bytes,
-modes, producer, or version invalidates the manifest. The consumer job uses
-the already verified package trees (Portable Core under `dist/plugin` and the
-on-demand builds under `dist/on-demand`); it does not regenerate package bytes
-or rewrite maintainer provenance.
+The manifest (`dhpk.release-artifact-manifest.v2`) is produced after those
+checks and is uploaded as a workflow-scoped artifact. It contains the target
+commit/tree, producer identity, run, version, and one entry for each committed
+package, `dist/plugin` and `dist/stacks`: the package root, the schema and
+SHA-256 of its `provenance.json` receipt, the content, executable-mode, and
+artifact fingerprints, and a composite binding fingerprint. The consumer job
+refuses to probe when the manifest is missing, foreign, stale, malformed, of
+another schema version, names another package, or no longer matches the
+checked-out tag.
+
+Reuse is bound to the verified release identity. A change to the target,
+receipt, bytes, modes, producer, run, or version invalidates the manifest. The
+consumer job reads the committed packages of the tagged commit; it does not
+regenerate package bytes or rewrite maintainer provenance. A release attaches no
+package archive.
 
 ## Consumer probe scheduling
 
-The supported consumer IDs are `claude-core`, `codex-sync`, `codex-native`,
-`cursor-sync`, `cursor-plugin`, `agent-plugin`, and `agy-plugin`. A release
+The supported consumer IDs are `claude-core` and `codex-native`. A
+requirements file that names `codex-sync`, `cursor-sync`, `agent-plugin`,
+`cursor-plugin`, or `agy-plugin` ends with a usage error. A release
 attempt records the selected acceptance scope and the independent observation
 for each selected surface. Selection comes from the explicit requirements
 declaration, an explicit surface option, or deterministic repository
@@ -60,9 +64,8 @@ required native obligation that remains unavailable or unexecuted stays
 
 For schema-v2 CONSUMER results, `PASS` requires process exit 0 and `FAIL` or
 `BLOCKED` requires exit 1. Legacy reports without acceptance keep their
-historical outcome and exit behavior, including the seven identity rows and
-six required-runtime rows; `cursor-sync` remains an identity row whose `FAIL`
-is unhealthy even though it is outside that legacy runtime subset. Release
+historical outcome and exit behavior, with two identity rows and two
+required-runtime rows. Release
 summaries name the selected acceptance scope and show raw observations
 separately; they do not summarize unselected surfaces as runtime `PASS`.
 Publication and deployment remain independent authorized steps.

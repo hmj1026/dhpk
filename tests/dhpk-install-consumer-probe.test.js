@@ -5,7 +5,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
-const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
+const { snapshotTree } = require('./_lib/snapshot-tree');
 const { consumerVerifyReport } = require('../scripts/lib/dhpk-install-consumer-verify');
 const { DEFAULT_TAIL_BYTES } = require('../scripts/lib/host-cli-probe');
 const { normalizeConsumerEvidence } = require('../scripts/lib/release-evidence');
@@ -17,7 +17,7 @@ const PROBE = '../scripts/lib/dhpk-install-consumer-probe';
 const SOURCE_VERSION = require('../package.json').version;
 const HOSTS = [
   { host: 'claude', cli: 'claude', surfaces: ['claude'], args: ['-p', '/dhpk:flow-guide help'] },
-  { host: 'codex', cli: 'codex', surfaces: ['codex-sync', 'codex-native'], args: ['exec', '$flow-guide help'] },
+  { host: 'codex', cli: 'codex', surfaces: ['codex-native'], args: ['exec', '$flow-guide help'] },
   { host: 'cursor', cli: 'cursor-agent', surfaces: ['agent-plugin', 'cursor'], args: ['-p', '/flow-guide help'] },
   { host: 'agy', cli: 'agy', surfaces: ['agy-plugin'], args: ['--print-timeout', '119s', '-p', '/flow-guide help'] },
 ];
@@ -291,7 +291,7 @@ test('testConsumerVerify_AbsentSurfaces_SkipTheirHostClis', () => {
   for (const { cli } of HOSTS) fakeHost(setup, cli);
   const report = verify(setup, ['--consumer-probe']);
   const absent = Object.entries(report.structural.surfaces).filter(([, { state }]) => state === 'ABSENT').map(([surface]) => surface);
-  assert.strictEqual(absent.length, 5);
+  assert.strictEqual(absent.length, 4);
   assert.deepStrictEqual(report.consumerProbeSurfaces.filter(({ status }) => status === 'NOT_RUN').map(({ surface }) => surface).sort(), absent.sort());
   assert.deepStrictEqual(fs.readdirSync(setup.log), ['claude']);
 });
@@ -304,7 +304,7 @@ test('testConsumerVerify_StructuralBlocked_SkipsAllCanaries', () => {
   assert.strictEqual(report.structural.verdict, 'BLOCKED');
   assert.strictEqual(report.consumerProbe, 'NOT_RUN');
   assert.ok(report.consumerProbeSurfaces.every(({ status, reasonCode }) => status === 'NOT_RUN' && reasonCode === 'STRUCTURAL_BLOCKED'));
-  assert.strictEqual(report.consumerProbeSurfaces.length, 6);
+  assert.strictEqual(report.consumerProbeSurfaces.length, 5);
   assert.deepStrictEqual(fs.readdirSync(setup.log), []);
 });
 
@@ -333,7 +333,7 @@ test('testConsumerVerify_PassOrNotRunProbe_PreservesStructuralExit', () => {
   const current = fixture({ claude: true });
   fakeHost(current, 'claude');
   for (const [setup, status] of [[absent, 'NOT_RUN'], [current, 'PASS']]) {
-    for (const [flags, exitCode] of [[[], 0], [['--expect-project-surfaces', 'cursor'], 1]]) {
+    for (const [flags, exitCode] of [[[], 0], [['--expect-project-surfaces', 'claude'], 1]]) {
       const baseline = verify(setup, flags, exitCode);
       const report = verify(setup, [...flags, '--consumer-probe'], exitCode);
       assert.strictEqual(baseline.consumerProbe, 'NOT_RUN');

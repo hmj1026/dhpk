@@ -13,17 +13,10 @@ const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { buildPackageFiles } = require('../scripts/build/build');
-const { MANIFEST_PATHS, REGENERATED_RELEASE_DIRS, checkParity } = require('../scripts/lib/release-parity');
+const { MANIFEST_PATHS, REGENERATED_RELEASE_DIRS, checkParity, releaseScope } = require('../scripts/lib/release-parity');
 const { writeVersionManifests } = require('./_lib/release-manifest-fixtures');
 
-function writeAgyInstallDocs(root, version) {
-  fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
-  const line = `bin/dhpk distribution build agy-plugin --version=${version} --json\n`;
-  fs.writeFileSync(path.join(root, 'docs', 'platform-installation.md'), line);
-  fs.writeFileSync(path.join(root, 'docs', 'platform-installation.zh-TW.md'), line);
-}
-
-function mkRepo({ versions, changelogHeading, agyDocVersion = '1.0.0' } = {}) {
+function mkRepo({ versions, changelogHeading } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-release-parity-'));
   const overrides = versions || {};
   const claudeVersion = overrides['.claude-plugin/plugin.json'];
@@ -35,7 +28,6 @@ function mkRepo({ versions, changelogHeading, agyDocVersion = '1.0.0' } = {}) {
     path.join(root, 'CHANGELOG.md'),
     `# Changelog\n\n## [Unreleased]\n\n${changelogHeading !== undefined ? changelogHeading : '## 1.0.0 — 2026-07-27 — Summary'}\n\nNotes.\n`
   );
-  writeAgyInstallDocs(root, agyDocVersion);
   return root;
 }
 
@@ -66,7 +58,6 @@ test('checkParity fails when a tracked Claude package manifest lags the target',
     withRepo({
       versions: { ...allAtVersion('1.2.3'), [rel]: '1.2.2' },
       changelogHeading: '## 1.2.3 — 2026-07-27 — Summary',
-      agyDocVersion: '1.2.3',
     }, (root) => {
       const result = checkParity(root, '1.2.3');
       assert.strictEqual(result.ok, false);
@@ -79,7 +70,6 @@ test('checkParity fails when Portable Core provenance drifts from the target', (
   withRepo({
     versions: allAtVersion('1.2.3'),
     changelogHeading: '## 1.2.3 — 2026-07-27 — Summary',
-    agyDocVersion: '1.2.3',
   }, (root) => {
     const rel = 'dist/plugin/provenance.json';
     const provenance = buildPackageFiles({ version: '1.2.2' }).get('provenance.json');
@@ -94,7 +84,6 @@ test('checkParity ignores leftover manifests from retired Claude profile outputs
   withRepo({
     versions: allAtVersion('1.2.3'),
     changelogHeading: '## 1.2.3 — 2026-07-27 — Summary',
-    agyDocVersion: '1.2.3',
   }, (root) => {
     for (const profile of ['minimal', 'full', 'compat-v1']) {
       const rel = `dist/claude-profiles/${profile}/package/plugin.json`;
@@ -111,7 +100,6 @@ test('checkParity fails when a manifest exists that no generator declares', () =
   withRepo({
     versions: allAtVersion('1.2.3'),
     changelogHeading: '## 1.2.3 — 2026-07-27 — Summary',
-    agyDocVersion: '1.2.3',
   }, (root) => {
     const rel = 'plugins/new-host/plugin.json';
     fs.mkdirSync(path.join(root, path.dirname(rel)), { recursive: true });
@@ -126,9 +114,8 @@ test('checkParity ignores untracked and gitignored provenance files in a Git che
   withRepo({
     versions: allAtVersion('1.2.3'),
     changelogHeading: '## 1.2.3 — 2026-07-27 — Summary',
-    agyDocVersion: '1.2.3',
   }, (root) => {
-    const run = (args) => assert.strictEqual(spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' }).status, 0);
+    const run =(args) => assert.strictEqual(spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' }).status, 0);
     fs.writeFileSync(path.join(root, '.gitignore'), '.codex/artifacts/\n');
     run(['init', '-q']);
     run(['add', '.']);
@@ -146,7 +133,6 @@ test('checkParity fails when the rendered OpenAI manifest version differs from t
   withRepo({
     versions: { ...allAtVersion('1.2.3'), 'package.json': '1.2.2' },
     changelogHeading: '## 1.2.3 — 2026-07-27 — Summary',
-    agyDocVersion: '1.2.3',
   }, (root) => {
     const result = checkParity(root, '1.2.3');
     assert.strictEqual(result.ok, false);
@@ -183,14 +169,14 @@ test('checkParity rejects a non-semver target version', () => {
 });
 
 test('checkParity passes when every manifest and the changelog heading match the target', () => {
-  withRepo({ versions: Object.fromEntries(MANIFEST_PATHS.map((rel) => [rel, '1.2.3'])), changelogHeading: '## 1.2.3 — 2026-07-27 — Summary', agyDocVersion: '1.2.3' }, (root) => {
+  withRepo({ versions: Object.fromEntries(MANIFEST_PATHS.map((rel) => [rel, '1.2.3'])), changelogHeading: '## 1.2.3 — 2026-07-27 — Summary' }, (root) => {
     const result = checkParity(root, '1.2.3');
     assert.strictEqual(result.ok, true, JSON.stringify(result.errors));
   });
 });
 
 test('checkParity fails when the dhpk-stacks package manifest drifts from the target', () => {
-  withRepo({ versions: { ...allAtVersion('1.2.3'), 'dist/claude-marketplace/stacks-package/.claude-plugin/plugin.json': '1.2.2' }, changelogHeading: '## 1.2.3 — 2026-07-27 — Summary', agyDocVersion: '1.2.3' }, (root) => {
+  withRepo({ versions: { ...allAtVersion('1.2.3'), 'dist/claude-marketplace/stacks-package/.claude-plugin/plugin.json': '1.2.2' }, changelogHeading: '## 1.2.3 — 2026-07-27 — Summary' }, (root) => {
     const result = checkParity(root, '1.2.3');
     assert.strictEqual(result.ok, false);
     assert.ok(result.errors.some((e) => e.includes('dist/claude-marketplace/stacks-package/.claude-plugin/plugin.json') && e.includes('1.2.2') && e.includes('1.2.3')));
@@ -198,28 +184,15 @@ test('checkParity fails when the dhpk-stacks package manifest drifts from the ta
 });
 
 test('checkParity reports every Portable Core manifest that drifts from the target, with observed values', () => {
-  withRepo({ versions: { 'dist/plugin/.codex-plugin/plugin.json': '1.2.4' }, changelogHeading: '## 1.2.3 — 2026-07-27 — Summary', agyDocVersion: '1.2.3' }, (root) => {
+  withRepo({ versions: { 'dist/plugin/.codex-plugin/plugin.json': '1.2.4' }, changelogHeading: '## 1.2.3 — 2026-07-27 — Summary' }, (root) => {
     const result = checkParity(root, '1.2.3');
     assert.strictEqual(result.ok, false);
     assert.ok(result.errors.some((e) => e.includes('dist/plugin/.codex-plugin/plugin.json') && e.includes('1.2.4') && e.includes('1.2.3')));
   });
 });
 
-test('checkParity fails when the bilingual AGY generator pin lags the target', () => {
-  withRepo({
-    versions: allAtVersion('1.2.3'),
-    changelogHeading: '## 1.2.3 — 2026-07-27 — Summary',
-    agyDocVersion: '1.2.2',
-  }, (root) => {
-    const result = checkParity(root, '1.2.3');
-    assert.strictEqual(result.ok, false);
-    assert.ok(result.errors.some((e) => e.includes('docs/platform-installation.md') && e.includes('1.2.2') && e.includes('1.2.3')));
-    assert.ok(result.errors.some((e) => e.includes('docs/platform-installation.zh-TW.md')));
-  });
-});
-
 test('checkParity fails when the changelog heading for the target version is missing', () => {
-  withRepo({ changelogHeading: '## 0.9.0 — 2026-01-01 — Old', agyDocVersion: '1.2.3' }, (root) => {
+  withRepo({ changelogHeading: '## 0.9.0 — 2026-01-01 — Old' }, (root) => {
     const result = checkParity(root, '1.2.3');
     assert.strictEqual(result.ok, false);
     assert.ok(result.errors.some((e) => /changelog/i.test(e) && /heading/i.test(e)));
@@ -247,10 +220,6 @@ test('checkParity fails when the changelog heading for the target version is mis
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-verify-parity-'));
       writeVersionManifests(root, version);
       fs.writeFileSync(path.join(root, 'CHANGELOG.md'), `# Changelog\n\n## [Unreleased]\n\n## ${version} — 2026-07-27 — Summary\n\nNotes.\n`);
-      fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
-      const agyPin = `bin/dhpk distribution build agy-plugin --version=${version} --json\n`;
-      fs.writeFileSync(path.join(root, 'docs', 'platform-installation.md'), agyPin);
-      fs.writeFileSync(path.join(root, 'docs', 'platform-installation.zh-TW.md'), agyPin);
       return root;
     }
 
@@ -287,22 +256,12 @@ test('checkParity fails when the changelog heading for the target version is mis
         fs.rmSync(repo, { recursive: true, force: true });
       }
     });
-
-    test('fails when the bilingual AGY generator pin lags the tag version', () => {
-      const repo = mkRepo('1.2.3');
-      try {
-        fs.writeFileSync(
-          path.join(repo, 'docs', 'platform-installation.md'),
-          'bin/dhpk distribution build agy-plugin --version=1.2.2 --json\n',
-        );
-        const res = spawnSync('node', [CLI, '--repo-root', repo, '--version', '1.2.3'], { encoding: 'utf8' });
-        assert.notStrictEqual(res.status, 0);
-        assert.match(res.stderr, /docs\/platform-installation\.md/);
-      } finally {
-        fs.rmSync(repo, { recursive: true, force: true });
-      }
-    });
   }
+
+test('the release scope holds no installation guide, because no release rewrites one', () => {
+  const guides = releaseScope().filter((entry) => entry.path.startsWith('docs/platform-installation'));
+  assert.deepStrictEqual(guides, []);
+});
 
 // A generated package left out of REGENERATED_RELEASE_DIRS keeps its old
 // version and provenance after `prepare-release write`, and release-runner

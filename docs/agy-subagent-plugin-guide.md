@@ -18,39 +18,21 @@ Consumer installation 及其子目錄都不是合法的 adapter target。
 
 ## 建立、驗證與安裝
 
-先建立並驗證同一份 staging package：
+dhpk 不再發布獨立的 AGY 套件，`bin/dhpk distribution agy-plugin` 以結束狀態 64 拒絕。
+AGY 使用已提交的 `dist/plugin/`。在 checkout 中建立並檢查它：
 
 ```bash
-bin/dhpk distribution agy-plugin generate \
-  --output /tmp/dhpk-agy-staging \
-  --version=<version> --json
-bin/dhpk distribution agy-plugin validate \
-  --output /tmp/dhpk-agy-staging --json
+npm run build
+npm run build -- --check
 ```
 
-若需要單獨重跑 transform，使用上述 owner-controlled staging root：
-
-```bash
-node scripts/agy-adapt-agents.js --staging-root /tmp/dhpk-agy-staging
-```
-
-安裝使用已驗證的同一份 staging package，保留 provenance、collision 與
-rollback ownership：
-
-```bash
-node scripts/ci/install-agy-plugin.js install \
-  --source /tmp/dhpk-agy-staging --json
-```
+自訂的 AGY installer 已移除。安裝請使用
+[native AGY 途徑](platform-installation.zh-TW.md#native-agy)。
 
 Canonical target 為 `~/.gemini/config/plugins/dhpk/`（AGY 1.5.32 實測會載入 skills）。
-Legacy candidate `~/.gemini/antigravity-cli/plugins/dhpk/`（AGY 1.4.12 實測）僅供唯讀診斷及明確 migration。
-`plan`／`status` 偵測既有 receipt，不修改 installation。
-搬移前先確認只有一個 receipt-owned legacy target：
-
-```bash
-node scripts/ci/install-agy-plugin.js migrate \
-  --source /tmp/dhpk-agy-staging --json
-```
+Legacy candidate `~/.gemini/antigravity-cli/plugins/dhpk/`（AGY 1.4.12 實測）僅供唯讀診斷。
+`dhpk-install agy-plugin status` 偵測既有 receipt，不修改 installation。
+舊的自訂安裝見[最後可解除安裝的版本](platform-installation.zh-TW.md#last-release-with-uninstall)。
 
 ## Discovery 與 runtime 驗證
 

@@ -73,13 +73,10 @@ present. Real installation requires Python 3 for the writer's file-descriptor
 based physical writes and stops before target mutation with exit 2 when it is
 unavailable; `--dry-run` remains available without Python 3.
 
-To migrate a receipt-owned installation, use the separate receipt-aware Codex
-route, `scripts/hooks/install-codex-skills.sh`, rather than the no-receipt setup
-copy above. That route permits migration only of unchanged managed entries.
-Edited or unowned entries and third-party name collisions are preserved and
-reported. Resolve the reported conflict before retrying. Rollback uses the
-previous release and the same receipt-aware route, not manual directory
-replacement.
+A receipt-owned Codex project sync installation is not migrated. Do not
+overwrite it with the no-receipt setup copy above. Remove it with
+[the last release with the uninstall](platform-installation.md#last-release-with-uninstall),
+then use the [native route](platform-installation.md#native-codex).
 
 ## Self-contained Skill directories
 

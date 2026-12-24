@@ -1,8 +1,6 @@
 'use strict';
 
 // User-local, append-only, de-identified Install History JSONL persistence.
-// Kept as a small standalone relative module so codex-cli.js stays within the
-// installer-modules closure (relative .js + node: built-ins only, <= 256 KB).
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -257,30 +255,6 @@ function readPackageSourceVersion(rootDir) {
   return null;
 }
 
-function readHostReceiptSummary(projectRoot, destRel) {
-  if (typeof projectRoot !== 'string' || !projectRoot || typeof destRel !== 'string' || !destRel) {
-    return { version: null, state: 'absent' };
-  }
-  const receiptPath = path.join(projectRoot, destRel, '.dhpk-installed.json');
-  try {
-    const stat = fs.lstatSync(receiptPath);
-    if (stat.isSymbolicLink() || !stat.isFile()) return { version: null, state: 'invalid' };
-    const doc = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return { version: null, state: 'invalid' };
-    const version = typeof doc.plugin_version === 'string' && doc.plugin_version.trim()
-      ? doc.plugin_version.trim()
-      : null;
-    if (doc.fingerprint_algorithm !== 'tree-merkle-v1') return { version, state: 'blocked' };
-    const state = typeof doc.state === 'string' && doc.state.trim()
-      ? doc.state.trim()
-      : (version ? 'present' : 'absent');
-    return { version, state };
-  } catch (error) {
-    if (error && error.code === 'ENOENT') return { version: null, state: 'absent' };
-    return { version: null, state: 'invalid' };
-  }
-}
-
 if (require.main === module) {
   try {
     const input = JSON.parse(fs.readFileSync(0, 'utf8'));
@@ -305,5 +279,4 @@ module.exports = {
   buildHistoryRecord,
   appendInstallHistory,
   readPackageSourceVersion,
-  readHostReceiptSummary,
 };

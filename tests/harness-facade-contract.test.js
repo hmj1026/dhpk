@@ -92,20 +92,11 @@ test('CLI exposes the harness help contract', () => {
 
   const REQUIRED = [
     'claude-core',
-    'codex-sync',
     'codex-native',
-    'cursor-sync',
-    'cursor-plugin',
-    'agent-plugin',
-    'agy-plugin',
   ];
   const REQUIRED_RUNTIME = [
     'claude-core',
-    'codex-sync',
     'codex-native',
-    'cursor-plugin',
-    'agent-plugin',
-    'agy-plugin',
   ];
 
   function all(status = 'PASS') {
@@ -166,7 +157,7 @@ test('CLI exposes the harness help contract', () => {
   test('current PASS acceptance exits 1 when the effective public outcome is PUBLISHED_PENDING', () => {
     const receiptRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-current-pending-receipt-'));
     const execution = {
-      ...currentConsumerExecution('codex-sync', 'PASS', 'PASS'),
+      ...currentConsumerExecution('codex-native', 'PASS', 'PASS'),
       outcome: 'PUBLISHED_PENDING',
       transportStatus: 'PASS',
     };
@@ -191,7 +182,7 @@ test('CLI exposes the harness help contract', () => {
     }
   });
 
-  test('full-release aggregation requires exactly the seven canonical surfaces', () => {
+  test('full-release aggregation requires exactly the two canonical surfaces', () => {
     assert.deepStrictEqual(harnessResult.REQUIRED_SURFACES, REQUIRED);
     const result = harnessResult.aggregateRequiredSurfaces({
       requiredSurfaces: REQUIRED,
@@ -205,7 +196,7 @@ test('CLI exposes the harness help contract', () => {
   test('unavailable and failed surfaces remain non-complete', () => {
     const pending = harnessResult.aggregateRequiredSurfaces({
       requiredSurfaces: REQUIRED,
-      surfaceResults: all().map((entry) => entry.surface === 'cursor-plugin'
+      surfaceResults: all().map((entry) => entry.surface === 'codex-native'
         ? { ...entry, status: 'UNAVAILABLE' }
         : entry),
       fullRelease: true,
@@ -214,38 +205,12 @@ test('CLI exposes the harness help contract', () => {
 
     const unhealthy = harnessResult.aggregateRequiredSurfaces({
       requiredSurfaces: REQUIRED,
-      surfaceResults: all().map((entry) => entry.surface === 'agy-plugin'
+      surfaceResults: all().map((entry) => entry.surface === 'claude-core'
         ? { ...entry, status: 'FAIL' }
         : entry),
       fullRelease: true,
     });
     assert.strictEqual(unhealthy.outcome, 'PUBLISHED_UNHEALTHY');
-  });
-
-  test('full release ignores cursor-sync NOT_RUN for COMPLETE but retains its identity row', () => {
-    const result = harnessResult.aggregateRequiredSurfaces({
-      requiredSurfaces: REQUIRED,
-      requiredRuntimeSurfaces: REQUIRED_RUNTIME,
-      surfaceResults: all().map((entry) => entry.surface === 'cursor-sync'
-        ? { ...entry, status: 'NOT_RUN' }
-        : entry),
-      fullRelease: true,
-    });
-    assert.strictEqual(result.outcome, 'COMPLETE');
-    assert.deepStrictEqual(result.requiredRuntimeSurfaces, REQUIRED_RUNTIME);
-    assert.deepStrictEqual(result.surfaceResults.map((entry) => entry.surface), REQUIRED);
-  });
-
-  test('full release keeps cursor-sync FAIL unhealthy even outside the runtime list', () => {
-    const result = harnessResult.aggregateRequiredSurfaces({
-      requiredSurfaces: REQUIRED,
-      requiredRuntimeSurfaces: REQUIRED_RUNTIME,
-      surfaceResults: all().map((entry) => entry.surface === 'cursor-sync'
-        ? { ...entry, status: 'FAIL' }
-        : entry),
-      fullRelease: true,
-    });
-    assert.strictEqual(result.outcome, 'PUBLISHED_UNHEALTHY');
   });
 
   test('full-release aggregation rejects a non-canonical required runtime subset', () => {
@@ -262,10 +227,10 @@ test('CLI exposes the harness help contract', () => {
     const result = harness.runReleaseProbes('/tmp/dhpk-release-fixture', REQUIRED, (root, parsed) => {
       calls.push({ root, surface: parsed.surface });
       return {
-        outcome: parsed.surface === 'cursor-plugin' ? 'UNAVAILABLE' : 'PASS',
+        outcome: parsed.surface === 'codex-native' ? 'UNAVAILABLE' : 'PASS',
         surfaceResults: [{
           surface: parsed.surface,
-          status: parsed.surface === 'cursor-plugin' ? 'UNAVAILABLE' : 'PASS',
+          status: parsed.surface === 'codex-native' ? 'UNAVAILABLE' : 'PASS',
           stage: 'CONSUMER',
           producer: 'fixture-probe',
         }],
@@ -299,17 +264,17 @@ test('CLI exposes the harness help contract', () => {
   });
 
   test('release aggregation retains each required installation failure and its raw observation', () => {
-    const passing = Object.fromEntries(REQUIRED.filter((surface) => surface !== 'agy-plugin').map((surface) => [
+    const passing = Object.fromEntries(REQUIRED.filter((surface) => surface !== 'claude-core').map((surface) => [
       surface,
       currentConsumerExecution(surface, 'PASS', 'PASS'),
     ]));
     const executions = {
       ...passing,
-      'agy-plugin': currentConsumerExecution('agy-plugin', 'FAIL', 'FAIL'),
+      'claude-core': currentConsumerExecution('claude-core', 'FAIL', 'FAIL'),
     };
     const result = harness.runReleaseProbes('/tmp/dhpk-current-consumer-fixture', REQUIRED, (_root, parsed) => executions[parsed.surface]);
-    const failedCheck = result.acceptance.requiredChecks.find((check) => check.id === 'install.agy-plugin');
-    const failedObservation = result.surfaceResults.find((entry) => entry.surface === 'agy-plugin');
+    const failedCheck = result.acceptance.requiredChecks.find((check) => check.id === 'install.claude-core');
+    const failedObservation = result.surfaceResults.find((entry) => entry.surface === 'claude-core');
 
     assert.strictEqual(result.acceptance.verdict, 'FAIL');
     assert.strictEqual(result.outcome, 'PUBLISHED_UNHEALTHY');
@@ -320,17 +285,17 @@ test('CLI exposes the harness help contract', () => {
   });
 
   test('release aggregation blocks unavailable required installation evidence and preserves raw status', () => {
-    const passing = Object.fromEntries(REQUIRED.filter((surface) => surface !== 'cursor-plugin').map((surface) => [
+    const passing = Object.fromEntries(REQUIRED.filter((surface) => surface !== 'codex-native').map((surface) => [
       surface,
       currentConsumerExecution(surface, 'PASS', 'PASS'),
     ]));
     const executions = {
       ...passing,
-      'cursor-plugin': currentConsumerExecution('cursor-plugin', 'BLOCKED', 'UNAVAILABLE'),
+      'codex-native': currentConsumerExecution('codex-native', 'BLOCKED', 'UNAVAILABLE'),
     };
     const result = harness.runReleaseProbes('/tmp/dhpk-current-consumer-fixture', REQUIRED, (_root, parsed) => executions[parsed.surface]);
-    const unavailableCheck = result.acceptance.requiredChecks.find((check) => check.id === 'install.cursor-plugin');
-    const unavailableObservation = result.surfaceResults.find((entry) => entry.surface === 'cursor-plugin');
+    const unavailableCheck = result.acceptance.requiredChecks.find((check) => check.id === 'install.codex-native');
+    const unavailableObservation = result.surfaceResults.find((entry) => entry.surface === 'codex-native');
 
     assert.strictEqual(result.acceptance.verdict, 'BLOCKED');
     assert.strictEqual(result.outcome, 'BLOCKED');
@@ -345,8 +310,8 @@ test('CLI exposes the harness help contract', () => {
       surface,
       currentConsumerExecution(surface, 'PASS', 'PASS'),
     ]));
-    executions['agy-plugin'] = {
-      ...executions['agy-plugin'],
+    executions['codex-native'] = {
+      ...executions['codex-native'],
       transportStatus: 'FAIL',
       diagnostics: ['worker transport failed after emitting evidence'],
     };
@@ -355,7 +320,7 @@ test('CLI exposes the harness help contract', () => {
       REQUIRED,
       (_root, parsed) => executions[parsed.surface],
     );
-    const transported = result.surfaceResults.find((entry) => entry.surface === 'agy-plugin');
+    const transported = result.surfaceResults.find((entry) => entry.surface === 'codex-native');
 
     assert.strictEqual(result.acceptance.verdict, 'PASS');
     assert.notStrictEqual(result.outcome, 'COMPLETE');
@@ -365,12 +330,12 @@ test('CLI exposes the harness help contract', () => {
     assert.match(result.diagnostics.join('\n'), /transport failed after emitting evidence/i);
   });
 
-  test('release execution aggregates the explicit runtime list separately from identity rows', () => {
+  test('release execution aggregates the explicit runtime list beside identity rows', () => {
     const result = harness.runReleaseProbes('/tmp/dhpk-release-fixture', REQUIRED, REQUIRED_RUNTIME, (root, parsed) => ({
-      outcome: parsed.surface === 'cursor-sync' ? 'NOT_RUN' : 'PASS',
+      outcome: 'PASS',
       surfaceResults: [{
         surface: parsed.surface,
-        status: parsed.surface === 'cursor-sync' ? 'NOT_RUN' : 'PASS',
+        status: 'PASS',
         stage: 'CONSUMER',
         producer: 'fixture-probe',
       }],
@@ -380,7 +345,8 @@ test('CLI exposes the harness help contract', () => {
     assert.deepStrictEqual(result.surfaceResults.map((entry) => entry.surface), REQUIRED);
   });
 
-  test('release execution carries the trusted artifact binding onto matching package rows', () => {
+  // The manifest binds committed packages, not surfaces: rows carry no binding.
+  test('release execution keeps the manifest fingerprint and binds no artifact to a surface row', () => {
     const result = harness.runReleaseProbes('/tmp/dhpk-release-fixture', REQUIRED, REQUIRED_RUNTIME, (root, parsed) => ({
       outcome: 'PASS',
       surfaceResults: [{
@@ -392,11 +358,10 @@ test('CLI exposes the harness help contract', () => {
     }), {
       artifactManifest: {
         manifestFingerprint: 'sha256:' + 'a'.repeat(64),
-        packages: [{ surface: 'codex-native', bindingFingerprint: 'sha256:' + 'b'.repeat(64) }],
+        packages: [{ surface: 'codex-native', packageRoot: 'dist/plugin', bindingFingerprint: 'sha256:' + 'b'.repeat(64) }],
       },
     });
-    const native = result.surfaceResults.find((entry) => entry.surface === 'codex-native');
-    assert.strictEqual(native.artifactBinding.bindingFingerprint, 'sha256:' + 'b'.repeat(64));
+    assert.ok(result.surfaceResults.every((entry) => !('artifactBinding' in entry)), JSON.stringify(result.surfaceResults));
     assert.strictEqual(result.artifactManifestFingerprint, 'sha256:' + 'a'.repeat(64));
   });
 
@@ -462,21 +427,21 @@ test('CLI exposes the harness help contract', () => {
     const result = harness.runReleaseProbes('/tmp/dhpk-release-fixture', REQUIRED, (root, parsed) => ({
       surfaceResults: [{
         surface: parsed.surface,
-        status: parsed.surface === 'cursor-plugin' ? 'UNKNOWN' : 'PASS',
+        status: parsed.surface === 'codex-native' ? 'UNKNOWN' : 'PASS',
         stage: 'CONSUMER',
         producer: 'fixture-probe',
       }],
     }));
 
     assert.strictEqual(result.outcome, 'PUBLISHED_UNHEALTHY');
-    const malformed = result.surfaceResults.find((entry) => entry.surface === 'cursor-plugin');
+    const malformed = result.surfaceResults.find((entry) => entry.surface === 'codex-native');
     assert.strictEqual(malformed.status, 'FAIL');
     assert.match(malformed.reasons.join('\n'), /invalid status/i);
   });
 
   test('release execution rejects foreign rows and conflicting producer outcomes', () => {
     const result = harness.runReleaseProbes('/tmp/dhpk-release-fixture', REQUIRED, (root, parsed) => {
-      if (parsed.surface !== 'cursor-plugin') {
+      if (parsed.surface !== 'codex-native') {
         return {
           outcome: 'PASS',
           surfaceResults: [{
@@ -490,14 +455,14 @@ test('CLI exposes the harness help contract', () => {
       return {
         outcome: 'FAIL',
         surfaceResults: [
-          { surface: 'cursor-plugin', status: 'PASS', stage: 'CONSUMER', producer: 'fixture-probe' },
-          { surface: 'agent-plugin', status: 'FAIL', stage: 'CONSUMER', producer: 'fixture-probe' },
+          { surface: 'codex-native', status: 'PASS', stage: 'CONSUMER', producer: 'fixture-probe' },
+          { surface: 'claude-core', status: 'FAIL', stage: 'CONSUMER', producer: 'fixture-probe' },
         ],
       };
     });
 
     assert.strictEqual(result.outcome, 'PUBLISHED_UNHEALTHY');
-    const malformed = result.surfaceResults.find((entry) => entry.surface === 'cursor-plugin');
+    const malformed = result.surfaceResults.find((entry) => entry.surface === 'codex-native');
     assert.strictEqual(malformed.status, 'FAIL');
     assert.match(malformed.reasons.join('\n'), /exactly one|foreign|result/i);
   });
@@ -513,7 +478,7 @@ test('CLI exposes the harness help contract', () => {
     }));
 
     assert.strictEqual(result.outcome, 'PUBLISHED_UNHEALTHY');
-    const malformed = result.surfaceResults.find((entry) => entry.surface === 'cursor-plugin');
+    const malformed = result.surfaceResults.find((entry) => entry.surface === 'codex-native');
     assert.strictEqual(malformed.status, 'FAIL');
     assert.match(malformed.reasons.join('\n'), /outcome/i);
   });
@@ -530,7 +495,7 @@ test('CLI exposes the harness help contract', () => {
     }));
 
     assert.strictEqual(result.outcome, 'PUBLISHED_UNHEALTHY');
-    const malformed = result.surfaceResults.find((entry) => entry.surface === 'cursor-plugin');
+    const malformed = result.surfaceResults.find((entry) => entry.surface === 'codex-native');
     assert.strictEqual(malformed.status, 'FAIL');
     assert.match(malformed.reasons.join('\n'), /disagrees|outcome/i);
   });
@@ -563,10 +528,7 @@ test('CLI exposes the harness help contract', () => {
   const { REQUIRED_SURFACES } = require('../scripts/lib/harness-surfaces');
 
   test('full-release surface identity has one canonical ordered list', () => {
-    assert.deepStrictEqual(REQUIRED_SURFACES, [
-      'claude-core', 'codex-sync', 'codex-native', 'cursor-sync',
-      'cursor-plugin', 'agent-plugin', 'agy-plugin',
-    ]);
+    assert.deepStrictEqual(REQUIRED_SURFACES, ['claude-core', 'codex-native']);
     assert.strictEqual(Object.isFrozen(REQUIRED_SURFACES), true);
   });
 }
@@ -653,7 +615,7 @@ test('CLI exposes the harness help contract', () => {
     assert.match(validate, /name: Download full test timing evidence[\s\S]*if: needs\.plan\.outputs\.mode == 'full'[\s\S]*pattern: dhpk-test-timing-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-shard-\*/);
     assert.doesNotMatch(workflow, /selected|generatedChecks|packageSurfaces/);
     assert.doesNotMatch(workflow, /claude-profile:|gen-claude-profile-bundles/);
-    for (const script of ['check-installer-modules', 'gen-claude-manifest', 'gen-claude-marketplace-package']) {
+    for (const script of ['gen-claude-manifest', 'gen-claude-marketplace-package']) {
       const step = new RegExp('      - name: [^\\n]*\\n(?!        if:)        run: node scripts/ci/' + script + '\\.js --check\\n');
       assert.match(workflow, step, script + ' --check must run in every CI mode (no if: gate)');
     }

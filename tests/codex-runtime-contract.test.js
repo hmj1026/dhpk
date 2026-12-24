@@ -1,7 +1,6 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-require('./_lib/ungated-installer');
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -90,22 +89,15 @@ function appendDeveloperInstructions(file, text) {
   fs.writeFileSync(file, `${source.slice(0, closing)}\n${text.trim()}\n${source.slice(closing)}`);
 }
 
+// The layout of a consumer projection: the committed roles and their assets
+// under `.codex/`.
 function installConsumerProjection(root) {
-  fs.mkdirSync(path.join(root, '.git'));
-  const installed = spawnSync('bash', [path.join(ROOT, 'scripts', 'hooks', 'install-codex-skills.sh'), '--copy', '--force'], {
-    cwd: root,
-    env: consumerInstallEnv(),
-    encoding: 'utf8',
-  });
-  assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
-}
-
-function consumerInstallEnv() {
-  return {
-    ...process.env,
-    PATH: `${CODEX_STUB_BIN}:${process.env.PATH || ''}`,
-    CLAUDE_PLUGIN_ROOT: ROOT,
-  };
+  fs.cpSync(path.join(ROOT, 'codex', 'agents'), path.join(root, '.codex', 'agents'), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'codex', 'supporting'), path.join(root, '.codex', 'dhpk'), { recursive: true });
+  const { supporting_assets: assets } = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
+  fs.writeFileSync(path.join(root, '.codex', '.dhpk-installed.json'), JSON.stringify({
+    managed_entries: { supporting_assets: Object.fromEntries(assets.map((asset) => [asset.destination, {}])) },
+  }));
 }
 
 function assertNeighborError(errors, { source, token, state }) {
@@ -307,17 +299,7 @@ test('the Codex runtime validator catches stale labels, unavailable handoffs, an
 test('clean consumer projection resolves every generated role reference', () => {
   const root = tmpRoot('codex-reference-consumer');
   try {
-    fs.mkdirSync(path.join(root, '.git'));
-    const installed = spawnSync('bash', [path.join(ROOT, 'scripts', 'hooks', 'install-codex-skills.sh'), '--copy', '--force'], {
-      cwd: root,
-      env: consumerInstallEnv(),
-      encoding: 'utf8',
-    });
-    assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
-    for (const role of ['ui-verifier', 'docs-writer', 'scoped-worker']) {
-      assert.ok(fs.statSync(path.join(root, '.codex', 'agents', `${role}.toml`)).isFile(), `${role} must materialize as a physical role`);
-    }
-    assert.strictEqual(fs.existsSync(path.join(root, '.codex', 'agent-sources')), false, 'authoring sources must not be installed');
+    installConsumerProjection(root);
     const errors = collectCodexProjectionReferenceErrors(root, ROOT);
     assert.deepStrictEqual(errors, [], errors.join('\n'));
   } finally {
@@ -328,13 +310,7 @@ test('clean consumer projection resolves every generated role reference', () => 
 test('clean consumer projection reports a missing supporting asset', () => {
   const root = tmpRoot('codex-reference-consumer-red');
   try {
-    fs.mkdirSync(path.join(root, '.git'));
-    const installed = spawnSync('bash', [path.join(ROOT, 'scripts', 'hooks', 'install-codex-skills.sh'), '--copy', '--force'], {
-      cwd: root,
-      env: consumerInstallEnv(),
-      encoding: 'utf8',
-    });
-    assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+    installConsumerProjection(root);
     fs.rmSync(path.join(root, '.codex', 'dhpk', 'contracts', 'artifact-contract.md'));
     const errors = collectCodexProjectionReferenceErrors(root, ROOT);
     assert.ok(errors.some((error) => error.includes('artifact-contract.md')), errors.join('\n'));
@@ -346,13 +322,7 @@ test('clean consumer projection reports a missing supporting asset', () => {
 test('clean consumer projection reports a missing dynamic stack trap sheet', () => {
   const root = tmpRoot('codex-reference-consumer-dynamic-red');
   try {
-    fs.mkdirSync(path.join(root, '.git'));
-    const installed = spawnSync('bash', [path.join(ROOT, 'scripts', 'hooks', 'install-codex-skills.sh'), '--copy', '--force'], {
-      cwd: root,
-      env: consumerInstallEnv(),
-      encoding: 'utf8',
-    });
-    assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+    installConsumerProjection(root);
     fs.rmSync(path.join(root, '.codex', 'dhpk', 'agent-traps', 'code-reviewer', 'php.md'));
     const errors = collectCodexProjectionReferenceErrors(root, ROOT);
     assert.ok(errors.some((error) => error.includes('code-reviewer/php.md')), errors.join('\n'));
@@ -364,13 +334,7 @@ test('clean consumer projection reports a missing dynamic stack trap sheet', () 
 test('clean consumer projection reports unreachable references inside supporting assets', () => {
   const root = tmpRoot('codex-reference-supporting-red');
   try {
-    fs.mkdirSync(path.join(root, '.git'));
-    const installed = spawnSync('bash', [path.join(ROOT, 'scripts', 'hooks', 'install-codex-skills.sh'), '--copy', '--force'], {
-      cwd: root,
-      env: consumerInstallEnv(),
-      encoding: 'utf8',
-    });
-    assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+    installConsumerProjection(root);
     const target = path.join(root, '.codex', 'dhpk', 'agent-traps', 'architect', 'yii.md');
     fs.appendFileSync(target, '\nSee `.claude/rules/php/coding-style.md` and `skills/dhpk-php-runtime-router/reference.md`.\n');
     const errors = collectCodexProjectionReferenceErrors(root, ROOT);

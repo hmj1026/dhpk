@@ -65,11 +65,9 @@ preflight 以 exit 3 停止，即使帶有 `--force` 也一樣。實際安裝需
 來執行 writer 以 file descriptor 為基礎的實體寫入；不可用時會在目標變更前以
 exit 2 停止，`--dry-run` 則不需要 Python 3。
 
-若要遷移有收據管理的安裝，請使用獨立的 receipt-aware Codex 流程
-`scripts/hooks/install-codex-skills.sh`，不要把上面的無收據 setup copy 當成
-遷移流程。該流程只允許遷移未被修改的受管理項目；已修改、未受管理或第三方
-同名項目均保留並回報衝突。先處理衝突再重試。回退使用上一版本與相同的
-receipt-aware 流程，不手動覆蓋整個目錄。
+有收據管理的 Codex project sync 安裝不做遷移。不要用上面的無收據 setup copy 覆蓋它。
+請以[最後可解除安裝的版本](platform-installation.zh-TW.md#last-release-with-uninstall)移除，
+再使用 [native 途徑](platform-installation.zh-TW.md#native-codex)。
 
 ## 自足的 Skill 目錄
 

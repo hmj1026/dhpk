@@ -115,28 +115,6 @@
       "reason": "asserts the reported durationMs stays under 5000 and 10000 ms bounds; replace with an injected clock; #2107"
     }
   },
-  "install-codex-native-duplicate-remediation.test.js": {
-    "live-markdown-read": {
-      "count": 2,
-      "reason": "reads shipped docs/platform-installation.md and its zh-TW twin to assert remediation wording; to be replaced by a structural check; #2107"
-    }
-  },
-  "install-codex-skills.test.js": {
-    "fixed-wait": {
-      "count": 1,
-      "reason": "spawnSync('sleep', ['1.5']) wait in the test process before asserting a timed-out provider query killed its background process; replace with a process-exit or completion signal; #2136"
-    },
-    "wall-clock-bound": {
-      "count": 4,
-      "reason": "asserts query timeouts, overrides and output caps finish before 15000, 5000, 3800 and 2000 ms against slow stubs; replace with an injected timeout; #2107"
-    }
-  },
-  "install-lock-bounded-wait.test.js": {
-    "fixed-wait": {
-      "count": 1,
-      "reason": "fixed 1500 ms wait in the test before asserting both runs still wait on a live lock holder; replace with a signal that both are blocked; #2107"
-    }
-  },
   "library-doc-family-contract.test.js": {
     "live-markdown-read": {
       "count": 2,
@@ -159,12 +137,6 @@
     "live-markdown-read": {
       "count": 2,
       "reason": "reads shipped skill SKILL.md files and skills/lesson-learn/references/manual-procedure.md to check drift against wording; to be replaced by a structural check; #2107"
-    }
-  },
-  "on-demand-packages.test.js": {
-    "fixed-wait": {
-      "count": 3,
-      "reason": "child scripts that hold the surface lock for 20 to 60 ms or poll with Atomics.wait 10 ms so lock ordering is exercised; no wait in the test process; #2107"
     }
   },
   "parallel-consumer-probes.test.js": {

@@ -24,6 +24,8 @@ if [ "$1" = "-e" ]; then exec "$REAL_NODE" "$@"; fi
 script="$(basename "$1")"; shift
 arg() { while [ "$#" -gt 0 ]; do if [ "$1" = "$KEY" ]; then printf '%s' "$2"; return; fi; shift; done; }
 case "$script" in
+  native-route-gate.js) [ "$FAIL_ROUTE" = "1" ] && exit 1 ;;
+  build.js) [ "$FAIL_BUILD" = "1" ] && exit 1 ;;
   release-artifact-manifest.js) KEY=--output; echo '{}' > "$(arg "$@")" ;;
   release-publication-bundle.js)
     KEY=--notes-file; notes="$(arg "$@")"
@@ -60,10 +62,6 @@ function makeFixture({ preflightOutcome = 'PASS', preflightExit = 0 } = {}) {
   fs.writeFileSync(path.join(repo, 'bin', 'dhpk'), `#!/usr/bin/env bash
 printf 'dhpk %s\\n' "$*" >> "$CALL_LOG"
 if [ "$1" = "harness" ]; then echo '{"outcome":"${preflightOutcome}"}'; exit ${preflightExit}; fi
-if [ "$1" = "distribution" ] && [ "$2" = "build" ]; then
-  archive="$CALL_LOG.$3.tar.gz"; echo archive > "$archive"
-  printf '{"archive":"%s"}\\n' "$archive"; exit 0
-fi
 echo '{}'
 `, { mode: 0o755 });
   fs.writeFileSync(path.join(stubs, 'node'), NODE_STUB, { mode: 0o755 });
@@ -117,12 +115,8 @@ test('dry-run verifies the publication bundle with a verifier copied outside the
   assert.match(verifyCall, /--expected-tag v1\.2\.3 .*--expected-version 1\.2\.3/);
   assert.strictEqual(stages[stages.length - 1], 'standalone-verify');
   assert.ok(!stages.includes('provenance'), 'dry-run has no tag to prove');
-  assert.ok(stages.indexOf('host-packages') > stages.indexOf('packages') && stages.indexOf('host-packages') < stages.indexOf('manifest'),
-    `host-packages must build between packages and manifest: ${stages.join(',')}`);
-  for (const surface of ['agent-plugin', 'cursor-plugin', 'agy-plugin']) {
-    assert.match(calls, new RegExp(`dhpk distribution build ${surface} --version 1\\.2\\.3 --json`));
-  }
-  assert.strictEqual(fs.readdirSync(path.join(out, 'host-packages')).length, 3, 'one archive per on-demand surface');
+  assert.match(calls, /node scripts\/release\/native-route-gate\.js\nnode scripts\/build\/build\.js --check\nnode scripts\/release\/release-artifact-manifest\.js/);
+  assert.ok(!calls.includes('dhpk distribution'), `no package is built for a release: ${calls}`);
   for (const name of ['dhpk-release-notes.txt', 'dhpk-release-artifact-manifest.json', 'dhpk-release-publication-bundle.json', 'dhpk-release-publication-notes-digest.json']) {
     assert.ok(fs.existsSync(path.join(out, name)), `missing ${name}`);
   }
@@ -138,6 +132,15 @@ test('dry-run fails when the standalone publication verifier rejects the bundle'
   assert.notStrictEqual(res.status, 0);
   assert.strictEqual(stages[stages.length - 1], 'standalone-verify');
   assert.match(res.stderr, /stage standalone-verify failed/);
+}));
+
+test('a failing native route gate or package build check stops before the manifest', () => withFixture({}, (fixture) => {
+  for (const failure of ['FAIL_ROUTE', 'FAIL_BUILD']) {
+    const { res, stages, calls } = runVerify(fixture, ['--mode', 'dry-run', '--out-dir', path.join(fixture.tmp, 'out')], { [failure]: '1' });
+    assert.notStrictEqual(res.status, 0, failure);
+    assert.strictEqual(stages[stages.length - 1], 'native-routes', failure);
+    assert.ok(!calls.includes('release-artifact-manifest.js'), calls);
+  }
 }));
 
 test('dry-run leaves nothing in TMPDIR after success or a rejected standalone verification (#1323)', () => withFixture({}, (fixture) => {
@@ -174,7 +177,7 @@ test('the two modes run the same stages apart from tag provenance and the standa
     tagRun.stages.filter((name) => name !== 'provenance'),
     dryRun.stages.filter((name) => name !== 'standalone-verify'),
   );
-  assert.deepStrictEqual(dryRun.stages, ['parity', 'preflight', 'packages', 'host-packages', 'manifest', 'notes', 'bundle', 'verifier-digest', 'standalone-verify']);
+  assert.deepStrictEqual(dryRun.stages, ['parity', 'preflight', 'packages', 'native-routes', 'manifest','notes', 'bundle', 'verifier-digest', 'standalone-verify']);
 }));
 
 test('tag mode rejects a tag that is not vX.Y.Z before any stage runs', () => withFixture({}, (fixture) => {

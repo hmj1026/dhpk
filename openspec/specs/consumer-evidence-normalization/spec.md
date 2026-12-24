@@ -205,7 +205,7 @@ evidence as native proof.
 - **WHEN** a normalized native requirement has a complete identity, typed
   proof, and valid reuse origin
 - **THEN** serialization and subsequent normalization preserve the exact
-  identity, proof, and origin for exact check-level matching
+  identity, proof, and origin
 
 #### Scenario: Historical evidence cannot gain a current identity
 

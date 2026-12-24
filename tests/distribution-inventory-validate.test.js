@@ -43,8 +43,8 @@ const {
 } = require('../scripts/lib/internal-runtime-skills');
 
 const MANIFEST_PATH = path.join(ROOT, 'manifests', 'distribution-inventory.json');
-const REQUIRED = ['claude-core', 'codex-sync', 'codex-native', 'cursor-sync', 'cursor-plugin', 'agent-plugin', 'agy-plugin'];
-const REQUIRED_RUNTIME = ['claude-core', 'codex-sync', 'codex-native', 'cursor-plugin', 'agent-plugin', 'agy-plugin'];
+const REQUIRED = ['claude-core', 'codex-native'];
+const REQUIRED_RUNTIME = ['claude-core', 'codex-native'];
 const SKILL_PATHS = ['skills/tdd-workflow', 'modules/vue-2/skills/vue-2-notes'];
 const V2 = 'dhpk.distribution-inventory.v2';
 const CAPABILITY_MATRIX_SCHEMA = 'dhpk.platform-capability-matrix.v1';
@@ -491,7 +491,7 @@ test('inventory bootstrap preserves projection contracts on regeneration', () =>
     installation_contract: {
       schema: 'dhpk.installation-lifecycle.v1',
       operations: ['plan', 'install', 'verify', 'update', 'uninstall', 'status'],
-      surfaces: { 'codex-sync': { adapter: 'scripts/hooks/install-codex-skills.sh', support_tier: 'supported', operations: { plan: 'READ_ONLY', install: 'ADAPTER', verify: 'READ_ONLY', update: 'ADAPTER', uninstall: 'ADAPTER', status: 'READ_ONLY' } } },
+      surfaces: { claude: { adapter: 'scripts/install.sh', support_tier: 'supported', operations: { plan: 'READ_ONLY', install: 'ADAPTER', verify: 'READ_ONLY', update: 'ADAPTER', uninstall: 'ADAPTER', status: 'READ_ONLY' } } },
     },
   };
   const merged = preserveProjectionContract(generated, existing);
@@ -738,7 +738,15 @@ function projectionContract() {
   };
 }
 
-test('checked-in inventory owns the seven canonical required surfaces and projection contracts', () => {
+test('checked-in installation contract has no project sync surface and names no retired installer', () => {
+  const { surfaces } = checkedInInventory().installation_contract;
+  assert.strictEqual(surfaces['codex-sync'], undefined);
+  assert.strictEqual(surfaces.cursor.adapter, 'scripts/build/build.js');
+  assert.ok(!Object.values(surfaces.cursor.operations).includes('ADAPTER'), JSON.stringify(surfaces.cursor.operations));
+  assert.strictEqual(surfaces['agy-plugin'].adapter, 'scripts/lib/agy-plugin-install.js');
+});
+
+test('checked-in inventory owns the two canonical required surfaces and projection contracts', () => {
   assert.deepStrictEqual(REQUIRED_SURFACES, REQUIRED);
   const inventory = readJson(MANIFEST_PATH);
   assert.deepStrictEqual(inventory.surfaces.slice(-4), ['agent-plugin', 'cursor-plugin', 'cursor-sync', 'agy-plugin']);
@@ -820,7 +828,8 @@ test('generated Agent, Cursor, and AGY package Markdown links resolve within the
 test('platform matrix rejects missing, duplicate, unknown, and reordered required lists', () => {
   for (const required_surfaces of [
     undefined,
-    [...REQUIRED.slice(0, -1), 'agy-plugin', 'agy-plugin'],
+    [...REQUIRED.slice(0, -1), 'codex-native', 'codex-native'],
+    [...REQUIRED, 'agy-plugin'],
     [...REQUIRED.slice(0, -1), 'unknown-surface'],
     [...REQUIRED].reverse(),
   ]) {
@@ -839,25 +848,25 @@ test('required surface plan rejects incomplete or foreign full-release lists and
   assert.ok(foreign.errors.length > 0);
   assert.match(foreign.errors.join('\n'), /unknown|canonical|required/i);
 
-  assert.deepStrictEqual(plan(['agent-plugin', 'cursor-plugin'], false).errors, []);
+  assert.deepStrictEqual(plan(['codex-native'], false).errors, []);
 });
 
 test('required surfaces must have matching projection contracts', () => {
   const contract = projectionContract();
-  delete contract.surfaces['agy-plugin'];
+  delete contract.surfaces['codex-native'];
   const result = validateRequiredSurfacePlan({
     inventory: { platform_matrix: matrix(), projection_contract: contract },
     fullRelease: true,
   });
-  assert.ok(result.errors.some((error) => /agy-plugin.*projection|projection.*agy-plugin/i.test(error)), result.errors.join('\n'));
+  assert.ok(result.errors.some((error) => /codex-native.*projection|projection.*codex-native/i.test(error)), result.errors.join('\n'));
 });
 
 test('required runtime surfaces are an ordered subset and exclude cursor-sync', () => {
   for (const required_runtime_surfaces of [
     undefined,
-    [...REQUIRED_RUNTIME.slice(0, -1), 'agy-plugin', 'agy-plugin'],
+    [...REQUIRED_RUNTIME.slice(0, -1), 'codex-native', 'codex-native'],
     ['cursor-sync', ...REQUIRED_RUNTIME.slice(1)],
-    ['agent-plugin', 'codex-native', 'codex-sync', 'claude-core', 'cursor-plugin', 'agy-plugin'],
+    [...REQUIRED_RUNTIME].reverse(),
     [...REQUIRED_RUNTIME.slice(0, -1)],
   ]) {
     const result = validatePlatformCapabilityMatrix(matrix({ required_runtime_surfaces }), { requireRequiredSurfaces: true });

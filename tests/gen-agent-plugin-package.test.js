@@ -7,7 +7,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 const {
@@ -27,7 +27,6 @@ const { NATIVE_AGENT_SUPPORT_FILES } = require('../scripts/lib/native-agent-supp
 const ROOT = path.join(__dirname, '..');
 const { extractMetadata } = require('../scripts/ci/_lib/frontmatter');
 const MANIFEST = path.join(ROOT, 'manifests', 'distribution-inventory.json');
-const VALIDATOR = path.join(ROOT, 'scripts', 'ci', 'validate-agent-plugin-package.js');
 const PLUGIN_SCHEMA_URL = 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json';
 
 const tmpDir = (prefix) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -48,7 +47,6 @@ const readText = (...parts) => fs.readFileSync(path.join(...parts), 'utf8');
 const has = (...parts) => fs.existsSync(path.join(...parts));
 const entry = (id, name, lifecycle, surfaces = ['agent-plugin']) => ({ id, name, path: `skills/${name}`, lifecycle, surfaces });
 const sampleSkill = (root, name, description) => writeSkill(root, name, `name: ${name}\ndescription: ${description}`);
-const validator = (...args) => spawnSync(process.execPath, [VALIDATOR, ...args], { encoding: 'utf8' });
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
 const generatedSkillNames = (out) => fs.readdirSync(path.join(out, 'skills')).filter((name) => has(out, 'skills', name, 'SKILL.md')).sort();
 const catalogInputs = () => {
@@ -640,23 +638,14 @@ test('explicit Agent Plugin profile selection stays separate from the default ca
   });
 });
 
-test('tracked Agent Plugin package has independent structural and provenance gates', () => {
-  const packageRoot = path.join(builtPackage('agent-plugin'));
-  const result = validateAgentPluginPackage(packageRoot);
+test('a built Agent Plugin package passes the structural gate', () => {
+  const result = validateAgentPluginPackage(builtPackage('agent-plugin'));
   assert.strictEqual(result.ok, true, result.errors.join('\n'));
-  const cli = validator(packageRoot);
-  assert.strictEqual(cli.status, 0, cli.stdout + cli.stderr);
-  const report = JSON.parse(cli.stdout);
-  assert.strictEqual(report.surface, 'agent-plugin');
-  assert.strictEqual(report.structural, 'PASS', cli.stdout + cli.stderr);
-  assert.strictEqual(report.provenance, 'PASS', cli.stdout + cli.stderr);
 });
 
 test('missing Agent Plugin package fails closed rather than becoming static PASS', () => {
   withTmp(['dhpk-agent-package-missing-'], (root) => {
-    const result = validator(root);
-    assert.strictEqual(result.status, 1);
-    assert.strictEqual(JSON.parse(result.stdout).structural, 'FAIL');
+    assert.strictEqual(validateAgentPluginPackage(root).ok, false);
   });
 });
 
@@ -667,71 +656,6 @@ test('Agent Plugin validator fails closed for an unloadable skill entry', () => 
     const result = validateAgentPluginPackage(root);
     assert.strictEqual(result.ok, false);
     assert.ok(result.errors.some((error) => /broken|SKILL\.md|invalid/i.test(error)));
-  });
-});
-
-test('Agent Plugin generator keeps its established usage and exit contract', () => {
-  const result = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'ci', 'gen-agent-plugin-package.js')], { encoding: 'utf8' });
-  assert.strictEqual(result.status, 2);
-  assert.match(result.stderr, /^usage: node scripts\/ci\/gen-agent-plugin-package\.js <outDir>/);
-  assert.strictEqual(result.stdout, '');
-});
-
-test('Agent Plugin validator fails provenance when parsed receipt is semantically invalid', () => {
-  withTmp(['dhpk-agent-validator-'], (packageRoot) => {
-    writeFixturePlugin(packageRoot);
-    fs.writeFileSync(path.join(packageRoot, 'provenance.json'), JSON.stringify({}));
-    const result = validator(packageRoot);
-    assert.strictEqual(result.status, 1, result.stdout + result.stderr);
-    const report = JSON.parse(result.stdout);
-    // A provenance receipt without the algorithm marker fails closed, so the
-    // structural verdict fails too (remove-legacy-tree-fingerprints task 4).
-    assert.strictEqual(report.structural, 'FAIL');
-    assert.strictEqual(report.provenance, 'FAIL');
-    assert.ok(report.errors.some((error) => /provenance schema must be/.test(error)));
-    assert.ok(report.errors.some((error) => /fingerprint algorithm field 'fingerprintAlgorithm' must be "tree-merkle-v1" but the observed value is absent/.test(error)));
-  });
-});
-
-test('Agent Plugin validator emits structural PASS and provenance PASS', () => {
-  const result = validator(path.join(builtPackage('agent-plugin')));
-  assert.strictEqual(result.status, 0, result.stdout + result.stderr);
-  const report = JSON.parse(result.stdout);
-  assert.strictEqual(report.structural, 'PASS');
-  assert.strictEqual(report.provenance, 'PASS');
-});
-
-test('Agent Plugin validator preserves the --package-root compatibility alias', () => {
-  const result = validator('--package-root', path.join(builtPackage('agent-plugin')));
-  assert.strictEqual(result.status, 0, result.stdout + result.stderr);
-  const report = JSON.parse(result.stdout);
-  assert.strictEqual(report.surface, 'agent-plugin');
-  assert.strictEqual(report.structural, 'PASS');
-  assert.strictEqual(report.provenance, 'PASS');
-});
-
-test('Agent Plugin validator keeps malformed provenance as a failing report', () => {
-  withTmp(['dhpk-agent-validator-'], (packageRoot) => {
-    writeFixturePlugin(packageRoot);
-    const result = validator(packageRoot);
-    assert.strictEqual(result.status, 1);
-    const report = JSON.parse(result.stdout);
-    assert.strictEqual(report.structural, 'FAIL');
-    assert.strictEqual(report.provenance, 'FAIL');
-    assert.ok(report.errors.some((error) => /provenance\.json is missing/.test(error)));
-    assert.ok(report.errors.some((error) => /fingerprint algorithm field 'fingerprintAlgorithm' must be "tree-merkle-v1" but the observed value is absent/.test(error)));
-  });
-});
-
-test('Agent Plugin validator still fails when provenance.json is unreadable and fails closed as unreadable', () => {
-  withTmp(['dhpk-agent-unreadable-'], (packageRoot) => {
-    fs.cpSync(path.join(builtPackage('agent-plugin')), packageRoot, { recursive: true });
-    fs.writeFileSync(path.join(packageRoot, 'provenance.json'), '{ not json');
-    const result = validator(packageRoot);
-    assert.strictEqual(result.status, 1, result.stdout + result.stderr);
-    const report = JSON.parse(result.stdout);
-    assert.strictEqual(report.provenance, 'FAIL');
-    assert.ok(report.errors.some((error) => /provenance\.json is unreadable/.test(error)));
   });
 });
 

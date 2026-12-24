@@ -10,7 +10,7 @@ const MANUAL_PROCEDURE_COVERED_SCRIPT_BASENAMES = Object.freeze({
     'detect-phase.sh', 'extract-compact.sh', 'write-handoff.sh', 'set-handoff-state.sh', 'post-obs.sh',
   ]),
   'git-smart-commit': Object.freeze(['collect-changes.js']),
-  'harness-setup': Object.freeze(['install-assets.sh', 'install-codex-project.sh']),
+  'harness-setup': Object.freeze(['install-assets.sh']),
   precommit: Object.freeze(['precommit-runner.js']),
   'release-creator': Object.freeze(['release-runner.sh']),
   'change-verdict': Object.freeze(['risk-analyze.js']),

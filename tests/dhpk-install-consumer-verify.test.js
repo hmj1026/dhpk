@@ -1,7 +1,6 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-require('./_lib/ungated-installer');
 
 // Behavioral tests for top-level `dhpk-install verify` (structural phase, #1861).
 
@@ -10,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { makeTempDir } = require('./_lib/temp-dir');
-const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
+const { snapshotTree } = require('./_lib/snapshot-tree');
 const {
   UPGRADE_PLAN_PHASES,
   buildUpgradePlan,
@@ -71,23 +70,15 @@ function setupCleanEnv(label) {
   return { root, project, home, codexHome };
 }
 
-function setupStaleCursor(label) {
+// A project that a retired Cursor project sync left its receipt in.
+function setupLeftoverCursor(label) {
   const fixture = setupCleanEnv(label);
-  const { project } = fixture;
-  const install = runInstallCli([
-    'cursor', 'install', '--project-root', project, '--mode', 'copy', '--skill', 'harness-setup', '--yes',
-  ], fixture);
-  assert.strictEqual(install.status, 0, `${install.stderr}\n${install.stdout}`);
-
-  const receiptPath = path.join(project, '.cursor', '.dhpk-installed.json');
-  const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-  receipt.selectionFingerprint = 'stale-receipt-test';
-  writeJson(receiptPath, receipt);
+  writeJson(path.join(fixture.project, '.cursor', '.dhpk-installed.json'), {});
   return fixture;
 }
 
-test('testConsumerVerify_StaleProjectReceipt_ListsUpgradeRequiredAndExitsNonZero', () => {
-  const fixture = setupStaleCursor('stale-receipt');
+test('testConsumerVerify_LeftoverProjectReceipt_ListsUpgradeRequiredAndExitsNonZero', () => {
+  const fixture = setupLeftoverCursor('leftover-receipt');
   const res = runInstallCli([
     'verify', '--project-root', fixture.project, '--offline', '--json',
   ], fixture);
@@ -152,7 +143,7 @@ function writeNativeCursor(home) {
   });
 }
 
-test('testConsumerVerify_UserScopeCursorOnly_FailsOnlyWhenProjectSurfaceExpected', () => {
+test('testConsumerVerify_NoClaudeProjectInstall_FailsOnlyWhenProjectSurfaceExpected', () => {
   const { project, home, codexHome } = setupCleanEnv('user-cursor-only');
   writeNativeCursor(home);
 
@@ -166,17 +157,17 @@ test('testConsumerVerify_UserScopeCursorOnly_FailsOnlyWhenProjectSurfaceExpected
   assert.deepStrictEqual(defaultReport.classified.policyViolations, []);
 
   const expectedRes = runInstallCli([
-    'verify', '--project-root', project, '--offline', '--expect-project-surfaces', 'cursor', '--json',
+    'verify', '--project-root', project, '--offline', '--expect-project-surfaces', 'claude', '--json',
   ], { home, codexHome });
   assert.strictEqual(expectedRes.status, 1, `expected drift exit 1, got ${expectedRes.status}\nstdout:\n${expectedRes.stdout}\nstderr:\n${expectedRes.stderr}`);
-  const expectedReport = parseJson(expectedRes, 'user-scope cursor expected');
+  const expectedReport = parseJson(expectedRes, 'claude project install expected');
   assert.strictEqual(expectedReport.structural.pass, false);
   assert.strictEqual(expectedReport.structural.verdict, 'DRIFT');
   assert.ok(
     expectedReport.classified.policyViolations.some(
-      (item) => item.surface === 'cursor' && item.code === 'EXPECTED_PROJECT_SURFACE_ABSENT' && item.severity === 'drift',
+      (item) => item.surface === 'claude' && item.code === 'EXPECTED_PROJECT_SURFACE_ABSENT' && item.severity === 'drift',
     ),
-    `expected cursor EXPECTED_PROJECT_SURFACE_ABSENT in policyViolations: ${JSON.stringify(expectedReport.classified.policyViolations)}`,
+    `expected claude EXPECTED_PROJECT_SURFACE_ABSENT in policyViolations: ${JSON.stringify(expectedReport.classified.policyViolations)}`,
   );
 });
 
@@ -193,13 +184,15 @@ test('testConsumerVerify_UnconfiguredOptionalSurfaceAbsent_ListsOptionalAndExits
   const absentNames = report.classified.optionalSurfacesAbsent.map((item) => item.surface).sort();
   assert.deepStrictEqual(
     absentNames,
-    ['agent-plugin', 'agy-plugin', 'claude', 'codex-native', 'codex-sync', 'cursor'],
+    ['agent-plugin', 'agy-plugin', 'claude', 'codex-native', 'cursor'],
   );
 });
 
 test('testConsumerVerify_ExpectProjectSurfacesInvalidArgs_Exits64', () => {
   const badSurfaceCases = [
     { args: ['verify', '--expect-project-surfaces', 'bogus'], bad: 'bogus' },
+    // No release can make a project install of Cursor any more.
+    { args: ['verify', '--expect-project-surfaces', 'cursor'], bad: 'cursor' },
     { args: ['verify', '--expect-project-surfaces', 'codex-native'], bad: 'codex-native' },
     { args: ['verify', '--expect-project-surfaces=agy-plugin'], bad: 'agy-plugin' },
     { args: ['verify', '--expect-project-surfaces', 'agent-plugin'], bad: 'agent-plugin' },
@@ -209,7 +202,7 @@ test('testConsumerVerify_ExpectProjectSurfacesInvalidArgs_Exits64', () => {
     assert.strictEqual(res.status, 64, `${args.join(' ')}: ${res.stderr}`);
     assert.strictEqual(res.stdout, '', `${args.join(' ')}: stdout must be empty`);
     assert.ok(res.stderr.includes(bad), `stderr should name '${bad}': ${res.stderr}`);
-    assert.match(res.stderr, /allowed: claude, codex-sync, cursor$/m);
+    assert.match(res.stderr, /allowed: claude$/m);
   }
 
   const emptyCases = [
@@ -240,7 +233,7 @@ test('testConsumerVerify_ReadOnly_FixtureTreeByteIdentical', () => {
   assert.strictEqual(treeHash(), before, 'verify pass must not mutate fixture tree');
 
   const failRes = runInstallCli([
-    'verify', '--project-root', project, '--offline', '--expect-project-surfaces', 'cursor', '--json',
+    'verify', '--project-root', project, '--offline', '--expect-project-surfaces', 'claude', '--json',
   ], { home, codexHome });
   assert.strictEqual(failRes.status, 1, failRes.stderr);
   assert.strictEqual(treeHash(), before, 'verify failure must not mutate fixture tree');
@@ -271,10 +264,10 @@ test('testConsumerVerify_HelpAndDocs_DistinguishVerifyMeanings', () => {
 test('testConsumerVerify_StrictFlag_MatchesDefaultOnFailingFixture', () => {
   const { project, home, codexHome } = setupCleanEnv('strict-parity');
   const defaultRes = runInstallCli([
-    'verify', '--project-root', project, '--offline', '--expect-project-surfaces', 'cursor', '--json',
+    'verify', '--project-root', project, '--offline', '--expect-project-surfaces', 'claude', '--json',
   ], { home, codexHome });
   const strictRes = runInstallCli([
-    'verify', '--project-root', project, '--offline', '--expect-project-surfaces', 'cursor', '--strict', '--json',
+    'verify', '--project-root', project, '--offline', '--expect-project-surfaces', 'claude', '--strict', '--json',
   ], { home, codexHome });
 
   assert.strictEqual(defaultRes.status, 1, defaultRes.stderr);
@@ -366,45 +359,34 @@ function runUpgradePlan(fixture, ...options) {
   return runInstallCli(['verify', '--project-root', fixture.project, '--offline', '--upgrade-plan', ...options], fixture);
 }
 
-function runProjectRemediation(command, fixture) {
-  const prefix = 'dhpk-install ';
-  assert.ok(command.startsWith(prefix), command);
-  // The fixture has one path argument. Keep it intact even under a spaced TMPDIR.
-  const marker = ' --project-root ';
-  const [action, projectArg] = command.slice(prefix.length).split(marker);
-  assert.ok([fixture.project, `'${fixture.project.replace(/'/g, "'\\''")}'`].includes(projectArg), command);
-  return runInstallCli([...action.split(' '), '--project-root', fixture.project], fixture);
-}
-
-test('testUpgradePlan_StaleCursorReceipt_EmitsMigrationAndBecomesReady', () => {
-  const fixture = setupStaleCursor('plan-cursor');
+test('testUpgradePlan_LeftoverCursorReceipt_NamesTheNativeRouteAndBecomesReady', () => {
+  const fixture = setupLeftoverCursor('plan-cursor');
   const result = runUpgradePlan(fixture, '--json');
   assert.strictEqual(result.status, 1, result.stderr);
-  const { upgradePlan } = parseJson(result, 'stale cursor upgrade plan');
+  const { upgradePlan } = parseJson(result, 'leftover cursor upgrade plan');
   assert.strictEqual(upgradePlan.verdict, 'CHANGES_PENDING');
-  assert.deepStrictEqual(upgradePlan.steps.map(({ order, surface, kind }) => [order, surface, kind]), [
-    [1, 'cursor', 'uninstall'],
-    [2, 'cursor', 'native-route'],
-    [3, null, 'verify'],
+  assert.deepStrictEqual(upgradePlan.steps.map(({ order, phase, surface, kind }) => [order, phase, surface, kind]), [
+    [1, 'user-scope', 'cursor', 'manual-inspection'],
+    [2, 'user-scope', 'cursor', 'native-route'],
+    [3, 'verify', null, 'verify'],
   ]);
-  assert.match(upgradePlan.steps[0].command, /^dhpk-install cursor uninstall --project-root /);
+  assert.strictEqual(upgradePlan.steps[0].command, null);
   assert.match(upgradePlan.steps[1].command, /cp -R /);
   assert.match(upgradePlan.steps[2].command, /^dhpk-install verify --project-root /);
   const human = runUpgradePlan(fixture);
   assert.strictEqual(human.status, 1, human.stderr);
-  assert.match(human.stdout, /CHANGES_PENDING[\s\S]*cursor uninstall[\s\S]*cp -R[\s\S]*dhpk-install verify --project-root/);
+  assert.match(human.stdout, /CHANGES_PENDING[\s\S]*cannot uninstall[\s\S]*cp -R[\s\S]*dhpk-install verify --project-root/);
 
-  const update = runProjectRemediation(upgradePlan.steps[0].command, fixture);
-  assert.strictEqual(update.status, 0, `${update.stderr}\n${update.stdout}`);
+  fs.rmSync(path.join(fixture.project, '.cursor'), { recursive: true });
   const after = runUpgradePlan(fixture, '--json');
   assert.strictEqual(after.status, 0, after.stderr);
-  assert.deepStrictEqual(parseJson(after, 'after cursor uninstall').upgradePlan, {
+  assert.deepStrictEqual(parseJson(after, 'after the receipt is gone').upgradePlan, {
     verdict: 'READY', steps: [], blockers: [],
   });
 });
 
 test('testUpgradePlan_BlockedAndStaleSurfaces_ListsBlockerAndKeepsStaleSteps', () => {
-  const fixture = setupStaleCursor('plan-blocked-and-stale');
+  const fixture = setupLeftoverCursor('plan-blocked-and-stale');
   writeFile(path.join(fixture.project, '.claude', 'dhpk', '.dhpk-asset-receipt.json'), '{not-json');
   const before = snapshotTree(fixture.root);
 
@@ -417,8 +399,8 @@ test('testUpgradePlan_BlockedAndStaleSurfaces_ListsBlockerAndKeepsStaleSteps', (
   assert.strictEqual(diagnostic?.severity, 'blocked');
   assert.strictEqual(report.upgradePlan.verdict, 'BLOCKED');
   assert.ok(report.upgradePlan.blockers.some(({ surface }) => surface === 'claude'), 'expected Claude blocker');
-  const uninstall = report.upgradePlan.steps.find(({ surface, kind }) => surface === 'cursor' && kind === 'uninstall');
-  assert.match(uninstall?.command ?? '', /^dhpk-install cursor uninstall\b/);
+  const native = report.upgradePlan.steps.find(({ surface, kind }) => surface === 'cursor' && kind === 'native-route');
+  assert.match(native?.command ?? '', /cp -R /);
   assert.strictEqual(result.status, 2, result.stderr);
   assert.strictEqual(snapshotTree(fixture.root), before, 'the project and home trees must be byte-identical');
 });
@@ -454,37 +436,30 @@ test('testBuildUpgradePlan_UnorderedStatus_EmitsSerializedUpdatesThenHostSteps',
     command: "dhpk-install claude status --project-root '/tmp/project with spaces' --json",
   });
   const statusReport = upgradeStatus([
-    statusDiagnostic('cursor', 'SURFACE_STALE', [remediation('update', 'Update Cursor.', { command: 'dhpk-install cursor update' })]),
+    statusDiagnostic('cursor', 'VERSION_DRIFT', [remediation('update', 'Update Cursor.', { command: 'dhpk-install cursor update' })]),
     statusDiagnostic('claude', 'VERSION_DRIFT', [remediation('manual-inspection', 'Update in Claude Code.'), claudeRecheck]),
-    statusDiagnostic('agy-plugin', 'SURFACE_STALE', [remediation('update', agyHint, { command: 'node scripts/ci/install-agy-plugin.js update' })]),
-    statusDiagnostic('codex-sync', 'SURFACE_STALE', [remediation('update', 'Update Codex sync.', { command: 'dhpk-install codex-sync update' })]),
+    statusDiagnostic('agy-plugin', 'VERSION_DRIFT', [remediation('update', agyHint, { command: 'node scripts/tool.js update' })]),
   ]);
   const plan = buildUpgradePlan(statusReport);
   assert.strictEqual(plan.verdict, 'CHANGES_PENDING');
   assert.deepStrictEqual(plan.steps.map(({ order, phase, surface, kind, hostSide, command, expectedExit, serialization }) => (
     [order, phase, surface, kind, hostSide, command, expectedExit, serialization]
   )), [
-    [1, 'project-sync', 'codex-sync', 'update', false, 'dhpk-install codex-sync update', 0, 'project-install-lock'],
-    [2, 'project-sync', 'cursor', 'update', false, 'dhpk-install cursor update', 0, 'project-install-lock'],
-    [3, 'user-scope', 'agy-plugin', 'update', false, 'node scripts/ci/install-agy-plugin.js update', 0, null],
-    [4, 'host-side', 'claude', 'manual-inspection', true, null, null, null],
-    [5, 'verify', null, 'verify', false, "dhpk-install verify --project-root '/tmp/project with spaces'", 0, null],
+    [1, 'user-scope', 'cursor', 'update', false, 'dhpk-install cursor update', 0, null],
+    [2, 'user-scope', 'agy-plugin', 'update', false, 'node scripts/tool.js update', 0, null],
+    [3, 'host-side', 'claude', 'manual-inspection', true, null, null, null],
+    [4, 'verify', null, 'verify', false, "dhpk-install verify --project-root '/tmp/project with spaces'", 0, null],
   ]);
-  for (const step of plan.steps.slice(0, 2)) {
-    assert.match(step.summary, /serially/);
-    assert.match(step.summary, /DHPK_INSTALL_LOCK_WAIT_SECONDS/);
-  }
-  assert.strictEqual(plan.steps[2].summary, agyHint);
-  assert.match(plan.steps[3].summary, /dhpk-install cannot/);
+  assert.strictEqual(plan.steps[1].summary, agyHint);
+  assert.match(plan.steps[2].summary, /dhpk-install cannot/);
   const shuffled = { ...statusReport, surfaces: Object.fromEntries(Object.entries(statusReport.surfaces).reverse()) };
   assert.deepStrictEqual(buildUpgradePlan(shuffled), plan);
 });
 
 test('testBuildUpgradePlan_StatusRemediationCommands_AllClassified', () => {
   const cases = [
-    ['codex-sync', 'SURFACE_STALE', 0],
-    ['cursor', 'SURFACE_STALE', 0],
-    ['agy-plugin', 'RETIRED_ROUTE', 0],
+    ['cursor', 'RETIRED_ROUTE', null],
+    ['agy-plugin', 'RETIRED_ROUTE', null],
     ['agy-plugin', 'VERSION_DRIFT', null],
     ['claude', 'VERSION_DRIFT', 0],
   ];
@@ -495,8 +470,7 @@ test('testBuildUpgradePlan_StatusRemediationCommands_AllClassified', () => {
     }, {
       root: '/tmp/dhpk checkout',
       projectRoot: '/tmp/project with spaces',
-      plan: { requires_structural_migration: surface === 'cursor' },
-      ...(['codex-sync', 'cursor'].includes(surface) ? { skillIds: [] } : {}),
+      env: { HOME: '/tmp/dhpk-absent-home' },
     });
     const { steps } = buildUpgradePlan(upgradeStatus(diagnostics));
     const commands = entries.map(({ command }) => command).filter(Boolean);
@@ -508,8 +482,8 @@ test('testBuildUpgradePlan_StatusRemediationCommands_AllClassified', () => {
         assert.strictEqual(step, undefined, `status recheck must be omitted: ${command}`);
       } else {
         assert.ok(step, `expected an upgrade step for: ${command}`);
-        // dhpk does not know the exit status of a client command.
-        const expected = executable === 'agy' ? null : expectedExit;
+        // dhpk does not know the exit status of a client or shell command.
+        const expected = executable === 'dhpk-install' ? expectedExit : null;
         assert.strictEqual(step.expectedExit, expected, `${command}: expected exit ${expected}, got ${step.expectedExit}`);
       }
     }
@@ -523,20 +497,20 @@ test('testBuildUpgradePlan_BlockedSurface_KeepsRemediationAndOtherSurfaceSteps',
   ];
   const statusReport = upgradeStatus([
     statusDiagnostic('cursor', 'COLLISION', blockedEntries, 'blocked'),
-    statusDiagnostic('codex-sync', 'SURFACE_STALE', [remediation('update', 'Update Codex sync.', { command: 'dhpk-install codex-sync update' })]),
+    statusDiagnostic('agy-plugin', 'VERSION_DRIFT', [remediation('update', 'Update AGY.', { command: 'agy plugin update dhpk' })]),
   ]);
   statusReport.diagnostics.push(statusDiagnostic('cursor', 'VERSION_DRIFT', [remediation('manual-inspection', 'Inspect Cursor version.')]));
   const plan = buildUpgradePlan(statusReport);
   assert.strictEqual(plan.verdict, 'BLOCKED');
   assert.deepStrictEqual(plan.blockers, [{ surface: 'cursor', remediation: blockedEntries }]);
   assert.deepStrictEqual(plan.steps.map(({ surface, kind }) => [surface, kind]), [
-    ['codex-sync', 'update'],
+    ['agy-plugin', 'update'],
     [null, 'verify'],
   ]);
 });
 
 test('testUpgradePlan_ReadOnly_PreservesFixtureBytesAndLegacyJson', () => {
-  const stale = setupStaleCursor('plan-readonly');
+  const stale = setupLeftoverCursor('plan-readonly');
   const before = snapshotTree(stale.root);
   const planned = runUpgradePlan(stale, '--json');
   assert.strictEqual(planned.status, 1, planned.stderr);
@@ -563,7 +537,7 @@ test('testUpgradePlan_ReadOnly_PreservesFixtureBytesAndLegacyJson', () => {
       verdict: 'CURRENT',
       pass: true,
       surfaces: {
-        claude: absent, 'codex-sync': absent, 'codex-native': absent, 'agent-plugin': absent, cursor: installed, 'agy-plugin': absent,
+        claude: absent, 'codex-native': absent, 'agent-plugin': absent, cursor: installed, 'agy-plugin': absent,
       },
       reasonCodes: [],
       blockedReasons: [],
@@ -572,7 +546,7 @@ test('testUpgradePlan_ReadOnly_PreservesFixtureBytesAndLegacyJson', () => {
     classified: {
       upgradeRequired: [],
       policyViolations: [],
-      optionalSurfacesAbsent: ['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'agy-plugin'].map((surface) => ({ surface, state: 'ABSENT' })),
+      optionalSurfacesAbsent: ['claude', 'codex-native', 'agent-plugin', 'agy-plugin'].map((surface) => ({ surface, state: 'ABSENT' })),
       expectedNotices: [{
         surface: 'codex-native',
         scope: 'user',
@@ -589,7 +563,7 @@ test('testUpgradePlan_ReadOnly_PreservesFixtureBytesAndLegacyJson', () => {
 });
 
 test('testUpgradePlan_PhaseContract_MarksCodexNativeExperimentalAndHostSide', () => {
-  assert.deepStrictEqual(UPGRADE_PLAN_PHASES, ['project-sync', 'user-scope', 'host-side', 'verify']);
+  assert.deepStrictEqual(UPGRADE_PLAN_PHASES, ['user-scope', 'host-side', 'verify']);
   assert.ok(Object.isFrozen(UPGRADE_PLAN_PHASES));
   const doc = 'docs/platform-installation.md#cross-host-installation-matrix';
   const statusReport = upgradeStatus([
@@ -611,7 +585,7 @@ test('testUpgradePlan_PhaseContract_MarksCodexNativeExperimentalAndHostSide', ()
   assert.doesNotMatch(text, /codex plugin|NOT_IMPLEMENTED/);
 });
 
-test('testUpgradePlan_HelpAndDocs_DescribeReadOnlyFlagAndLock', () => {
+test('testUpgradePlan_HelpAndDocs_DescribeReadOnlyFlag', () => {
   for (const args of [['--help'], ['verify', '--help']]) {
     const result = runInstallCli(args);
     assert.strictEqual(result.status, 0, result.stderr);
@@ -620,7 +594,6 @@ test('testUpgradePlan_HelpAndDocs_DescribeReadOnlyFlagAndLock', () => {
   for (const file of ['docs/platform-installation.md', 'docs/platform-installation.zh-TW.md']) {
     const [section] = fs.readFileSync(path.join(ROOT, file), 'utf8').split('id="unified-lifecycle-cli"')[1].split('id="dhpk-install-on-path"');
     assert.match(section, /--upgrade-plan/);
-    assert.match(section, /DHPK_INSTALL_LOCK_WAIT_SECONDS/);
   }
 });
 

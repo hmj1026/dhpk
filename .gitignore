@@ -41,7 +41,7 @@ openspec/.*
 openspec/specs/.*/
 openspec/specs/**/.*/
 
-# On-demand host packages (`bin/dhpk distribution build <surface>`) and their archives.
+# Host packages that older releases built on demand; a copy can stay in a checkout.
 # Committed Published Packages stay under dist/claude-marketplace/.
 /dist/on-demand/
 

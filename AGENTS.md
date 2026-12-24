@@ -31,8 +31,6 @@ In a fresh worktree, run `npm ci --workspace=tools/typecheck --workspace=tools/m
 | Complete the verification setup above | `tests/run-all.js` checks prerequisites for dependent suites. The Markdown validator prints the install command. |
 | Merge to develop only through the delivery gate, which also deletes the merged remote branch | `.claude/hooks/block-raw-gh-pr-merge.js`; `scripts/maintainer/delivery-gate.js` |
 | Keep Pre-Exec Guard work inside ADR-0037 / Guard Review scope (no Constructed Bypass hunting) | `scripts/maintainer/check-agent-brief.js`; `.claude/hooks/block-guard-security-reviewer.js` |
-| Build every printed `dhpk-install` install or update command for `codex-sync` and `cursor` with `projectSyncCommand` | `scripts/ci/validate-js-guardrails.js` |
-| Let a dry run of a project sync execute the real run on a project copy; add no second prediction | `tests/dhpk-install-dry-run-parity.test.js` |
 | Add a non-empty `Journey contract:` line to the PR body whenever editing or deleting existing lines in a `scripts/maintainer/journeys.json` owner suite | `scripts/maintainer/delivery-run.js` (`verify`), `scripts/maintainer/delivery-gate.js` |
 | Update the matching EN or `.zh-TW.md` bilingual twin whenever editing either file | `scripts/ci/validate-bilingual-docs.js` (`npm run validate:bilingual-docs`) |
 

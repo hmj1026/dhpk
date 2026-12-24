@@ -22,7 +22,7 @@
 
 安裝或啟用問題先檢查 repository／session 狀態、確認已安裝的 surface，再選擇
 受支援的 Host 路徑。環境已確認時，重用仍有效的證據，直接呼叫已知的任務 owner。
-Claude 用 `/dhpk:<name>`，Cursor 用同步的 skill，Codex 用 `$<name>`
+Claude 用 `/dhpk:<name>`，Cursor 用 plugin 的 skill，Codex 用 `$<name>`
 （沒有 `/dhpk:*` command）。`flow-guide` 提供可選導覽；`flow-drive` 實作已確認
 任務。依消費專案的 Project Convention 執行，回報證據與下一步。Plugin 管理
 （`claude plugin …`、`codex plugin …`）不會呼叫 skill。
@@ -32,9 +32,7 @@ Claude 用 `/dhpk:<name>`，Cursor 用同步的 skill，Codex 用 `$<name>`
 [`docs/skill-platform-migration.zh-TW.md`](./skill-platform-migration.zh-TW.md)、
 [`docs/distribution-surfaces.zh-TW.md`](./distribution-surfaces.zh-TW.md)、
 [`distribution-inventory.json`](../manifests/distribution-inventory.json)、
-[`scripts/install.sh`](../scripts/install.sh)、已退役（只保留解除安裝與復原）的
-[`install-codex-skills.sh`](../scripts/hooks/install-codex-skills.sh) 與
-[`install-cursor-harness.sh`](../scripts/hooks/install-cursor-harness.sh)。OpenSpec
+以及 [`scripts/install.sh`](../scripts/install.sh)。OpenSpec
 變更提案、specification 與 task 證據位於 `openspec/changes/`；validator 通過不等於
 版本控制交付完成。
 
@@ -56,23 +54,19 @@ dhpk 刻意提供多個不同支援等級的 surface：
 | Codex native plugin | 支援的原生途徑 | Codex 的首選，subagents 以 `$dhpk-setup` 安裝（[指令](#native-routes)）。 |
 | Cursor native plugin | 支援的原生途徑 | Cursor 的首選：複製 `dist/plugin/`（[指令](#native-routes)）。 |
 | AGY `agy plugin install` | 支援的原生途徑 | AGY 的首選（[指令](#native-routes)）。 |
-| `install-codex-skills.sh` | Retired | 舊 Codex project sync 的解除安裝與復原（ADR-0045）。 |
-| `install-cursor-harness.sh` | Retired | 舊 Cursor project sync 的解除安裝與復原（ADR-0045）。 |
 | OpenAI Public Plugin Directory | Submission candidate（`NOT_PUBLISHED`） | 平台核准並發布後，才是 Codex 與 ChatGPT Work 的預定日常路徑；local/repository marketplace 只供開發與測試。 |
 | Antigravity / AGY sync | Adapter/package | Antigravity project skills 使用 `.agents/skills` mapping，rules/workflows 仍在 `.agent`；AGY 使用原生 plugin package 與 validator。 |
 
 OpenAI Public Plugin 尚未出現在公開目錄。發布前，僅在現有流程仍適用時使用下方的
-supported 與 compatibility 程序。公開 listing 發布後才成為預定日常路徑；一次性舊安裝
+supported 程序。公開 listing 發布後才成為預定日常路徑；一次性舊安裝
 cutover executor 尚未交付。native Codex marketplace 是另一個
 package；local repository marketplace 不會發布 OpenAI listing。詳見
 [提交準備 SSOT](./openai-submission.zh-TW.md)。
 
 Plugin 管理指令（`claude plugin …`、`codex plugin …`）與 skill invocation 分開。
-每個 host 只選一條 Codex runtime route：native plugin，或舊的 project-local
-`codex-sync`，不可兩者併用。
+每個 Host 的 native 途徑是唯一的安裝途徑。
 Claude workflow 從 `/dhpk:flow-guide`、`/dhpk:flow-drive` 或明確 family skill
-進入；Cursor 在 `install-cursor-harness.sh` 之後使用同步的 skill；Codex 在
-project-local `.codex/` 同步後從 `$flow-guide`／`$flow-drive` 進入（Codex 沒有
+進入；Cursor 使用 native plugin 的 skill；Codex 從 `$flow-guide`／`$flow-drive` 進入（Codex 沒有
 `/dhpk:*` command）。
 
 ## 安裝
@@ -222,13 +216,10 @@ project scope 安裝必須加上 `--scope project`；在非 TTY 或 CI 環境請
 在 Claude Code 內也可使用 `/plugin update dhpk@dhpk`、`/plugin uninstall dhpk@dhpk`、
 `/plugin marketplace remove dhpk`。
 
-Codex project sync 已退役（ADR-0045），plugin 更新後不再刷新。請改為更新
-native Codex plugin，並以 `dhpk-install codex-sync uninstall --project-root <dir>`
-移除舊的 sync。改名與合併紀錄見
+Codex project sync 已移除（ADR-0045）。請改為更新 native Codex plugin。若專案仍有舊的
+sync，見[最後可解除安裝的版本](./platform-installation.zh-TW.md#last-release-with-uninstall)。
+改名與合併紀錄見
 [`skill-platform-migration.md`](./skill-platform-migration.zh-TW.md)。
-
-要一併移除舊 sync 與 Claude plugin 時，先在每個專案解除安裝 Codex projection，
-再執行 `claude plugin uninstall dhpk@dhpk`。
 
 ### 安裝疑難排解
 
@@ -250,7 +241,7 @@ native Codex plugin，並以 `dhpk-install codex-sync uninstall --project-root <
 missing outcome → owning workflow or method → applicable evidence → next action
 ```
 
-當知道目標但尚未決定調度哪項能力時，Claude 使用 `/dhpk:flow-guide`，Codex 使用 `$flow-guide`，Cursor 使用同步的 skill。明確已知特定任務時，可直接呼叫專案技能。
+當知道目標但尚未決定調度哪項能力時，Claude 使用 `/dhpk:flow-guide`，Codex 使用 `$flow-guide`，Cursor 使用 plugin 的 skill。明確已知特定任務時，可直接呼叫專案技能。
 
 快速查閱清單可參考：[技能與 Slash Command 快速速查（非專業版）](./skill-command-cheat-sheet.zh-TW.md)。
 
@@ -267,7 +258,7 @@ canonical skill directory，並確認其聲明的 Host capability 與必要資�
 
 `flow-guide` 是唯讀建議；`flow-drive` 是 explicit native task/help entry。以下案例都不授
 權 commit、push、merge 或 deploy。Claude 用 `/dhpk:<name>`；Codex 在
-project-local sync 之後用 `$<name>`；Cursor 用同步的 skill。完整
+用 `$<name>`；Cursor 用 plugin 的 skill。完整
 Host 語法見 [README — 你會得到什麼](../README.zh-TW.md#你會得到什麼) 與
 [Codex skill 用法](./codex-skill-usage.zh-TW.md)。
 
@@ -803,20 +794,7 @@ runner 介面均已退役。舊介面的處置與保留這些功能的固定版�
   /dhpk:lesson-learn --since=2026-11-01 --until=2026-11-30
   ```
 
-## 同步 Codex CLI 內容
-
-Codex project sync 已退役（ADR-0045）。請使用 [native 途徑](#native-routes)。
-安裝、更新與 plan 會以 `RETIRED_ROUTE` 結束；既有的 sync 只保留以下指令：
-
-```bash
-dhpk-install codex-sync status --project-root <dir>
-dhpk-install codex-sync uninstall --project-root <dir>
-dhpk-install --recover --project-root <dir>
-bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --uninstall
-bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --recover
-```
-
-### Codex Plugin Marketplace
+## Codex Plugin Marketplace
 
 Codex 從 `dist/plugin/` 的 Portable Core Public Plugin 安裝。Directory
 submission 在 checkout 外建置，repository 不再追蹤 native package。這條 route
@@ -845,14 +823,8 @@ codex plugin marketplace remove dhpk
 ```
 
 `codex plugin list` 只代表管理證據，不代表安裝 cache 內的檔案可運作。
-不要在同一個 host 上同時啟用 marketplace plugin 與 `install-codex-skills.sh` project sync。
-
-若 native plugin 已啟用而要採用 project-local sync，請手動執行
-`codex plugin remove dhpk@dhpk`，再啟動新的 Codex session。Installer 會在
-install、update、migrate 與 plan 前查詢 `codex plugin list --json --marketplace dhpk`：若明確回報
-native plugin 已 enabled，會在寫入前阻擋，`--force` 不能繞過；`--uninstall` 仍可用。
-若 query 缺少或不受支援，結果回報 `providerCheck: UNAVAILABLE`，sync 可繼續；installer
-不會自動移除 global plugin。不要刪除整個 `.codex/` 目錄。
+不要在同一個 host 上讓殘留的 project sync 與 marketplace plugin 同時啟用。不要刪除整個
+`.codex/` 目錄。
 
 ## 遷移現有專案
 
@@ -894,10 +866,9 @@ Root `package.json` 為 private、零 dependency，提供兩類指令。
 | 指令 | 用途 |
 |------|------|
 | `dhpk-install claude <plan\|status\|verify>` | 規劃、查詢或驗證 Claude 安裝 |
-| `dhpk-install <cursor\|codex-sync> <status\|uninstall>` | 查詢或移除已退役的 project sync |
-| `dhpk-install <agent-plugin\|agy-plugin> status` | 查詢已退役的安裝途徑（ADR-0045） |
+| `dhpk-install <cursor\|agent-plugin\|agy-plugin> status` | 查詢已退役的安裝途徑（ADR-0045） |
 | `dhpk harness ...` | Harness facade |
-| `dhpk distribution <surface> <generate\|preview\|validate\|verify>` | 分發套件操作 |
+| `dhpk distribution openai-submission <generate\|validate\|verify>` | OpenAI 提交套件操作 |
 
 **開發者（clone 後在 repo 內 `npm run`）**：
 
