@@ -292,7 +292,6 @@ test('Cursor validator rejects .md rules and leftover plugin-root interpolation'
     rewriteCursorNativeAgentBody,
     rewriteCursorSupportingAssetBody,
     retainsClaudePluginRoot,
-    retainsCodexSupportRoot,
   } = require('../scripts/lib/cursor-harness-adapt');
 
   const PLUGIN_ROOT_TOKEN = '${' + 'CLAUDE_PLUGIN_ROOT}';
@@ -369,11 +368,9 @@ test('Cursor validator rejects .md rules and leftover plugin-root interpolation'
     assert.ok(!rewritten.includes(PLUGIN_ROOT_TOKEN));
   });
 
-  test('retention helpers detect leftover Claude and Codex roots', () => {
+  test('retention helper detects a leftover Claude root', () => {
     assert.strictEqual(retainsClaudePluginRoot('ok .cursor/dhpk'), false);
     assert.strictEqual(retainsClaudePluginRoot('Load ' + PLUGIN_ROOT_TOKEN + '/rules/x.md'), true);
-    assert.strictEqual(retainsCodexSupportRoot('ok .cursor/dhpk'), false);
-    assert.strictEqual(retainsCodexSupportRoot('Read .codex/dhpk/policies/x.md'), true);
   });
 }
 

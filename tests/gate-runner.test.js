@@ -518,7 +518,7 @@ process.exit(124);
       fs.mkdirSync(path.join(root, 'bin'), { recursive: true });
       for (const name of ['validate-plugin', 'gen-claude-marketplace-package',
         'validate-distribution', 'verify-staged-package-version',
-        'validate-cursor-sync', 'verify-platform-packages']) {
+        'verify-platform-packages']) {
         fs.writeFileSync(path.join(root, 'scripts', 'ci', `${name}.js`), 'process.exit(0);\n');
       }
       fs.writeFileSync(path.join(root, 'bin', 'dhpk'), '#!/bin/sh\nexit 0\n');

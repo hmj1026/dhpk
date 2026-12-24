@@ -29,7 +29,6 @@ const GENERATORS = [
   { name: 'gen-distribution-inventory', args: ['scripts/ci/gen-distribution-inventory.js', '--refresh-supporting-digests'] },
   { name: 'catalog', args: ['scripts/ci/catalog.js', '--write'] },
   { name: 'gen-skill-usage', args: ['scripts/ci/gen-skill-usage.js', '--write'] },
-  { name: 'gen-cursor-sync', args: ['scripts/ci/gen-cursor-sync.js'] },
   { name: 'gen-codex-agents', args: ['scripts/gen-codex-agents.js'] },
   { name: 'gen-codex-agents-payload', args: ['scripts/ci/gen-codex-agents-payload.js', '--write'] },
   { name: 'gen-claude-manifest', args: ['scripts/ci/gen-claude-manifest.js'] },

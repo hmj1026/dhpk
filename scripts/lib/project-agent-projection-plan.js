@@ -29,7 +29,6 @@ const PROJECT_AGENT_SURFACES = Object.freeze([
   'codex-native',
   'agent-plugin',
   'cursor-plugin',
-  'cursor-sync',
   'agy-plugin',
 ]);
 

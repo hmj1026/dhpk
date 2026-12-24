@@ -161,8 +161,8 @@ The `link\0<target text>` node SHALL be produced only by the record-links walk p
 
 #### Scenario: Sync trees fingerprint with link nodes
 
-- **WHEN** the `cursor/` and `codex/` sync tree call sites fingerprint their trees through the record-links option
-- **THEN** each of their 54 symlinks contributes a link node and the Node and Python implementations agree
+- **WHEN** the `codex/` sync tree call sites fingerprint their tree through the record-links option
+- **THEN** each of its 28 symlinks contributes a link node and the Node and Python implementations agree
 
 ### Requirement: Walk policy is explicit and separate from the recipe
 

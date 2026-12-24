@@ -411,7 +411,6 @@ function hostForSurface(surface) {
     'claude-module': 'Claude Code',
     'codex-sync': 'Codex CLI',
     'codex-native': 'Codex CLI',
-    'cursor-sync': 'Cursor',
     'cursor-plugin': 'Cursor',
     'agent-plugin': 'Agent Plugin consumer',
     'agy-plugin': 'AGY CLI',

@@ -59,7 +59,7 @@ const CODEX_BRIDGE_SURFACES = [
   'agents/INDEX.md',
   'agent-traps/_common/cli-prompt-composition.md',
   'rules/execution-policy.md',
-  'cursor/rules/execution-policy.mdc',
+  'dist/plugin/com.cursor/rules/execution-policy.mdc',
 ];
 // Built on demand (never committed): checked inside their own package root.
 const ON_DEMAND_BRIDGE_SURFACES = [

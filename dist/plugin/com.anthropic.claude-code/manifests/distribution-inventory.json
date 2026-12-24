@@ -51,7 +51,6 @@
     "codex-native",
     "agent-plugin",
     "cursor-plugin",
-    "cursor-sync",
     "agy-plugin"
   ],
   "agent_roster": [
@@ -227,16 +226,6 @@
             "entry_surfaces"
           ]
         }
-      },
-      "cursor-sync": {
-        "adapter": "cursor-sync",
-        "owner": "cursor-sync",
-        "verification_stages": [
-          "structural",
-          "package",
-          "consumer-runtime"
-        ],
-        "symlink_policy": "declared-source-relative"
       }
     },
     "symlink_policies": [
@@ -568,7 +557,6 @@
       ],
       "surfaces": [
         "claude-core",
-        "cursor-sync",
         "codex-sync",
         "codex-native"
       ],
@@ -704,7 +692,6 @@
       ],
       "surfaces": [
         "claude-core",
-        "cursor-sync",
         "codex-sync",
         "codex-native"
       ],
@@ -826,8 +813,7 @@
       "surfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "usage": {
         "display_name": "Flow Drive",
@@ -904,8 +890,7 @@
         "core"
       ],
       "surfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "legacy_names": [
         "deploy-list"
@@ -925,8 +910,7 @@
         "core"
       ],
       "surfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "legacy_names": [
         "feature-verify"
@@ -947,8 +931,7 @@
       "surfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "usage": {
         "display_name": "Git Smart Commit",
@@ -1021,8 +1004,7 @@
         "core"
       ],
       "surfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "legacy_names": [
         "issue-analyze"
@@ -1133,8 +1115,7 @@
         "core"
       ],
       "surfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "legacy_names": [
         "project-audit"
@@ -1154,7 +1135,6 @@
       ],
       "surfaces": [
         "claude-core",
-        "cursor-sync",
         "codex-sync",
         "codex-native"
       ],
@@ -1214,8 +1194,7 @@
         "core"
       ],
       "surfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "legacy_names": [
         "repo-intake"
@@ -1236,8 +1215,7 @@
         "core"
       ],
       "surfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "legacy_names": [
         "software-architecture"
@@ -1257,8 +1235,7 @@
       "surfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "usage": {
         "display_name": "TDD",
@@ -1334,8 +1311,7 @@
       "surfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "usage": {
         "display_name": "Diagnose",
@@ -1389,8 +1365,7 @@
       "surfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "usage": {
         "display_name": "Create PR",
@@ -1471,8 +1446,7 @@
       "surfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "usage": {
         "display_name": "Git Worktree",
@@ -1548,8 +1522,7 @@
       "surfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "usage": {
         "display_name": "Merge Prep",
@@ -1608,8 +1581,7 @@
       "surfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "usage": {
         "display_name": "PR Summary",
@@ -1667,8 +1639,7 @@
       "surfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "usage": {
         "display_name": "Proposal Analyze",
@@ -1719,8 +1690,7 @@
       "surfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "usage": {
         "display_name": "Project Brief",
@@ -1779,8 +1749,7 @@
       "surfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "usage": {
         "display_name": "Precommit",
@@ -1840,8 +1809,7 @@
       "surfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "usage": {
         "display_name": "Repo Verify",
@@ -1915,8 +1883,7 @@
       "surfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "usage": {
         "display_name": "Code Simplify",
@@ -2026,8 +1993,7 @@
       ],
       "invocation_class": "explicit-only",
       "surfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "usage": {
         "display_name": "Harness Setup",
@@ -2122,7 +2088,6 @@
       "invocation_class": "implicit-eligible",
       "surfaces": [
         "claude-core",
-        "cursor-sync",
         "codex-sync",
         "codex-native"
       ],
@@ -2182,8 +2147,7 @@
       "surfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "usage": {
         "display_name": "Opsx Apply Resume",
@@ -2248,8 +2212,7 @@
       "surfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "usage": {
         "display_name": "Lesson Learn",
@@ -2585,8 +2548,7 @@
       "surfaces": [
         "claude-module",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "usage": {
         "display_name": "JS Static Checks",
@@ -2789,7 +2751,6 @@
       ],
       "surfaces": [
         "claude-core",
-        "cursor-sync",
         "codex-sync",
         "codex-native"
       ],
@@ -2962,7 +2923,6 @@
       ],
       "surfaces": [
         "claude-core",
-        "cursor-sync",
         "claude-module",
         "codex-sync",
         "codex-native"
@@ -3051,8 +3011,7 @@
       "surfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "name_style": "portable-family",
       "usage": {
@@ -3117,7 +3076,6 @@
       ],
       "surfaces": [
         "claude-core",
-        "cursor-sync",
         "codex-sync",
         "codex-native"
       ],
@@ -3493,39 +3451,6 @@
       "repo-verify",
       "software-architecture",
       "tdd"
-    ],
-    "cursor-sync": [
-      "change-verdict",
-      "diff-review",
-      "code-simplify",
-      "code-trace",
-      "library-author",
-      "create-pr",
-      "deploy-list",
-      "failure-diagnose",
-      "doc-maintain",
-      "feature-verify",
-      "flow-drive",
-      "flow-guide",
-      "git-smart-commit",
-      "git-worktree",
-      "harness-setup",
-      "issue-analyze",
-      "js-static-checks",
-      "lesson-learn",
-      "merge-prep",
-      "opsx-apply-resume",
-      "pr-summary",
-      "precommit",
-      "project-audit",
-      "project-brief",
-      "proposal-analyze",
-      "release-creator",
-      "repo-intake",
-      "repo-verify",
-      "software-architecture",
-      "tdd",
-      "ui-ux-verify"
     ]
   },
   "internal_runtime_skills": {
@@ -3801,33 +3726,6 @@
         "fallback": "SKIP_INCOMPATIBLE",
         "projection_mode": "owner",
         "evidence": "NOT_RUN"
-      },
-      {
-        "id": "dhpk.platform.cursor-sync.skills",
-        "public_name": "cursor-sync-portable-skills",
-        "surface": "cursor-sync",
-        "source_paths": [
-          "skills/"
-        ],
-        "destination": "cursor/skills/",
-        "transform": "declared-source-relative-symlink",
-        "fallback": "agent-plugin",
-        "projection_mode": "owner",
-        "evidence": "NOT_RUN"
-      },
-      {
-        "id": "dhpk.platform.cursor-sync.native",
-        "public_name": "cursor-sync-native-components",
-        "surface": "cursor-sync",
-        "source_paths": [
-          "agents/",
-          "rules/"
-        ],
-        "destination": "cursor/",
-        "transform": "cursor-native-adaptation",
-        "fallback": "cursor-plugin",
-        "projection_mode": "overlay",
-        "evidence": "NOT_RUN"
       }
     ]
   },
@@ -3837,8 +3735,7 @@
       "name": "dhpk-bug-fix",
       "canonicalPath": "skills/dhpk-bug-fix",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.47.0",
       "reasonCode": "merged-into-adaptive-workflow",
@@ -3858,8 +3755,7 @@
       "name": "dhpk-feature-dev",
       "canonicalPath": "skills/dhpk-feature-dev",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.47.0",
       "reasonCode": "merged-into-adaptive-workflow",
@@ -3879,8 +3775,7 @@
       "name": "dhpk-post-dev-test",
       "canonicalPath": "skills/dhpk-post-dev-test",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.47.0",
       "reasonCode": "split-by-test-level",
@@ -3905,8 +3800,7 @@
       "name": "dhpk-codex-brainstorm",
       "canonicalPath": "skills/dhpk-codex-brainstorm",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.47.0",
       "reasonCode": "merged-into-architect-mode",
@@ -3926,8 +3820,7 @@
       "name": "dhpk-de-ai-flavor",
       "canonicalPath": "skills/dhpk-de-ai-flavor",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.47.0",
       "reasonCode": "model-default-capability-removal",
@@ -3945,8 +3838,7 @@
       "name": "dhpk-codex-architect",
       "canonicalPath": "skills/dhpk-codex-architect",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.52.0",
       "reasonCode": "migrated-to-module-design",
@@ -3966,8 +3858,7 @@
       "name": "dhpk-codex-implement",
       "canonicalPath": "skills/dhpk-codex-implement",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.52.0",
       "reasonCode": "migrated-to-backend-neutral-implement",
@@ -3989,8 +3880,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4012,8 +3902,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4033,8 +3922,7 @@
       "name": "dhpk-skill-stocktake",
       "canonicalPath": "skills/dhpk-skill-stocktake",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4054,8 +3942,7 @@
       "name": "dhpk-skill-scout",
       "canonicalPath": "skills/dhpk-skill-scout",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4075,8 +3962,7 @@
       "name": "dhpk-create-skill",
       "canonicalPath": "skills/dhpk-create-skill",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4094,8 +3980,7 @@
       "name": "dhpk-rules-distill",
       "canonicalPath": "skills/dhpk-rules-distill",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4113,8 +3998,7 @@
       "name": "dhpk-adaptive-dev-workflow",
       "canonicalPath": "skills/dhpk-adaptive-dev-workflow",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4134,8 +4018,7 @@
       "name": "dhpk-execution-policy",
       "canonicalPath": "skills/dhpk-execution-policy",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4155,8 +4038,7 @@
       "name": "dhpk-next-step",
       "canonicalPath": "skills/dhpk-next-step",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4176,8 +4058,7 @@
       "name": "dhpk-execution-checklist",
       "canonicalPath": "skills/dhpk-execution-checklist",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4199,8 +4080,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4220,8 +4100,7 @@
       "name": "dhpk-implement",
       "canonicalPath": "skills/dhpk-implement",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4240,8 +4119,7 @@
       "name": "dhpk-change-review",
       "canonicalPath": "skills/dhpk-change-review",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4261,8 +4139,7 @@
       "name": "dhpk-pr-review",
       "canonicalPath": "skills/dhpk-pr-review",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4282,8 +4159,7 @@
       "name": "dhpk-security-review",
       "canonicalPath": "skills/dhpk-security-review",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4303,8 +4179,7 @@
       "name": "dhpk-test-review",
       "canonicalPath": "skills/dhpk-test-review",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4324,8 +4199,7 @@
       "name": "dhpk-doc-review",
       "canonicalPath": "skills/dhpk-doc-review",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4345,8 +4219,7 @@
       "name": "dhpk-risk-assess",
       "canonicalPath": "skills/dhpk-risk-assess",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4366,8 +4239,7 @@
       "name": "dhpk-codebase-exploration",
       "canonicalPath": "skills/dhpk-codebase-exploration",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4389,8 +4261,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4411,8 +4282,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4432,8 +4302,7 @@
       "name": "dhpk-tool-routing",
       "canonicalPath": "skills/dhpk-tool-routing",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.53.0",
       "reasonCode": "capability-family-consolidation",
@@ -4673,8 +4542,7 @@
       "name": "dhpk-claude-health",
       "canonicalPath": "skills/dhpk-claude-health",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.54.0",
       "reasonCode": "remaining-capability-family-consolidation",
@@ -4694,8 +4562,7 @@
       "name": "dhpk-harness-budget",
       "canonicalPath": "skills/dhpk-harness-budget",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.54.0",
       "reasonCode": "remaining-capability-family-consolidation",
@@ -4715,8 +4582,7 @@
       "name": "dhpk-harness-fill",
       "canonicalPath": "skills/dhpk-harness-fill",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.54.0",
       "reasonCode": "remaining-capability-family-consolidation",
@@ -4736,8 +4602,7 @@
       "name": "dhpk-harness-revise",
       "canonicalPath": "skills/dhpk-harness-revise",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.54.0",
       "reasonCode": "remaining-capability-family-consolidation",
@@ -4759,8 +4624,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.54.0",
       "reasonCode": "remaining-capability-family-consolidation",
@@ -4782,8 +4646,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.54.0",
       "reasonCode": "remaining-capability-family-consolidation",
@@ -4802,8 +4665,7 @@
       "name": "dhpk-feasibility-study",
       "canonicalPath": "skills/dhpk-feasibility-study",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.54.0",
       "reasonCode": "remaining-capability-family-consolidation",
@@ -4823,8 +4685,7 @@
       "name": "dhpk-tech-spec",
       "canonicalPath": "skills/dhpk-tech-spec",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.54.0",
       "reasonCode": "openspec-authoring-consolidation",
@@ -4844,8 +4705,7 @@
       "name": "dhpk-create-request",
       "canonicalPath": "skills/dhpk-create-request",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.54.0",
       "reasonCode": "openspec-authoring-consolidation",
@@ -4867,8 +4727,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.54.0",
       "reasonCode": "operator-action-capability-removal",
@@ -4888,8 +4747,7 @@
       "name": "dhpk-agent-architecture-audit",
       "canonicalPath": "skills/dhpk-agent-architecture-audit",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.65.0",
       "reasonCode": "third-party-text-overlap",
@@ -4907,8 +4765,7 @@
       "name": "skill-forge",
       "canonicalPath": "skills/skill-forge",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.65.0",
       "reasonCode": "third-party-text-overlap",
@@ -4928,8 +4785,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.65.0",
       "reasonCode": "third-party-text-overlap",
@@ -4947,8 +4803,7 @@
       "name": "dhpk-opsx-apply-goal",
       "canonicalPath": "skills/dhpk-opsx-apply-goal",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.65.0",
       "reasonCode": "optional-tool-retirement",
@@ -4966,8 +4821,7 @@
       "name": "dhpk-project-setup",
       "canonicalPath": "skills/dhpk-project-setup",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.65.0",
       "reasonCode": "optional-tool-retirement",
@@ -4985,8 +4839,7 @@
       "name": "dhpk-prompt-optimize",
       "canonicalPath": "skills/dhpk-prompt-optimize",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.65.0",
       "reasonCode": "optional-tool-retirement",
@@ -5004,8 +4857,7 @@
       "name": "dhpk-session-usage-audit",
       "canonicalPath": "skills/dhpk-session-usage-audit",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.65.0",
       "reasonCode": "optional-tool-retirement",
@@ -5025,8 +4877,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.65.0",
       "reasonCode": "optional-tool-retirement",
@@ -5046,8 +4897,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.65.0",
       "reasonCode": "optional-tool-retirement",
@@ -5067,8 +4917,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.65.0",
       "reasonCode": "optional-tool-retirement",
@@ -5087,7 +4936,6 @@
       "canonicalPath": "skills/dhpk-gitnexus-cli",
       "priorSurfaces": [
         "claude-core",
-        "cursor-sync",
         "agent-plugin",
         "cursor-plugin",
         "agy-plugin"
@@ -5109,7 +4957,6 @@
       "canonicalPath": "skills/dhpk-gitnexus-debugging",
       "priorSurfaces": [
         "claude-core",
-        "cursor-sync",
         "agent-plugin",
         "cursor-plugin",
         "agy-plugin"
@@ -5131,7 +4978,6 @@
       "canonicalPath": "skills/dhpk-gitnexus-exploring",
       "priorSurfaces": [
         "claude-core",
-        "cursor-sync",
         "agent-plugin",
         "cursor-plugin",
         "agy-plugin"
@@ -5153,7 +4999,6 @@
       "canonicalPath": "skills/dhpk-gitnexus-guide",
       "priorSurfaces": [
         "claude-core",
-        "cursor-sync",
         "agent-plugin",
         "cursor-plugin",
         "agy-plugin"
@@ -5175,7 +5020,6 @@
       "canonicalPath": "skills/dhpk-gitnexus-impact-analysis",
       "priorSurfaces": [
         "claude-core",
-        "cursor-sync",
         "agent-plugin",
         "cursor-plugin",
         "agy-plugin"
@@ -5197,7 +5041,6 @@
       "canonicalPath": "skills/dhpk-gitnexus-refactoring",
       "priorSurfaces": [
         "claude-core",
-        "cursor-sync",
         "agent-plugin",
         "cursor-plugin",
         "agy-plugin"
@@ -5220,8 +5063,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.66.0",
       "reasonCode": "self-contained-family-consolidation",
@@ -5243,8 +5085,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.66.0",
       "reasonCode": "self-contained-family-consolidation",
@@ -5266,8 +5107,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.66.0",
       "reasonCode": "self-contained-family-consolidation",
@@ -5288,8 +5128,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.66.0",
       "reasonCode": "self-contained-family-consolidation",
@@ -5310,8 +5149,7 @@
       "priorSurfaces": [
         "claude-module",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.66.0",
       "reasonCode": "self-contained-family-consolidation",
@@ -5331,7 +5169,6 @@
       "canonicalPath": "skills/dhpk-agy-fast-worker",
       "priorSurfaces": [
         "claude-core",
-        "cursor-sync",
         "agent-plugin",
         "cursor-plugin",
         "agy-plugin"
@@ -5359,7 +5196,6 @@
         "codex-native",
         "agent-plugin",
         "cursor-plugin",
-        "cursor-sync",
         "agy-plugin"
       ],
       "retiredIn": "0.66.2",
@@ -5385,7 +5221,6 @@
         "codex-native",
         "agent-plugin",
         "cursor-plugin",
-        "cursor-sync",
         "agy-plugin"
       ],
       "retiredIn": "0.66.2",
@@ -5406,7 +5241,6 @@
       "canonicalPath": "skills/dhpk-codex-bridge",
       "priorSurfaces": [
         "claude-core",
-        "cursor-sync",
         "agent-plugin",
         "cursor-plugin",
         "agy-plugin"
@@ -5427,8 +5261,7 @@
       "name": "dhpk-laravel-package-author",
       "canonicalPath": "skills/dhpk-laravel-package-author",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.66.2",
       "reasonCode": "library-doc-family-consolidation",
@@ -5448,8 +5281,7 @@
       "name": "dhpk-laravel-testbench-matrix",
       "canonicalPath": "skills/dhpk-laravel-testbench-matrix",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.66.2",
       "reasonCode": "library-doc-family-consolidation",
@@ -5469,8 +5301,7 @@
       "name": "dhpk-composer-package-hygiene",
       "canonicalPath": "skills/dhpk-composer-package-hygiene",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.66.2",
       "reasonCode": "library-doc-family-consolidation",
@@ -5490,8 +5321,7 @@
       "name": "dhpk-polyfill-version-matrix-audit",
       "canonicalPath": "skills/dhpk-polyfill-version-matrix-audit",
       "priorSurfaces": [
-        "claude-core",
-        "cursor-sync"
+        "claude-core"
       ],
       "retiredIn": "0.66.2",
       "reasonCode": "library-doc-family-consolidation",
@@ -5533,8 +5363,7 @@
       "priorSurfaces": [
         "claude-module",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.66.2",
       "reasonCode": "library-doc-family-consolidation",
@@ -5556,8 +5385,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.66.2",
       "reasonCode": "library-doc-family-consolidation",
@@ -5579,8 +5407,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.66.2",
       "reasonCode": "library-doc-family-consolidation",
@@ -5602,8 +5429,7 @@
       "priorSurfaces": [
         "claude-core",
         "codex-sync",
-        "codex-native",
-        "cursor-sync"
+        "codex-native"
       ],
       "retiredIn": "0.66.2",
       "reasonCode": "library-doc-family-consolidation",

@@ -90,8 +90,6 @@
   "scripts/lib/cursor-plugin-package.js TS2353": 8,
   "scripts/lib/cursor-plugin-package.js TS2554": 1,
   "scripts/lib/cursor-session-home.js TS2339": 1,
-  "scripts/lib/cursor-sync-package.js TS2353": 1,
-  "scripts/lib/cursor-sync-package.js TS2554": 1,
   "scripts/lib/dhpk-check-paths.js TS2339": 3,
   "scripts/lib/dhpk-distribution.js TS2339": 1,
   "scripts/lib/dhpk-distribution.js TS2345": 1,

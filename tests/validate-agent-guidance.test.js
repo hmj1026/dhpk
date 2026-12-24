@@ -47,7 +47,7 @@ test('AGENTS.md exceeding the non-GitNexus line budget fails', () => {
   const lines = Array.from({ length: 55 }, (_, i) => `- line ${i + 1}`).join('\n');
   const tmp = makeTempRepo(
     { 'AGENTS.md': `<!-- gitnexus:start -->\nignored\n<!-- gitnexus:end -->\n\n${lines}\n` },
-    [['CLAUDE.md', 'AGENTS.md'], ['codex/AGENTS.md', '../AGENTS.md'], ['cursor/AGENTS.md', '../AGENTS.md']],
+    [['CLAUDE.md', 'AGENTS.md'], ['codex/AGENTS.md', '../AGENTS.md']],
   );
   try {
     const errors = checkRootGuidance(tmp);
@@ -65,10 +65,11 @@ test('missing or non-symlink root guidance entrypoints fail', () => {
   );
   try {
     const errors = checkRootGuidance(tmp);
-    assert.strictEqual(errors.length, 3, errors.join('\n'));
+    assert.strictEqual(errors.length, 2, errors.join('\n'));
     assert.ok(errors.some((e) => e.includes('CLAUDE.md') && e.includes('not a regular file')));
     assert.ok(errors.some((e) => e.includes('codex/AGENTS.md') && e.includes("must be '../AGENTS.md'")));
-    assert.ok(errors.some((e) => e.includes('cursor/AGENTS.md') && e.includes('missing relative symlink')));
+    fs.unlinkSync(path.join(tmp, 'codex', 'AGENTS.md'));
+    assert.ok(checkRootGuidance(tmp).some((e) => e.includes('codex/AGENTS.md') && e.includes('missing relative symlink')));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -345,7 +346,7 @@ test('validateRepoAsync includes the tier, numbered-reference, and help-claim ch
     'agents/fast-worker.md': agentFile('sonnet', 'medium'),
     'agents/security-reviewer.md': agentFile('sonnet', 'high'),
     'skills/c/SKILL.md': 'model-economics rule 3\n',
-  }, [['CLAUDE.md', 'AGENTS.md'], ['codex/AGENTS.md', '../AGENTS.md'], ['cursor/AGENTS.md', '../AGENTS.md']]);
+  }, [['CLAUDE.md', 'AGENTS.md'], ['codex/AGENTS.md', '../AGENTS.md']]);
   try {
     const { errors } = await validateRepoAsync(tmp);
     assert.ok(errors.some((error) => /code-reviewer/.test(error)), errors.join('\n'));
@@ -360,7 +361,7 @@ test('validateRepoAsync includes section-pointer errors', async () => {
     'AGENTS.md': '# Root\n',
     'rules/section.md': '# Existing heading\n',
     'skills/c/guide.md': '`../../rules/section.md` §Missing heading\n',
-  }, [['CLAUDE.md', 'AGENTS.md'], ['codex/AGENTS.md', '../AGENTS.md'], ['cursor/AGENTS.md', '../AGENTS.md']]);
+  }, [['CLAUDE.md', 'AGENTS.md'], ['codex/AGENTS.md', '../AGENTS.md']]);
   try {
     const { errors } = await validateRepoAsync(tmp);
     assert.ok(errors.some((error) => /section pointer '§Missing heading'/.test(error)), errors.join('\n'));

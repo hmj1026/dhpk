@@ -2,8 +2,8 @@
 'use strict';
 
 // Reconcile one explicitly declared canonical skill into the repository-owned
-// Codex and Cursor sync surfaces. Native/plugin packages are deliberately out
-// of scope: those are regenerated only after the source and mirror inputs land.
+// Codex sync surface. Native/plugin packages are deliberately out of scope:
+// those are regenerated only after the source and mirror inputs land.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -12,7 +12,6 @@ const { PORTABLE_FAMILY_NAMES } = require('../lib/distribution-inventory');
 
 const SURFACES = Object.freeze([
   Object.freeze({ name: 'codex', inventorySurface: 'codex-sync' }),
-  Object.freeze({ name: 'cursor', inventorySurface: 'cursor-sync' }),
 ]);
 
 function parseArgs(argv) {
@@ -106,7 +105,7 @@ function main() {
     throw new Error(`${args.skill} must declare name_style: portable-family or portable-skill before mirror reconciliation`);
   }
   if (!skill.surfaces || !SURFACES.every((surface) => skill.surfaces.includes(surface.inventorySurface))) {
-    throw new Error(`${args.skill} must declare both codex-sync and cursor-sync before mirror reconciliation`);
+    throw new Error(`${args.skill} must declare codex-sync before mirror reconciliation`);
   }
 
   const canonicalDir = path.resolve(root, skill.path || '');

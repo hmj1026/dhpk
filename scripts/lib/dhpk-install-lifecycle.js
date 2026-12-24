@@ -642,7 +642,6 @@ function resolveSourceRoot(request, selectionConfig) {
   const root = path.resolve(request.source);
   try {
     if (fs.statSync(root).isDirectory()
-      && fs.statSync(path.join(root, 'cursor')).isDirectory()
       && fs.statSync(path.join(root, 'manifests', 'distribution-inventory.json')).isFile()
       && JSON.parse(fs.readFileSync(path.join(root, '.claude-plugin', 'plugin.json'), 'utf8')).name === 'dhpk') return { root };
   } catch (_) {

@@ -122,10 +122,6 @@ function retainsClaudePluginRoot(content) {
   return String(content || '').includes(CLAUDE_PLUGIN_ROOT_TOKEN);
 }
 
-function retainsCodexSupportRoot(content) {
-  return String(content || '').includes(CODEX_SUPPORT_ROOT);
-}
-
 module.exports = {
   CLAUDE_PLUGIN_ROOT_TOKEN,
   CURSOR_PLUGIN_ROOT_TOKEN,
@@ -140,5 +136,4 @@ module.exports = {
   cursorAgentModel,
   cursorDocumentDestinationName,
   retainsClaudePluginRoot,
-  retainsCodexSupportRoot,
 };

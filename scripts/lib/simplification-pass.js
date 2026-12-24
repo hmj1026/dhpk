@@ -11,11 +11,10 @@ const ANGLES = Object.freeze(['Reuse', 'Simplification', 'Efficiency', 'Altitude
 const SKIP_REASONS = Object.freeze(['behavior change', 'out of scope', 'false positive']);
 
 // Trees that scripts/ci/gen-fixpoint.js rewrites from canonical sources: dist/ (build, gen-claude-marketplace-package),
-// cursor/ (gen-cursor-sync), codex/ (sync-codex-supporting, gen-codex-agents) and manifests/distribution-inventory.json
+// codex/ (sync-codex-supporting, gen-codex-agents) and manifests/distribution-inventory.json
 // (gen-distribution-inventory), .claude-plugin/plugin.json (gen-claude-manifest).
 const GENERATED_PATHS = Object.freeze([
   /^dist\//,
-  /^cursor\/(?:skills|agents|rules|dhpk)\//,
   /^codex\/(?:skills|agents|supporting)\//,
   /^codex\/(?:agent-projection-manifest\.json|config\.toml\.example)$/,
   /^manifests\/distribution-inventory\.json$/,

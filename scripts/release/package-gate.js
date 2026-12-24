@@ -57,7 +57,6 @@ function defaultSteps(root, version, env = process.env) {
     { name: 'claude-distribution-layout', cmd: 'node', args: [path.join(root, 'scripts/ci/validate-distribution.js'), '--strict'] },
     { name: 'staged-package-version', cmd: 'node', args: stagedPackageVersionArgs(root, version, env) },
     { name: 'portable-core-deterministic-generation', cmd: 'node', args: [path.join(root, 'scripts/build/build.js'), '--check'] },
-    { name: 'cursor-sync-layout', cmd: 'node', args: [path.join(root, 'scripts/ci/validate-cursor-sync.js')] },
     { name: 'projected-platform-deterministic-generation', cmd: 'node', args: [path.join(root, 'scripts/ci/verify-platform-packages.js')] },
   ];
 }

@@ -474,10 +474,6 @@ dhpk/
 │   ├── hook-extension.md, hook-extension.zh-TW.md
 │   ├── recommended-permissions.md
 │   ├── docker-setup.md, docker-setup.zh-TW.md, subagent-prompt-template.md
-├── cursor/                       # Cursor project-local dual-track (Cursor does NOT auto-load this tree)
-│   ├── AGENTS.md                 # Cursor dual-route guidance
-│   ├── skills/                   # relative symlinks to canonical skills/
-│   ├── agents/, rules/*.mdc
 ├── codex/                        # Codex CLI dual-track (Claude Code does NOT auto-load)
 │   ├── AGENTS.md                 # Codex-specific guidance
 │   ├── README.md, README.zh-TW.md # how to install the Codex plugin

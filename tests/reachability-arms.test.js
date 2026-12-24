@@ -111,8 +111,8 @@ test('kernel line removal covers the canonical rule and its generated copies, no
     const target = listLines(root).find((l) => l.kind === 'kernel' && l.text.includes('stash'));
     const arm = buildLeaveOneOutArm({ root, ref: 'HEAD', dest, line: target });
     assert.deepStrictEqual(arm.changedFiles.sort(), [
-      'cursor/rules/execution-policy-kernel.mdc',
       'dist/claude-marketplace/package/rules/execution-policy-kernel.md',
+      'dist/plugin/com.cursor/rules/execution-policy-kernel.mdc',
       'rules/execution-policy-kernel.md',
     ]);
     for (const f of arm.changedFiles) assert.ok(!fs.readFileSync(path.join(dest, f), 'utf8').includes(target.text), f);
@@ -257,16 +257,15 @@ test('row removal deletes one line from the canonical file, path-suffix copies a
   const files = {
     [RULE_FILE]: RULE_MD,
     [`dist/plugin/${RULE_FILE}`]: RULE_MD,
-    'cursor/rules/anti-rationalization.mdc': mdc,
     'dist/plugin/com.cursor/rules/anti-rationalization.mdc': mdc,
-    'cursor/rules/other.mdc': mdc,
+    'dist/plugin/com.cursor/rules/other.mdc': mdc,
   };
   withRowTree(files, (tree) => {
     const changed = removeSection(tree, { file: RULE_FILE, heading: '"First"', row: true });
-    const expected = Object.keys(files).filter((rel) => rel !== 'cursor/rules/other.mdc').sort();
+    const expected = Object.keys(files).filter((rel) => rel !== 'dist/plugin/com.cursor/rules/other.mdc').sort();
     assert.deepStrictEqual(changed, expected);
     for (const rel of expected) assert.strictEqual(read(tree, rel), files[rel].replace('| "First" | one \\| still one |\n', ''), rel);
-    assert.strictEqual(read(tree, 'cursor/rules/other.mdc'), mdc);
+    assert.strictEqual(read(tree, 'dist/plugin/com.cursor/rules/other.mdc'), mdc);
   });
 });
 

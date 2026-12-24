@@ -85,7 +85,6 @@ test('daily CI reruns for a changed base branch and ignores the pull request bod
 test('light CI plans keep the generated-drift checks of the retained packages', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
   assert.match(workflow, /- name: Validate retained distribution packages\n        run: node scripts\/ci\/verify-platform-packages\.js\n/);
-  assert.match(workflow, /- name: Validate Cursor project-local sync\n        run: node scripts\/ci\/validate-cursor-sync\.js\n/);
 });
 
 test('release policy requires one repository-global, non-cancelling concurrency group', () => {

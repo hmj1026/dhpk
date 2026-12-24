@@ -2250,9 +2250,6 @@ function runCursorConsumerProbe(options = {}) {
 module.exports = {
   CURSOR_SECRET_PATTERNS: SECRET_PATTERNS,
   GENERATOR_VERSION,
-  COMPONENT_EXTENSIONS,
-  listComponentFiles,
-  adaptNativeDocument,
   cursorSkillProjection,
   compileCursorPackage,
   validateCursorPackage,
@@ -2265,5 +2262,4 @@ module.exports = {
   cursorStreamFrame,
   parseCursorStreamOutput,
   runCursorConsumerProbe,
-  parseFrontmatter,
 };

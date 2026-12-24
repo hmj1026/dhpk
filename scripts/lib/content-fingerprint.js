@@ -272,7 +272,7 @@ function directoryEntriesFingerprint(entries) {
 //                            with the link text exactly as read, never resolved
 //                            and never followed; for trees that legitimately hold
 //                            links, such as installer destinations and the
-//                            cursor/ and codex/ sync trees)
+//                            codex/ sync tree)
 function collectDirectoryEntries(directory, options = {}) {
   return walkPhysicalTree(directory, options, (budget, absolute, stat, relative) => ({
     type: 'file',

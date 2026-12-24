@@ -165,18 +165,9 @@ The validation report SHALL include a `legacy_gate` field alongside `gate`, valu
 
 The shared platform resolver SHALL recognize Cursor markers, including a
 `.cursor-plugin/plugin.json` projection, the portable/package markers, and a
-project-local `.cursor/.dhpk-installed.json` receipt. Cursor validation SHALL
-distinguish the `cursor-sync` project-local structure from the portable and
-Cursor-native package routes and SHALL retain independent evidence for each
-route when more than one is present.
-
-#### Scenario: Current project-local Cursor projection is configured
-
-- **WHEN** a consumer root has a schema-v3 receipt with current provenance and
-  complete receipt-owned `.cursor/` managed entries
-- **THEN** project-local structural evidence can be `PASS` without a
-  consumer-local package root, while package and runtime evidence remain
-  separate rows
+project-local `.cursor/.dhpk-installed.json` receipt, which a retired project
+sync left (ADR-0045). Cursor validation SHALL retain independent evidence for
+the portable and Cursor-native package routes when both are present.
 
 #### Scenario: Repository configures the standard package for Cursor
 
@@ -191,20 +182,6 @@ route when more than one is present.
 - **WHEN** `.cursor-plugin/plugin.json` and its selected component roots exist
 - **THEN** Cursor participates in both portable and native checks, each with
   independent evidence and failure boundaries
-
-#### Scenario: Project-local projection is incomplete or stale
-
-- **WHEN** the receipt is stale, malformed, missing required managed entries, or
-  disagrees with the observed `.cursor/` projection
-- **THEN** the project-local capability is `FAIL` with a bounded reason and is
-  not downgraded to `NOT_CONFIGURED` or `SKIP_INCOMPATIBLE`
-
-#### Scenario: Package and project-local routes coexist
-
-- **WHEN** both a supported package root and a project-local receipt/projection
-  are present
-- **THEN** each route retains its own paths, fingerprints, and structural
-  verdict; one route cannot satisfy or overwrite the evidence of the other
 
 ### Requirement: Cursor capability gaps are explicit policy-backed skips
 
@@ -227,15 +204,14 @@ being silently treated as incompatible.
 
 ### Requirement: Final gate aggregates platform rows without conflation
 
-The configured-platform gate SHALL keep project-local `cursor-sync`, portable
-Agent Plugin, Cursor-native package, and runtime rows separate. A structural or
-receipt `PASS` SHALL NOT be promoted to launch/runtime `PASS`; existing
-`FAIL`/`BLOCKED` precedence and policy-backed `SKIP_INCOMPATIBLE` semantics
-remain unchanged.
+The configured-platform gate SHALL keep portable Agent Plugin, Cursor-native
+package, and runtime rows separate. A structural `PASS` SHALL NOT be promoted
+to launch/runtime `PASS`; existing `FAIL`/`BLOCKED` precedence and
+policy-backed `SKIP_INCOMPATIBLE` semantics remain unchanged.
 
-#### Scenario: Project-local structure passes but runtime is not run
+#### Scenario: Package structure passes but runtime is not run
 
-- **WHEN** the receipt/projection validates structurally and no Cursor launch
+- **WHEN** a Cursor package validates structurally and no Cursor launch
   probe was executed
 - **THEN** structural evidence is `PASS`, runtime remains `NOT_RUN` (or its
   existing independent result), and the report does not claim runtime support

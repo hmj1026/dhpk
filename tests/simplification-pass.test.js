@@ -47,7 +47,7 @@ test('constants and angle names are fixed in code', () => {
 test('classify separates prose, generated, test and source paths', () => {
   const cases = {
     'docs/a.md': 'prose', 'changelog.d/x.md': 'prose', 'README.md': 'prose',
-    'dist/plugin/a.js': 'generated', 'cursor/skills/x/SKILL.md': 'generated', 'codex/skills/x/SKILL.md': 'generated',
+    'dist/plugin/a.js': 'generated', 'codex/skills/x/SKILL.md': 'generated',
     'codex/supporting/a.md': 'generated', 'manifests/distribution-inventory.json': 'generated',
     'tests/a.test.js': 'test', 'scripts/a.js': 'source', 'skills/x/SKILL.md': 'source', 'codex/guidance.md': 'source',
   };
@@ -72,7 +72,7 @@ test('test files add lines but never count as source files', () => {
 test('test-only, prose-only and generated-only diffs never require it', () => {
   assert.strictEqual(required(entry('tests/a.test.js', 500)), false);
   assert.strictEqual(required(entry('docs/a.md', 500), entry('README.md', 500)), false);
-  assert.strictEqual(required(entry('dist/plugin/a.js', 500), entry('cursor/skills/a', 500)), false);
+  assert.strictEqual(required(entry('dist/plugin/a.js', 500), entry('codex/skills/a', 500)), false);
 });
 
 test('prose and generated lines are ignored beside a small source change', () => {

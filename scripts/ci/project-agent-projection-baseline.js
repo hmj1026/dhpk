@@ -19,9 +19,6 @@ const {
 const {
   selectPortableSkills,
 } = require('../lib/agent-plugin-package');
-const {
-  selectCursorSyncSkills,
-} = require('../lib/cursor-sync-package');
 
 const SCHEMA = 'dhpk.project-agent-projection-baseline.v1';
 const CAPABILITY_MATRIX_SCHEMA = 'dhpk.project-agent-capability-matrix.v1';
@@ -52,7 +49,7 @@ const HOSTS = Object.freeze([
   Object.freeze({
     id: 'cursor',
     label: 'Cursor',
-    surfaces: Object.freeze(['cursor-sync', 'cursor-plugin']),
+    surfaces: Object.freeze(['cursor-plugin']),
     shape: Object.freeze({ kind: 'directory', root: '.agents/skills', entry: '<name>/SKILL.md' }),
     native: Object.freeze({ kind: 'cursor-native', roots: Object.freeze(['.cursor/agents', '.cursor/rules', '.cursor/hooks']) }),
   }),
@@ -242,7 +239,6 @@ function surfaceSelection(inventory, surface) {
   if (surface === 'agent-plugin' || surface === 'cursor-plugin' || surface === 'agy-plugin') {
     return selectPortableSkills(inventory, surface);
   }
-  if (surface === 'cursor-sync') return selectCursorSyncSkills(inventory);
   return allSkills(inventory).filter((entry) => entrySurfaces(entry).has(surface));
 }
 

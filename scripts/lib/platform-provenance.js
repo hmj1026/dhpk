@@ -24,7 +24,6 @@ const RECEIPT_SCHEMA = 'dhpk.platform-provenance.v1';
 const SURFACE_OWNERS = Object.freeze({
   'agent-plugin': 'plugins/dhpk-agent',
   'cursor-plugin': 'plugins/dhpk-cursor',
-  'cursor-sync': '.cursor/.dhpk-installed.json',
   'agy-plugin': 'plugins/dhpk-agy',
   'codex-sync': '.codex/.dhpk-installed.json',
   'claude-core': '.claude-plugin',

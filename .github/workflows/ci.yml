@@ -129,7 +129,7 @@ jobs:
       - name: Validate source references
         run: node scripts/ci/validate-references.js
       # Light plans keep the generated-drift checks: docs/ feeds the retained
-      # packages and the Cursor project-local sync. Portable Core has no docs input.
+      # packages. Portable Core has no docs input.
       - name: Install pinned Claude CLI for package verification
         run: npm install -g "@anthropic-ai/claude-code@$(cat scripts/ci/claude-code-cli-version.txt)"
       - name: Portable Core build drift check
@@ -146,8 +146,6 @@ jobs:
 
       - name: Validate retained distribution packages
         run: node scripts/ci/verify-platform-packages.js
-      - name: Validate Cursor project-local sync
-        run: node scripts/ci/validate-cursor-sync.js
       - name: No-drift Claude manifest check
         run: node scripts/ci/gen-claude-manifest.js --check
       - name: No-drift Claude marketplace package check
