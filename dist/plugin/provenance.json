@@ -1,22 +1,22 @@
 {
   "schema": "dhpk.portable-core-package.v1",
-  "sourceVersion": "0.105.0",
+  "sourceVersion": "0.106.0",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "4ab2e22752a5674c4ffc0bac8eb46762ee4c0869fa03a834e937df15174b38d8"
+      "sha256": "0d4c913b0a32edc4402bd38019b9b79aff06958c22be4b3952ee405692f8e24f"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "8c049ac7d4ccfb702ef1c5319684876452c8a85bfe8ea16c22aad7ab8101c36c"
+      "sha256": "002d4a4bd990567f27db10cb604b2548b19ccd45e6925d344f2feefe9e20f06c"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "7a743f1a7a1106239c6862cb5c503cbb0e29b1ee3b6a97ee39503eb967e57bb5"
+      "sha256": "dedf1b2a622ea0af973b0280a79aa353e4dc800e5975ba3a823499d982902fad"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "e9ebe8de6477d4e22f9f9ec7ba3ac4554420f76901ab1c2b25cec9a4fdf3a598"
+      "sha256": "135c33a895df85cb594e88f9b0f2ffa47c41c48a9685e2d57ddc4692e299ccbb"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -1468,7 +1468,7 @@
     },
     {
       "path": "skills/dhpk-setup/data/codex-agents.json",
-      "sha256": "2d95dacac7dd1f58708132f70838c50aaaec2141331dd7257227d951a494e64d"
+      "sha256": "54b8466ef21b55f0d3d1f0e2da2267433281adeb722df0c2b476345acf58cfa4"
     },
     {
       "path": "skills/dhpk-setup/scripts/codex-agents.js",

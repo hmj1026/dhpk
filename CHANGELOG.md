@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## 0.106.0 — 2026-12-24 — The retired project sync, the custom AGY installer and the three release archives are removed
+
+- **feat(dhpk-install)** — The retired install code is deleted (ADR-0045) and the native route of each Host replaces it: the project sync shell installers, the custom AGY installer command, `dhpk-install --recover`, the uninstall of a project sync or custom AGY install and the Codex adapter of `harness-setup` are gone, 0.105.0 is the last release with the uninstall, `codex-sync` and `--recover` end with exit status 64, `verify --upgrade-plan` has no `project-sync` phase, `--expect-project-surfaces` accepts only `claude`, the consumer gate and release rehearsal no longer know `codex-sync` and `cursor-sync`, and stored consumer evidence that claims a `named-role-*` result other than `BLOCKED` is rejected.
+- **feat(consumer-gate)** — The `--evidence` option of `scripts/release/consumer-gate.js` is removed, because no check reuses stored evidence; passing it ends with exit status 2 and `unknown argument '--evidence'`.
+- **feat(distribution)** — Releases no longer attach the archives `dhpk-agent-<version>.tar.gz`, `dhpk-cursor-<version>.tar.gz` and `dhpk-agy-<version>.tar.gz` (ADR-0045): the three archives are removed, 0.105.0 is the last release with them, installed copies keep working at their version and get no update, install dhpk by the native route of each Host instead (Claude Code plugin marketplace, Codex `codex plugin add dhpk@dhpk`, Cursor and Antigravity CLI from the committed `dist/plugin/`), and `bin/dhpk distribution` refuses `agent-plugin`, `cursor-plugin` and `agy-plugin` with exit status 64.
+- **fix(dhpk-install)** — `dhpk-install agy-plugin --help` says that the native AGY install replaces an existing directory, and the AGY steps say so only for an install at the canonical path.
+
 ## 0.105.0 — 2026-12-24 — Codex, Cursor and AGY install through their native routes, and the project sync and custom AGY installers are retired
 
 - **feat(maintainer)** — The Agent Brief checker requires an Existing tests field and refuses a stop condition that defers the search for existing tests.
