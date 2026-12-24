@@ -1735,24 +1735,34 @@ function runCodexNamedRoleProbe(project, {
   }
 }
 
-// A retired project sync (ADR-0045) passes when its shell entry refuses in a
-// clean project and writes no receipt.
-function runRetiredEntry(root, { hook, hostDir, env = {} }) {
+// A retired project sync (ADR-0045) passes when its shell entry and
+// `dhpk-install` both refuse in a clean project and write nothing there.
+function runRetiredEntry(root, { hook, surface, env = {} }) {
   const project = mkTempProject();
+  const entries = [
+    { label: `bash scripts/hooks/${hook} --force`, command: 'bash', args: [path.join(root, 'scripts', 'hooks', hook), '--force'] },
+    {
+      label: `node scripts/dhpk-install.js ${surface} install --yes`,
+      command: process.execPath,
+      args: [path.join(root, 'scripts', 'dhpk-install.js'), surface, 'install', '--yes', '--project-root', project],
+    },
+  ];
   try {
-    const res = spawnSync('bash', [path.join(root, 'scripts', 'hooks', hook), '--force'], {
-      cwd: project,
-      encoding: 'utf8',
-      env: { ...process.env, DHPK_INSTALLER_ROOT: root, ...env },
-    });
-    const output = `${res.stdout || ''}${res.stderr || ''}`;
-    const refused = res.status === 2 && output.includes('RETIRED_ROUTE')
-      && !fs.existsSync(path.join(project, hostDir, '.dhpk-installed.json'));
-    return {
-      refused,
-      commands: [{ cmd: `bash scripts/hooks/${hook} --force (in clean project)`, exitCode: res.status }],
-      failure: refused ? null : `${hook} did not refuse with RETIRED_ROUTE and no receipt (exit ${res.status}): ${redactEvidence(output.trim(), root)}`,
-    };
+    const commands = [];
+    for (const { label, command, args } of entries) {
+      const res = spawnSync(command, args, {
+        cwd: project,
+        encoding: 'utf8',
+        env: { ...process.env, DHPK_INSTALLER_ROOT: root, ...env },
+      });
+      commands.push({ cmd: `${label} (in clean project)`, exitCode: res.status });
+      const output = `${res.stdout || ''}${res.stderr || ''}`;
+      const written = fs.readdirSync(project, { recursive: true }).join() !== '.git';
+      if (res.status === 2 && output.includes('RETIRED_ROUTE') && !written) continue;
+      const failure = `${label} did not refuse with RETIRED_ROUTE and no write (exit ${res.status}): ${redactEvidence(output.trim(), root)}`;
+      return { refused: false, commands, failure };
+    }
+    return { refused: true, commands, failure: null };
   } finally {
     fs.rmSync(project, { recursive: true, force: true });
   }
@@ -1769,7 +1779,7 @@ function retiredInstallEvidence(hook) {
 // A named-role check needs a project sync, which a retired route cannot make.
 function verifyRetiredCodexSync(root, roleChecks = []) {
   const hook = 'install-codex-skills.sh';
-  const entry = runRetiredEntry(root, { hook, hostDir: '.codex', env: { DHPK_CODEX_CONSUMER_EVIDENCE: '' } });
+  const entry = runRetiredEntry(root, { hook, surface: 'codex-sync', env: { DHPK_CODEX_CONSUMER_EVIDENCE: '' } });
   if (!entry.refused) return { verdict: VERDICTS.FAIL, commands: entry.commands, reasons: [entry.failure] };
   const blocked = { status: 'BLOCKED', observedStatus: 'NOT_RUN', outcomeReason: 'RETIRED_ROUTE' };
   return {
@@ -1787,7 +1797,7 @@ function verifyRetiredCursorSync(root, commands) {
   const hook = 'install-cursor-harness.sh';
   const entry = runRetiredEntry(root, {
     hook,
-    hostDir: '.cursor',
+    surface: 'cursor',
     env: {
       DHPK_HARNESS_KIND: 'cursor',
       DHPK_SRC_REL: 'cursor',

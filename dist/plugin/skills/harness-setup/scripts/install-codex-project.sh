@@ -24,8 +24,9 @@ HELP=0
 
 usage() {
     cat <<'EOF'
-Usage: install-codex-project.sh --source-artifact DIR [--copy] [--update] [--migrate] [--uninstall] [--plan] [--json] [--skill ID]... [--adopt TOKEN]... [--force]
+Usage: install-codex-project.sh --source-artifact DIR <--uninstall|--recover>
 
+The Codex project sync is retired (ADR-0045): every other form ends with RETIRED_ROUTE.
 Runs the checkout's canonical Codex installer, or the packaged Skill-local copy, against the explicit artifact.
 EOF
 }
@@ -167,12 +168,16 @@ operation="codex-project"
 for argument in "${FORWARDED[@]}"; do operation="$operation $argument"; done
 # The artifact is data: DHPK_INSTALLER_ROOT pins the one data source. The installer's code is
 # the approved helper's own (the bundle beside it, or the checkout's modules).
-DHPK_INSTALLER_ROOT="$SOURCE_ARTIFACT" \
-    "$INSTALLER" "${FORWARDED[@]}"
+# stderr is read for the refusal code, then passed on unchanged.
+{ installer_errors="$(DHPK_INSTALLER_ROOT="$SOURCE_ARTIFACT" \
+    "$INSTALLER" "${FORWARDED[@]}" 2>&1 1>&3)"; } 3>&1
 installer_status="$?"
+[ -z "$installer_errors" ] || printf '%s\n' "$installer_errors" >&2
 
 if [ "$installer_status" -eq 0 ]; then
     result_status=PASS; result_code=OK
+elif [ "$installer_status" -eq 2 ] && [[ "$installer_errors" == *"RETIRED_ROUTE:"* ]]; then
+    result_status=BLOCKED; result_code=RETIRED_ROUTE
 elif [ "$installer_status" -eq 2 ]; then
     result_status=UNAVAILABLE; result_code=WRITER_CAPABILITY_UNAVAILABLE
 else
