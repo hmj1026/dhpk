@@ -126,6 +126,43 @@ test('release publication validates the bundle and streams only its validated no
   assert.doesNotMatch(publishBlock, /steps\.notes\.outputs\.notes/);
 });
 
+test('a release builds, uploads, attaches and downloads no package archive', () => {
+  for (const [label, source] of [['release.yml', raw], ['release-verify.sh', verifyScript]]) {
+    assert.doesNotMatch(source, /host[- ]packages|on-demand|tar\.gz|\btar -|gh release (?:upload|download)/i, label);
+  }
+});
+
+// Artifact names of the steps that use `action`, per job. `pattern:` is a download glob.
+function artifactNames(workflow, action) {
+  return workflow.split(/\n      - /)
+    .filter((step) => step.includes(`actions/${action}@`))
+    .map((step) => {
+      const match = /\n          (?:name|pattern):\s*(.+)/.exec(step);
+      assert.ok(match, `${action} step without an artifact name: ${step}`);
+      return match[1].trim().replace(/\$\{\{\s*matrix\.\w+\s*\}\}/g, '*');
+    });
+}
+
+function unuploadedDownloads(workflow) {
+  const uploaded = artifactNames(workflow, 'upload-artifact');
+  return artifactNames(workflow, 'download-artifact').filter((name) => !uploaded.includes(name));
+}
+
+test('every artifact that a job downloads is uploaded by a job', () => {
+  assert.ok(artifactNames(raw, 'download-artifact').length >= 5, 'the download steps must be found');
+  assert.deepStrictEqual(unuploadedDownloads(raw), []);
+  const withoutUpload = raw.replace(/(Upload trusted release artifact manifest\n        uses: )actions\/upload-artifact@/, '$1actions/other@');
+  assert.deepStrictEqual(unuploadedDownloads(withoutUpload), ['dhpk-release-artifact-manifest-${{ github.run_id }}']);
+});
+
+test('consumer-verify reads the committed package of the tagged commit', () => {
+  const job = releaseJobBlock('consumer-verify');
+  const checkout = job.split(/\n      - /).find((step) => step.includes('actions/checkout@'));
+  assert.ok(checkout, 'consumer-verify must check out the tag');
+  assert.doesNotMatch(checkout, /\n\s+ref:/, 'the checkout stays on the pushed tag');
+  assert.doesNotMatch(job, /\bdist\//, 'no step writes a package into the checkout');
+});
+
 test('release verification proves the tag commit is contained in main', () => {
   assert.ok(verifyScript.includes('git merge-base --is-ancestor "$target_commit" origin/main'), 'missing tag-to-main provenance check');
 });
