@@ -1,5 +1,7 @@
 'use strict';
 
+require('./_lib/ungated-installer');
+
 // Issue #2383: the update commands dhpk prints for a project-sync surface keep
 // the requested and the installed skill overlays.
 
@@ -121,23 +123,6 @@ test('testStaleReceiptCommand_SkillIds_AreShellQuoted', () => {
   );
 });
 
-test('testStatusRemediation_StaleSurfaceWithOverlay_KeepsTheSkill', () => {
-  const env = setup('skill-status');
-  installCursor(env, ['--skill', OVERLAY]);
-  editReceipt(env, () => ({ plugin_version: '0.0.1' }));
-
-  const status = runLifecycle(env, ['cursor', 'status', '--offline']);
-  const diagnostic = status.surfaces.cursor.diagnostics.find((item) => item.code === 'SURFACE_STALE');
-  assert.ok(diagnostic, JSON.stringify(status.surfaces.cursor.diagnostics));
-  const entry = printedCommand(diagnostic);
-  assert.match(entry.command, /--skill harness-setup\b/);
-  assert.match(entry.summary, /Omit .*--skill/);
-
-  const applied = runPrinted(env, entry.command);
-  assert.strictEqual(applied.exitCode, 0, JSON.stringify(applied.diagnostics));
-  assert.ok(overlayInstalled(env));
-});
-
 function assertCopyInstall(env) {
   assert.strictEqual(JSON.parse(fs.readFileSync(receiptFile(env), 'utf8')).mode, 'copy');
   assert.ok(fs.lstatSync(path.join(env.project, '.cursor', 'agents', 'code-reviewer.md')).isFile());
@@ -204,19 +189,6 @@ test('testStaleReceiptCommand_UntrustedRecordedMode_AddsNoFlag', () => {
   assert.ok(!report.installer.stderr.join('\n').includes('--copy'));
 });
 
-test('testStatusRemediation_StaleCopyInstall_KeepsTheCopyMode', () => {
-  const env = setup('mode-status');
-  installCursor(env, ['--mode', 'copy']);
-  editReceipt(env, () => ({ plugin_version: '0.0.1' }));
-
-  const status = runLifecycle(env, ['cursor', 'status', '--offline']);
-  const diagnostic = status.surfaces.cursor.diagnostics.find((item) => item.code === 'SURFACE_STALE');
-  const { command } = printedCommand(diagnostic);
-  assert.match(command, / --mode copy /);
-  assert.strictEqual(runPrinted(env, command).exitCode, 0);
-  assertCopyInstall(env);
-});
-
 function writeCodexStub(env, { enabled }) {
   const codexBin = path.join(env.binDir, 'codex');
   const installed = enabled ? [{ pluginId: 'dhpk@dhpk', enabled: true, version: '0.0.1' }] : [];
@@ -234,49 +206,6 @@ function writeCodexStub(env, { enabled }) {
     '',
   ].join('\n'), { mode: 0o755 });
   env.path = `${env.binDir}:/usr/bin:/bin`;
-}
-
-test('testCodexNativeDuplicateRemediation_InstalledOverlay_KeepsTheSkillAndCopyMode', () => {
-  const env = setup('codex-dup-overlay');
-  installCodexSync(env);
-  const mergePrepSkill = path.join(env.project, '.agents', 'skills', 'merge-prep', 'SKILL.md');
-  assert.ok(fs.existsSync(mergePrepSkill));
-  writeCodexStub(env, { enabled: true });
-
-  const plan = runLifecycle(env, ['codex-sync', 'plan']);
-  assert.strictEqual(plan.exitCode, 2, JSON.stringify(plan.reasonCodes));
-  const lastPlan = plan.remediation[plan.remediation.length - 1];
-  assert.strictEqual(
-    lastPlan.command,
-    `dhpk-install codex-sync update --migrate --mode copy --skill merge-prep --yes --project-root ${env.project}`,
-  );
-
-  const status = runLifecycle(env, ['status', '--all']);
-  const codexNative = status.surfaces['codex-native'];
-  const lastStatus = codexNative.remediation[codexNative.remediation.length - 1];
-  assert.strictEqual(lastStatus.command, lastPlan.command);
-
-  writeCodexStub(env, { enabled: false });
-  const applied = runPrinted(env, lastPlan.command);
-  assert.strictEqual(applied.exitCode, 0, JSON.stringify(applied.diagnostics));
-  assert.ok(fs.existsSync(mergePrepSkill), 'merge-prep skill must still be installed');
-  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(env.project, '.codex', '.dhpk-installed.json'), 'utf8')).mode, 'copy');
-});
-
-for (const [recorded, requested] of [['copy', 'symlink'], ['symlink', 'copy']]) {
-  test(`native duplicate update respects ${requested} over recorded ${recorded}`, () => {
-    const env = setup(`duplicate-${recorded}`);
-    const installed = runLifecycle(env, ['codex-sync', 'install', '--mode', recorded, '--yes']);
-    assert.strictEqual(installed.exitCode, 0);
-    writeCodexStub(env, { enabled: true });
-    const implicit = recorded === 'copy' ? ' --mode copy' : '';
-    for (const [args, flags] of [[[], implicit], [['--mode', 'auto'], implicit], [['--mode', requested], ` --mode ${requested}`]]) {
-      const report = runLifecycle(env, ['codex-sync', 'update', '--yes', ...args]);
-      assert.strictEqual(report.exitCode, 2);
-      assert.strictEqual(report.remediation.at(-1).command,
-        `dhpk-install codex-sync update --migrate${flags} --yes --project-root ${env.project}`);
-    }
-  });
 }
 
 for (const [surface, dir] of [['cursor', '.cursor'], ['codex-sync', '.codex']]) {

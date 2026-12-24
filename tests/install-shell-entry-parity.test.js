@@ -1,5 +1,7 @@
 'use strict';
 
+require('./_lib/ungated-installer');
+
 // js-projection-journal stage 5 (task 5.1): the two shell entry points are
 // reduced to option parsing plus an exec of the JS installer. This table pins
 // what a caller observes -- exit status, the first stderr line, and whether
@@ -121,7 +123,7 @@ function packagedShell() {
 }
 
 function shellEnv(bin, home, plugin) {
-  return { PATH: bin ? `${CODEX_STUB_BIN}:${bin}` : `${CODEX_STUB_BIN}:${process.env.PATH || ''}`, HOME: home, DHPK_INSTALLER_ROOT: plugin };
+  return { PATH: bin ? `${CODEX_STUB_BIN}:${bin}` : `${CODEX_STUB_BIN}:${process.env.PATH || ''}`, HOME: home, DHPK_INSTALLER_ROOT: plugin, NODE_OPTIONS: process.env.NODE_OPTIONS };
 }
 
 function observe(host, argv, setup, layout = 'checkout') {

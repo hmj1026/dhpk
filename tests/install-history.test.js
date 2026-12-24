@@ -1,5 +1,7 @@
 'use strict';
 
+require('./_lib/ungated-installer');
+
 // TDD suite for #1588: user-local, append-only, de-identified Install History
 // JSONL logging across installation lifecycle entrypoints.
 

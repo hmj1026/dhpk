@@ -1,5 +1,7 @@
 'use strict';
 
+require('./_lib/ungated-installer');
+
 // The `.claude/skills` directory symlink to `.agents/skills`: Claude duplicate
 // remediation converts it to per-skill links, and `status`, `codex-sync` and
 // the installer entry report it.

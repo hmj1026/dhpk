@@ -1,5 +1,7 @@
 'use strict';
 
+require('./_lib/ungated-installer');
+
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -60,12 +62,6 @@ test('unsupported writes remain parseable and return structured blocking results
     assert.strictEqual(report.lifecycle.verdict, 'BLOCKED');
     assert.ok(report.diagnostics.some((diagnostic) => diagnostic.code === 'NOT_IMPLEMENTED'));
   }
-});
-
-test('project sync help advertises the migration flag', () => {
-  const result = invoke(['codex-sync', '--help']);
-  assert.strictEqual(result.status, 0, result.stderr);
-  assert.match(result.stdout, /--migrate/);
 });
 
 test('project sync migration flag is accepted by the wrapper', () => {

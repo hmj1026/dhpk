@@ -1,5 +1,7 @@
 'use strict';
 
+require('./_lib/ungated-installer');
+
 // Legacy-link classification by path shape (#1606) and per-host project-scope
 // evidence for the shared `.agents/` projection (#1609) in `dhpk-install status`.
 
@@ -148,19 +150,9 @@ test('cursor status agrees with the installer plan for a source checkout under a
 
   const { exit, report } = statusReport('cursor', env, { cli, extra: ['--strict'] });
   assert.deepStrictEqual(legacyDiagnostics(report), []);
-  assert.strictEqual(report.state, 'CURRENT', JSON.stringify(report.diagnostics));
-  assert.strictEqual(exit, 0);
-
-  const hook = path.join(checkout, 'scripts', 'hooks', 'install-cursor-harness.sh');
-  const plan = spawnSync('bash', [hook, '--plan', '--json'], {
-    cwd: env.project,
-    encoding: 'utf8',
-    env: { ...process.env, HOME: env.home, CODEX_HOME: env.codexHome, PATH: NODE_BASH_ONLY_PATH },
-  });
-  assert.strictEqual(plan.status, 0, plan.stderr);
-  const planReport = JSON.parse(plan.stdout);
-  assert.strictEqual(planReport.state, 'current');
-  assert.deepStrictEqual(planReport.updates, []);
+  assert.deepStrictEqual(report.diagnostics.filter((d) => d.severity === 'drift').map((d) => d.code), ['RETIRED_ROUTE'],
+    JSON.stringify(report.diagnostics));
+  assert.strictEqual(exit, 1);
 });
 
 for (const [installed, inspected] of [['codex-sync', 'cursor'], ['cursor', 'codex-sync']]) {
@@ -178,20 +170,21 @@ for (const [installed, inspected] of [['codex-sync', 'cursor'], ['cursor', 'code
   });
 }
 
-test('both hosts installed report CURRENT, and a half-removed host dir with its shared binding stays visible', () => {
+test('both hosts installed report their retirement, and a half-removed host dir with its shared binding stays visible', () => {
   const env = setup('both-hosts');
   install('codex-sync', env);
   install('cursor', env);
   for (const surface of ['cursor', 'codex-sync']) {
     const { report } = statusReport(surface, env);
-    assert.strictEqual(report.state, 'CURRENT', `${surface}: ${JSON.stringify(report.diagnostics)}`);
+    assert.strictEqual(report.state, 'STALE', `${surface}: ${JSON.stringify(report.diagnostics)}`);
     assert.strictEqual(report.scopes.project.installed, true);
   }
 
   fs.rmSync(path.join(env.project, '.cursor'), { recursive: true, force: true });
   const { report } = statusReport('cursor', env);
   assert.strictEqual(report.scopes.project.installed, true, 'shared binding keeps the half-removed install visible');
-  assert.strictEqual(report.state, 'STALE');
+  // Uninstall itself refuses a removed Host directory, and status reports that run.
+  assert.strictEqual(report.state, 'BLOCKED');
 });
 
 for (const [label, corrupt] of [
@@ -208,17 +201,8 @@ for (const [label, corrupt] of [
     const { report } = statusReport('cursor', env);
     assert.strictEqual(report.scopes.project.installed, true);
     assert.strictEqual(report.state, 'BLOCKED');
-    assert.ok(report.diagnostics.some((d) => d.code === 'INVALID_SHARED_PROJECTION_RECEIPT'), JSON.stringify(report.diagnostics));
+    assert.ok(report.diagnostics.some((d) => d.code === 'INVALID_RECEIPT'), JSON.stringify(report.diagnostics));
   });
 }
-
-test('a really stale cursor install still reports STALE', () => {
-  const env = setup('stale-cursor');
-  install('cursor', env);
-  fs.rmSync(path.join(env.project, '.cursor', 'agents', 'architect.md'), { force: true });
-  const { report } = statusReport('cursor', env);
-  assert.strictEqual(report.state, 'STALE');
-  assert.ok(report.diagnostics.some((d) => d.code === 'SURFACE_STALE'), JSON.stringify(report.diagnostics));
-});
 
 run('dhpk-install-status-legacy-links');

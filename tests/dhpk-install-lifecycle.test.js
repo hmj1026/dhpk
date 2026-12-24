@@ -1,5 +1,7 @@
 'use strict';
 
+require('./_lib/ungated-installer');
+
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

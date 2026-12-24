@@ -1,5 +1,7 @@
 'use strict';
 
+require('./_lib/ungated-installer');
+
 // The cursor half is in tests/dhpk-install-refusal-reasons-cursor.test.js.
 
 const { run, test, assert } = require('./_lib/tinytest');

@@ -1,4 +1,6 @@
 'use strict';
+
+require('./_lib/ungated-installer');
 const { test, run, assert } = require('./_lib/tinytest');
 const { copyDereferenced } = require('./_lib/copy-dereferenced');
 

@@ -1,5 +1,7 @@
 'use strict';
 
+require('./_lib/ungated-installer');
+
 // ADR 0038 / issue #1446: the installer's data source is chosen only by the
 // explicit DHPK_INSTALLER_ROOT (else the installer's own package). The
 // CLAUDE_PLUGIN_ROOT environment value never selects a root, and an invalid

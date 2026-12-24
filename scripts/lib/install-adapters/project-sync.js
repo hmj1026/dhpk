@@ -212,14 +212,23 @@ function refusalBlockers(detailBlockers, run, projectRoot) {
 
 // Status takes its outcome from `previewUpdate`, the update on a project copy.
 // The plan gives details only, without running a Host CLI or recording history.
-// A retired surface has no update to plan: `previewUpdate` is then the uninstall
-// on a project copy, and only an interrupted first install is still planned, for
-// its blockers.
+// A retired surface takes its blockers and next steps from the uninstall run,
+// which names files without their directory; the plan adds only those paths.
+function retiredRefusalBlockers(plan, run, projectRoot) {
+  return refusalBlockers(run.blockers, run, projectRoot).map((item) => {
+    const planned = (plan?.blockers || []).find((entry) => entry.reasonCode === item.reasonCode);
+    return planned?.affectedPaths?.length ? { ...item, affectedPaths: planned.affectedPaths } : item;
+  });
+}
+
+// Status takes its outcome from `previewUpdate`, the run on a project copy: the
+// update, or the uninstall of a retired surface. The plan gives details only,
+// without running a Host CLI or recording history.
 function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoot, profiles, env, previewUpdate, retired = false }) {
   const evidence = inspectProjectSyncReceipts({ projectRoot, host, hostDir, profiles, sourceRoot });
   const skillIds = evidence.skillIds;
   const present = evidence.installed || evidence.interrupted;
-  const { plan } = present && !(retired && evidence.installed) ? planProjectSync({
+  const { plan } = present ? planProjectSync({
     host,
     pluginRoot: sourceRoot,
     projectRoot,
@@ -234,7 +243,8 @@ function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoo
   // it is not run on a copy, and the plan details say why it is blocked.
   const run = evidence.installed ? previewUpdate({ mode: evidence.mode, skillIds }) : null;
   let blockers = [];
-  if (run?.exitCode === 2) blockers = refusalBlockers(plan?.blockers, run, projectRoot);
+  if (run?.exitCode === 2 && retired) blockers = retiredRefusalBlockers(plan, run, projectRoot);
+  else if (run?.exitCode === 2) blockers = refusalBlockers(plan?.blockers, run, projectRoot);
   else if (!run && plan?.verdict === 'BLOCKED') blockers = plan.blockers || [];
   return {
     plan: retired ? null : plan, collisions, blockers,

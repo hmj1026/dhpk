@@ -1,5 +1,7 @@
 'use strict';
 
+require('./_lib/ungated-installer');
+
 // js-projection-journal stage 4: the JS adapter run as the Cursor installer
 // records native Cursor and Shared Project Projection effects in the same
 // Projection Journal, under the same project lock, as Codex. Crash and

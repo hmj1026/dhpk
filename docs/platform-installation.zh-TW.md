@@ -590,7 +590,7 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | `UNKNOWN_RECEIPT_PROFILE` | 升級計畫會阻擋此項。`verify` 回傳 `1`。檢查收據。執行 `dhpk-install <surface> plan --project-root <dir> --offline --json` 比對設定檔。先還原有效收據再更新。 |
 | `SURFACE_STALE` | `codex-sync` 與 `cursor`：`dhpk-install <surface> update --project-root <dir>`；`agy-plugin`：canonical path 以已建置套件執行 `install-agy-plugin.js update`；legacy receipt-owned 安裝則以 `migrate` 取代 `update`。省略 `--source` 時，installer 會退回 `dist/on-demand/dhpk-agy`；查看 `scopes.user.onDemandPackage` 的路徑、狀態和版本。比對安裝、套件和原始碼版本。`CURRENT` 只需更新。`STALE`、`ABSENT` 或 `UNAVAILABLE` 時先以 `bin/dhpk distribution build agy-plugin` 建置。若建置拒絕覆寫套件目錄，先檢查並移走該目錄。其他 surface：上方矩陣 |
 | `COLLISION` | `dhpk-install <surface> plan --project-root <dir> --json` 會逐一列出各路徑的 採用（adoption）指引；status 不會覆寫 |
-| `DUPLICATE_DISCOVERY` | Claude：「Claude 重複的修復建議」所述項目；Codex（`codex-sync`）：`check-duplicate-discovery.js --host codex`（[檢查 Codex 重複 discovery](#檢查-codex-重複-discovery)），只保留一條啟用路徑；Codex（`codex-native` 與專案 receipt 並存）：三步驟預覽（`codex plugin remove dhpk@dhpk`、開啟新的 Codex session，再執行 `dhpk-install codex-sync update --migrate --yes --project-root <dir>`）；Claude 的項目連到 [Duplicate Discovery](#duplicate-discovery-diagnostics) |
+| `DUPLICATE_DISCOVERY` | Claude：「Claude 重複的修復建議」所述項目；Codex（`codex-sync`）：`check-duplicate-discovery.js --host codex`（[檢查 Codex 重複 discovery](#檢查-codex-重複-discovery)），只保留一條啟用路徑；Codex（`codex-native` 與專案 receipt 並存）：解除安裝已退役的 project sync（`dhpk-install codex-sync uninstall --project-root <dir>`）；native plugin 保留；Claude 的項目連到 [Duplicate Discovery](#duplicate-discovery-diagnostics) |
 | `CLAUDE_TEXT_PROBE_FAILED`、`CLAUDE_JSON_PROBE_FAILED`、`CLAUDE_JSON_PROBE_UNPARSEABLE` | 在專案目錄執行 `claude plugin list` 或 `claude plugin list --json` 查看錯誤；`--offline` 會略過即時探測 |
 | `CODEX_PROBE_FAILED`、`CODEX_PROBE_UNPARSEABLE` | 在專案目錄執行 `codex plugin list --json --marketplace dhpk`（`codex-native`）或 `codex debug prompt-input`（`codex-sync`）查看錯誤 |
 | `CODEX_MARKETPLACE_SNAPSHOT_INVALID` | 執行 `codex plugin marketplace upgrade dhpk`。不需要 native plugin 時，`codex plugin marketplace remove dhpk` 會移除殘留的 marketplace |
@@ -1029,9 +1029,9 @@ fingerprint error 會列在 `invalidProviders` 中；report 不會臆造 fingerp
 entries 必須人工檢查、修復或移除。這不表示 `--update` 會清理 unowned links。
 
 這個 command 只回報證據，不會刪除 projection、cache 或 host registration。
-Remediation 由人決定。若選擇支援的 project sync 路徑，請手動執行
-`codex plugin remove dhpk@dhpk`，再啟動新的 Codex session；不要刪除整個
-`.codex/` 目錄。若要改用 native 途徑，請先移除 project-local projection。
+Remediation 由人決定。project sync 已退役（ADR-0045），因此保留 native plugin，
+並以 `dhpk-install codex-sync uninstall --project-root <dir>` 解除安裝
+project-local projection；不要刪除整個 `.codex/` 目錄。
 
 ## Standard Agent Plugin
 

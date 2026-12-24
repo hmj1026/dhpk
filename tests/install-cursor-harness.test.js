@@ -1,5 +1,7 @@
 'use strict';
 
+require('./_lib/ungated-installer');
+
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const { test, run, assert } = require('./_lib/tinytest');

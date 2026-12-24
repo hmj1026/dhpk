@@ -1,5 +1,7 @@
 'use strict';
 
+require('./_lib/ungated-installer');
+
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -47,59 +49,6 @@ function status(project, env) {
   assert.strictEqual(result.status, 0, `${result.stderr}\n${result.stdout}`);
   return JSON.parse(result.stdout).surfaces['codex-sync'];
 }
-
-test('project sync status reports stale paths and distinguishes unknown receipt profiles', () => {
-  const { project, env } = setupProject();
-  const receiptPath = path.join(project, '.codex', '.dhpk-installed.json');
-  const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-  receipt.profileId = 'no-such-profile';
-  writeJson(receiptPath, receipt);
-
-  // The update refuses an unknown profile, so status reports that refusal.
-  const report = status(project, env);
-  const refusal = report.diagnostics.find((entry) => entry.code === 'UNSUPPORTED_RECEIPT_PROFILE');
-  assert.ok(refusal?.remediation.length > 0, JSON.stringify(report.diagnostics));
-  const unknown = report.diagnostics.find((entry) => entry.code === 'UNKNOWN_RECEIPT_PROFILE');
-  assert.ok(unknown, JSON.stringify(report.diagnostics));
-  assert.match(unknown.message, /no-such-profile/);
-  const { consumerVerifyReport } = require('../scripts/lib/dhpk-install-consumer-verify');
-  const verify = consumerVerifyReport({
-    projectRoot: project, surfaces: { 'codex-sync': report }, diagnostics: report.diagnostics,
-  }, { upgradePlan: true });
-  assert.strictEqual(verify.exitCode, 2);
-  assert.strictEqual(verify.upgradePlan.verdict, 'BLOCKED');
-  assert.deepStrictEqual(verify.upgradePlan.blockers, [{ surface: 'codex-sync', remediation: report.remediation }]);
-  assert.deepStrictEqual(verify.upgradePlan.steps, []);
-  assert.ok(unknown.remediation.some(entry => entry.summary.includes('Inspect')));
-  assert.ok(unknown.remediation.some(entry => entry.command === `dhpk-install codex-sync plan --project-root ${project} --offline --json`));
-  assert.strictEqual(report.diagnostics.some((entry) => entry.code === 'SURFACE_STALE'), false);
-
-  receipt.profileId = `bad\nprofile ${'x'.repeat(500)}`;
-  writeJson(receiptPath, receipt);
-  const untrusted = status(project, env);
-  const bounded = untrusted.diagnostics.find((entry) => entry.code === 'UNKNOWN_RECEIPT_PROFILE');
-  assert.ok(bounded, JSON.stringify(untrusted.diagnostics));
-  assert.ok(bounded.message.includes('bad\\nprofile'), bounded.message);
-  assert.ok(bounded.message.length < 800, `profile label was not bounded: ${bounded.message.length}`);
-
-  receipt.profileId = 'full';
-  writeJson(receiptPath, receipt);
-  const historical = status(project, env);
-  assert.strictEqual(historical.diagnostics.some((entry) => entry.code === 'UNKNOWN_RECEIPT_PROFILE'), false);
-  assert.ok(historical.diagnostics.some((entry) => entry.code === 'LEGACY_PROFILE_UPDATE_UNSUPPORTED'));
-
-  receipt.profileId = 'common';
-  writeJson(receiptPath, receipt);
-  const missingPaths = ['agents/architect.toml', 'agents/bug-investigator.toml'];
-  for (const relative of missingPaths) fs.rmSync(path.join(project, '.codex', relative), { force: true });
-  const stale = status(project, env);
-  const diagnostic = stale.diagnostics.find((entry) => entry.code === 'SURFACE_STALE');
-  assert.ok(diagnostic, JSON.stringify(stale.diagnostics));
-  for (const relative of missingPaths) {
-    assert.ok(diagnostic.message.includes(relative), diagnostic.message);
-    assert.ok(diagnostic.affectedPaths.includes(relative), JSON.stringify(diagnostic.affectedPaths));
-  }
-});
 
 test('only source checkout project drift is expected and remains actionable', () => {
   const { consumerVerifyReport, formatConsumerVerifyReport } = require('../scripts/lib/dhpk-install-consumer-verify');

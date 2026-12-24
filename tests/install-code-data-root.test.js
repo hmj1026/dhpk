@@ -1,5 +1,7 @@
 'use strict';
 
+require('./_lib/ungated-installer');
+
 // js-projection-journal stage 5 (task 5.1): the installer's code and the
 // artifact it installs from are different roots. The artifact (the plugin tree
 // or a --source-artifact) is data: manifests, codex/, cursor/, skills/. The

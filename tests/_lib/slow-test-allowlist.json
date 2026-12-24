@@ -22,8 +22,6 @@
   "dhpk-install-dry-run-parity.test.js": "Issue #2429: measured 31.4 s locally; compares 36 cursor dry runs with real runs; remove when the file drops under 10 s",
   "dhpk-install-legacy-uninstall.test.js": "Issue #2452: measured 19 s on a loaded machine; 14 uninstall cases of old receipts and host journals run through the installer; remove when the file drops under 10 s",
   "dhpk-install-lifecycle.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
-  "dhpk-install-read-command-parity-codex.test.js": "Issue #2440: measured 12 s locally; checks codex-sync status and plan against the dry run over 14 states; remove when the file drops under 10 s",
-  "dhpk-install-read-command-parity.test.js": "Issue #2440: measured 11 s locally; checks cursor status and plan against the dry run over 14 states; remove when the file drops under 10 s",
   "dhpk-install-refusal-reasons-cursor.test.js": "Issue #2453: measured 26.1 s on a loaded machine; checks cursor refusal reasons and recovery across 66 cases; remove when the file drops under 10 s",
   "dhpk-install-refusal-reasons.test.js": "Issue #2453: measured 25.2 s on a loaded machine; checks codex-sync refusal reasons and recovery across 68 cases; remove when the file drops under 10 s",
   "dhpk-install-status-claude-duplicate-remediation.test.js": "Issue #2467: measured 20.7 s locally after the split; checks what status reports for a Claude duplicate; remove when the file drops under 10 s",

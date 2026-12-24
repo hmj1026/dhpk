@@ -1,5 +1,7 @@
 'use strict';
 
+require('./_lib/ungated-installer');
+
 // Status codex-native probe budget and timeout classification (#1613).
 
 const fs = require('node:fs');
@@ -235,7 +237,8 @@ for (const receipt of ['missing', 'installed', 'invalid']) {
     for (const all of [false, true]) {
       const args = all ? ['status', '--all'] : ['codex-native', 'status'];
       const report = runLifecycle(env, [...args, '--strict']);
-      assert.strictEqual(report.exitCode, all && receipt === 'invalid' ? 2 : 0);
+      // The retired project sync is drift, which --strict counts.
+        assert.strictEqual(report.exitCode, all && receipt !== 'missing' ? 1 : 0);
       const surface = report.surfaces['codex-native'];
       assert.strictEqual(surface.state, 'ABSENT');
       const notice = surface.diagnostics.find((d) => d.code === 'CODEX_CLI_LISTED_NO_DHPK');

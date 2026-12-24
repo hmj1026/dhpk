@@ -1,5 +1,7 @@
 'use strict';
 
+require('./_lib/ungated-installer');
+
 // Remediation contract for `dhpk-install status` (#1620): every drift or
 // blocked diagnostic leaves its surface with at least one entry that names a
 // next step, and a status diagnostic code cannot ship without a mapping.
@@ -392,13 +394,8 @@ test('cursor CACHE_DRIFT shell-quotes an untrusted project root and never execut
     verify.command,
     `dhpk-install cursor status --project-root '/tmp/dhpk-remediation/proj'\\''ect' --json`,
   );
-  const purge = result.remediation.find((entry) => entry.summary.includes('To remove stale dhpk copies'));
-  assert.ok(purge, JSON.stringify(result.remediation));
-  const quotedRoot = verify.command.split(' --project-root ')[1].replace(/ --json$/, '');
-  assert.ok(
-    purge.summary.includes('dhpk-install cursor update --reset --purge --yes --project-root ' + quotedRoot),
-    purge.summary,
-  );
+  // The purge is a reset of the retired `cursor` route, so none is named.
+  assert.doesNotMatch(JSON.stringify(result.remediation), /--reset|--purge/);
   assert.ok(result.remediation.every((entry) => !(entry.command || '').includes('bad;name')));
   const parsed = spawnSync('sh', ['-c', `set -- ${verify.command}\nprintf '%s' "$5"`], { encoding: 'utf8' });
   assert.strictEqual(parsed.status, 0, parsed.stderr);
@@ -495,7 +492,7 @@ const AGENT_PLUGIN_UPDATE_ENTRY = {
   kind: 'manual-inspection',
 };
 const CURSOR_CACHE_DRIFT_ENTRY = {
-  summary: 'dhpk cannot refresh or remove Cursor\'s marketplace cache (`~/.cursor/plugins/cache/dhpk/`). Update or uninstall the `dhpk` marketplace plugin in Cursor\'s Plugins/Marketplace UI, then reload or restart Cursor. To remove stale dhpk copies, run `dhpk-install cursor update --reset --purge --yes --project-root /tmp/dhpk-remediation-project`. See docs/platform-installation.md#cross-host-installation-matrix.',
+  summary: 'dhpk cannot refresh or remove Cursor\'s marketplace cache (`~/.cursor/plugins/cache/dhpk/`). Update or uninstall the `dhpk` marketplace plugin in Cursor\'s Plugins/Marketplace UI, then reload or restart Cursor. See docs/platform-installation.md#cross-host-installation-matrix.',
   command: null,
   kind: 'manual-inspection',
 };
@@ -615,11 +612,8 @@ test('completeSurfaceRemediation uses projectSyncCommand for stale surface and c
     diagnostics: [diag('DUPLICATE_DISCOVERY', 'codex-native')],
     remediation: [],
   }, { projectRoot: env.project, root: ROOT });
-  const dupUpdate = dup.remediation.find((entry) => entry.kind === 'update');
-  assert.strictEqual(
-    dupUpdate.command,
-    `dhpk-install codex-sync update --migrate --mode copy --skill merge-prep --yes --project-root ${env.project}`,
-  );
+  assert.deepStrictEqual(dup.remediation.filter((entry) => entry.command).map((entry) => entry.command),
+    [`dhpk-install codex-sync uninstall --project-root ${env.project}`]);
 });
 
 test('completeSurfaceRemediation throws TypeError when skillIds is missing on a project-sync stale surface', () => {

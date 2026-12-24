@@ -44,24 +44,28 @@ artifact for payload files. The current Host supplies the Codex context; there
 is no new `--host` option. A fixture or static check does not prove Codex
 runtime availability; an unprobed runtime remains `NOT_RUN`.
 
-## Read-only planning and apply boundary
+## Retired project sync: uninstall and recovery only
 
-Resolve the consumer project root and inspect the existing receipt before any
-write. The Skill-local wrapper supports the following safe delegation:
+The Codex project sync is retired (ADR-0045). The installer refuses an install,
+update or plan with `RETIRED_ROUTE` and exit status 2. Do not copy files by hand.
+
+To install or update dhpk for Codex, use the native route:
+
+1. `codex plugin marketplace add hmj1026/dhpk`
+2. `codex plugin add dhpk@dhpk`
+3. Start a new Codex session and run the skill `$dhpk-setup`.
+
+For an existing project sync, resolve the consumer project root, inspect its
+receipt, and after an explicit operator confirmation run the Skill-local wrapper:
 
 ```bash
 bash scripts/install-codex-project.sh \
-  --source-artifact <distribution-root> --plan --json
+  --source-artifact <distribution-root> --uninstall
 bash scripts/install-codex-project.sh \
-  --source-artifact <distribution-root> --update
+  --source-artifact <distribution-root> --recover
 ```
 
-Use `--plan --json` for `--show` and `--dry-run`; it is read-only. An `--update`
-requires an explicit operator confirmation after the plan. Preserve the
-receipt's existing profile/projection mode unless the operator explicitly
-requests a supported profile migration. Pass `--force` only for the
-installer's project-root heuristic; it never bypasses receipt ownership or
-path-safety checks.
+`--show` and `--dry-run` only read the receipt and print the native steps.
 
 The installer records managed skills, agents, and supporting assets in the
 schema-v3 receipt. Existing user files, edited or retargeted entries,

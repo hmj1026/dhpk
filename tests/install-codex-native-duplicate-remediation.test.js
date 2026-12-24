@@ -1,5 +1,7 @@
 'use strict';
 
+require('./_lib/ungated-installer');
+
 // Acceptance tests for preview-only Codex native-vs-project-local duplicate remediation (#1868).
 
 const fs = require('node:fs');
@@ -108,26 +110,15 @@ function setupNativePlusReceiptFixture(label, projectDirName = 'project') {
   };
 }
 
-function assertThreeStepPreviewRemediation(entries, projectRoot, label, mode = ' --mode copy') {
+function assertUninstallRemediation(entries, projectRoot, label) {
   assert.ok(Array.isArray(entries), `${label}: remediation must be an array`);
-  assert.strictEqual(entries.length, 3, `${label}: expected 3 remediation entries, got ${JSON.stringify(entries)}`);
-
-  const [step1, step2, step3] = entries;
-  assert.strictEqual(step1.command, 'codex plugin remove dhpk@dhpk', `${label}: step 1 command mismatch`);
-  assert.strictEqual(step2.command, null, `${label}: step 2 must have command: null`);
-  assert.match(step2.summary, /new Codex session/i, `${label}: step 2 must instruct starting a new Codex session`);
-  assert.strictEqual(
-    step3.command,
-    `dhpk-install codex-sync update --migrate${mode} --yes --project-root ${planBoundary.shellWord(projectRoot)}`,
-    `${label}: step 3 command mismatch`,
-  );
-  for (const entry of entries) {
-    assert.ok(entry.kind && typeof entry.kind === 'string', `${label}: missing kind in ${JSON.stringify(entry)}`);
-    assert.ok(entry.summary && typeof entry.summary === 'string', `${label}: missing summary in ${JSON.stringify(entry)}`);
-  }
+  assert.deepStrictEqual(entries.map((entry) => entry.command),
+    [`dhpk-install codex-sync uninstall --project-root ${planBoundary.shellWord(projectRoot)}`], label);
+  assert.match(entries[0].summary, /keep the native plugin/i, label);
+  assert.ok(entries[0].kind, `${label}: missing kind`);
 }
 
-test('testCodexNativeDuplicateRemediation_NativeEnabledAndReceipt_StrictStatusHasThreeOrderedEntries', () => {
+test('testCodexNativeDuplicateRemediation_NativeEnabledAndReceipt_StrictStatusHasTheUninstallEntry', () => {
   const fx = setupNativePlusReceiptFixture('status', 'project with space');
   const before = snapshotTree(fx.root);
 
@@ -144,12 +135,15 @@ test('testCodexNativeDuplicateRemediation_NativeEnabledAndReceipt_StrictStatusHa
   const report = parseJson(res, 'strict status');
   const codexNative = report.surfaces['codex-native'];
   assert.ok(codexNative.diagnostics.some((d) => d.code === 'DUPLICATE_DISCOVERY' && d.surface === 'codex-native'));
-  assertThreeStepPreviewRemediation(codexNative.remediation, fx.project, 'surfaces[codex-native].remediation');
-  assertThreeStepPreviewRemediation(report.remediation, fx.project, 'status.remediation');
+  assertUninstallRemediation(codexNative.remediation, fx.project, 'surfaces[codex-native].remediation');
+  // The report also holds the retirement steps of the project sync.
+  const commands = report.remediation.map((entry) => entry.command);
+  assert.ok(commands.includes(codexNative.remediation[0].command), JSON.stringify(commands));
+  assert.ok(!commands.some((command) => /codex plugin remove|codex-sync (install|update)/.test(command || '')), JSON.stringify(commands));
   assert.strictEqual(snapshotTree(fx.root), before, 'status --strict must leave fixture tree byte-identical');
 });
 
-test('testCodexSyncPlanAndInstall_NativeEnabledAndReceipt_BlockedWithThreeOrderedEntries', () => {
+test('testCodexSyncPlanAndInstall_NativeEnabledAndReceipt_BlockedWithTheUninstallEntry', () => {
   const fx = setupNativePlusReceiptFixture('codex-sync', 'project with space');
   const beforeProject = snapshotTree(fx.project);
   const beforeHome = snapshotTree(fx.home);
@@ -169,7 +163,7 @@ test('testCodexSyncPlanAndInstall_NativeEnabledAndReceipt_BlockedWithThreeOrdere
     assert.strictEqual(report.verdict, 'BLOCKED');
     assert.ok(Array.isArray(report.reasonCodes) && report.reasonCodes.includes('CODEX_NATIVE_PLUGIN_ENABLED'));
     if (action === 'plan') assert.strictEqual(report.reasonCode, 'CODEX_NATIVE_PLUGIN_ENABLED');
-    assertThreeStepPreviewRemediation(report.remediation, fx.project, `codex-sync ${action}`);
+    assertUninstallRemediation(report.remediation, fx.project, `codex-sync ${action}`);
     assert.strictEqual(snapshotTree(fx.project), beforeProject, `codex-sync ${action} must leave project tree byte-identical`);
     assert.strictEqual(snapshotTree(fx.home), beforeHome, `codex-sync ${action} must leave home tree byte-identical`);
   }
@@ -182,13 +176,13 @@ test('testCodexNativeDuplicateRemediation_NotACopyReceipt_AddsNoModeFlag', () =>
   for (const mode of ['symlink', 'copy; curl evil.example']) {
     writeJson(receiptFile, { ...receipt, mode });
     const plan = parseJson(runInstallCli(['codex-sync', 'plan', '--project-root', fx.project, '--json'], fx), mode);
-    assertThreeStepPreviewRemediation(plan.remediation, fx.project, `plan ${mode}`, '');
+    assertUninstallRemediation(plan.remediation, fx.project, `plan ${mode}`);
     const status = parseJson(runInstallCli(['status', '--all', '--project-root', fx.project, '--json'], fx), mode);
-    assertThreeStepPreviewRemediation(status.surfaces['codex-native'].remediation, fx.project, `status ${mode}`, '');
+    assertUninstallRemediation(status.surfaces['codex-native'].remediation, fx.project, `status ${mode}`);
   }
 });
 
-test('testConsumerVerify_NativeEnabledAndReceipt_PolicyViolationsHasThreeOrderedEntriesAndExitsNonZero', () => {
+test('testConsumerVerify_NativeEnabledAndReceipt_PolicyViolationsHasTheUninstallEntryAndExitsNonZero', () => {
   const fx = setupNativePlusReceiptFixture('verify', 'project with space');
   const before = snapshotTree(fx.root);
 
@@ -209,7 +203,7 @@ test('testConsumerVerify_NativeEnabledAndReceipt_PolicyViolationsHasThreeOrdered
     (item) => item.surface === 'codex-native' && item.code === 'DUPLICATE_DISCOVERY',
   );
   assert.ok(finding, `expected codex-native DUPLICATE_DISCOVERY in policyViolations: ${JSON.stringify(report.classified.policyViolations)}`);
-  assertThreeStepPreviewRemediation(finding.remediation, fx.project, 'verify policyViolations[codex-native]');
+  assertUninstallRemediation(finding.remediation, fx.project, 'verify policyViolations[codex-native]');
   assert.strictEqual(snapshotTree(fx.root), before, 'verify --json must leave fixture tree byte-identical');
 });
 
@@ -263,11 +257,9 @@ test('testPlatformDocs_CodexDuplicateRemediation_MatchesEmittedEntries', () => {
   assert.ok(zhRow, 'expected DUPLICATE_DISCOVERY row in docs/platform-installation.zh-TW.md');
 
   for (const [label, row] of [['EN', enRow], ['zh-TW', zhRow]]) {
-    assert.match(row, /codex plugin remove dhpk@dhpk/, `${label} row missing codex plugin remove dhpk@dhpk`);
-    assert.match(row, /dhpk-install codex-sync update --migrate --yes --project-root/, `${label} row missing codex-sync update --migrate`);
+    assert.match(row, /dhpk-install codex-sync uninstall --project-root/, `${label} row missing the uninstall`);
+    assert.doesNotMatch(row, /codex plugin remove|codex-sync update/, `${label} row names a removed step`);
   }
-  assert.match(enRow, /new Codex session/i, 'EN row missing new Codex session step');
-  assert.match(zhRow, /新的 Codex session/, 'zh-TW row missing new Codex session step');
 });
 
 run('install-codex-native-duplicate-remediation');

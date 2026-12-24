@@ -1,5 +1,7 @@
 'use strict';
 
+require('./_lib/ungated-installer');
+
 // The cursor half is in tests/dhpk-install-unowned-collision-cursor.test.js.
 
 const { run } = require('./_lib/tinytest');
