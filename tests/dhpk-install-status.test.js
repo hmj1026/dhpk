@@ -1209,7 +1209,8 @@ test('codex-native status honors an escaped quote in a multiline string', () => 
 
 test('codex-native status reads a config with CRLF line ends', () => {
   const env = setupCleanEnv('role-crlf');
-  writeFile(path.join(env.project, '.codex', 'config.toml'), '[agents.worker]\r\nconfig_file = "agents/worker.toml"\r\n');
+  // The trailing comment makes a reader that splits on `\n` only skip the value.
+  writeFile(path.join(env.project, '.codex', 'config.toml'), '[agents.worker]\r\nconfig_file = "agents/worker.toml" # c\r\n');
   const { found } = roleStatus(env);
   assert.strictEqual(found.length, 1);
   assert.match(found[0].message, /worker\.toml"\)$/);
@@ -1228,6 +1229,21 @@ test('codex-native status does not take the user-level config for a project conf
   writeFile(path.join(env.codexHome, 'config.toml'), '[agents.worker]\nconfig_file = "agents/worker.toml"\n');
   const { surface, found } = roleStatus({ ...env, project: path.dirname(env.codexHome) });
   assert.deepStrictEqual(found, [], JSON.stringify(surface.diagnostics));
+});
+
+test('codex-native status takes a symlinked path to the user-level config for that config', () => {
+  const env = setupCleanEnv('role-user-config-link');
+  writeFile(path.join(env.codexHome, 'config.toml'), '[agents.worker]\nconfig_file = "agents/worker.toml"\n');
+  const link = path.join(env.root, 'home-link');
+  fs.symlinkSync(env.home, link);
+  const cases = {
+    'symlinked HOME': { home: link, codexHome: path.join(link, '.codex'), project: env.home },
+    'symlinked project root': { home: env.home, codexHome: env.codexHome, project: link },
+  };
+  for (const [label, paths] of Object.entries(cases)) {
+    const { surface, found } = roleStatus({ ...env, ...paths });
+    assert.deepStrictEqual(found, [], `${label}: ${JSON.stringify(surface.diagnostics)}`);
+  }
 });
 
 test('codex-native status gives no role diagnostic without a readable regular config.toml', () => {
