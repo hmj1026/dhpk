@@ -55,6 +55,7 @@ Use this matrix as the single linkable entry index for Host entrypoints, explici
 | Leftover project sync (Codex, Cursor) | None; [the last release with the uninstall](#last-release-with-uninstall) removes it | None | Removed (ADR-0045); status reports a leftover receipt as `RETIRED_ROUTE` | `dhpk-install codex-native status --project-root <dir> --strict`, `dhpk-install cursor status --project-root <dir> --strict` |
 | Cursor / Standard Agent Plugin (`agent-plugin`, retired local packages) | `dhpk-install agent-plugin status`, then remove `~/.cursor/plugins/local/dhpk-{agent,cursor}` by hand | None; [no release builds the archives](#last-release-with-archives) | Retired (ADR-0045); only status and removal remain. Cursor UI marketplace hash cache (`~/.cursor/plugins/cache/dhpk/`) is not SSOT (`CACHE_DRIFT`, a notice) | `dhpk-install agent-plugin status --strict` |
 | AGY custom install (`agy-plugin`, installer removed) | `dhpk-install agy-plugin status` | Canonical target `~/.gemini/config/plugins/dhpk/`; legacy `$HOME/.gemini/antigravity-cli/plugins/dhpk/` | Removed (ADR-0045); status reports the install. `FOREIGN_CHECKOUT` and `AMBIGUOUS_TARGETS` fail closed | `dhpk-install agy-plugin status --strict` |
+| Grok Build (`grok`, status only) | `dhpk-install grok status`; [Grok Build](#grok-build) | None: status reads the path that Grok Build reports | dhpk installs, updates and removes nothing for Grok Build. A copy that Grok Build installed is its own; any other copy belongs to Claude Code | `dhpk-install grok status --project-root <dir> --strict --json`, `grok inspect` |
 | Cross-Host diagnostics | `dhpk-install status --all`, `node scripts/ci/check-duplicate-discovery.js`, `node scripts/release/release-rehearsal.js` | Owning checkout/package root (`scripts/lib/package-root.js`); Install History uses `DHPK_INSTALL_HISTORY_FILE` / `XDG_STATE_HOME` | Never pass bare `codex` to `dhpk-install` (exit 64); use `codex-native` | `dhpk-install status --all --project-root <dir> --strict --json`, `node scripts/ci/check-duplicate-discovery.js --project-root <dir>` |
 
 <a id="dhpk-installer-root-contract"></a>
@@ -369,6 +370,25 @@ grok inspect
 The list shows `dhpk`, and `dhpk-stacks` when that plugin is installed, with
 their skills, hooks and agents.
 
+`dhpk-install grok status` (also part of `status --all`) reports what Grok Build
+says it loaded. It runs `grok --version`, `grok inspect --json` and, when `dhpk`
+is listed, `grok plugin list --json` in the project root, and reads the manifests
+at the path that Grok Build reports. It changes nothing.
+
+| State or code | Meaning |
+| --- | --- |
+| `CURRENT` | The listed `dhpk` plugin is enabled and trusted, has the source version and registered every agent |
+| `ABSENT` | Grok Build lists no plugin named `dhpk` |
+| `UNAVAILABLE` (`GROK_UNAVAILABLE`) | No `grok`, another product, a time-out, a failed command, an answer that cannot be read, or `--offline`. The reason is printed. It does not change the exit code of `--strict` |
+| `PLUGIN_DISABLED`, `PLUGIN_UNTRUSTED` (drift) | Grok Build has the plugin disabled, or does not trust it |
+| `VERSION_DRIFT` (drift) | The manifest at the reported path has another version than the source |
+| `AGENTS_MISSING` (drift) | Grok Build registered fewer `dhpk:` agents than the Claude manifest of the package lists |
+
+The next step of a drift depends on `grok plugin list --json`. When it lists
+`dhpk`, run `grok plugin update dhpk`. When it does not, the copy belongs to
+Claude Code: run `dhpk-install claude status`. `dhpk-install` has no other action
+for `grok`, and `update --all` only prints this step.
+
 <a id="last-release-with-uninstall"></a>
 
 ## Last release with the uninstall
@@ -480,7 +500,7 @@ The only surface that the list accepts is `claude`.
 `dhpk-install verify --upgrade-plan --project-root <dir>` previews upgrade steps from
 status and marks actions that must run on the host. Add `--json` to read the
 `upgradePlan` field. The `phase` of a step is `user-scope` (`cursor`,
-`agy-plugin`), `host-side` (`claude`, `codex-native`, `agent-plugin`) or `verify`.
+`agy-plugin`), `host-side` (`claude`, `codex-native`, `agent-plugin`, `grok`) or `verify`.
 The `project-sync` phase of earlier releases is removed.
 If verification fails, the plan cannot be `READY`. A policy violation blocks
 steps on that surface. This includes a missing required project installation.
@@ -510,6 +530,8 @@ information only: it gives no row, reason code or failing exit code.
 A custom AGY install and the `dhpk-agent` and `dhpk-cursor` packages get
 the row `RETIRED` with the steps that remove them: nothing is built, run or
 removed. The native AGY package is `CURRENT`, or `HOST_OWNED` when it is older.
+A Grok Build plugin gets the row `HOST_OWNED` with its [next step](#grok-build):
+nothing is changed. A reset treats it the same way.
 
 `dhpk-install <surface> update --reset [--dry-run] [--yes] [--json]` and
 `dhpk-install update --all --reset [--dry-run] [--yes] [--json]` preview
@@ -561,7 +583,9 @@ report `NOT_RUN`. The report includes `consumerProbe` and per-surface results in
 `consumerProbeSurfaces` with redacted commands and bounded, redacted stdout tails.
 
 The accepted canonical surfaces are `claude`,
-`codex-native`, `agent-plugin`, `cursor`, and `agy-plugin`. `agent-plugin`,
+`codex-native`, `agent-plugin`, `cursor`, `agy-plugin`, and `grok`. `grok` has
+only `status`; every other action ends with exit status 64 and names the Grok
+commands. `agent-plugin`,
 `cursor` and `agy-plugin` are retired: `plan`, `verify`, `install`,
 `update` and `update --reset` end with `RETIRED_ROUTE` (exit 2), and `cursor`
 keeps only `status`. `codex-sync` and `--recover` are gone and end with exit
@@ -643,8 +667,8 @@ native route.
 (and `dhpk-install <surface> status [...]`) performs zero filesystem writes
 (`schema: dhpk.install-status.v1`, `mutation.performed: false`):
 
-- **Scopes & surfaces**: inspects all five canonical surfaces (`claude`,
-  `codex-native`, `agent-plugin`, `cursor`, `agy-plugin`),
+- **Scopes & surfaces**: inspects all six canonical surfaces (`claude`,
+  `codex-native`, `agent-plugin`, `cursor`, `agy-plugin`, [`grok`](#grok-build)),
   project/user/local/managed scopes, symlink health (`BROKEN_LINK`,
   `LEGACY_MIGRATED_LINK`), Asset Receipt (`.claude/dhpk/.dhpk-asset-receipt.json`),
   version pins (`.claude/dhpk-versions.json`), Cursor hash cache drift, AGY
@@ -760,6 +784,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | `RETIRED_ROUTE` (`agy-plugin`, `agent-plugin`, `cursor` user scope) | AGY: back up the directory and move it away, or use [the last release with the uninstall](#last-release-with-uninstall); then the [native step](#native-agy). Cursor: [remove the retired packages by hand](#cursor-local-package-upgrade), then the [native step](#native-cursor) |
 | `VERSION_DRIFT` (other surfaces), `CACHE_DRIFT` (surfaces other than `claude` and `cursor`) | The update route for the surface in the "Update / remove" column of the [Cross-Host installation and verification matrix](#cross-host-installation-matrix), then re-run status |
 | `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH` | Compare the raw evidence in the report (see [status](#dhpk-install-status)), then re-run status |
+| `PLUGIN_DISABLED`, `PLUGIN_UNTRUSTED`, `AGENTS_MISSING`, `VERSION_DRIFT` (`grok`) | `grok plugin update dhpk` when Grok Build installed the copy, else `dhpk-install claude status` ([Grok Build](#grok-build)) |
 | `SURFACE_STALE` | Not reported: every route that had it is retired |
 | `RETIRED_ROUTE` (`codex-native`, `cursor` project scope) | A leftover project sync receipt. This release cannot uninstall it. Use [the last release with the uninstall](#last-release-with-uninstall), then the native steps of the Host |
 | `PROJECTION_BESIDE_NATIVE` (`codex-native`, `cursor`, `agy-plugin`) | The shared projection and the native package both deliver dhpk to the Host. `node <checkout>/scripts/ci/gen-agents-skills.js --project-root <dir> --uninstall` removes the projection for every Host in the receipt. For unreadable bindings, see [Recover receipt-owned shared skills](#recover-receipt-owned-shared-skills) |

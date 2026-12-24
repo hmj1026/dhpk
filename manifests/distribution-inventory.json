@@ -3623,6 +3623,22 @@
           "uninstall": "ADAPTER",
           "status": "READ_ONLY"
         }
+      },
+      "grok": {
+        "adapter": "scripts/lib/dhpk-install-status-grok.js",
+        "support_tier": "status-only",
+        "owner": "grok",
+        "owned_roots": [],
+        "backup": "client-managed",
+        "recovery": "client-managed",
+        "operations": {
+          "plan": "BLOCKED",
+          "install": "BLOCKED",
+          "verify": "BLOCKED",
+          "update": "BLOCKED",
+          "uninstall": "BLOCKED",
+          "status": "READ_ONLY"
+        }
       }
     }
   },

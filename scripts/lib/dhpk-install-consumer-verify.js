@@ -8,7 +8,7 @@ const { PLAN_VERDICTS, shellWord, uniqueRemediation } = require('./plan-boundary
 
 const CONSUMER_VERIFY_SCHEMA = 'dhpk.consumer-verify.v1';
 const PROJECT_SURFACES = Object.freeze(['claude']);
-const ALL_SURFACES = Object.freeze(['claude', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
+const ALL_SURFACES = Object.freeze(['claude', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin', 'grok']);
 const UPGRADE_PLAN_PHASES = Object.freeze(['user-scope', 'host-side', 'verify']);
 const UPGRADE_PHASE_BY_SURFACE = Object.freeze({
   cursor: 'user-scope',
@@ -16,6 +16,7 @@ const UPGRADE_PHASE_BY_SURFACE = Object.freeze({
   claude: 'host-side',
   'codex-native': 'host-side',
   'agent-plugin': 'host-side',
+  grok: 'host-side',
 });
 const [PLAN_READY, PLAN_CHANGES_PENDING, PLAN_BLOCKED] = PLAN_VERDICTS;
 const STATUS_RECHECK = /^dhpk-install [a-z-]+ status(?: |$)/;

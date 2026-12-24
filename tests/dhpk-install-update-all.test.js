@@ -37,6 +37,15 @@ test('update --all without dry-run keeps the existing four-column header', () =>
   assert.strictEqual(result.stdout.split('\n')[0], 'surface\toldVersion\tnewVersion\tresult');
 });
 
+test('update --all skips Grok Build when there is no client', () => {
+  const env = setup('no-grok');
+
+  const report = updateAll(env);
+
+  assert.ok(report.skipped.includes('grok'), JSON.stringify(report));
+  assert.deepStrictEqual(report.hostActions.filter((item) => item.surface === 'grok'), []);
+});
+
 test('package.json exposes setup:update', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.strictEqual(pkg.scripts['setup:update'], 'node scripts/dhpk-install.js update --all --yes');

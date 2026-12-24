@@ -106,7 +106,7 @@ function isExecutableFile(candidate, platform) {
 // A CLI that exists only inside the project root is reported as `insideProject`,
 // which is not the same as not installed. On Windows only PATHEXT names that spawn without a shell (.exe, .com) count.
 function resolveSafeHostExecutable(binaryName, { env = process.env, projectRoot = process.cwd(), platform = process.platform } = {}) {
-  if (binaryName !== 'claude' && binaryName !== 'codex') return { executable: null, insideProject: false };
+  if (!['claude', 'codex', 'grok'].includes(binaryName)) return { executable: null, insideProject: false };
   let physicalProject;
   try {
     physicalProject = fs.realpathSync(projectRoot);

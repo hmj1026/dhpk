@@ -43,6 +43,7 @@ const DOC_SECTIONS = Object.freeze({
   agy: { file: PLATFORM_DOC, anchor: 'agy-install-path-contract' },
   troubleshooting: { file: BASIC_OPS_DOC, anchor: 'install-troubleshooting' },
   sharedSkillsRecovery: { file: PLATFORM_DOC, anchor: 'recover-receipt-owned-shared-skills' },
+  grok: { file: PLATFORM_DOC, anchor: 'grok-build' },
 });
 
 // AGY target classifications that block status; shared with the AGY surface.
@@ -54,7 +55,7 @@ const AGY_BLOCKED_CLASSIFICATIONS = Object.freeze([
 const WARNING_ONLY_CODES = Object.freeze([
   'CODEX_PROBE_TIMEOUT', 'CLAUDE_SCOPE_UNATTRIBUTED',
   'CODEX_CLI_NOT_FOUND', 'CODEX_CLI_LISTED_NO_DHPK', 'CODEX_PROBE_NOT_RUN',
-  'CANONICAL_CHECKOUT_OVERLAP', 'PROJECTION_PRESENT',
+  'CANONICAL_CHECKOUT_OVERLAP', 'PROJECTION_PRESENT', 'GROK_UNAVAILABLE',
 ]);
 
 const CLAUDE_HOST_UPDATE = 'In Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`.';
@@ -151,7 +152,14 @@ function versionDrift(diag, ctx) {
     return [nativeUpdateRemediation('cursor'), verifyAgain(ctx)];
   }
   if (ctx.surfaceName === 'agy-plugin') return [nativeUpdateRemediation('agy-plugin'), verifyAgain(ctx)];
+  if (ctx.surfaceName === 'grok' && ctx.surface.nextStep) return grokFinding(diag, ctx);
   return surfaceUpdateOrDoc(diag, ctx);
+}
+
+// The `grok` report names who updates the loaded copy.
+function grokFinding(diag, ctx) {
+  if (!ctx.surface.nextStep) return docAndVerify('Check what Grok Build loaded.', DOC_SECTIONS.grok)(diag, ctx);
+  return [ctx.surface.nextStep, verifyAgain(ctx)];
 }
 
 function surfaceUpdateOrDoc(diag, ctx) {
@@ -233,6 +241,9 @@ const REMEDIATION_BY_CODE = Object.freeze({
   CODEX_MARKETPLACE_SNAPSHOT_INVALID: hostCommand('codex plugin marketplace upgrade dhpk',
     'Refresh the dhpk marketplace snapshot, then re-run status.', DOC_SECTIONS.status),
   VERSION_DRIFT: versionDrift,
+  PLUGIN_DISABLED: grokFinding,
+  PLUGIN_UNTRUSTED: grokFinding,
+  AGENTS_MISSING: grokFinding,
   CACHE_DRIFT: cacheDrift,
   SOURCE_MISMATCH: docAndVerify('Compare the text, JSON and registry evidence in this report.', DOC_SECTIONS.status),
   ENABLED_STATE_MISMATCH: docAndVerify('Compare the text and JSON evidence in this report.', DOC_SECTIONS.status),

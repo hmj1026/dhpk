@@ -127,6 +127,18 @@ test('every lifecycle surface declares operation capability while generic writes
   }
 });
 
+test('grok declares only status and is refused before a scope is asked for', () => {
+  const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
+  const { operations } = inventory.installation_contract.surfaces.grok;
+  assert.deepStrictEqual(
+    Object.entries(operations).filter(([, state]) => state !== 'BLOCKED'),
+    [['status', 'READ_ONLY']],
+  );
+  const result = invoke(['grok', 'install', '--json']);
+  assert.strictEqual(result.status, 64, result.stdout);
+  assert.match(result.stderr, /only `status`.*grok plugin update dhpk/);
+});
+
 test('non-Cursor plans select actual inventory entries and retain their IDs for status and verify', () => {
   for (const action of ['plan', 'verify']) {
     const result = invoke(['codex-native', action, '--scope', 'project', '--json']);

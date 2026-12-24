@@ -36,6 +36,7 @@ const {
   observeAgyInstallCandidate,
   readNativeAgyPackage,
 } = require('./agy-plugin-install');
+const { inspectGrokSurface } = require('./dhpk-install-status-grok');
 
 const STATUS_SCHEMA = 'dhpk.install-status.v1';
 const MAX_READ_BYTES = 4 * 1024 * 1024;
@@ -1852,6 +1853,10 @@ function inspectStatus({
         sourceCommitSha,
         projection,
       });
+    } else if (surface === 'grok') {
+      surfaces.grok = inspectGrokSurface({
+        projectRoot, env: { ...env, HOME: home }, sourceVersion, sourceCommitSha, offline, spawn,
+      });
     } else {
       continue;
     }
@@ -1892,9 +1897,11 @@ function inspectStatus({
     duplicates: duplicateDiagnostics.length,
   };
 
+  // A Grok Build that could not be asked is not an absent install.
+  const nothingInstalled = requestedSurface === 'grok' && counts.unavailable > 0 ? 'UNAVAILABLE' : 'ABSENT';
   const summaryVerdict = blockedDiagnostics.length > 0
     ? 'BLOCKED'
-    : (driftDiagnostics.length > 0 ? 'DRIFT' : (counts.installed > 0 ? 'CURRENT' : 'ABSENT'));
+    : (driftDiagnostics.length > 0 ? 'DRIFT' : (counts.installed > 0 ? 'CURRENT' : nothingInstalled));
   const lifecycleVerdict = blockedDiagnostics.length > 0 ? 'BLOCKED' : 'INSTALL_PASS';
 
   let exitCode = 0;
@@ -1944,6 +1951,10 @@ function formatStatusReport(report) {
   lines.push(`dhpk-install status (${label}) verdict=${report.summary.verdict} source=${report.source.version} (${sha}) project=${report.projectRoot}${report.offline ? ' [offline]' : ''}${report.strict ? ' [strict]' : ''}`);
   for (const [name, surface] of Object.entries(report.surfaces)) {
     lines.push(`- ${name}: state=${surface.state} installed=${surface.installed} enabled=${surface.enabled === null ? 'n/a' : surface.enabled}`);
+    if (name === 'grok' && surface.client) {
+      const agents = surface.agents ? ` agents=${surface.agents.registered}/${surface.agents.expected}` : '';
+      lines.push(`    grok=${surface.client.version}${agents}`);
+    }
     for (const [scopeName, scope] of Object.entries(surface.scopes || {})) {
       const parts = [`    scope=${scopeName}`, `installed=${scope.installed}`];
       if (scope.installedVersion) parts.push(`version=${scope.installedVersion}`);

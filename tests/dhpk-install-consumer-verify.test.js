@@ -550,6 +550,8 @@ test('testUpgradePlan_ReadOnly_PreservesFixtureBytesAndLegacyJson', () => {
       pass: true,
       surfaces: {
         claude: absent, 'codex-native': absent, 'agent-plugin': absent, cursor: installed, 'agy-plugin': absent,
+        // Offline asks no client, so Grok Build is unknown and not absent.
+        grok: { state: 'UNAVAILABLE', installed: false, projectInstalled: false },
       },
       reasonCodes: [],
       blockedReasons: [],
@@ -565,6 +567,12 @@ test('testUpgradePlan_ReadOnly_PreservesFixtureBytesAndLegacyJson', () => {
         code: 'CODEX_PROBE_NOT_RUN',
         severity: 'notice',
         message: 'codex plugin list probe not run (offline), so dhpk@dhpk is reported ABSENT from the registry alone; re-run without --offline to query the CLI',
+      }, {
+        surface: 'grok',
+        scope: 'user',
+        code: 'GROK_UNAVAILABLE',
+        severity: 'warning',
+        message: '--offline starts no client, so Grok Build was not asked.',
       }],
     },
     consumerProbe: 'NOT_RUN',

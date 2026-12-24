@@ -12,6 +12,7 @@ const { makeTempDir } = require('./_lib/temp-dir');
 const { snapshotTree } = require('./_lib/snapshot-tree');
 const { inspectStatus } = require('../scripts/lib/dhpk-install-status');
 const { EMPTY_LISTING } = require('./_lib/dhpk-install-probe-stub');
+const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
@@ -178,10 +179,12 @@ test('status --all and single-surface status perform zero filesystem writes and 
   assert.strictEqual(allJson.source.version, SOURCE_VERSION);
   assert.deepStrictEqual(
     Object.keys(allJson.surfaces).sort(),
-    ['agent-plugin', 'agy-plugin', 'claude', 'codex-native', 'cursor'],
+    ['agent-plugin', 'agy-plugin', 'claude', 'codex-native', 'cursor', 'grok'],
   );
   for (const surface of Object.keys(allJson.surfaces)) {
-    assert.strictEqual(allJson.surfaces[surface].state, 'ABSENT', `${surface} should be ABSENT`);
+    // Offline asks no client, and only the client can say what Grok Build holds.
+    const expected = surface === 'grok' ? 'UNAVAILABLE' : 'ABSENT';
+    assert.strictEqual(allJson.surfaces[surface].state, expected, `${surface} should be ${expected}`);
   }
 
   // Strict on clean absent environment should still exit 0 (no drift/duplicate/blocked/probe-fail).
@@ -211,6 +214,20 @@ test('status --all and single-surface status perform zero filesystem writes and 
   assert.doesNotMatch(human.stdout, /codex-sync/);
 
   assert.strictEqual(snapshotTree(root), beforeRoot, 'status must perform zero filesystem writes');
+});
+
+test('status --all --strict without grok keeps its exit code', () => {
+  const { project, home, codexHome } = setupCleanEnv('no-grok');
+
+  const res = runInstallCli([
+    'status', '--all', '--project-root', project, '--strict', '--json',
+  ], { home, codexHome, env: { PATH: NODE_BASH_ONLY_PATH } });
+
+  assert.strictEqual(res.status, 0, res.stderr);
+  const report = parseJson(res, 'status --all without grok');
+  assert.strictEqual(report.surfaces.grok.state, 'UNAVAILABLE');
+  assert.match(report.surfaces.grok.reason, /not found on PATH/);
+  assert.strictEqual(report.summary.counts.unavailable, 1);
 });
 
 test('claude status skips CLI probes cleanly under --offline and respects registry + settings', () => {
