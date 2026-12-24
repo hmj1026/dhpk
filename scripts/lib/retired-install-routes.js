@@ -9,6 +9,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { NATIVE_HOSTS, PACKAGE } = require('./native-hosts');
 const planBoundary = require('./plan-boundary-envelope');
 
 const REASON_CODE = 'RETIRED_ROUTE';
@@ -25,45 +26,45 @@ function route(row) {
   return Object.freeze({ ...row, keptActions: Object.freeze(row.keptActions), steps: Object.freeze(row.steps) });
 }
 
-// The command texts are the lines of the native sections of
-// docs/platform-installation.md; `<source>` is the checkout root.
+// The Hosts and the command texts are those of the native Host registry.
+const { codex: CODEX, cursor: CURSOR, agy: AGY } = NATIVE_HOSTS;
+
+// The commands of one step as one shell line.
+const chain = (commands) => commands.join(' && ');
+
 const CURSOR_NATIVE = Object.freeze({
-  host: 'cursor',
-  hostName: 'Cursor',
+  host: CURSOR.id,
+  hostName: CURSOR.name,
   keptActions: ['status'],
-  steps: [
-    step('Copy the native package, then reload Cursor.',
-      'mkdir -p ~/.cursor/plugins/local && cp -R <source>/dist/plugin ~/.cursor/plugins/local/dhpk'),
-  ],
-  // `cp -R` onto an existing directory nests it, so an update removes it first.
+  steps: [step('Copy the native package, then reload Cursor.', chain(CURSOR.install))],
   updateSummary: 'Replace the native package, then reload Cursor.',
-  updateCommand: 'rm -rf ~/.cursor/plugins/local/dhpk && cp -R <source>/dist/plugin ~/.cursor/plugins/local/dhpk',
+  updateCommand: chain(CURSOR.update),
 });
 
 // `codex-sync` is no surface of dhpk-install: its row holds the native steps
 // that status prints for a leftover receipt.
 const ROUTES = Object.freeze({
   'codex-sync': route({
-    host: 'codex',
-    hostName: 'Codex',
+    host: CODEX.id,
+    hostName: CODEX.name,
     subject: 'codex-sync project sync',
     keptActions: [],
     steps: [
-      step('Add the dhpk marketplace.', 'codex plugin marketplace add hmj1026/dhpk'),
-      step('Install the native plugin.', 'codex plugin add dhpk@dhpk'),
+      step('Add the dhpk marketplace.', CODEX.install[0]),
+      step('Install the native plugin.', CODEX.install[1]),
       step('Start a new Codex session and run the skill $dhpk-setup.'),
     ],
     updateCommand: null,
   }),
   cursor: route({ ...CURSOR_NATIVE, subject: 'cursor project sync' }),
   'agy-plugin': route({
-    host: 'agy',
-    hostName: 'Antigravity CLI',
+    host: AGY.id,
+    hostName: AGY.name,
     subject: 'The custom agy-plugin installer',
     keptActions: ['status'],
-    steps: [step('Install the native plugin.', 'agy plugin install <source>/dist/plugin')],
+    steps: [step('Install the native plugin.', chain(AGY.install))],
     updateSummary: 'Replace the native package.',
-    updateCommand: 'agy plugin uninstall dhpk && agy plugin install <source>/dist/plugin',
+    updateCommand: chain(AGY.update),
   }),
   'agent-plugin': route({
     ...CURSOR_NATIVE,
@@ -78,7 +79,7 @@ const RETIRED_PACKAGES = Object.freeze({
 });
 
 function withSource(command) {
-  return command && command.replace('<source>/dist/plugin', planBoundary.shellWord(path.join(SOURCE_ROOT, 'dist', 'plugin')));
+  return command && command.replace(PACKAGE, planBoundary.shellWord(path.join(SOURCE_ROOT, 'dist', 'plugin')));
 }
 
 function routeOf(surface) {
@@ -108,7 +109,7 @@ function retiredRoute(surface, action) {
 // The one message for a command that no longer exists.
 function removedCommandMessage() {
   return 'this command is removed (ADR-0045): a Host takes dhpk through its native route '
-    + '(Codex: `codex plugin marketplace add hmj1026/dhpk`, then `codex plugin add dhpk@dhpk`; '
+    + `(${CODEX.name}: \`${CODEX.install[0]}\`, then \`${CODEX.install[1]}\`; `
     + 'all Hosts: docs/platform-installation.md). '
     + `To uninstall an old project sync, use dhpk ${LAST_UNINSTALL_RELEASE}, the last release that can.`;
 }
@@ -144,7 +145,7 @@ function packageRemediation(directories, env) {
 // Whether the native package is at its place under the home that status uses.
 function hasNativePackage(env) {
   const home = path.resolve(env.HOME || os.homedir());
-  return fs.existsSync(path.join(home, '.cursor', 'plugins', 'local', 'dhpk'));
+  return fs.existsSync(path.join(home, ...CURSOR.packageDirectory.split('/')));
 }
 
 // The native steps: the update form where a native Cursor package is already there.

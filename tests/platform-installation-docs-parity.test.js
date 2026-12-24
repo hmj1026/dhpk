@@ -10,6 +10,7 @@ const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { readEvidence, validateEvidence } = require('../scripts/maintainer/native-route/evidence');
 const { LAST_UNINSTALL_RELEASE, ROUTES, retiredRoute } = require('../scripts/lib/retired-install-routes');
+const { HOST_IDS, NATIVE_HOSTS, PACKAGE } = require('../scripts/lib/native-hosts');
 
 const ROOT = path.resolve(__dirname, '..');
 const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -336,8 +337,55 @@ function guideDocs() {
 
 function passingEvidence() {
   const record = { result: 'PASS', clientVersion: '1.0.0', date: '2026-01-01', packageVersion: PKG_VERSION, checks: [{ name: 'install', result: 'PASS' }] };
-  return { schema: 'dhpk.native-route-evidence.v1', hosts: { codex: record, cursor: record, agy: record } };
+  return { schema: 'dhpk.native-route-evidence.v1', hosts: Object.fromEntries(HOST_IDS.map((id) => [id, record])) };
 }
+
+// A line that the guide marks as part of the update is no part of the removal.
+const UPDATE_ONLY = /#\s*(?:update only|僅更新時)\s*$/;
+
+function commandBlocks(markdown, anchor) {
+  const [, rest = ''] = markdown.split(`<a id="${anchor}"></a>`);
+  const section = rest.split('<a id=')[0];
+  return [...section.matchAll(/^```bash\n([\s\S]*?)^```/gm)].map((match) => match[1].trim().split('\n'));
+}
+
+// The blocks of a native section are install, update and removal, in that order.
+// Where the update and the removal share a block, the update-only lines mark it.
+function nativeCommandProblems(rel, markdown) {
+  return Object.values(NATIVE_HOSTS).flatMap((host) => {
+    const [install = [], update = [], remove] = commandBlocks(markdown, `native-${host.id}`);
+    const given = { install, update, remove: remove ?? update.filter((line) => !UPDATE_ONLY.test(line)) };
+    return Object.entries(given).flatMap(([field, lines]) => {
+      const found = lines.map((line) => line.replace(/\s+#.*$/, ''));
+      const wanted = host[field].map((command) => command.replace(PACKAGE, 'dist/plugin'));
+      return JSON.stringify(found) === JSON.stringify(wanted)
+        ? []
+        : [`${rel}: ${host.id} ${field} gives ${JSON.stringify(found)}, the registry gives ${JSON.stringify(wanted)}`];
+    });
+  });
+}
+
+const INSTALL_GUIDES = ['docs/platform-installation.md', 'docs/platform-installation.zh-TW.md'];
+
+test('the commands of each native section are those of the registry', () => {
+  const problems = INSTALL_GUIDES.flatMap((rel) => nativeCommandProblems(rel, readDoc(rel)));
+  assert.deepStrictEqual(problems, [], problems.join('\n'));
+});
+
+test('one command that differs in a guide is reported', () => {
+  for (const rel of INSTALL_GUIDES) {
+    const markdown = readDoc(rel);
+    for (const [from, to, field] of [
+      ['codex plugin marketplace remove dhpk\n', 'codex plugin marketplace remove other\n', 'codex remove'],
+      ['rm -rf ~/.cursor/plugins/local/dhpk\n', 'rm -r ~/.cursor/plugins/local/dhpk\n', 'cursor update'],
+      ['```bash\nagy plugin install dist/plugin\n', '```bash\nagy plugin add dist/plugin\n', 'agy install'],
+    ]) {
+      assert.ok(markdown.includes(from), `${rel}: ${from}`);
+      const problems = nativeCommandProblems(rel, markdown.replace(from, to));
+      assert.ok(problems.some((problem) => problem.startsWith(`${rel}: ${field} `)), `${field}: ${problems.join('\n')}`);
+    }
+  }
+});
 
 test('a supported native route without a PASS record is reported by Host', () => {
   const evidence = passingEvidence();

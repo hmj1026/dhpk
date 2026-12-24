@@ -4,14 +4,14 @@
 // native-route-gate.js [--file PATH]
 //
 // Fails a release unless manifests/native-route-evidence.json holds PASS for
-// codex, cursor and agy, each dated at most 30 days ago. The file is data: only
-// those results and dates are compared, and no text of it (a parse error quotes
-// it) is ever printed.
+// each Host of scripts/lib/native-hosts.js, dated at most 30 days ago. The file
+// is data: only those results and dates are compared, and no text of it (a
+// parse error quotes it) is ever printed.
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { HOST_IDS } = require('../lib/native-hosts');
 
-const HOSTS = Object.freeze(['codex', 'cursor', 'agy']);
 const DEFAULT_FILE = path.resolve(__dirname, '..', '..', 'manifests', 'native-route-evidence.json');
 
 const MAX_AGE_DAYS = 30;
@@ -47,7 +47,7 @@ function failures(file, now) {
   }
   const hosts = evidence && evidence.hosts;
   if (!hosts || typeof hosts !== 'object') return ['the evidence file has no Host records'];
-  return HOSTS.flatMap((host) => {
+  return HOST_IDS.flatMap((host) => {
     if (!Object.hasOwn(hosts, host)) return [`${host}: no record`];
     if (!hosts[host] || hosts[host].result !== 'PASS') return [`${host}: the result is not PASS`];
     const age = ageInDays(hosts[host].date, now);
@@ -70,10 +70,10 @@ function main(argv = process.argv.slice(2)) {
   const found = failures(args.file, new Date());
   for (const failure of found) process.stderr.write(`native-route-gate: FAIL ${failure}\n`);
   if (found.length > 0) return 1;
-  process.stdout.write(`native-route-gate: PASS ${HOSTS.join(', ')}\n`);
+  process.stdout.write(`native-route-gate: PASS ${HOST_IDS.join(', ')}\n`);
   return 0;
 }
 
 if (require.main === module) process.exitCode = main();
 
-module.exports = { HOSTS, failures, main };
+module.exports = { failures, main };

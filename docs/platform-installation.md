@@ -344,7 +344,13 @@ agy plugin uninstall dhpk
 agy plugin install dist/plugin
 ```
 
-Remove with `agy plugin uninstall dhpk`. The probe runs the install command
+Remove:
+
+```bash
+agy plugin uninstall dhpk
+```
+
+The probe runs the install command
 with the absolute path of `dist/plugin`. Not run by the probe: the update and
 remove commands. AGY does not list explicit-only skills to the model.
 

@@ -7,7 +7,8 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { HOSTS, writeRecord } = require('./native-route/evidence');
+const { HOST_IDS } = require('../lib/native-hosts');
+const { writeRecord } = require('./native-route/evidence');
 const { ADAPTERS } = require('./native-route/hosts');
 const { packageVersion } = require('./native-route/names');
 const { Stop, createWorkspace, runClient } = require('./native-route/session');
@@ -15,7 +16,8 @@ const { Stop, createWorkspace, runClient } = require('./native-route/session');
 const EXIT = { PASS: 0, FAIL: 1, UNAVAILABLE: 2, NOT_RUN: 2 };
 const EXIT_USAGE = 64;
 const DEFAULT_TIMEOUT_MS = 180000;
-const USAGE = 'usage: native-route-probe.js --host <codex|cursor|agy> [--write] [--cli <path>] [--root <checkout>] [--timeout-ms <n>]';
+const USAGE = `usage: native-route-probe.js --host <${HOST_IDS.join('|')}> [--write] [--cli <path>] [--root <checkout>] [--timeout-ms <n>]`;
+const HOST_CHOICE = `${HOST_IDS.slice(0, -1).join(', ')} or ${HOST_IDS.at(-1)}`;
 
 class UsageError extends Error {}
 
@@ -28,7 +30,7 @@ function parseArgs(argv) {
     else if (key && argv[index + 1]) options[key] = argv[++index];
     else throw new UsageError(`unknown or incomplete argument: ${argv[index]}`);
   }
-  if (!HOSTS.includes(options.host)) throw new UsageError('--host must be codex, cursor or agy');
+  if (!HOST_IDS.includes(options.host)) throw new UsageError(`--host must be ${HOST_CHOICE}`);
   options.root = path.resolve(options.root);
   options.timeoutMs = Number(options.timeoutMs);
   if (!(options.timeoutMs > 0)) throw new UsageError('--timeout-ms must be a positive number');
