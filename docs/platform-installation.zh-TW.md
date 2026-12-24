@@ -578,7 +578,7 @@ CONSUMER_BLOCKED` 不是 projection `PASS`，也不能提升 support tier。已�
 - **殘留的 project sync**：receipt `.codex/.dhpk-installed.json` 回報在 `codex-native`，
   `.cursor/.dhpk-installed.json` 回報在 `cursor`，各為一個漂移診斷 `RETIRED_ROUTE`。
   status 不讀取 receipt、不執行任何 installer，也不複製專案。
-- **Exit codes**：預設執行以 `0` 結束（無效參數如裸 `codex` 回傳 `64`）。加上 `--strict`
+- **Exit codes**：預設執行以 `0` 結束（無效參數如裸 `codex` 回傳 `64`）。指令本身執行失敗時，預設執行也會回傳 `2`。加上 `--strict`
   時，無診斷且為 `CURRENT`/`ABSENT` 回傳 `0`；存在漂移診斷（`VERSION_DRIFT`、
   `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH`、`CACHE_DRIFT`、
   `DUPLICATE_DISCOVERY`、`BROKEN_LINK`、`LEGACY_MIGRATED_LINK`、

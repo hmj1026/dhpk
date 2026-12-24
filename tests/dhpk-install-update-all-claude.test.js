@@ -10,7 +10,7 @@ const path = require('node:path');
 const { textListing, writeJson } = require('./_lib/claude-status-fixtures');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const {
-  SOURCE_VERSION, setup, runLifecycle, updateAll, leftoverReceipt, writeFile,
+  SOURCE_VERSION, setup, runLifecycle, updateAll, runCli, leftoverReceipt, writeFile,
 } = require('./_lib/dhpk-install-update-fixtures');
 
 test('update --all dry-run reports a current Claude plugin as current only when its CLI is available', () => {
@@ -188,6 +188,17 @@ test('update --all updates the remaining Claude installations after one fails', 
   assert.doesNotMatch(row.reason, /dhpk@dhpk \(project\)/);
   assert.deepStrictEqual(claudeCalls(env).slice(1).map(([call]) => call), THREE_UPDATES);
   assert.strictEqual(report.mutation.performed, true);
+});
+
+test('update --all names the reason of a blocked row on stderr in text form', () => {
+  const env = setup('claude-text-reason');
+  installClaude(env, [['dhpk@dhpk', 'user', OLD_VERSION]], { fail: ['dhpk@dhpk:user'] });
+
+  const result = runCli(['update', '--all', '--yes', '--project-root', env.project], env);
+
+  assert.strictEqual(result.status, 2, result.stderr);
+  assert.match(result.stderr, /^dhpk-install: PLUGIN_UPDATE_FAILED: .*dhpk@dhpk \(user\): host refused/m);
+  assert.match(result.stdout, /^claude\t\S+\t\S+\tBLOCKED$/m);
 });
 
 test('update --all leaves current surfaces and their receipts untouched', () => {
