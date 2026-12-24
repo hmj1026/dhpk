@@ -4,8 +4,8 @@
 // materializes a clean baseline checkout, builds/installs baseline packages,
 // and exercises v(N-1) -> HEAD upgrade, idempotent rerun, rollback, marketplace
 // path migration (generated/ -> dist/), Cursor local plugin link validation,
-// AGY Package Receipt lifecycle, and dual-layer Duplicate Discovery without
-// masking probe failures or rewriting unexecuted live checks to PASS.
+// and dual-layer Duplicate Discovery without masking probe failures or
+// rewriting unexecuted live checks to PASS.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -13,8 +13,6 @@ const path = require('node:path');
 const { hostCliProbeEvidence, runHostCliProbe } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
 const { createDuplicateDiscoveryReport } = require('./host-observation');
-const { loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
-const { retiredRoute } = require('./retired-install-routes');
 
 const SCHEMA = 'dhpk.release-rehearsal.v1';
 const SEMVER_TAG_RE = /^v(\d+)\.(\d+)\.(\d+)$/;
@@ -254,18 +252,10 @@ function buildOnDemandPackages(checkoutRoot, version, outBase, env, probeRunner)
   return { status: 'PASS', outputs, probes };
 }
 
-// The shared Codex/Cursor installer exits 2 (STALE_RECEIPT) and prints "ACTION REQUIRED ... --migrate"
-// when a plain update would change the projection structure.
-function needsExplicitMigration(run) {
-  if (run.ok) return false;
-  const output = `${run.stdoutTail || ''}\n${run.stderrTail || ''}`;
-  return output.includes('ACTION REQUIRED') && output.includes('--migrate');
-}
-
 const STATUS_CLI = path.join('scripts', 'dhpk-install.js');
 const STATUS_MAX_BUFFER_BYTES = 16 * 1024 * 1024;
 
-// What the head reports for a retired project sync (ADR-0045): read-only.
+// What the head status reports for a surface: read-only.
 function headStatus({ repoRoot, surface, projectDir, sandboxEnv, probeRunner }) {
   // A named input: the inferred parameter type of invokeCli omits cwd.
   const options = {
@@ -283,171 +273,6 @@ function headStatus({ repoRoot, surface, projectDir, sandboxEnv, probeRunner }) 
   return { run, codes: diagnostics.map((item) => item.code) };
 }
 
-// The head refuses the install of a retired surface in a clean project and
-// writes nothing there, also when the prior release left no install.
-function headRefusesInstall({ repoRoot, surface, projectDir, sandboxEnv, probeRunner }, state) {
-  if (state.status === 'FAIL') return;
-  const cleanDir = fs.mkdtempSync(path.join(path.dirname(projectDir), 'refusal-'));
-  fs.mkdirSync(path.join(cleanDir, '.git'));
-  // A named input: the inferred parameter type of invokeCli omits cwd.
-  const options = { cwd: cleanDir, env: { ...sandboxEnv, DHPK_INSTALLER_ROOT: repoRoot }, probeRunner };
-  const args = [path.join(repoRoot, STATUS_CLI), surface, 'install', '--yes', '--project-root', cleanDir];
-  const run = invokeCli(process.execPath, args, options);
-  const written = fs.readdirSync(cleanDir, { recursive: true }).join() !== '.git';
-  if (run.exitCode === 2 && `${run.stdout}${run.stderr}`.includes('RETIRED_ROUTE') && !written) return;
-  state.status = 'FAIL';
-  state.error = `${surface} head CLI did not refuse the install with RETIRED_ROUTE and no write (exit=${run.exitCode} timedOut=${run.timedOut} written=${written})`;
-}
-
-// The upgrade and rerun of a retired surface: the head reports the old install.
-function retiredStatusPhase(options, state, phase, readReceipt) {
-  if (state.status !== 'PASS') return false;
-  const { run, codes } = headStatus(options);
-  const receipt = readReceipt();
-  const ok = run.ok && codes.includes('RETIRED_ROUTE');
-  state[phase] = {
-    status: ok ? 'PASS' : 'FAIL',
-    version: receipt ? receipt.plugin_version : null,
-    ...(ok ? { reason: 'RETIRED_ROUTE' } : {}),
-    probe: compactProbe(run),
-  };
-  if (!ok) {
-    state.status = 'FAIL';
-    state.error = `${options.surface} ${phase}: head status did not report RETIRED_ROUTE (exit=${run.exitCode} timedOut=${run.timedOut})`;
-  }
-  return ok;
-}
-
-function runProjectSyncPhase({
-  host,
-  surface,
-  installerRelPath,
-  receiptRelPath,
-  thirdPartySkillDir,
-  baselineRepo,
-  repoRoot,
-  projectDir,
-  sandboxEnv,
-  priorVersion,
-  targetVersion,
-  probeRunner,
-}) {
-  const thirdPartyFile = path.join(projectDir, thirdPartySkillDir, 'SKILL.md');
-  fs.mkdirSync(path.dirname(thirdPartyFile), { recursive: true });
-  fs.writeFileSync(thirdPartyFile, `# third-party-${host}\n`);
-
-  const runInstaller = (sourceRoot, args) => invokeCli(
-    'bash',
-    [path.join(sourceRoot, installerRelPath), ...args],
-    {
-      cwd: projectDir,
-      env: { ...sandboxEnv, DHPK_INSTALLER_ROOT: sourceRoot },
-      probeRunner,
-    },
-  );
-  const readReceipt = () => readJsonSafe(path.join(projectDir, receiptRelPath));
-
-  const state = {
-    status: 'PASS',
-    baseline: null,
-    upgrade: null,
-    rerun: null,
-    rollback: null,
-  };
-
-  const retired = retiredRoute(surface, 'update');
-  const statusOptions = { repoRoot, surface, projectDir, sandboxEnv, probeRunner };
-
-  return {
-    installBaseline() {
-      const baselineRun = runInstaller(baselineRepo, ['--force']);
-      // A prior release that already retired the route leaves nothing to rehearse.
-      if (retired && `${baselineRun.stdout || ''}${baselineRun.stderr || ''}`.includes('RETIRED_ROUTE')) {
-        state.status = 'NOT_RUN';
-        state.reason = 'RETIRED_ROUTE';
-        state.baseline = { status: 'NOT_RUN', reason: 'RETIRED_ROUTE', version: null, probe: compactProbe(baselineRun) };
-        return false;
-      }
-      const baselineReceipt = readReceipt();
-      const ok = baselineRun.ok && baselineReceipt && baselineReceipt.plugin_version === priorVersion;
-      state.baseline = {
-        status: ok ? 'PASS' : 'FAIL',
-        version: baselineReceipt ? baselineReceipt.plugin_version : null,
-        probe: compactProbe(baselineRun),
-      };
-      if (!ok) {
-        state.status = 'FAIL';
-        state.error = `${host} baseline install (${priorVersion}) failed: exit=${baselineRun.exitCode} timedOut=${baselineRun.timedOut} receiptVersion=${baselineReceipt && baselineReceipt.plugin_version}`;
-      }
-      return ok;
-    },
-    upgradeToHead() {
-      if (retired) {
-        headRefusesInstall(statusOptions, state);
-        return retiredStatusPhase(statusOptions, state, 'upgrade', readReceipt);
-      }
-      if (state.status !== 'PASS') return false;
-      const firstRun = runInstaller(repoRoot, ['--update', '--force']);
-      const migrationRequired = needsExplicitMigration(firstRun);
-      const upgradeRun = migrationRequired
-        ? runInstaller(repoRoot, ['--migrate', '--update', '--force'])
-        : firstRun;
-      const upgradeReceipt = readReceipt();
-      const ok = upgradeRun.ok && upgradeReceipt && upgradeReceipt.plugin_version === targetVersion && fs.existsSync(thirdPartyFile);
-      state.upgrade = {
-        status: ok ? 'PASS' : 'FAIL',
-        version: upgradeReceipt ? upgradeReceipt.plugin_version : null,
-        migration_required: migrationRequired,
-        firstExitCode: firstRun.exitCode,
-        probe: compactProbe(upgradeRun),
-      };
-      if (!ok) {
-        state.status = 'FAIL';
-        state.error = `${host} upgrade (${priorVersion} -> ${targetVersion}) failed: exit=${upgradeRun.exitCode} timedOut=${upgradeRun.timedOut} receiptVersion=${upgradeReceipt && upgradeReceipt.plugin_version}`;
-      }
-      return ok;
-    },
-    rerunHead() {
-      if (retired) return retiredStatusPhase(statusOptions, state, 'rerun', readReceipt);
-      if (state.status !== 'PASS') return false;
-      const rerunRun = runInstaller(repoRoot, ['--update', '--force']);
-      const rerunReceipt = readReceipt();
-      const ok = rerunRun.ok && rerunReceipt && rerunReceipt.plugin_version === targetVersion && fs.existsSync(thirdPartyFile);
-      state.rerun = {
-        status: ok ? 'PASS' : 'FAIL',
-        version: rerunReceipt ? rerunReceipt.plugin_version : null,
-        probe: compactProbe(rerunRun),
-      };
-      if (!ok) {
-        state.status = 'FAIL';
-        state.error = `${host} idempotent rerun (${targetVersion}) failed: exit=${rerunRun.exitCode} timedOut=${rerunRun.timedOut}`;
-      }
-      return ok;
-    },
-    rollback() {
-      if (state.status !== 'PASS') return false;
-      const rollbackRun = runInstaller(repoRoot, ['--uninstall', '--force']);
-      const receiptGone = !fs.existsSync(path.join(projectDir, receiptRelPath));
-      const thirdPartyPreserved = fs.existsSync(thirdPartyFile);
-      const ok = rollbackRun.ok && receiptGone && thirdPartyPreserved;
-      state.rollback = {
-        status: ok ? 'PASS' : 'FAIL',
-        receiptRemoved: receiptGone,
-        thirdPartyPreserved,
-        probe: compactProbe(rollbackRun),
-      };
-      if (!ok) {
-        state.status = 'FAIL';
-        state.error = `${host} rollback failed: exit=${rollbackRun.exitCode} timedOut=${rollbackRun.timedOut} receiptRemoved=${receiptGone} thirdPartyPreserved=${thirdPartyPreserved}`;
-      }
-      return ok;
-    },
-    result() {
-      return state;
-    },
-  };
-}
-
 function replaceSymlinkAtomically(target, linkPath) {
   const parent = path.dirname(linkPath);
   fs.mkdirSync(parent, { recursive: true });
@@ -455,38 +280,6 @@ function replaceSymlinkAtomically(target, linkPath) {
   try { fs.unlinkSync(tempLink); } catch (_) { /* ignore */ }
   fs.symlinkSync(target, tempLink);
   fs.renameSync(tempLink, linkPath);
-}
-
-function rehearseSharedProjection(options, observeUpgradedProject) {
-  const codex = runProjectSyncPhase({
-    ...options,
-    host: 'codex',
-    surface: 'codex-sync',
-    installerRelPath: path.join('scripts', 'hooks', 'install-codex-skills.sh'),
-    receiptRelPath: path.join('.codex', '.dhpk-installed.json'),
-    thirdPartySkillDir: path.join('.codex', 'skills', 'third-party-custom'),
-  });
-  const cursor = runProjectSyncPhase({
-    ...options,
-    host: 'cursor',
-    surface: 'cursor',
-    installerRelPath: path.join('scripts', 'hooks', 'install-cursor-harness.sh'),
-    receiptRelPath: path.join('.cursor', '.dhpk-installed.json'),
-    thirdPartySkillDir: path.join('.cursor', 'skills', 'third-party-cursor-custom'),
-  });
-
-  // Both Hosts must share the baseline before either changes the Projection.
-  codex.installBaseline();
-  cursor.installBaseline();
-  codex.upgradeToHead();
-  cursor.upgradeToHead();
-  codex.rerunHead();
-  cursor.rerunHead();
-  const observations = observeUpgradedProject();
-  cursor.rollback();
-  codex.rollback();
-
-  return { codexSync: codex.result(), cursorSync: cursor.result(), ...observations };
 }
 
 function validateCursorLocalLink(linkPath, expectedTargetDir, expectedVersion, validatorRoot, surface, sandboxEnv, probeRunner) {
@@ -520,22 +313,10 @@ function validateCursorLocalLink(linkPath, expectedTargetDir, expectedVersion, v
   return { ok: true, version, probe: compactProbe(run) };
 }
 
-// Cache drift as the head sees it: from status when the plan is retired.
+// Cache drift as the head status sees it.
 function cursorDriftProbe({ repoRoot, projectDir, sandboxEnv, probeRunner }) {
-  if (retiredRoute('cursor', 'update')) {
-    const { run, codes } = headStatus({ repoRoot, surface: 'cursor', projectDir, sandboxEnv, probeRunner });
-    return { planProbe: run, planWarnings: codes.filter((code) => code === 'CACHE_DRIFT') };
-  }
-  const planProbe = invokeCli(
-    'bash',
-    [path.join(repoRoot, 'scripts', 'hooks', 'install-cursor-harness.sh'), '--update', '--plan', '--json', '--force'],
-    { cwd: projectDir, env: { ...sandboxEnv, DHPK_INSTALLER_ROOT: repoRoot }, probeRunner },
-  );
-  let planWarnings = [];
-  try {
-    planWarnings = (JSON.parse(planProbe.stdout || '{}').warnings || []).map((w) => w.code).filter(Boolean);
-  } catch (_) { /* a failed probe is reported by the caller */ }
-  return { planProbe, planWarnings };
+  const { run, codes } = headStatus({ repoRoot, surface: 'cursor', projectDir, sandboxEnv, probeRunner });
+  return { planProbe: run, planWarnings: codes.filter((code) => code === 'CACHE_DRIFT') };
 }
 
 function runCursorLocalPluginsLifecycle({
@@ -628,88 +409,6 @@ function runCursorLocalPluginsLifecycle({
     },
     ...(rollbackOk ? {} : { error: rbAgent.error || rbCursor.error || 'Cursor local plugin rollback did not preserve foreign plugin' }),
   };
-}
-
-// The head refuses the retired AGY writes on a clean target and creates nothing,
-// also when the prior release left no install. Returns the failure, or null.
-function headAgyWriteError({ runAgyCli, repoRoot, sandboxHome }) {
-  const cleanTarget = path.join(fs.mkdtempSync(path.join(path.dirname(sandboxHome), 'refusal-')), 'dhpk');
-  for (const action of ['install', 'update']) {
-    const run = runAgyCli(repoRoot, [action, '--target', cleanTarget, '--json']);
-    const written = fs.existsSync(cleanTarget);
-    if (run.exitCode === 2 && `${run.stdout}${run.stderr}`.includes('RETIRED_ROUTE') && !written) continue;
-    return `AGY head CLI did not refuse ${action} with RETIRED_ROUTE and no write (exit=${run.exitCode} timedOut=${run.timedOut} written=${written})`;
-  }
-  return null;
-}
-
-// The install of v(N-1), or the finished stage when there is nothing to rehearse.
-function agyBaseline({ run, readReceipt, priorVersion }) {
-  const receipt = readReceipt();
-  // A prior release that already retired the installer leaves nothing to rehearse.
-  if (`${run.stdout || ''}${run.stderr || ''}`.includes('RETIRED_ROUTE')) {
-    const baseline = { status: 'NOT_RUN', reason: 'RETIRED_ROUTE', receiptVersion: null, probe: compactProbe(run) };
-    return { stage: { status: 'NOT_RUN', reason: 'RETIRED_ROUTE', baseline, rollback: null } };
-  }
-  const ok = run.ok && receipt && receipt.sourceVersion === priorVersion;
-  const baseline = { status: ok ? 'PASS' : 'FAIL', receiptVersion: receipt ? receipt.sourceVersion : null, probe: compactProbe(run) };
-  if (ok) return { baseline };
-  const error = `AGY baseline install (${priorVersion}) failed: exit=${run.exitCode} timedOut=${run.timedOut} ${run.stderrTail || run.stdoutTail}`;
-  return { stage: { status: 'FAIL', baseline, error } };
-}
-
-// What the head does with the old install: status reports it, uninstall removes it.
-function agyRetirement({ runAgyCli, statusOptions, agyTarget, readReceipt, baseline }) {
-  // A foreign user note that status and uninstall must preserve.
-  const userNote = path.join(agyTarget, 'user-custom-note.txt');
-  fs.writeFileSync(userNote, 'preserve me across uninstall\n');
-  const { run, codes } = headStatus(statusOptions);
-  const receipt = readReceipt();
-  const reported = run.ok && codes.includes('RETIRED_ROUTE') && fs.existsSync(userNote);
-  const upgrade = {
-    status: reported ? 'PASS' : 'FAIL',
-    ...(reported ? { reason: 'RETIRED_ROUTE' } : {}),
-    receiptVersion: receipt ? receipt.sourceVersion : null,
-    userFilePreserved: fs.existsSync(userNote),
-    probe: compactProbe(run),
-  };
-  if (!reported) {
-    const error = `AGY head status did not report RETIRED_ROUTE (exit=${run.exitCode} timedOut=${run.timedOut})`;
-    return { status: 'FAIL', baseline, upgrade, error };
-  }
-  const removal = runAgyCli(statusOptions.repoRoot, ['uninstall', '--target', agyTarget, '--json']);
-  const receiptRemoved = !fs.existsSync(path.join(agyTarget, 'provenance.json'));
-  const userFilePreserved = fs.existsSync(userNote);
-  const ok = removal.ok && receiptRemoved && userFilePreserved;
-  const rollback = { status: ok ? 'PASS' : 'FAIL', receiptRemoved, userFilePreserved, probe: compactProbe(removal) };
-  const error = `AGY head uninstall failed: exit=${removal.exitCode} receiptRemoved=${receiptRemoved}`;
-  return { status: rollback.status, baseline, upgrade, rollback, ...(ok ? {} : { error }) };
-}
-
-function runAgyLifecycle({
-  baselineRepo,
-  repoRoot,
-  baselinePackages,
-  projectDir,
-  sandboxHome,
-  sandboxEnv,
-  priorVersion,
-  probeRunner,
-}) {
-  const agyTarget = resolveAgyInstallPaths(sandboxHome, loadAgyPathContract(repoRoot)).canonical;
-  const runAgyCli = (scriptRoot, args) => invokeCli(
-    process.execPath,
-    [path.join(scriptRoot, 'scripts', 'ci', 'install-agy-plugin.js'), ...args],
-    { cwd: scriptRoot, env: sandboxEnv, probeRunner },
-  );
-  const readReceipt = () => readJsonSafe(path.join(agyTarget, 'provenance.json'));
-  const error = headAgyWriteError({ runAgyCli, repoRoot, sandboxHome });
-  if (error) return { status: 'FAIL', error };
-  const run = runAgyCli(baselineRepo, ['install', '--source', baselinePackages['agy-plugin'], '--target', agyTarget, '--json']);
-  const { stage, baseline } = agyBaseline({ run, readReceipt, priorVersion });
-  if (stage) return stage;
-  const statusOptions = { repoRoot, surface: 'agy-plugin', projectDir, sandboxEnv, probeRunner };
-  return agyRetirement({ runAgyCli, statusOptions, agyTarget, readReceipt, baseline });
 }
 
 function copyTree(src, dest) {
@@ -1161,62 +860,38 @@ function rehearseReleaseUpgrade({
       };
     }
 
-    const {
-      codexSync, cursorSync, cursorLocalPlugins, agyPlugin, claudeMarketplaceMigration, duplicateDiscovery,
-    } = rehearseSharedProjection({
+    const cursorLocalPlugins = runCursorLocalPluginsLifecycle({
       baselineRepo,
       repoRoot: resolvedRoot,
+      baselinePackages,
+      headPackages,
       projectDir,
+      sandboxHome,
       sandboxEnv,
       priorVersion: priorResolution.priorVersion,
       targetVersion,
       probeRunner,
-    }, () => {
-      const cursorLocalPlugins = runCursorLocalPluginsLifecycle({
-        baselineRepo,
-        repoRoot: resolvedRoot,
-        baselinePackages,
-        headPackages,
-        projectDir,
-        sandboxHome,
-        sandboxEnv,
-        priorVersion: priorResolution.priorVersion,
-        targetVersion,
-        probeRunner,
-      });
+    });
 
-      const agyPlugin = runAgyLifecycle({
-        baselineRepo,
-        repoRoot: resolvedRoot,
-        baselinePackages,
-        projectDir,
-        sandboxHome,
-        sandboxEnv,
-        priorVersion: priorResolution.priorVersion,
-        probeRunner,
-      });
+    const claudeMarketplaceMigration = runMarketplaceMigration({
+      repoRoot: resolvedRoot,
+      baselineRepo,
+      workRoot,
+      sandboxHome,
+      sandboxEnv,
+      priorVersion: priorResolution.priorVersion,
+      targetVersion,
+      offline: Boolean(offline),
+      probeRunner,
+    });
 
-      const claudeMarketplaceMigration = runMarketplaceMigration({
-        repoRoot: resolvedRoot,
-        baselineRepo,
-        workRoot,
-        sandboxHome,
-        sandboxEnv,
-        priorVersion: priorResolution.priorVersion,
-        targetVersion,
-        offline: Boolean(offline),
-        probeRunner,
-      });
-
-      const duplicateDiscovery = runDuplicateDiscoveryCheck({
-        repoRoot: resolvedRoot,
-        projectDir,
-        sandboxHome,
-        sandboxEnv,
-        offline: Boolean(offline),
-        probeRunner,
-      });
-      return { cursorLocalPlugins, agyPlugin, claudeMarketplaceMigration, duplicateDiscovery };
+    const duplicateDiscovery = runDuplicateDiscoveryCheck({
+      repoRoot: resolvedRoot,
+      projectDir,
+      sandboxHome,
+      sandboxEnv,
+      offline: Boolean(offline),
+      probeRunner,
     });
 
     const liveFreshSession = checkLiveFreshSessionHosts({
@@ -1230,20 +905,14 @@ function rehearseReleaseUpgrade({
     const stages = {
       priorTagResolution: priorResolution,
       baselineMaterialization,
-      codexSync,
-      cursorSync,
       cursorLocalPlugins,
-      agyPlugin,
       claudeMarketplaceMigration,
       duplicateDiscovery,
       liveFreshSession,
     };
 
     const requiredStages = [
-      codexSync,
-      cursorSync,
       cursorLocalPlugins,
-      agyPlugin,
       claudeMarketplaceMigration,
       duplicateDiscovery,
     ];
@@ -1256,8 +925,7 @@ function rehearseReleaseUpgrade({
       }
     }
 
-    const failed = requiredStages.some((stage) => stage.status !== 'PASS'
-      && !(stage.status === 'NOT_RUN' && stage.reason === 'RETIRED_ROUTE')) || liveFreshSession.status === 'FAIL';
+    const failed = requiredStages.some((stage) => stage.status !== 'PASS') || liveFreshSession.status === 'FAIL';
     return {
       schema: SCHEMA,
       verdict: failed ? 'FAIL' : 'PASS',

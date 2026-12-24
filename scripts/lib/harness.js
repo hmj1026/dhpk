@@ -762,9 +762,7 @@ const PROBE_ADAPTERS = Object.freeze({
 
 const CONSUMER_GATE_ADAPTERS = Object.freeze({
   'claude-core': Object.freeze({ gateSurface: 'claude-core', producerSurface: 'claude', adapterId: 'claude-plugin-cli' }),
-  'codex-sync': Object.freeze({ gateSurface: 'codex-sync', producerSurface: 'codex-sync', adapterId: 'codex-sync-installer' }),
   'codex-native': Object.freeze({ gateSurface: 'codex-native', producerSurface: 'codex-native', adapterId: 'codex-native-install-smoke' }),
-  'cursor-sync': Object.freeze({ gateSurface: 'cursor-sync', producerSurface: 'cursor-sync', adapterId: 'cursor-sync-installer' }),
   'cursor-plugin': Object.freeze({ gateSurface: 'cursor-plugin', producerSurface: 'cursor-plugin', adapterId: 'cursor-plugin-package-install' }),
   'agent-plugin': Object.freeze({ gateSurface: 'agent-plugin', producerSurface: 'agent-plugin', adapterId: 'agent-plugin-package-install' }),
   'agy-plugin': Object.freeze({ gateSurface: 'agy-plugin', producerSurface: 'agy-plugin', adapterId: 'agy-plugin-package-install' }),
