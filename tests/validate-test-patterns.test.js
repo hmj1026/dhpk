@@ -28,6 +28,12 @@ const READ_JSON = ['read', 'FileSync(path.join(ROOT, "a.json"), "utf8")'].join('
 const READ_TEMP = ['read', 'FileSync(path.join(dir, "a.md"), "utf8")'].join('');
 const READ_FIXTURE = ['read', 'FileSync(path.join(ROOT, "tests", "fixtures", "a.md"), "utf8")'].join('');
 
+// The lines that failed before: #344, #1135, #1820 and #2535.
+const PAST_344 = ['timeout', 'Ms: 80,'].join('');
+const PAST_1135 = ['DHPK_TEST_TIME', "OUT_MS: '100' }),"].join('');
+const PAST_1820 = ['DHPK_CODEX_PROBE_TIME', "OUT_SECONDS: '1',"].join('');
+const PAST_2535 = ['DHPK_CODEX_PROBE_TIME', "OUT_MS: '150',"].join('');
+
 const entry = (kind, count, reason = 'specific reason, #2107') => ({ [kind]: { count, reason } });
 
 // files: { "<path relative to tests/>": content }; allowlist: undefined (absent file), a raw string, or an object.
@@ -112,9 +118,71 @@ test('a count equal to the allowlist passes, including a nested test file', () =
   withRoot(files, allowlist, (root) => assert.deepStrictEqual(validateTestPatterns(root), []));
 });
 
-test('files under fixtures and _lib are not scanned', () => {
-  const files = { 'fixtures/a.test.js': WAIT_ATOMICS, '_lib/b.test.js': WAIT_ATOMICS, 'c.test.js': '// clean\n' };
+test('files under fixtures are not scanned, and _lib is not scanned for waits', () => {
+  const files = { 'fixtures/a.test.js': [WAIT_ATOMICS, PAST_344].join('\n'), '_lib/b.test.js': WAIT_ATOMICS, 'c.test.js': '// clean\n' };
   withRoot(files, {}, (root) => assert.deepStrictEqual(validateTestPatterns(root), []));
+});
+
+test('each past short time limit is rejected, in a test file and in _lib', () => {
+  for (const [file, line] of [['a.test.js', PAST_344], ['a.test.js', PAST_1135], ['a.test.js', PAST_1820], ['_lib/stub.js', PAST_2535]]) {
+    withRoot({ [file]: line }, {}, (root) => {
+      const errors = validateTestPatterns(root);
+      assert.strictEqual(errors.length, 1, line);
+      assert.ok(errors[0].startsWith(`new short-time-limit in ${file}: 1 found, 0 allowed`), errors[0]);
+      assert.match(errors[0], /runUntilKilled/);
+      assert.match(errors[0], /ANSWER_LIMIT_MS/);
+    });
+  }
+});
+
+test('every form of a short time limit counts', () => {
+  const content = [
+    ['timeout', 'Ms: 500,'],
+    ['const PROBE_TIME', 'OUT_MS = 9_999;'],
+    ['const limit = options.time', 'out ?? 500;'],
+    ['const ms = options.timeout', 'Ms || 40;'],
+    ['time', 'out_secs=2'],
+    ['{ time', "out: '5s' }"],
+    ['{ time', 'out: 5000 }'],
+    ["['--time", "out', '2s']"],
+    ["'--time", "out-ms', '1000',"],
+    ['run_with_', 'timeout 5 sleeper'],
+    ['const deadline = Date', '.now() + 2000;'],
+  ].map((parts) => parts.join(''));
+  withRoot({ 'a.test.js': content.join('\n') }, {}, (root) => {
+    assert.deepStrictEqual(found(root), [`new short-time-limit in a.test.js: ${content.length} found`]);
+  });
+});
+
+test('near misses of a short time limit do not count', () => {
+  const content = [
+    ['timeout', 'Ms: 10000,'],
+    ['timeout', 'Ms: 0,'],
+    ['timeout', 'Ms: 20 * 60,'],
+    ['timeout', 'Ms: ANSWER_LIMIT_MS,'],
+    ['{ time', 'out: 5 }'],
+    ["'--time", "out', '30s'"],
+    ['DHPK_X_TIME', "OUT_SECONDS: '30',"],
+    ['run_with_', 'timeout 30 worker'],
+    ['time', 'outCount: 3,'],
+    ['const deadline = Date', '.now() + 30000;'],
+    ['const deadline = Date', '.now() + 60 * 1000;'],
+    [ASSERT, '.strictEqual(probe.time', 'out ?? 40);'],
+  ].map((parts) => parts.join(''));
+  withRoot({ 'a.test.js': content.join('\n') }, {}, (root) => {
+    assert.deepStrictEqual(validateTestPatterns(root), []);
+  });
+});
+
+test('an allowlist entry covers a _lib file, and a stale _lib key fails', () => {
+  withRoot({ '_lib/stub.js': PAST_2535 }, { '_lib/stub.js': entry('short-time-limit', 1) }, (root) => {
+    assert.deepStrictEqual(validateTestPatterns(root), []);
+  });
+  withRoot({}, { '_lib/gone.js': entry('short-time-limit', 1) }, (root) => {
+    const errors = validateTestPatterns(root);
+    assert.strictEqual(errors.length, 1);
+    assert.match(errors[0], /stale allowlist entry _lib\/gone\.js/);
+  });
 });
 
 test('a new hit above the allowlisted count fails with the kind, file and fix', () => {

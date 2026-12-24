@@ -394,6 +394,7 @@
   "run-coverage.test.js": 0.1,
   "run-portable-bounded-command.test.js": 13.8,
   "run-skill.test.js": 1.1,
+  "run-until-killed.test.js": 0.1,
   "runner-utils.test.js": 0.1,
   "runtime-config-csv.test.js": 0.2,
   "secret-patterns.test.js": 0.1,

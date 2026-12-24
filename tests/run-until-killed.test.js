@@ -1,0 +1,63 @@
+'use strict';
+
+const { test, run, assert } = require('./_lib/tinytest');
+const { runUntilKilled, ANSWER_LIMIT_MS, OUTER_LIMIT_MS } = require('./_lib/run-until-killed');
+
+// Runs the helper on a child that is killed at every limit and gets far enough
+// from `reachedAt` on. Returns the limits that were tried and the outcome.
+function attempts(limitMs, reachedAt) {
+  const tried = [];
+  const outcome = () => runUntilKilled({
+    limitMs,
+    run: (limit) => { tried.push(limit); return { limit }; },
+    killed: () => true,
+    reached: (result) => result.limit >= reachedAt,
+  });
+  return { tried, outcome };
+}
+
+test('the first attempt that got far enough is returned with its limit', () => {
+  const { tried, outcome } = attempts(150, 0);
+  assert.deepStrictEqual(outcome(), { result: { limit: 150 }, limit: 150 });
+  assert.deepStrictEqual(tried, [150]);
+});
+
+test('a kill that came too early is retried at 2000 and then 8000 ms', () => {
+  const { tried, outcome } = attempts(150, 8000);
+  assert.strictEqual(outcome().limit, 8000);
+  assert.deepStrictEqual(tried, [150, 2000, 8000]);
+});
+
+test('only limits above the first one are retried', () => {
+  const { tried, outcome } = attempts(2000, Infinity);
+  assert.throws(outcome, /did not get far enough in 8000 ms/);
+  assert.deepStrictEqual(tried, [2000, 8000]);
+});
+
+test('a child that was not killed fails at once and names ANSWER_LIMIT_MS', () => {
+  let runs = 0;
+  assert.throws(() => runUntilKilled({
+    limitMs: 150,
+    run: () => { runs += 1; },
+    killed: () => false,
+    reached: () => true,
+  }), /ANSWER_LIMIT_MS/);
+  assert.strictEqual(runs, 1);
+});
+
+test('a missing reached is a TypeError before the child runs', () => {
+  let runs = 0;
+  assert.throws(() => runUntilKilled({
+    limitMs: 150,
+    run: () => { runs += 1; },
+    killed: () => true,
+  }), TypeError);
+  assert.strictEqual(runs, 0);
+});
+
+test('the outer limit leaves room for an answer case to end first', () => {
+  assert.strictEqual(ANSWER_LIMIT_MS, 30000);
+  assert.strictEqual(OUTER_LIMIT_MS, 45000);
+});
+
+run('run-until-killed');

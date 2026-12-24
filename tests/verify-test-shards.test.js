@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { verifyShardReports, main, parseArgs } = require('../scripts/ci/verify-test-shards');
+const { runUntilKilled } = require('./_lib/run-until-killed');
 
 const withTmp = (prefix, body) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -1032,18 +1033,20 @@ fixtureTest('malformed shard timing JSON is rejected', ({ root, directory }) => 
       const withoutProgress = (stderr) => stderr.split(/\r?\n/).filter((line) => !line.startsWith('[test-progress]')).join('\n');
 
       for (const jobs of [1, 2]) {
-        // Allow for Node startup on slower hosts while the hanging fixture still times out.
-        const baseline = spawnSync(process.execPath, args, {
-          cwd: fixture.root,
-          env: isolatedRunnerEnv({ DHPK_TEST_JOBS: String(jobs), DHPK_TEST_TIMEOUT_MS: '2000' }),
-          encoding: 'utf8',
-          timeout: 30000,
-        });
-        const progress = spawnSync(process.execPath, args, {
-          cwd: fixture.root,
-          env: isolatedRunnerEnv({ DHPK_TEST_JOBS: String(jobs), DHPK_TEST_TIMEOUT_MS: '2000', DHPK_TEST_PROGRESS: '1' }),
-          encoding: 'utf8',
-          timeout: 30000,
+        // Both runs use one per-file limit, because their outputs are compared.
+        const { result: { baseline, progress } } = runUntilKilled({
+          limitMs: 2000,
+          run: (limit) => {
+            const runWith = (overrides) => spawnSync(process.execPath, args, {
+              cwd: fixture.root,
+              env: isolatedRunnerEnv({ DHPK_TEST_JOBS: String(jobs), DHPK_TEST_TIMEOUT_MS: String(limit), ...overrides }),
+              encoding: 'utf8',
+              timeout: 30000,
+            });
+            return { baseline: runWith({}), progress: runWith({ DHPK_TEST_PROGRESS: '1' }) };
+          },
+          killed: (runs) => Object.values(runs).every(({ stderr }) => /ERROR in timeout\.test\.js: .*ETIMEDOUT/.test(stderr)),
+          reached: (runs) => Object.values(runs).every(({ stdout }) => /quick\.test\.js: 1\/1 passed/.test(stdout)),
         });
         const baselineOutput = baseline.stdout + '\n' + baseline.stderr;
         const progressOutput = progress.stdout + '\n' + progress.stderr;

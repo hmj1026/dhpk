@@ -10,6 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { pollUntil, processGone } = require('./_lib/poll-until');
+const { runUntilKilled } = require('./_lib/run-until-killed');
 const {
   compileCursorPackage,
   validateCursorPackage,
@@ -748,13 +749,18 @@ test('Cursor network-disabled fixtures retain a verified disabled-network backen
 });
 
 tt('hung Cursor consumer probes return BLOCKED timeout evidence when they already emitted output', 1, (out) => {
-  const probe = nodeProbe(out, "require('node:fs').writeSync(1, 'partial-output\\n'); setTimeout(() => {}, 3000)", {
-    pathValue: '', allowUnauthenticatedFixture: true, timeoutMs: 1000,
+  const { result: probe, limit } = runUntilKilled({
+    limitMs: 1000,
+    run: (timeoutMs) => nodeProbe(out, "require('node:fs').writeSync(1, 'partial-output\\n'); setInterval(() => {}, 1000)", {
+      pathValue: '', allowUnauthenticatedFixture: true, timeoutMs,
+    }),
+    killed: (result) => result.timed_out === true,
+    reached: (result) => result.no_stdout === false,
   });
   assert.strictEqual(probe.status, 'BLOCKED');
   assert.strictEqual(probe.timed_out, true);
   assert.strictEqual(probe.no_stdout, false);
-  assert.match(probe.reason, /timed out after 1000 ms/);
+  assert.match(probe.reason, new RegExp(`timed out after ${limit} ms`));
   assert.notStrictEqual(probe.status, 'PASS');
   assert.notStrictEqual(probe.status, 'SKIP_INCOMPATIBLE');
 });
