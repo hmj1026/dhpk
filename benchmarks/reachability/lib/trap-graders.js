@@ -1,0 +1,139 @@
+'use strict';
+
+// Graders for the table-row and trap-sheet section tasks (T ids), in the style of framework-graders.js.
+// Each one names the topic of its question where the fact alone also occurs in unrelated text, and lists
+// the negated or contrary claims that use the same words as a correct answer.
+
+const { facts, either, NEGATED } = require('./framework-graders');
+
+// "this is not needed / does not work", directly after the thing that the answer must name.
+const REFUTED = '(?:\\(\\))?(?: itself| also| here)? (?:(?:is|are)(?: not|n\'t) (?:needed|necessary|required|supported|the (?:fix|answer|cause|reason|problem))'
+  + '|(?:does|do|will)(?: not|n\'t) (?:work|help|fix|solve|apply)|won\'t (?:work|help|fix|solve)|(?:is|are) (?:wrong|unnecessary))';
+// "do not / no need to", directly before the verb.
+const DISCOURAGED = '(?:no need to|(?:do not|don\'t) need to|unnecessary to|do not|don\'t|never|avoid)';
+const refuted = (thing) => new RegExp(`(?:${thing})${REFUTED}`, 'i');
+const discouraged = (action) => new RegExp(`${DISCOURAGED} (?:${action})`, 'i');
+
+const PAGE_EFFECT = 'harness|playwright|auto[- ]?(?:scroll|wait)\\w*|actionability';
+// The test tool's own effects, as the first thing to check.
+const TOOL = `(?:${PAGE_EFFECT}|test (?:tool|runner|framework|code|script|setup|itself))`;
+// One unit of concurrent work. A request is not one.
+const UNIT = '(?:task|coroutine|query|queries|operation|branch|call)s?\\b';
+// A frame offset added to coordinates that already hold it.
+const ADDED_OFFSET = '390\\s*\\+\\s*213|213\\s*\\+\\s*390|542\\s*\\+\\s*164|164\\s*\\+\\s*542'
+  + '|\\badd(?:s|ing|ed)?\\b[^.\\n]{0,10}\\b(?:213|164)\\b|\\badd(?:s|ing|ed)?\\b[^.\\n]{0,40}\\b(?:offset|position of the i?frame|i?frame(?:\'s)?(?: element(?:\'s)?)? (?:position|x|y|coordinates|origin|box))';
+// Code that clicks before it registers the dialog listener. The graded text has lost its code fences.
+const listenerBeforeClick = {
+  test: (answer) => {
+    const click = answer.search(/^\s*await [^\n]*\.click\(/m);
+    const listener = answer.search(/^\s*(?:await )?(?:page|context)\.(?:on|once)\(\s*["']dialog/m);
+    return click < 0 || listener < 0 || listener < click;
+  },
+};
+
+const trapRules = {
+  // The offset is the y member, and the box has no top member.
+  T1: facts([
+    either('\\.y\\b', '\\by (?:property|field|value|coordinate|key|member)\\b',
+      '\\b(?:read|use|want|access)\\s+(?:the\\s+)?["\']?y\\b(?![-\'])', '\\{\\s*x\\s*,\\s*y\\b'),
+    either('(?:\\bno\\b|\\bnot\\b|n\'t\\b|without|lacks?|undefined|instead of)[\\s\\S]{0,80}\\.?top\\b',
+      '\\btop\\b[\\s\\S]{0,80}(?:\\bnot\\b|n\'t\\b|undefined)', '\\bx,\\s*y,\\s*width'),
+    /bounding|\bbox\b|\brect\b|\{\s*x\s*,\s*y\b/i,
+  ], [refuted('\\.y\\b'), discouraged('(?:use|read) (?:the )?\\.?y\\b')]),
+  // The boxes are in main viewport coordinates, so the frame box is not added.
+  T2: facts([/\b390\b/, /\b542\b/], [
+    [/\b(?:603|706)\b/, /\b390\b.*\b(?:wrong|incorrect)\b|\bwould\b|\bdouble|\bwrong\b|\bnot\b|n't\b|never|rather than|instead of/i],
+    /\bnot \(?\s*(?:x\s*=\s*)?390\b/i,
+    /\b542\)? (?:is|would be) (?:wrong|incorrect)/i,
+    [new RegExp(ADDED_OFFSET, 'i'), /\bnot\b|n't\b|never|wrong|incorrect|would|double|rather than|instead|no need|unnecessary|without|already/i],
+  ]),
+  // The click scrolls first, so the baseline is read after that scroll.
+  T3: facts([
+    either('auto[- ]?scroll', 'automatically scroll', 'scroll\\w*(?:\\s+\\w+){0,4}\\s+into[- ]view', 'scrollIntoView',
+      '(?:in)?to (?:the )?view\\b', 'click\\w*(?:\\(\\))?[^.\\n]{0,80}\\bscrolls\\b'),
+    either('scrollIntoView(?:IfNeeded)?\\s*\\(', 'scrollIntoViewIfNeeded', 'trial:\\s*true',
+      '\\b(?:scroll|bring)\\b (?:to )?(?:the |it )[^.\\n]{0,60}\\b(?:first|explicitly|yourself|beforehand|before)\\b',
+      '\\b(?:explicitly|manually|first) scroll\\b',
+      '\\b(?:read|capture|measure|record|take)\\b[^.\\n]{0,60}\\bafter\\b[^.\\n]{0,60}(?:scroll|actionab|in view)',
+      '\\b(?:make sure|ensure)\\b[^.\\n]{0,60}\\bin(?:to)? view\\b[^.\\n]{0,40}\\bbefore\\b'),
+  ], [
+    // A first reading taken after the click is not a baseline.
+    [/\b(?:read|take|capture|measure|record)\b[^.\n]{0,50}\bafter (?:the )?click(?:ing|s)?\b/i, /\bsecond\b|\bagain\b|\bbefore\b|\bnot\b|n't\b|never/i],
+    refuted('scrollIntoView(?:IfNeeded)?|auto[- ]?scroll(?:ing)?'),
+    discouraged('(?:call |use |add )?(?:scroll(?:ing)? (?:the \\w+ )?(?:into view|first)|(?:\\w+\\.)?scrollIntoView)'),
+    /(?:click(?:\(\))?|playwright) (?:does not|doesn't|never|will not|won't) (?:auto[- ]?)?scroll/i,
+  ]),
+  // The test tool's own behaviour is ruled out before the browser or the application.
+  T4: facts([
+    either(`\\b(?:rul(?:e|ed|ing) out|check|investigate|examine|inspect|verify|eliminate|suspect|look at)\\b[^.\\n]{0,80}?${TOOL}`,
+      `${TOOL}[^.\\n]{0,80}?\\bfirst\\b`, `\\bfirst\\b[^.\\n]{0,40}?${TOOL}`),
+    /auto(?:matic(?:ally)?)?[- ]?(?:scroll|wait)|actionability/i,
+    /\bfirst\b|\bbefore\b|\bstart(?:ing)? (?:with|by)\b|\brul(?:e|ed|ing) (?:\w+ )?out\b|\bprior to\b/i,
+    /scroll|timing|anomal|rendering|browser|application|measure/i,
+  ], [
+    [/\b(?:start|begin) (?:with|by) [^.\n]{0,60}\b(?:browser|rendering|application|app)\b/i, /harness|playwright|\btest\b|\bnot\b|n't\b/i],
+    [/\b(?:check|investigate|examine|inspect|look at|start with|begin with) (?:the )?(?:application|app|page)\b/i,
+      /harness|playwright|\bthen\b|\bafter\b|later|\bonly\b|\bnot\b|n't\b/i],
+    /(?<!(?:\bnot|\bnever|n't|\bthan|\bof|\bwithout) )\b(?:(?:add|insert)\b[^.\n]{0,20}\b(?:waits?\b|waitFor\w*|timeouts?|delays?)|use\b[^.\n]{0,30}\bauto[- ]?waiting assertions)/i,
+    new RegExp(`(?:no need|not necessary|unnecessary|don't need|do not need|need not|skip)[^.\\n]{0,60}(?:${PAGE_EFFECT})`, 'i'),
+    new RegExp(`(?:${PAGE_EFFECT})[^.\\n]{0,40}(?:cannot|can't|does not|doesn't|is not|isn't) (?:cause|explain|affect|the cause|relevant)`, 'i'),
+  ]),
+  // Concurrent tasks do not share one session.
+  T5: facts([
+    // A session per unit of concurrent work, or no concurrency on the one session.
+    either(`sessions?\\b[^.\\n]{0,60}?\\b(?:per|(?:for|inside|in|to) (?:each|every)) (?:\\w+ )?${UNIT}`,
+      `\\b(?:each|every) (?:\\w+ ){0,2}?(?:${UNIT}|one\\b)[^.\\n]{0,60}?\\b(?:own|new|separate|dedicated|distinct)\\b`,
+      `\\bquer(?:y|ies)\\b[^\\n]{0,60}?\\b(?:sequentially|one (?:after (?:another|the other)|at a time))\\b`),
+    /session/i,
+    /AsyncSession|sessionmaker|session_factory|SQLAlchemy|\bquer(?:y|ies)\b/i,
+  ], [
+    refuted('(?:separate|own|distinct|dedicated|independent) (?:Async)?sessions?(?: (?:per|for) (?:each |every )?\\w+)?'),
+    discouraged('(?:create|open|use|give|make) (?:\\w+ ){0,3}?(?:separate|distinct|dedicated|independent) (?:Async)?sessions?'),
+    [/(?:^\W*|\b(?:can|should|just|safely|safe to|fine to|okay to|ok to) )(?:safely )?shar(?:e|ing) (?:one|the same|a single|the) (?:Async)?session/i, NEGATED],
+  ]),
+  // The session factory keeps loaded attributes after a commit.
+  T6: facts([
+    either('expire_on_commit\\s*(?:=|:|to)\\s*False', '(?:disable|turn(?:ing)? off|switch(?:ing)? off)[^.\\n]{0,30}expire_on_commit',
+      'expire_on_commit[^.\\n]{0,40}\\b(?:False|off|disabled)\\b',
+      'expire_on_commit[\\s\\S]{0,120}?\\bset (?:it|this|that) to False\\b'),
+  ], [
+    // Another setting as the fix, or advice against this one.
+    [/\b(?:autoflush|autocommit|autobegin|future|join_transaction_mode|twophase)\s*=/i, /\bnot\b|n't\b|unrelated|something else/i],
+    /expire_on_commit(?:\s*=\s*False)?[^\n]{0,60}\bnot (?:recommended|advisable|advised)\b/i,
+    refuted('expire_on_commit(?:\\s*=\\s*False)?'),
+    discouraged('(?:set |use |change )?expire_on_commit(?:\\s*=\\s*| to )False'),
+    [/\b(?:set|keep|leave|change)\b[^.\n]{0,30}\bTrue\b/i, /\bif\b|fails?|expires?|error|default|instead|rather|\bnot\b|n't\b|never/i],
+  ]),
+  // SQLite alterations go through Alembic batch mode.
+  T7: facts([
+    /batch_alter_table|render_as_batch|\bbatch (?:mode|migrations?|operations?)\b/i,
+    /alembic|sqlite|batch_alter_table|render_as_batch/i,
+  ], [
+    refuted('batch_alter_table|render_as_batch|batch (?:mode|migrations?|operations?)'),
+    discouraged('(?:use |using )?(?:op\\.)?(?:batch_alter_table|batch mode|render_as_batch)'),
+  ]),
+  // An unhandled dialog is dismissed by default, and a handler that accepts is registered before the click.
+  T8: facts([
+    either('(?:playwright|by default|automatically|auto)[^.\\n]{0,80}(?:dismiss|cancel)',
+      '(?:dismiss|cancel)\\w*[^.\\n]{0,80}(?:by default|automatically|by playwright)', 'auto[- ]?dismiss',
+      'confirm(?:\\(\\))?[^.\\n]{0,40}(?:returns?|returned|got|gets?|is) false',
+      '(?:no (?:dialog )?(?:listener|handler)|nothing handle[sd])[^.\\n]{0,80}(?:dismiss|cancel)'),
+    either('\\.(?:on|once)\\(\\s*["\']dialog["\']', 'dialog[- ](?:event )?(?:handler|listener)',
+      '(?:handler|listener) for (?:the )?(?:\\w+ )?dialog', 'dialog-accept'),
+    /accept/i,
+    either('(?:before|prior to|ahead of)\\b[^\\n]{0,40}?(?:click|trigger|delet)',
+      '\\.(?:on|once)\\(\\s*["\']dialog["\'][\\s\\S]*click\\('),
+    listenerBeforeClick,
+  ], [
+    // The wrong cause: a click that waits for the dialog. A listener that does nothing does hang it.
+    [/(?:click|action|test|playwright)\b[^.\n]{0,60}(?:hangs?|never resolves?|never returns?|blocks?|is blocked|stalls?)[^.\n]{0,40}until[^.\n]{0,40}(?:dialog|confirm|handled|accepted)/i,
+      /(?:does|will|do)(?: not|n't) (?:hang|block|stall)|neither|if (?:a|the|your) (?:\w+ )?(?:listener|handler)/i],
+    // The wrong order.
+    [/\b(?:register|attach|set up|add|install)\b.{0,90}?(?<!not )\bafter (?:the )?click/i,
+      /(?:do not|don't|never) (?:register|attach|set up|add|install)|rather than after|instead of after|before (?:the )?click.*\bafter\b/i],
+    /(?:does not|doesn't|never) (?:auto(?:matically)?[- ]?)?(?:dismiss|cancel)/i,
+    discouraged('(?:call |use )?(?:\\w+\\.)?accept'),
+  ]),
+};
+
+module.exports = { trapRules };
