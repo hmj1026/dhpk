@@ -686,7 +686,7 @@ function isSmokeFile(file) {
   return /(?:^|[-_.])smoke(?:[-_.]|$)/i.test(path.basename(file.file || ''));
 }
 
-function createTimingReport({ options, result, durationMs, sourceEnv, notRunFiles = [], prebuild = null }) {
+function createTimingReport({ options, result, durationMs, sourceEnv }) {
   return {
     schema: 'dhpk.test-timing.v1',
     generated_at: new Date().toISOString(),
@@ -718,14 +718,6 @@ function createTimingReport({ options, result, durationMs, sourceEnv, notRunFile
     },
     files: result.fileTimings || [],
     jobs: result.jobTimings || [],
-    ...(notRunFiles.length > 0 ? {
-      precondition_skipped: {
-        reason: 'dirty-working-tree',
-        dirty_paths: prebuild && Array.isArray(prebuild.dirtyPaths) ? prebuild.dirtyPaths : [],
-        skipped_surfaces: prebuild && Array.isArray(prebuild.skippedSurfaces) ? prebuild.skippedSurfaces : [],
-        files: notRunFiles.map((file) => relativeTestFile(file)),
-      },
-    } : {}),
   };
 }
 
@@ -735,73 +727,7 @@ function writeTimingReport(file, report) {
   fs.writeFileSync(target, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });
 }
 
-const EMPTY_PREBUILD = Object.freeze({
-  dirty: false,
-  dirtyPaths: Object.freeze([]),
-  skippedSurfaces: Object.freeze([]),
-});
-
-function loadOnDemandPrebuild() {
-  const prebuild = path.join(__dirname, '_lib', 'on-demand-prebuild.js');
-  return fs.existsSync(prebuild) ? require(prebuild) : null;
-}
-
-// The prebuild lives in tests/_lib/on-demand-prebuild.js. Fixture trees that
-// copy only this runner have no sibling _lib and skip the prebuild.
-function ensureOnDemandPackages(root, env, options) {
-  const helper = loadOnDemandPrebuild();
-  if (!helper) return EMPTY_PREBUILD;
-  return helper.ensureOnDemandPackages(root, stripGitEnv(env), options);
-}
-
-function selectedFilesRequireOnDemandPrebuild(files) {
-  const helper = loadOnDemandPrebuild();
-  if (!helper || typeof helper.requiredOnDemandSurfaces !== 'function') return false;
-
-  let required = false;
-  for (const filePath of files) {
-    let stats;
-    try {
-      stats = fs.statSync(filePath);
-    } catch (error) {
-      // Leave missing selections to the existing test runner error path.
-      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') continue;
-      throw new Error(`run-all could not inspect ${filePath} for on-demand package requirements: ${error.message}`);
-    }
-    if (!stats.isFile()) continue;
-
-    let fd;
-    let readError;
-    try {
-      fd = fs.openSync(filePath, 'r');
-      fs.readSync(fd, Buffer.alloc(1), 0, 1, 0);
-    } catch (error) {
-      readError = error;
-    } finally {
-      if (fd !== undefined) {
-        try {
-          fs.closeSync(fd);
-        } catch (error) {
-          readError ||= error;
-        }
-      }
-    }
-    if (readError) {
-      throw new Error(`run-all could not read ${filePath} to check on-demand package requirements: ${readError.message}`);
-    }
-
-    let surfaces;
-    try {
-      surfaces = helper.requiredOnDemandSurfaces(filePath);
-    } catch (error) {
-      throw new Error(`run-all could not inspect ${filePath} for on-demand package requirements: ${error.message}`);
-    }
-    if (surfaces === 'ALL' || (Array.isArray(surfaces) && surfaces.length > 0)) required = true;
-  }
-  return required;
-}
-
-// Same fixture-tree rule: skip when tests/_lib/hook-bytecode.js is absent.
+// Fixture trees that copy only this runner have no sibling _lib.
 function ensureHookBytecode(root, env) {
   const precompile = path.join(__dirname, '_lib', 'hook-bytecode.js');
   if (!fs.existsSync(precompile)) return;
@@ -827,11 +753,6 @@ async function main(argv = process.argv.slice(2), sourceEnv = process.env) {
     const env = prepareEnv(sourceEnv);
     const timeoutMs = readTimeoutMs(env);
     if (!options.worker) sweepStaleScratch(root);
-    const needsOnDemandPrebuild = !options.worker
-      && (options.files.length === 0 || selectedFilesRequireOnDemandPrebuild(selectedFiles));
-    const prebuild = needsOnDemandPrebuild
-      ? ensureOnDemandPackages(root, env)
-      : EMPTY_PREBUILD;
     if (!options.worker) ensureHookBytecode(root, env);
     if (!env.DHPK_TEST_TMP_ROOT) {
       ownedTmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-test-run-'));
@@ -839,7 +760,7 @@ async function main(argv = process.argv.slice(2), sourceEnv = process.env) {
       // An interrupted run must not strand the root either.
       process.once('exit', () => fs.rmSync(ownedTmpRoot, { recursive: true, force: true }));
     }
-    return await runSelected(options, env, sourceEnv, timeoutMs, prebuild, selectedFiles);
+    return await runSelected(options, env, sourceEnv, timeoutMs, selectedFiles);
   } finally {
     cleanupLock();
     if (ownedTmpRoot) fs.rmSync(ownedTmpRoot, { recursive: true, force: true });
@@ -877,22 +798,13 @@ function markdownlintPreflightErrors(files, root) {
 // commit the run started on. The dirty state is read at that same point, so
 // changes made during the run are not reflected. Fixture trees without the sibling _lib report none.
 function readStartHeadLine(options, env) {
-  const helper = options.worker ? null : loadOnDemandPrebuild();
-  return helper ? helper.readHeadLine(path.resolve(TESTS_DIR, '..'), stripGitEnv(env)) : null;
+  const helper = path.join(__dirname, '_lib', 'checkout-state.js');
+  if (options.worker || !fs.existsSync(helper)) return null;
+  return require(helper).readHeadLine(path.resolve(TESTS_DIR, '..'), stripGitEnv(env));
 }
 
-async function runSelected(options, env, sourceEnv, timeoutMs, prebuild = EMPTY_PREBUILD, selectedFiles = selectTestFiles(options)) {
+async function runSelected(options, env, sourceEnv, timeoutMs, files) {
   const headLine = readStartHeadLine(options, env);
-  let files = selectedFiles.slice();
-  let notRunFiles = [];
-  const prebuildHelper = loadOnDemandPrebuild();
-  if (!options.worker && prebuild && Array.isArray(prebuild.skippedSurfaces) && prebuild.skippedSurfaces.length > 0
-    && prebuildHelper && typeof prebuildHelper.partitionOnDemandDependentFiles === 'function') {
-    const partitioned = prebuildHelper.partitionOnDemandDependentFiles(files, prebuild.skippedSurfaces);
-    files = partitioned.runnable;
-    notRunFiles = partitioned.skipped;
-  }
-
   const result = options.worker || options.jobs === 1
     ? await runSequential(files, env, timeoutMs)
     : await runParallel(files, options.jobs, env);
@@ -911,8 +823,6 @@ async function runSelected(options, env, sourceEnv, timeoutMs, prebuild = EMPTY_
         result,
         durationMs: result.durationMs,
         sourceEnv,
-        notRunFiles,
-        prebuild,
       }));
     } catch (error) {
       // Timing is diagnostic evidence. A broken artifact destination must not
@@ -921,21 +831,11 @@ async function runSelected(options, env, sourceEnv, timeoutMs, prebuild = EMPTY_
     }
   }
 
-  const notRunSummary = notRunFiles.length > 0 && prebuildHelper && typeof prebuildHelper.formatDirtyTreeSkipSummary === 'function'
-    ? prebuildHelper.formatDirtyTreeSkipSummary(notRunFiles, prebuild, { relativeFile: relativeTestFile })
-    : '';
-
   if (headLine) console.log(`\n${headLine}`);
   console.log('\n========================================');
   if (result.failed > 0) {
     console.error(formatFailSummary(result.failed, result.total, result.failedFiles || []));
-    if (notRunSummary) console.log(notRunSummary);
     return 1;
-  }
-  if (notRunFiles.length > 0) {
-    console.log(`INCOMPLETE: ${result.total}/${result.total} executed test file(s) passed (0 failed; ${notRunFiles.length} NOT RUN due to dirty-tree precondition)`);
-    if (notRunSummary) console.log(notRunSummary);
-    return 3;
   }
   console.log(`PASS: ${result.total}/${result.total} test file(s) passed`);
   return 0;
@@ -955,7 +855,6 @@ module.exports = {
   defaultJobs,
   hookBatchJobsFor,
   sweepStaleScratch,
-  ensureOnDemandPackages,
   fileTimeoutMs,
   createTimingReport,
   parseTimingPayload,

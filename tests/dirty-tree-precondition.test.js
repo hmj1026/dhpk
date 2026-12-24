@@ -8,7 +8,6 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { listDirtyCheckoutPaths, parsePorcelainV1Z } = require('../scripts/lib/platform-provenance');
-const { partitionOnDemandDependentFiles } = require('./_lib/on-demand-prebuild');
 
 const REPO = path.resolve(__dirname, '..');
 const CLEAN_CHECKOUT_CLI = path.join(REPO, 'scripts', 'ci', 'check-clean-checkout.js');
@@ -192,21 +191,38 @@ test('run-all prints a HEAD line for an explicit file list and none in worker mo
   });
 });
 
-test('repository suites that read dist/on-demand declare the on-demand package precondition marker', () => {
-  const candidates = [
-    path.join(REPO, 'tests', 'consumer-gate-cli.test.js'),
-    path.join(REPO, 'tests', 'release-artifact-manifest.test.js'),
-    path.join(REPO, 'tests', 'package-json-scripts.test.js'),
-  ];
-  const partitioned = partitionOnDemandDependentFiles(candidates, [{ surface: 'agent-plugin', condition: 'missing' }]);
+test('checkout-state holds only the checkout helpers, and its parser reads renames and spaces', () => {
+  const checkoutState = require('./_lib/checkout-state');
   assert.deepStrictEqual(
-    partitioned.skipped.map((file) => path.basename(file)).sort(),
-    ['consumer-gate-cli.test.js', 'release-artifact-manifest.test.js'],
+    Object.keys(checkoutState).sort(),
+    ['inspectCheckoutCleanliness', 'parsePorcelainV1Z', 'readHeadLine'],
   );
   assert.deepStrictEqual(
-    partitioned.runnable.map((file) => path.basename(file)),
-    ['package-json-scripts.test.js'],
+    checkoutState.parsePorcelainV1Z(' M path with spaces/a.md\0R  new.js\0old.js\0'),
+    ['old.js -> new.js', 'path with spaces/a.md'],
   );
+});
+
+test('run-all reads the HEAD line from its own checkout under inherited GIT_DIR and GIT_WORK_TREE', () => {
+  withTmp('dhpk-run-all-head-env-', (parent) => {
+    const root = path.join(parent, 'checkout');
+    createRunAllFixture(root, { 'one.test.js': "console.log('one: 1/1 passed');\n" });
+    const other = path.join(parent, 'other');
+    fs.mkdirSync(other);
+    fs.writeFileSync(path.join(other, 'seed.txt'), 'seed\n');
+    initGitRepo(other);
+    fs.writeFileSync(path.join(other, 'dirty.txt'), 'dirty\n');
+
+    const result = spawnSync(process.execPath, [path.join(root, 'tests', 'run-all.js')], {
+      cwd: root,
+      env: cleanGitEnv({ GIT_DIR: path.join(other, '.git'), GIT_WORK_TREE: other, DHPK_TEST_JOBS: '1' }),
+      encoding: 'utf8',
+      timeout: 30000,
+    });
+
+    assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    assert.deepStrictEqual(headLines(result.stdout), [`HEAD: ${git(root, ['rev-parse', 'HEAD']).trim()}`]);
+  });
 });
 
 run('dirty-tree-precondition');

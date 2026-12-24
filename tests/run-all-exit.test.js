@@ -3,92 +3,100 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { withTmp, createRunAllFixture, runAll } = require('./_lib/run-all-checkout');
+const { git, withTmp, createRunAllFixture, runAll } = require('./_lib/run-all-checkout');
+const runner = require('./run-all');
 
-test('run-all separates dirty-tree NOT RUN suites from real failures and keeps clean checkout unchanged', () => {
+// A checkout that still has what a test prebuild would need: a package library
+// and a launcher. The launcher records every call.
+function addBuildableTree(root) {
+  fs.mkdirSync(path.join(root, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'bin', 'dhpk'), [
+    '#!/usr/bin/env bash',
+    'echo "$*" >> "$(dirname "$0")/../calls.log"',
+    '',
+  ].join('\n'), { mode: 0o755 });
+  fs.writeFileSync(path.join(root, 'scripts', 'lib', 'on-demand-packages.js'), [
+    "'use strict';",
+    "const path = require('node:path');",
+    "exports.ON_DEMAND_SURFACES = ['agent-plugin'];",
+    "exports.onDemandPackageDir = (root, surface) => path.join(root, 'absent', surface);",
+    '',
+  ].join('\n'));
+}
+
+test('run-all exports no package prebuild', () => {
+  assert.strictEqual(runner.ensureOnDemandPackages, undefined);
+});
+
+test('a full run never calls bin/dhpk distribution', () => {
+  withTmp('dhpk-run-all-nobuild-', (root) => {
+    createRunAllFixture(root, { 'ordinary.test.js': "console.log('ordinary: 1/1 passed');\n" });
+    addBuildableTree(root);
+    // Committed, so that no dirty tree stops a build before it starts.
+    git(root, ['add', '.']);
+    git(root, ['commit', '-qm', 'buildable tree']);
+
+    const result = runAll(root, []);
+
+    assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    assert.strictEqual(fs.existsSync(path.join(root, 'calls.log')), false, 'run-all must not call bin/dhpk');
+  });
+});
+
+test('a dirty checkout runs every selected file, whatever its header says', () => {
   for (const jobs of [1, 2]) {
     withTmp(`dhpk-run-all-dirty-j${jobs}-`, (root) => {
-      const dependentFlag = path.join(root, 'dependent-ran.flag');
+      const markedFlag = path.join(root, 'marked-ran.flag');
       createRunAllFixture(root, {
         'ordinary.test.js': "console.log('ordinary: 1/1 passed');\n",
-        'dependent.test.js': [
+        'marked.test.js': [
           "'use strict';",
           '// dhpk:requires-on-demand-packages',
-          "const fs = require('node:fs');",
-          "const path = require('node:path');",
-          `fs.writeFileSync(${JSON.stringify(dependentFlag)}, 'ran\\n');`,
-          "const built = path.join(__dirname, '..', 'dist', 'on-demand', 'dhpk-agent', 'built.json');",
-          "if (!fs.existsSync(built)) { console.error('missing prebuilt package'); process.exit(1); }",
-          "console.log('dependent: 1/1 passed');",
+          `require('node:fs').writeFileSync(${JSON.stringify(markedFlag)}, 'ran\\n');`,
+          "console.log('marked: 1/1 passed');",
           '',
         ].join('\n'),
       });
-
-      // 1. Dirty checkout with 0 real failures: ordinary tests run & pass, dependent test is NOT RUN.
+      addBuildableTree(root);
       fs.writeFileSync(path.join(root, 'dirty-work.js'), '// uncommitted\n');
       const timingFile = path.join(root, 'timing.json');
-      const incomplete = runAll(root, [], jobs, timingFile);
-      const incompleteOutput = `${incomplete.stdout}\n${incomplete.stderr}`;
-      assert.strictEqual(incomplete.status, 3, `jobs=${jobs}: ${incompleteOutput}`);
-      assert.strictEqual(fs.existsSync(dependentFlag), false, `jobs=${jobs}: dependent suite must not run when prebuild skipped`);
-      assert.match(incomplete.stdout, /^INCOMPLETE: 1\/1 executed test file\(s\) passed \(0 failed; 1 NOT RUN due to dirty-tree precondition\)$/m);
-      assert.match(incomplete.stdout, /NOT RUN \(precondition: dirty working tree\): 1 test file\(s\) skipped/);
-      assert.match(incomplete.stdout, /dependent\.test\.js/);
-      assert.match(incomplete.stdout, /Dirty paths \(1\):/);
-      assert.match(incomplete.stdout, /dirty-work\.js/);
-      assert.doesNotMatch(incompleteOutput, /^FAIL:/m);
-      const dirtyTiming = JSON.parse(fs.readFileSync(timingFile, 'utf8'));
-      assert.deepStrictEqual(dirtyTiming.totals, { files: 1, failed: 0 });
-      assert.strictEqual(dirtyTiming.precondition_skipped.reason, 'dirty-working-tree');
-      assert.deepStrictEqual(dirtyTiming.precondition_skipped.dirty_paths, ['dirty-work.js']);
-      assert.deepStrictEqual(dirtyTiming.precondition_skipped.files, ['dependent.test.js']);
 
-      // 2. Dirty checkout with a real test failure: real failure is reported in FAIL,
-      //    while dependent test stays separated in NOT RUN (never counted as a failure).
+      const passing = runAll(root, [], jobs, timingFile);
+
+      assert.strictEqual(passing.status, 0, `jobs=${jobs}: ${passing.stdout}\n${passing.stderr}`);
+      assert.ok(fs.existsSync(markedFlag), `jobs=${jobs}: the marked file must run`);
+      assert.match(passing.stdout, /PASS: 2\/2 test file\(s\) passed\s*$/);
+      const timing = JSON.parse(fs.readFileSync(timingFile, 'utf8'));
+      assert.deepStrictEqual(timing.totals, { files: 2, failed: 0 });
+      assert.strictEqual(timing.precondition_skipped, undefined);
+
       fs.writeFileSync(path.join(root, 'tests', 'broken.test.js'), "console.log('broken: 0/1 passed'); process.exitCode = 1;\n");
-      const dirtyFail = runAll(root, [], jobs);
-      assert.strictEqual(dirtyFail.status, 1, `${dirtyFail.stdout}\n${dirtyFail.stderr}`);
-      assert.strictEqual(fs.existsSync(dependentFlag), false);
-      const failLine = dirtyFail.stderr.trim().split('\n').pop();
-      assert.strictEqual(failLine, 'FAIL: 1/2 test file(s) failed: broken.test.js');
-      assert.doesNotMatch(failLine, /dependent\.test\.js/);
-      assert.match(dirtyFail.stdout, /NOT RUN \(precondition: dirty working tree\): 1 test file\(s\) skipped/);
-      assert.match(dirtyFail.stdout, /dependent\.test\.js/);
-      assert.match(dirtyFail.stdout, /dirty-work\.js/);
-      assert.match(dirtyFail.stdout, /tests\/broken\.test\.js/);
+      const failing = runAll(root, [], jobs);
 
-      // 3. Clean checkout: prebuilds packages, executes dependent suite, unchanged PASS summary & timing.
-      fs.rmSync(path.join(root, 'dirty-work.js'));
-      fs.rmSync(path.join(root, 'tests', 'broken.test.js'));
-      fs.rmSync(timingFile, { force: true });
-      const cleanRun = runAll(root, [], jobs, timingFile);
-      const cleanOutput = `${cleanRun.stdout}\n${cleanRun.stderr}`;
-      assert.strictEqual(cleanRun.status, 0, `jobs=${jobs}: ${cleanOutput}`);
-      assert.ok(fs.existsSync(dependentFlag), `jobs=${jobs}: clean checkout must execute dependent suite`);
-      assert.match(cleanRun.stdout, /PASS: 2\/2 test file\(s\) passed\s*$/);
-      assert.doesNotMatch(cleanOutput, /NOT RUN \(precondition: dirty working tree\)/);
-      const cleanTiming = JSON.parse(fs.readFileSync(timingFile, 'utf8'));
-      assert.deepStrictEqual(cleanTiming.totals, { files: 2, failed: 0 });
-      assert.strictEqual(cleanTiming.precondition_skipped, undefined);
+      assert.strictEqual(failing.status, 1, `${failing.stdout}\n${failing.stderr}`);
+      assert.strictEqual(failing.stderr.trim().split('\n').pop(), 'FAIL: 1/3 test file(s) failed: broken.test.js');
     });
   }
 });
 
-test('explicit list reports NOT RUN when git status fails and runs normally without the helper', () => {
+test('a failing git status marks HEAD dirty, and a tree without the helper prints no HEAD line', () => {
   withTmp('dhpk-run-all-status-', (root) => {
     createRunAllFixture(root, {
-      'dependent.test.js': "// dhpk:requires-on-demand-packages\nconsole.log('dependent: 1/1 passed');\n",
+      'marked.test.js': "// dhpk:requires-on-demand-packages\nconsole.log('marked: 1/1 passed');\n",
     });
-    const files = [path.join(root, 'tests', 'dependent.test.js')];
+    const files = [path.join(root, 'tests', 'marked.test.js')];
     fs.writeFileSync(path.join(root, '.git', 'index'), 'invalid index');
+
     const unavailable = runAll(root, files);
-    fs.unlinkSync(path.join(root, 'tests', '_lib', 'on-demand-prebuild.js'));
+    fs.rmSync(path.join(root, 'tests', '_lib'), { recursive: true });
     const absent = runAll(root, files);
+
+    assert.strictEqual(unavailable.status, 0, unavailable.stdout + unavailable.stderr);
+    assert.match(unavailable.stdout, /^HEAD: [a-f0-9]{40} \(dirty\)$/m);
+    assert.match(unavailable.stdout, /PASS: 1\/1 test file\(s\) passed\s*$/);
     assert.strictEqual(absent.status, 0, absent.stderr);
     assert.match(absent.stdout, /PASS: 1\/1 test file\(s\) passed/);
-    assert.strictEqual(unavailable.status, 3, unavailable.stdout + unavailable.stderr);
-    assert.match(unavailable.stdout, /^INCOMPLETE: 0\/0 executed/m);
-    assert.match(unavailable.stdout, /dependent\.test\.js/);
+    assert.doesNotMatch(absent.stdout, /^HEAD:/m);
   });
 });
 

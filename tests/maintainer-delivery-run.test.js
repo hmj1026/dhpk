@@ -6,7 +6,7 @@ const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const cli = path.resolve(__dirname, '../scripts/maintainer/delivery-run.js');
-const tests = ['select', 'prepare', 'handoff', 'a.test.js'];
+const tests = ['select', 'handoff', 'a.test.js'];
 
 const template = fs.mkdtempSync(path.join(os.tmpdir(), 'delivery-template-'));
 
@@ -26,7 +26,6 @@ function setup() {
   const stub = "#!/usr/bin/env node\nconst args = process.argv;\n" +
     "function record(step) { require('fs').appendFileSync(process.env.TRACE, step+'\\n'); if(step === process.env.STOP_AT) process.exit(1); }\n";
   write('scripts/maintainer/related-tests.js', stub + "record('select'); if(process.env.STOP_AT !== 'empty') console.log('a.test.js')");
-  write('tests/_lib/on-demand-prebuild.js', stub + "exports.ensureOnDemandPackages = () => record('prepare')");
   write('scripts/cli-dispatch/verify-handoff.js', stub +
     "record('handoff'); const receipt = require(args[args.indexOf('--handoff')+1]);" +
     "require('assert')(args.includes('--require-committed') && receipt.files.old === null);" +
@@ -162,7 +161,6 @@ test('verify blocks before tests when pr-body.md omits Journey contract for edit
     fs.writeFileSync(trace, '');
     const stub = "#!/usr/bin/env node\nrequire('fs').appendFileSync(process.env.TRACE, 'ran\\n');\n";
     write('scripts/maintainer/related-tests.js', stub + "console.log('tests/owner.test.js')");
-    write('tests/_lib/on-demand-prebuild.js', "exports.ensureOnDemandPackages = () => {};");
     write('scripts/cli-dispatch/verify-handoff.js', "process.exit(0)");
     write('tests/run-all.js', "console.log('PASS: 1/1 test file(s) passed')");
     write('../npm', "#!/usr/bin/env node\nprocess.exit(0)\n");
