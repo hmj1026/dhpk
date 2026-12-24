@@ -1223,7 +1223,7 @@ function inspectProjectHostSyncSurface({
         code: retired.reasonCode,
         severity: 'drift',
         message: retired.message,
-        remediation: retirementRemediation(surface, { projectRoot, installed: true }),
+        remediation: retirementRemediation(surface, { projectRoot, installed: true, env }),
       });
     }
   } else if (projectInstalled && hasReceiptProfileId && !knownProjectProfile(receiptProfileId, profiles)) {

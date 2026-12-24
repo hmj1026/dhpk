@@ -1488,7 +1488,7 @@
     },
     {
       "path": "skills/dhpk-setup/scripts/lib/plan.js",
-      "sha256": "4827398dc6ddd267ad8bd76165ab766d2348e53e27fda66a1b132a378a760182"
+      "sha256": "e47fa6b3f6262ac940077c310fd8ef3cfa10e81d636cdcae499cbc79f8f9dca8"
     },
     {
       "path": "skills/dhpk-setup/scripts/lib/store.js",
@@ -2008,7 +2008,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex-cli.js",
-      "sha256": "c146188face3d18f115981db13be55d776163e82258454ea2f1cbd3e545aa70b"
+      "sha256": "28767b7b0c24ab1a428f43e96d712e2cef870e53cd556c1de5ae5967b836a705"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex-filesystem.js",
@@ -2028,7 +2028,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync.js",
-      "sha256": "f99b3d1599a6b98d1771bd8bc055ba180b06e77d78c50f11b7144bd3b9c95d88"
+      "sha256": "1e566b0839c44a6455d86b13bfc856df19a07800555dc3eb2495f866b4c6266e"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/python-compat.js",
@@ -2084,7 +2084,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/retired-install-routes.js",
-      "sha256": "f7a42f6e518f959fd824da8af710fa32d17fdc9c3cca8ef3efce59febe5b1541"
+      "sha256": "dd93ad5b0df9f59e935aa58906637f7de1fdca53dfd67703ce9876bf4d8d5d4e"
     },
     {
       "path": "skills/harness-setup/scripts/lib/secret-patterns.js",

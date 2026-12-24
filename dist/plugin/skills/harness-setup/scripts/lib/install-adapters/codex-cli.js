@@ -49,7 +49,7 @@ function runInstaller(env = process.env, io = {}) {
   const surface = host === 'cursor' ? 'cursor' : 'codex-sync';
   const summary = () => projectRoot ? readHostReceiptSummary(projectRoot, destRel) : { version: null, state: 'absent' };
   const before = summary();
-  const refusal = retiredProjectSync(surface, action, projectRoot);
+  const refusal = retiredProjectSync(surface, action, projectRoot, env);
   const result = refusal ? retiredRun(refusal, env) : executeInstallerEnv(env, installerHooks(env, io));
   const beforeVersion = { ...before, version: before.version || result.plan?.receiptVersion || null };
   const afterVersion = action === 'plan' || refusal ? beforeVersion : summary();

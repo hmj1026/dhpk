@@ -19,7 +19,7 @@
 
 const path = require('node:path');
 const planBoundary = require('./plan-boundary-envelope');
-const { retiredRoute, nativeUpdateRemediation } = require('./retired-install-routes');
+const { nativeUpdateRemediation } = require('./retired-install-routes');
 const { projectSyncCommand, skillOmissionNote } = require('./project-sync-command');
 const { CODEX_PLUGIN_LIST_COMMAND } = require('./host-observation');
 
@@ -112,13 +112,6 @@ function verifyAgain(ctx) {
   return inspect('Re-run status for this surface to confirm the result.', statusCommand(ctx.surfaceName, ctx));
 }
 
-// The purge is a reset of `cursor`, so a retired `cursor` route names none.
-function cursorCachePurgeNote(projectRoot) {
-  if (retiredRoute('cursor', 'update')) return '';
-  const root = projectRoot ? planBoundary.shellWord(path.resolve(projectRoot)) : '<dir>';
-  return `To remove stale dhpk copies, run \`dhpk-install cursor update --reset --purge --yes --project-root ${root}\`. `;
-}
-
 function pointToDoc(lead, section) {
   return inspect(`${lead} See ${docRef(section)}.`);
 }
@@ -179,7 +172,6 @@ function cursorMarketplaceCacheDrift(diag, ctx) {
     inspect(
       'dhpk cannot refresh or remove Cursor\'s marketplace cache (`~/.cursor/plugins/cache/dhpk/`). '
       + 'Update or uninstall the `dhpk` marketplace plugin in Cursor\'s Plugins/Marketplace UI, then reload or restart Cursor. '
-      + cursorCachePurgeNote(ctx.projectRoot)
       + `See ${docRef(DOC_SECTIONS.matrix)}.`,
     ),
     verifyAgain(ctx),
@@ -389,7 +381,6 @@ function completeSurfaceRemediation(report, { projectRoot, root, plan = null, sk
 module.exports = {
   AGY_BLOCKED_CLASSIFICATIONS,
   CACHE_OWNER_BY_SURFACE,
-  cursorCachePurgeNote,
   CURSOR_LOCAL_PACKAGES,
   cursorPackageAction,
   DOC_SECTIONS,

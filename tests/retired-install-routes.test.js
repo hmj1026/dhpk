@@ -122,10 +122,6 @@ const RETIRED_COMMANDS = [
 const noCopy = (env) => ({ ...env, extraEnv: { TMPDIR: path.join(env.root, 'absent', 'tmp') } });
 const snapshot = (env) => `${snapshotTree(env.project)}\n${snapshotTree(env.home)}`;
 
-function markInstalled(env, surface) {
-  writeFile(path.join(env.project, HOST_DIRS[surface], '.dhpk-installed.json'), '{}\n');
-}
-
 function assertRefused(result, label) {
   assert.strictEqual(result.status, 2, `${label}\n${result.stdout}\n${result.stderr}`);
   assert.match(`${result.stdout}${result.stderr}`, /RETIRED_ROUTE/, label);
@@ -153,7 +149,7 @@ test('dhpk-install refuses each write and plan of a row before any copy or write
 test('the refusal names the uninstall first when the project has an install', () => {
   for (const surface of SURFACES) {
     const env = setup('retired-uninstall');
-    markInstalled(env, surface);
+    writeFile(path.join(env.project, HOST_DIRS[surface], '.dhpk-installed.json'), '{}\n');
     const before = snapshot(env);
     const result = runCli([surface, 'update', '--project-root', env.project], noCopy(env));
     assertRefused(result, surface);
@@ -162,6 +158,19 @@ test('the refusal names the uninstall first when the project has an install', ()
     assert.ok(at > 0 && at < result.stdout.indexOf(surface === 'cursor' ? 'cp -R' : 'codex plugin add'), result.stdout);
     assert.strictEqual(snapshot(env), before, surface);
   }
+});
+
+test('the Cursor refusal replaces a native package that is already there', () => {
+  const env = setup('retired-native-present');
+  const commands = () => {
+    const result = runCli(['cursor', 'install', '--project-root', env.project, '--json'], env);
+    return parseJson(result, 'cursor install').remediation.map((entry) => entry.command);
+  };
+  assert.match(commands().join('\n'), /^mkdir -p ~\/\.cursor\/plugins\/local && cp -R /);
+  fs.mkdirSync(path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk'), { recursive: true });
+  const replace = /^rm -rf ~\/\.cursor\/plugins\/local\/dhpk && cp -R /;
+  assert.match(commands().join('\n'), replace);
+  assert.match(runShell(env, 'cursor', []).stderr, /rm -rf ~\/\.cursor\/plugins\/local\/dhpk && cp -R /);
 });
 
 test('a usage error still ends with exit status 64', () => {
@@ -222,28 +231,22 @@ test('both shell entries refuse every form but --uninstall and --recover', () =>
   }
 });
 
-const HOSTS = { 'codex-sync': 'codex', cursor: 'cursor' };
-
-function install(env, surface) {
-  const result = spawnSync(process.execPath, [
-    path.join(ROOT, 'scripts', 'dhpk-install.js'), surface, 'install', '--mode', 'copy', '--yes', '--project-root', env.project,
-  ], {
-    encoding: 'utf8',
-    timeout: 60000,
-    env: ungatedEnv({
-      ...process.env, HOME: env.home, CODEX_HOME: env.codexHome, PATH: NODE_BASH_ONLY_PATH,
-      XDG_STATE_HOME: env.xdgState, DHPK_NO_INSTALL_HISTORY: '1',
-    }),
-  });
-  assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
-}
-
 // One install per surface, copied into each state: an install is the slow part.
 const templates = new Map();
 function installed(env, surface) {
   if (!templates.has(surface)) {
     const template = setup('retired-template');
-    install(template, surface);
+    const result = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'dhpk-install.js'), surface, 'install', '--mode', 'copy', '--yes', '--project-root', template.project,
+    ], {
+      encoding: 'utf8',
+      timeout: 60000,
+      env: ungatedEnv({
+        ...process.env, HOME: template.home, CODEX_HOME: template.codexHome, PATH: NODE_BASH_ONLY_PATH,
+        XDG_STATE_HOME: template.xdgState, DHPK_NO_INSTALL_HISTORY: '1',
+      }),
+    });
+    assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
     templates.set(surface, template.project);
   }
   fs.cpSync(templates.get(surface), env.project, { recursive: true, verbatimSymlinks: true });
@@ -261,7 +264,7 @@ const STATES = {
   },
   interrupted(env, surface) {
     assert.throws(() => applyProjectSync({
-      host: HOSTS[surface], pluginRoot: ROOT, projectRoot: env.project, mode: 'copy', modeExplicit: true,
+      host: ROUTES[surface].host,pluginRoot: ROOT, projectRoot: env.project, mode: 'copy', modeExplicit: true,
       baseEnv: { ...process.env, HOME: env.home, CODEX_HOME: env.codexHome, PATH: '', DHPK_NO_INSTALL_HISTORY: '1' },
     }, { afterStep: (step) => { if (step === 30) throw new SimulatedCrash(step); }, rethrow: () => true }), SimulatedCrash);
     markHolderDead(env.project);
