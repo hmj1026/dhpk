@@ -259,14 +259,15 @@ native 途徑併用，否則同一名稱會列出兩次。
 這是 Codex 的支援的原生途徑。最低 Codex CLI：0.159.0。
 
 ```bash
-codex plugin marketplace add <checkout>
+codex plugin marketplace add hmj1026/dhpk
 codex plugin add dhpk@dhpk
 ```
 
-接著開啟 session 並執行 `$dhpk-setup`。它會先顯示計畫，經你核准後才寫入 dhpk
+若使用 checkout，改用 `codex plugin marketplace add <checkout>` 加入本機副本。接著開啟
+session 並執行 `$dhpk-setup`。它會先顯示計畫，經你核准後才寫入 dhpk
 subagents。之後請開新的 session。
 
-更新：先更新 checkout，執行下列指令後再執行一次 `$dhpk-setup`：
+更新：先更新 checkout 或執行 `codex plugin marketplace upgrade dhpk`，執行下列指令後再執行一次 `$dhpk-setup`：
 
 ```bash
 codex plugin remove dhpk@dhpk
@@ -280,7 +281,7 @@ codex plugin remove dhpk@dhpk
 codex plugin marketplace remove dhpk
 ```
 
-probe 依原文執行兩個安裝指令；它直接執行 `dhpk-setup` 的 script，而非 skill。
+probe 以 checkout 形式執行兩個安裝指令；它直接執行 `dhpk-setup` 的 script，而非 skill。
 probe 未執行：更新與移除指令。若 `codex` 或 marketplace 途徑不存在，記錄
 `UNAVAILABLE` 或 `BLOCKED`。Codex manifest 不得視為 Agent Plugins conformance 的證明。
 

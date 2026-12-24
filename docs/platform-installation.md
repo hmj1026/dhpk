@@ -275,14 +275,16 @@ client version, package version, checks and result. It does not run in CI.
 This is the **Supported native route** for Codex. Minimum Codex CLI: 0.159.0.
 
 ```bash
-codex plugin marketplace add <checkout>
+codex plugin marketplace add hmj1026/dhpk
 codex plugin add dhpk@dhpk
 ```
 
-Then start a session and run `$dhpk-setup`. It shows its plan and writes the
-dhpk subagents only after your approval. Start a new session afterwards.
+From a checkout, `codex plugin marketplace add <checkout>` adds the local copy
+instead. Then start a session and run `$dhpk-setup`. It shows its plan and writes
+the dhpk subagents only after your approval. Start a new session afterwards.
 
-Update, after you update the checkout, then run `$dhpk-setup` again:
+Update, after you update the checkout or run `codex plugin marketplace upgrade dhpk`,
+then run `$dhpk-setup` again:
 
 ```bash
 codex plugin remove dhpk@dhpk
@@ -296,7 +298,7 @@ codex plugin remove dhpk@dhpk
 codex plugin marketplace remove dhpk
 ```
 
-The probe runs the two install commands as printed. It runs the script of
+The probe runs the two install commands with the checkout form. It runs the script of
 `dhpk-setup` directly, not the skill. Not run by the probe: the update and
 remove commands. If `codex` or the marketplace route is missing, record
 `UNAVAILABLE` or `BLOCKED`. The Codex manifest is never counted as proof of
