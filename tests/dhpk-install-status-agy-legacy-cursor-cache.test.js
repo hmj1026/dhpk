@@ -1,11 +1,10 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-require('./_lib/ungated-installer');
 
-// Issue #2241: legacy AGY status names the migrate command, and a Cursor
-// surface whose project scope is current is distinguishable from a stale
-// project sync when the only drift is a host-owned marketplace cache.
+// Issue #2241: status of a legacy AGY install and of the Cursor marketplace
+// cache, which is distinguishable from a stale install when the only drift is
+// host-owned.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -15,6 +14,8 @@ const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const { installAgyPlugin } = require('../scripts/lib/agy-plugin-install');
 const { materializeAgentsSkillsProjection } = require('../scripts/lib/agents-skills-package');
+const { cursorCacheDrift } = require('../scripts/lib/dhpk-install-status');
+const { LAST_UNINSTALL_RELEASE } = require('../scripts/lib/retired-install-routes');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
@@ -22,7 +23,6 @@ const PROBE = path.join(ROOT, 'scripts', 'release', 'consumer-platform-probe.js'
 const SOURCE_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 const COMMIT = 'b'.repeat(40);
 const LEGACY = path.join('.gemini', 'antigravity-cli', 'plugins', 'dhpk');
-const MIGRATE_COMMAND = 'node scripts/ci/install-agy-plugin.js migrate';
 
 function writeFile(file, content) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -107,22 +107,15 @@ function cursorCacheFile(home, version) {
   writeFile(file, `${JSON.stringify({ name: 'dhpk', version })}\n`);
 }
 
-function installCursor(env) {
-  const res = runCli([
-    'cursor', 'install', '--project-root', env.project, '--mode', 'copy', '--yes', '--offline', '--json',
-  ], env, { PATH: process.env.PATH });
-  assert.strictEqual(res.status, 0, `cursor install: ${res.stdout}\n${res.stderr}`);
-}
-
-test('legacy receipt-owned AGY status remediation names the uninstall, not a migration', () => {
+test('legacy receipt-owned AGY status remediation offers no command, not even a migration', () => {
   const env = setup('agy-legacy');
   const { target } = installLegacyAgy(env);
   const report = statusReport('agy-plugin', env);
   assert.strictEqual(report.state, 'STALE', JSON.stringify(report.diagnostics));
   assert.ok(report.diagnostics.some((entry) => entry.code === 'RETIRED_ROUTE'), JSON.stringify(report.diagnostics));
-  const commands = remediationCommands(report);
-  assert.ok(commands[0].endsWith(`uninstall --target ${target}`), JSON.stringify(commands));
-  assert.ok(!commands.some((command) => /install-agy-plugin\.js'? (plan|migrate)/.test(command)), JSON.stringify(commands));
+  assert.deepStrictEqual(remediationCommands(report), []);
+  const text = remediationText(report);
+  assert.ok(text.includes(`Back up ${target}`) && text.includes(LAST_UNINSTALL_RELEASE), text);
 });
 
 test('absent AGY install suggests no migrate command', () => {
@@ -130,7 +123,7 @@ test('absent AGY install suggests no migrate command', () => {
   const report = statusReport('agy-plugin', env);
   assert.strictEqual(report.state, 'ABSENT');
   assert.ok(!remediationCommands(report).some((command) => /migrate/.test(command)), JSON.stringify(report.remediation));
-  assert.doesNotMatch(remediationText(report), /install-agy-plugin\.js migrate/);
+  assert.doesNotMatch(remediationText(report), /migrate/);
 });
 
 test('invalid AGY receipt stays INVALID_RECEIPT and suggests no migrate', () => {
@@ -246,9 +239,70 @@ test('foreign or modified AGY targets never receive a migrate suggestion', () =>
   assert.ok(!remediationCommands(modifiedReport).some((command) => /migrate/.test(command)), JSON.stringify(modifiedReport.remediation));
 });
 
-test('Cursor cache drift beside a retired project sync names no write of it', () => {
+function cacheManifest(home, hash, content) {
+  const file = path.join(home, '.cursor', 'plugins', 'cache', 'dhpk', 'dhpk', hash, '.claude-plugin', 'plugin.json');
+  writeFile(file, typeof content === 'string' ? content : JSON.stringify(content));
+  return file;
+}
+
+function localManifest(home, relative, version) {
+  writeFile(path.join(home, '.cursor', 'plugins', 'local', relative), JSON.stringify({ version }));
+}
+
+test('a drifted Cursor cache gives one warning with the exact shape', () => {
+  const { home } = setup('cache-shape');
+  assert.deepStrictEqual(cursorCacheDrift(home, '1.0.0'), []);
+  const manifest = cacheManifest(home, 'abc123', { version: '0.1.0' });
+  const [warning, ...rest] = cursorCacheDrift(home, '1.0.0');
+  assert.deepStrictEqual(rest, []);
+  assert.deepStrictEqual(
+    [warning.code, warning.path, warning.cache_version, warning.ssot_versions],
+    ['cursor_marketplace_hash_cache_drift', manifest, '0.1.0', ['1.0.0']],
+  );
+  assert.match(warning.message, /Do not hand-delete the hash cache/);
+  cacheManifest(home, 'abc123', { version: '1.0.0' });
+  assert.deepStrictEqual(cursorCacheDrift(home, '1.0.0'), []);
+});
+
+test('local package versions join the expected versions, sorted', () => {
+  const { home } = setup('cache-local');
+  localManifest(home, path.join('dhpk-agent', 'plugin.json'), '2.0.0');
+  localManifest(home, path.join('dhpk-cursor', '.cursor-plugin', 'plugin.json'), '1.5.0');
+  localManifest(home, path.join('dhpk', '.cursor-plugin', 'plugin.json'), '1.2.0');
+  cacheManifest(home, 'matches-local', { version: '2.0.0' });
+  const stale = cacheManifest(home, 'stale', { version: '0.9.0' });
+  assert.deepStrictEqual(
+    cursorCacheDrift(home, '1.0.0').map((item) => [item.path, item.ssot_versions]),
+    [[stale, ['1.0.0', '1.2.0', '1.5.0', '2.0.0']]],
+  );
+  // A local package alone defines the expected versions.
+  assert.deepStrictEqual(cursorCacheDrift(home, null).map((item) => item.path), [stale]);
+});
+
+test('without any expected version no cache warns', () => {
+  const { home } = setup('cache-no-version');
+  cacheManifest(home, 'abc123', { version: '0.1.0' });
+  for (const version of [undefined, null, '', 7]) assert.deepStrictEqual(cursorCacheDrift(home, version), []);
+});
+
+test('drifted caches are listed in code-point order; hidden and unusable ones are skipped', () => {
+  const { home } = setup('cache-order');
+  const second = cacheManifest(home, 'a', { version: '0.2.0' });
+  const first = cacheManifest(home, 'M', { version: '0.1.0' });
+  const third = cacheManifest(home, 'z', { version: '0.3.0' });
+  cacheManifest(home, '.hidden', { version: '0.1.0' });
+  cacheManifest(home, 'broken', '{not json');
+  cacheManifest(home, 'list', '[1, 2]');
+  cacheManifest(home, 'missing-version', { name: 'dhpk' });
+  cacheManifest(home, 'empty-version', { version: '' });
+  cacheManifest(home, 'numeric-version', { version: 3 });
+  fs.mkdirSync(path.join(home, '.cursor', 'plugins', 'cache', 'dhpk', 'dhpk', 'no-manifest'), { recursive: true });
+  assert.deepStrictEqual(cursorCacheDrift(home, '1.0.0').map((item) => item.path), [first, second, third]);
+});
+
+test('Cursor cache drift beside a leftover receipt names no write of it', () => {
   const env = setup('cursor-cache-retired');
-  installCursor(env);
+  writeFile(path.join(env.project, '.cursor', '.dhpk-installed.json'), '{}\n');
   cursorCacheFile(env.home, '0.0.1');
   const report = statusReport('cursor', env);
   assert.strictEqual(report.state, 'STALE', JSON.stringify(report.diagnostics));
