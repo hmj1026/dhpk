@@ -293,12 +293,14 @@ const REVIEWER = 'agents/code-reviewer.md';
 const DRIVE = 'skills/flow-drive/SKILL.md';
 const GATE_BODY = 'Gate body that is long enough to anchor the coverage.';
 const AGENT_TEXT = `# agent\n\n## Gate\n\n${GATE_BODY}\n\n## Rest\n\nRest body.\n`;
-const sectionFiles = { 'flow-drive': DRIVE, 'code-reviewer': REVIEWER };
+// A skill that the package of the arm does not ship, as the framework skills are.
+const UNSHIPPED = 'skills/react/references/18.md';
+const sectionFiles = { 'flow-drive': DRIVE, 'code-reviewer': REVIEWER, 'react-18': UNSHIPPED };
 const coverage = {
   files: {
     ...fx.SECTION_COVERAGE.files,
     ...Object.fromEntries(Object.values(sectionFiles).map((file) => [file, {
-      sections: { Gate: { tasks: ['D1'], anchors: [GATE_BODY] }, Rest: { untested: 'fixture section without a task' } },
+      sections: { Gate: { tasks: [file === UNSHIPPED ? 'D2' : 'D1'], anchors: [GATE_BODY] }, Rest: { untested: 'fixture section without a task' } },
     }])),
   },
 };
@@ -306,7 +308,7 @@ const coverage = {
 function armRepo() {
   const root = fx.makeRepo();
   writeArm(root);
-  for (const rel of [DRIVE, `dist/plugin/${DRIVE}`, REVIEWER, `dist/plugin/${REVIEWER}`, 'dist/plugin/com.cursor/agents/code-reviewer.md']) fx.put(root, rel, AGENT_TEXT);
+  for (const rel of [UNSHIPPED, DRIVE, `dist/plugin/${DRIVE}`, REVIEWER, `dist/plugin/${REVIEWER}`, 'dist/plugin/com.cursor/agents/code-reviewer.md']) fx.put(root, rel, AGENT_TEXT);
   fx.put(root, 'codex/agents/code-reviewer.toml', `name = "code-reviewer"\ndeveloper_instructions = """\n${AGENT_TEXT}"""\n`);
   fx.git(root, 'add', '.');
   fx.git(root, 'commit', '-qm', 'arm package');
@@ -343,11 +345,31 @@ test('the report lists the installed files that a Codex section arm changes', as
   });
 });
 
-test('a Codex arm whose installed content equals the baseline is unbuildable before any cell', async () => {
-  await withRun(['--mode', 'compare', '--arm-compare', 'HEAD', '--tasks', 'D1'], {}, async ({ run: go, cells }) => {
-    await assert.rejects(go(), /arm compare cannot be built: installed content equals the baseline/);
-    assert.strictEqual(cells.length, 0);
+test('an arm that Codex does not receive is listed and starts no cell while the other arms run', async () => {
+  const messages = [];
+  const argv = ['--mode', 'leave-one-out', '--sections', 'flow-drive-1,react-18-1', '--tasks', 'D1,D2'];
+  await withRun(argv, { log: (message) => messages.push(message) }, async ({ run: go, cells, out }) => {
+    const result = await go();
+    assert.strictEqual(result.exitCode, 0);
+    assert.deepStrictEqual(result.report.arms.map((arm) => arm.id), ['flow-drive-1']);
+    assert.deepStrictEqual(result.report.notDelivered, [{ id: 'react-18-1', file: UNSHIPPED, section: 'Gate' }]);
+    // D2 belongs to the skipped arm only, so the baseline does not pay for it either.
+    assert.deepStrictEqual(cells.map((cell) => `${cell.arm}:${cell.task}`), ['baseline:D1', 'flow-drive-1:D1']);
+    const notice = `react-18-1: not delivered on codex (${UNSHIPPED}, section "Gate")`;
+    assert.ok(messages.includes(notice), messages.join('\n'));
+    assert.ok(fs.readFileSync(path.join(out, 'report.md'), 'utf8').includes(`- ${notice}`));
   });
+});
+
+test('a run whose selected arms are all not delivered to Codex ends with an error and no cell', async () => {
+  for (const argv of [['--mode', 'leave-one-out', '--sections', 'react-18-1', '--tasks', 'D2'], ['--mode', 'compare', '--arm-compare', 'HEAD', '--tasks', 'D1']]) {
+    const messages = [];
+    await withRun(argv, { log: (message) => messages.push(message) }, async ({ run: go, cells }) => {
+      await assert.rejects(go(), /no selected arm is delivered on codex/);
+      assert.strictEqual(cells.length, 0);
+      assert.ok(messages.some((message) => message.includes('not delivered on codex')), messages.join('\n'));
+    });
+  }
 });
 
 run('reachability-codex');

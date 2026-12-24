@@ -418,10 +418,10 @@ test('an agy kernel arm lists the kernel rule of the installed plugin', async ()
   });
 });
 
-test('an agy arm equal to the baseline or with a failed install starts no cell', async () => {
+test('an agy run with no delivered arm or with a failed install starts no cell', async () => {
   const compare = ['--mode', 'compare', '--arm-compare', 'HEAD', '--tasks', 'D1'];
   await withAgyRun(compare, stubAgy, async ({ run: go, cells }) => {
-    await assert.rejects(go(), /arm compare cannot be built: installed content equals the baseline/);
+    await assert.rejects(go(), /no selected arm is delivered on agy/);
     assert.strictEqual(cells.length, 0);
   });
   await withAgyRun(compare, (dir) => stubAgy(dir, 'fail'), async ({ run: go, cells }) => {

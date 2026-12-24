@@ -120,12 +120,27 @@ function installBaseline(installer) {
 }
 
 // An arm whose cells use installed content proves nothing when that content is the baseline's.
-function installedDiff(planned, baseline, content) {
-  const files = differingFiles(baseline, content);
-  if (!files.length && planned.tasks.some((id) => TASKS[id].stratum !== 'maintainer')) {
-    throw new Error('installed content equals the baseline');
-  }
-  return files;
+const isDelivered = (planned, files) => !files || files.length > 0
+  || planned.tasks.every((id) => TASKS[id].stratum === 'maintainer');
+
+function removedPart({ section, line, ref }) {
+  if (section) return `${section.file}, section "${section.heading}"`;
+  return line ? `${line.file}:${line.line}` : `ref ${ref}`;
+}
+
+// The arms that the Host receives, the baseline tasks that they still need, and the list of the other arms.
+function deliveredPlan(plan, diffs, hostId, log) {
+  const skipped = plan.arms.filter((arm) => !isDelivered(arm, diffs[arm.id]));
+  if (!skipped.length) return { ...plan, notDelivered: [] };
+  for (const arm of skipped) log(`${arm.id}: not delivered on ${hostId} (${removedPart(arm)})`);
+  const arms = plan.arms.filter((arm) => !skipped.includes(arm));
+  if (!arms.length) throw new Error(`no selected arm is delivered on ${hostId}: ${skipped.map((arm) => arm.id).join(', ')}`);
+  const needed = new Set(arms.flatMap((arm) => arm.tasks));
+  const notDelivered = skipped.map((arm) => ({
+    id: arm.id,
+    ...(arm.section ? { file: arm.section.file, section: arm.section.heading } : { removed: removedPart(arm) }),
+  }));
+  return { ...plan, arms, baselineTasks: plan.baselineTasks.filter((id) => needed.has(id)), notDelivered };
 }
 
 // Every planned arm must build and install completely before the first paid cell.
@@ -136,7 +151,7 @@ function validateArms(opts, plan, scratchRoot, installer, baseline) {
     const tree = installer ? installer.armDir(planned.id) : path.join(scratchRoot, planned.id);
     try {
       buildArmTree(opts, planned, tree);
-      if (installer) diffs[planned.id] = installedDiff(planned, baseline, installer.install(planned.id));
+      if (installer) diffs[planned.id] = differingFiles(baseline, installer.install(planned.id));
     } catch (err) {
       throw armFailure(planned.id, err);
     } finally { fs.rmSync(tree, { recursive: true, force: true }); }
@@ -221,6 +236,7 @@ async function runAll(opts, deps, { host, outDir, workBase, log }) {
   const installer = armInstaller(host, env, armDir);
   const installed = installBaseline(installer);
   const installedDiffs = validateArms(opts, plan, path.join(workBase, 'validate'), installer, installed);
+  const delivered = deliveredPlan(plan, installedDiffs, opts.host, log);
   checkManifest(outDir, buildManifest(opts, plan, base.sha));
 
   const runArm = async (id, tree, taskIds) => {
@@ -231,14 +247,14 @@ async function runAll(opts, deps, { host, outDir, workBase, log }) {
     return done;
   };
 
-  const baseRun = await runArm('baseline', baseTree, plan.baselineTasks);
-  const baseCollected = collectArm(outDir, 'baseline', plan.baselineTasks, opts.n);
+  const baseRun = await runArm('baseline', baseTree, delivered.baselineTasks);
+  const baseCollected = collectArm(outDir, 'baseline', delivered.baselineTasks, opts.n);
   const drifted = driftedTasks(baseCollected.tasks, opts.n);
   const abort = calibrationAbort(baseCollected, baseRun.skipped);
   const report = {
     host: opts.host, model: opts.model, mode: opts.mode, n: opts.n, generatedAt: (deps.now ? deps.now() : new Date()).toISOString(),
     baseline: { id: 'baseline', ref: opts.armBase, sha: base.sha, verdict: abort ? 'aborted' : (drifted.length ? 'drift' : 'pass'), drifted: abort ? [] : drifted, ...baseCollected },
-    arms: [], totalCostUSD: 0,
+    arms: [], notDelivered: delivered.notDelivered, totalCostUSD: 0,
   };
   if (abort || drifted.length) {
     report.totalCostUSD = Number(ctx.spent.toFixed(2));
@@ -250,9 +266,9 @@ async function runAll(opts, deps, { host, outDir, workBase, log }) {
     log(`calibration gate FAILED: baseline drifted on task(s) ${drifted.join(', ')}; a grader or source set has changed. Stopping.`);
     return { exitCode: 2, drifted, report, out: outDir };
   }
-  log(`calibration gate passed on ${plan.baselineTasks.length} task(s)`);
+  log(`calibration gate passed on ${delivered.baselineTasks.length} task(s)`);
 
-  for (const planned of plan.arms) {
+  for (const planned of delivered.arms) {
     const tree = armDir(planned.id);
     const built = buildArmTree(opts, planned, tree);
     await runArm(planned.id, tree, planned.tasks);

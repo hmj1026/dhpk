@@ -41,11 +41,14 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   template as home. No script of the arm tree is run. Each Codex consumer toy repo also gets the arm's subagents below
   `.codex/`: the `dhpk-setup` script of the checkout that runs the benchmark installs them from a payload rendered from
   the arm tree. Maintainer cells use the arm tree's root `AGENTS.md`.
-- An arm without the Host's manifest below `dist/plugin/`, or with a failed install step, is unbuildable. So is an arm
-  with consumer tasks whose installed content equals that of the baseline: AGY compares `agents/`, `rules/` and `skills/`
-  of the installed plugin; Codex compares the `skills/` of the installed plugin and the files below `.codex/`. The report
-  lists the installed files that differ. A skill that `dist/plugin` does not ship (the `react`, `nextjs` and `laravel`
-  stack skills) therefore cannot be tested on Codex or AGY. A step that does not end in time is an infrastructure failure.
+- An arm without the Host's manifest below `dist/plugin/`, or with a failed install step, is unbuildable. A step that does
+  not end in time is an infrastructure failure.
+- An arm with consumer tasks whose installed content equals that of the baseline is skipped: it starts no cell, and the
+  console and the report list it as `not delivered on <host>` with its section. The other arms run; the run ends with an
+  error only when every selected arm is skipped. A skill that `dist/plugin` does not ship (the `react`, `nextjs` and
+  `laravel` stack skills) is therefore not tested on Codex or AGY.
+- AGY compares `agents/`, `rules/` and `skills/` of the installed plugin; Codex compares the `skills/` of the installed
+  plugin and the files below `.codex/`. The report lists the installed files that differ.
 - Arm-kind reach by host:
 
   Cursor and Grok Build install only project rules. They skip consumer section tasks with any source

@@ -61,6 +61,12 @@ function installedDiffLines(arms) {
     ...listed.flatMap((arm) => [`### ${arm.id}`, '', ...arm.installedDiff.map((file) => `- ${file}`), ''])];
 }
 
+function notDeliveredLines({ host, notDelivered = [] }) {
+  if (!notDelivered.length) return [];
+  return ['', `## Arms not delivered on ${host}`, '',
+    ...notDelivered.map((arm) => `- ${arm.id}: not delivered on ${host} (${arm.section ? `${arm.file}, section "${arm.section}"` : arm.removed})`)];
+}
+
 function renderMarkdown(report, coverage = { files: {} }) {
   const rows = report.arms.map((arm) => {
     const covering = arm.section
@@ -92,7 +98,7 @@ function renderMarkdown(report, coverage = { files: {} }) {
     const shared = (sharedSections.get(arm.id) || []).join(', ') || '-';
     lines.push(`| ${arm.id} | ${removed} | **${arm.verdict}**${flag} | ${covering.join(', ') || '-'} | ${sectionCoverage} | ${shared} | ${cells} |`);
   }
-  lines.push(...installedDiffLines(report.arms));
+  lines.push(...notDeliveredLines(report), ...installedDiffLines(report.arms));
   lines.push('', '## Transcript hashes (sha256)', '');
   for (const arm of [report.baseline, ...report.arms]) {
     lines.push(`### ${arm.id}`, '');
