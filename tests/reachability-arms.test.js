@@ -62,6 +62,19 @@ test('exportArm removes the two specs that restate the trap sheet and keeps the 
   });
 });
 
+test('exportArm removes recorded answers and changelog text, and keeps the fragment template and markers', () => {
+  withRepo((root, dest) => {
+    const removed = ['tests/fixtures/reachability-recorded-answers.json', 'changelog.d/fix.native-dialog-trap.md', 'CHANGELOG.md'];
+    const kept = ['changelog.d/TEMPLATE.md', 'changelog.d/internal-change.none', 'tests/fixtures/other.json'];
+    for (const rel of [...removed, ...kept]) fx.put(root, rel, 'text\n');
+    fx.git(root, 'add', ...removed, ...kept);
+    fx.git(root, 'commit', '-m', 'test: add answer and changelog fixtures');
+    exportArm({ root, ref: 'HEAD', dest });
+    for (const rel of removed) assert.ok(!fs.existsSync(path.join(dest, rel)), rel);
+    for (const rel of kept) assert.ok(fs.existsSync(path.join(dest, rel)), rel);
+  });
+});
+
 test('Codex line planning includes agents and skips kernel and dispatch; Claude still reaches all three', () => {
   withRepo((root) => {
     const codexCalibration = planArms(parseArgs(['--host', 'codex', '--mode', 'calibrate']), []);

@@ -4,8 +4,9 @@ Repeatable version of the 2026-12-04 agent-text reachability experiment (ADR 004
 model ships, run it to find guidance lines the weakest supported model no longer needs.
 
 Not packaged: no generator names this directory (same convention as `benchmarks/issue-534/`), and
-`tests/reachability-packaging.test.js` asserts no packaged surface contains it. It, `tests/reachability-*.test.js`, `tests/_lib/reachability-fixture.js` and
-`changelog.d/feat.reachability-eval.md` are also deleted from every arm tree, so the agent under test never sees the tasks, graders or answers.
+`tests/reachability-packaging.test.js` asserts no packaged surface contains it. It, `tests/reachability-*.test.js`, `tests/_lib/reachability-*.js`,
+`tests/fixtures/reachability-*`, the changelog fragments `changelog.d/<type>.<slug>.md` and the root `CHANGELOG.md` are also deleted from every arm
+tree, so the agent under test never sees the tasks, graders or answers. `changelog.d/TEMPLATE.md` and the `.none` markers stay.
 So are `openspec/specs/e2e-verdict-integrity` and `openspec/specs/e2e-native-dialog-handling`, which restate the e2e-runner
 trap sheet; the rest of `openspec/` stays.
 
