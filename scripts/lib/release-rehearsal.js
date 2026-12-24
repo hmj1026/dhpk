@@ -12,6 +12,7 @@ const path = require('node:path');
 const { hostCliProbeEvidence, runHostCliProbe } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
 const { createDuplicateDiscoveryReport } = require('./host-observation');
+const { copyDereferenced } = require('./copy-dereferenced');
 
 const SCHEMA = 'dhpk.release-rehearsal.v1';
 const SEMVER_TAG_RE = /^v(\d+)\.(\d+)\.(\d+)$/;
@@ -221,11 +222,6 @@ function resolvePriorReleaseTag(repoRoot, {
   };
 }
 
-function copyTree(src, dest) {
-  fs.mkdirSync(dest, { recursive: true });
-  fs.cpSync(src, dest, { recursive: true, dereference: true });
-}
-
 function runMarketplaceMigration({
   repoRoot,
   baselineRepo,
@@ -275,7 +271,7 @@ function runMarketplaceMigration({
   const legacyCoreSrc = path.join(baselineRepo, legacyCoreRel);
   const legacyCoreDest = path.join(legacyMarketplace, 'generated', 'claude-marketplace', 'package');
   if (fs.existsSync(legacyCoreSrc)) {
-    copyTree(legacyCoreSrc, legacyCoreDest);
+    copyDereferenced(legacyCoreSrc, legacyCoreDest);
   } else {
     fs.mkdirSync(path.join(legacyCoreDest, '.claude-plugin'), { recursive: true });
     fs.writeFileSync(path.join(legacyCoreDest, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'dhpk', version: priorVersion }));

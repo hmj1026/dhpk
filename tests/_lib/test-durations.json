@@ -73,6 +73,7 @@
   "content-fingerprint-tree-merkle.test.js": 0.1,
   "content-fingerprint.test.js": 0.7,
   "context-reset-advisory.test.js": 2.3,
+  "copy-dereferenced.test.js": 0.2,
   "credential-base64-dd.test.js": 5.4,
   "credential-code-strings.test.js": 17.6,
   "credential-decision-snapshot.test.js": 0.2,

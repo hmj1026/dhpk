@@ -164,6 +164,15 @@ test('every setup-node step must configure the Node 26 baseline', () => {
   assert.ok(result.errors.some((error) => /setup-node.*node-version/i.test(error)), result.errors.join('\n'));
 });
 
+test('only the ci.yml preflight job may also set up the oldest supported Node version', () => {
+  const oldest = genericWorkflow({ nodeVersion: "'24'" });
+  const preflight = oldest.replace('\n  build:\n', '\n  preflight:\n');
+  const rejected = (result) => result.errors.filter((error) => /CI Runtime Baseline must be Node 26; found '24'/.test(error));
+  assert.deepStrictEqual(rejected(runInTemp({ 'ci.yml': preflight })), []);
+  assert.strictEqual(rejected(runInTemp({ 'ci.yml': oldest })).length, 1, 'another ci.yml job');
+  assert.strictEqual(rejected(runInTemp({ 'release.yml': preflight })).length, 1, 'another workflow');
+});
+
 // CI and Release must run on the same Linux image: a tool present on one
 // image and missing on the other (v0.63.0 ripgrep) only surfaces at tag time.
 test('every Linux job must use the pinned Linux runner baseline', () => {

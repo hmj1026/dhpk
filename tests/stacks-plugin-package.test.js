@@ -15,6 +15,7 @@ const { buildStacks } = require('../scripts/build/stacks');
 const { verifyStacksCommandGatePackages } = require('../scripts/ci/verify-platform-packages');
 const { checkDirectoryPlugin } = require('../scripts/lib/publication-conformance');
 const { declaredOutputs, undeclaredManifests } = require('../scripts/lib/host-manifests');
+const { copyDereferenced } = require('../scripts/lib/copy-dereferenced');
 
 const ROOT = path.join(__dirname, '..');
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -149,12 +150,7 @@ test('Stacks packages derive the command-gate Python closure and report missing 
   try {
     fs.mkdirSync(fixtureRoot, { recursive: true });
     for (const relative of STACKS_BUILD_FIXTURE_INPUTS) {
-      const destination = path.join(fixtureRoot, relative);
-      fs.mkdirSync(path.dirname(destination), { recursive: true });
-      fs.cpSync(path.join(ROOT, relative), destination, {
-        recursive: true,
-        dereference: true,
-      });
+      copyDereferenced(path.join(ROOT, relative), path.join(fixtureRoot, relative));
     }
     const fixtureTopLevel = [...new Set(STACKS_BUILD_FIXTURE_INPUTS.map((relative) => relative.split('/')[0]))].sort();
     assert.deepStrictEqual(fs.readdirSync(fixtureRoot).sort(), fixtureTopLevel);

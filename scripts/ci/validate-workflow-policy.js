@@ -12,6 +12,9 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const NODE_BASELINE = '26';
+// The ci.yml preflight job alone may also set up this version, to run the copy
+// tests where the Node behavior differs from the baseline.
+const NODE_OLDEST_SUPPORTED = '24';
 const NODE_VERSION_FILE = '.nvmrc';
 // Every Linux job pins one explicit image so CI and Release never diverge and
 // a GitHub label migration (ubuntu-latest) is a reviewed change, not a surprise.
@@ -167,6 +170,13 @@ function stepBlocks(content) {
   });
 }
 
+function allowsOldestNode(file, content, line) {
+  if (path.basename(file) !== 'ci.yml') return false;
+  return jobBlocks(content).some((job) => (
+    job.name === 'preflight' && line >= job.line && line < job.line + job.lines.length
+  ));
+}
+
 function validateNodeBaseline(root, file, content, errors) {
   const setupSteps = stepBlocks(content).filter((step) => step.lines.some((line) => /(?:-\s*)?uses:\s*actions\/setup-node@/.test(line)));
   for (const step of setupSteps) {
@@ -181,6 +191,7 @@ function validateNodeBaseline(root, file, content, errors) {
       continue;
     }
     for (const version of versions) {
+      if (version.value === NODE_OLDEST_SUPPORTED && allowsOldestNode(file, content, version.line)) continue;
       if (version.value !== NODE_BASELINE) {
         addError(errors, root, file, version.line, `CI Runtime Baseline must be Node ${NODE_BASELINE}; found '${version.value}'`);
       }

@@ -16,6 +16,8 @@
 // instead of calling process.exit() so piped JSON stdout drains cleanly. The
 // marker covers internal JSON CLIs; public consumer entrypoints stay in the
 // explicit registry of scripts/ci/validate-json-cli-termination.js.
+// No copy call passes the raw dereference option (a literal false excepted):
+// scripts/lib/copy-dereferenced.js is the one copy that resolves symlinks.
 //
 //   node scripts/ci/validate-js-guardrails.js
 
@@ -41,6 +43,10 @@ const GH_MODULE = 'scripts/lib/gh.js';
 const DIRECT_GH_SPAWN = /\b(?:spawn|spawnSync|execFile|execFileSync)\s*\(\s*['"`]gh['"`]\s*(?:,|\))/;
 const RUNNER_GH_CALL = /(?:^|[^\w$.])(?!if\b|for\b|while\b|switch\b|catch\b|return\b|throw\b|typeof\b|void\b|delete\b|new\b)[A-Za-z_$][\w$]*\s*\(\s*['"`]gh['"`]\s*,/;
 const DOTTED_RUNNER_GH_CALL = /\.\s*(?:run|runner|exec|spawn|spawnSync|execFile|execFileSync)\s*\(\s*['"`]gh['"`]\s*,/;
+
+const COPY_MODULE = 'scripts/lib/copy-dereferenced.js';
+// A dereference key inside one copy statement, unless its value is literally false.
+const RAW_DEREFERENCE_COPY = /\bcp(?:Sync)?\s*\([^;]*?[{,]\s*['"]?dereference\b['"]?(?=\s*[:,}])(?!\s*:\s*false\b)/;
 
 const WRITE_APIS = [
   'writeFileSync', 'writeFile', 'appendFileSync', 'appendFile', 'mkdirSync', 'mkdtempSync',
@@ -155,6 +161,12 @@ function directGhErrors(relativePath, source) {
   return [];
 }
 
+function rawDereferenceErrors(relativePath, source) {
+  const code = source.replace(BLOCK_COMMENT, '').replace(LINE_COMMENT, '');
+  if (!RAW_DEREFERENCE_COPY.test(code)) return [];
+  return [`${relativePath}: copies with the raw dereference option; use copyDereferenced from ${COPY_MODULE}`];
+}
+
 function checkFiles(root, files, stats = { plannerFiles: [] }) {
   const errors = [];
   const testFiles = new Set(files.filter((relativePath) => (
@@ -197,6 +209,7 @@ function checkFiles(root, files, stats = { plannerFiles: [] }) {
       errors.push(`${relativePath}: json-cli module calls process.exit(); set process.exitCode so piped stdout can drain`);
     }
     errors.push(...directGhErrors(relativePath, source));
+    errors.push(...rawDereferenceErrors(relativePath, source));
     if (!PLANNER_MARKER_LINE.test(source)) continue;
     stats.plannerFiles.push(relativePath);
     errors.push(...plannerErrors(relativePath, source));
