@@ -656,7 +656,8 @@ function isRemovedByUninstall(root) {
 // replaces an existing directory without a question, so its command is given
 // only when no file outside the package can be lost.
 function agyNativeSteps(roots) {
-  const custom = roots.filter((root) => !readNativeAgyPackage(root));
+  const present = roots.filter((root) => observeAgyInstallCandidate({ role: 'target', root }).installed);
+  const custom = present.filter((root) => !readNativeAgyPackage(root));
   const removals = ownedAgyRemovals(custom);
   const kept = custom.filter((root) => !isRemovedByUninstall(root));
   if (kept.length) {
@@ -664,7 +665,7 @@ function agyNativeSteps(roots) {
       `Back up ${kept.join(', ')} and move it away: it holds files that the AGY installer does not remove, and the native install replaces the directory. `
       + 'Then follow docs/platform-installation.md#native-agy.')];
   }
-  return [...removals, ...(custom.length < roots.length
+  return [...removals, ...(custom.length < present.length
     ? [nativeUpdateRemediation('agy-plugin')]
     : nativeRemediation('agy-plugin'))];
 }
