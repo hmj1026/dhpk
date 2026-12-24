@@ -1,0 +1,99 @@
+#!/usr/bin/env node
+'use strict';
+
+// ADR-0045, #2482: the project sync installer is deleted. What stays is one
+// message for its commands and one status diagnostic for a leftover receipt.
+
+const { test, assert, run } = require('./_lib/tinytest');
+const fs = require('node:fs');
+const path = require('node:path');
+const { setup, runCli, parseJson, writeFile } = require('./_lib/dhpk-install-update-fixtures');
+const routes = require('../scripts/lib/retired-install-routes');
+
+const ROOT = path.join(__dirname, '..');
+const RECEIPTS = [
+  { host: 'Codex', surface: 'codex-native', receipt: path.join('.codex', '.dhpk-installed.json'), native: /codex plugin add dhpk@dhpk/ },
+  { host: 'Cursor', surface: 'cursor', receipt: path.join('.cursor', '.dhpk-installed.json'), native: /cp -R / },
+];
+const SECRET = 'leftover-receipt-content-marker';
+
+function lastRelease() {
+  assert.match(String(routes.LAST_UNINSTALL_RELEASE), /^\d+\.\d+\.\d+$/);
+  return routes.LAST_UNINSTALL_RELEASE;
+}
+
+// A project copy needs a temporary directory, and this one cannot exist.
+const noCopy = (env) => ({ ...env, extraEnv: { TMPDIR: path.join(env.root, 'absent', 'tmp') } });
+
+test('a deleted surface or recover ends with exit status 64 and one message', () => {
+  const release = lastRelease();
+  const env = setup('removed-commands');
+  const calls = [
+    ['codex-sync', 'status'], ['codex-sync', 'install'], ['codex-sync', 'uninstall'], ['codex-sync', '--help'],
+    ['--recover'], ['cursor', 'recover'], ['claude', 'recover'],
+  ];
+  const messages = new Set();
+  for (const args of calls) {
+    const label = args.join(' ');
+    const result = runCli([...args, '--project-root', env.project], noCopy(env));
+    assert.strictEqual(result.status, 64, `${label}\n${result.stdout}\n${result.stderr}`);
+    assert.strictEqual(result.stdout, '', label);
+    assert.match(result.stderr, /native route/, label);
+    assert.ok(result.stderr.includes(release), `${label}: ${result.stderr}`);
+    assert.doesNotMatch(result.stderr, /\n\s+at /, label);
+    messages.add(result.stderr);
+  }
+  assert.strictEqual(messages.size, 1, [...messages].join(''));
+  assert.deepStrictEqual(fs.readdirSync(env.project), ['.git']);
+});
+
+test('cursor install stays RETIRED_ROUTE with exit status 2 and keeps only status', () => {
+  const env = setup('removed-cursor-install');
+  const result = runCli(['cursor', 'install', '--project-root', env.project, '--json'], noCopy(env));
+  assert.strictEqual(result.status, 2, `${result.stdout}\n${result.stderr}`);
+  const report = parseJson(result, 'cursor install');
+  assert.deepStrictEqual(report.reasonCodes, ['RETIRED_ROUTE']);
+  assert.match(report.diagnostics[0].message, /Only status remains for this surface\./);
+  assert.ok(!report.remediation.some((entry) => /uninstall/.test(entry.command || '')), JSON.stringify(report.remediation));
+});
+
+for (const { host, surface, receipt, native } of RECEIPTS) {
+  test(`status reports a leftover ${host} receipt once, by its presence alone`, () => {
+    const release = lastRelease();
+    const env = setup('removed-receipt');
+    // Not valid JSON: the content is never read.
+    writeFile(path.join(env.project, receipt), `{${SECRET}`);
+    const result = runCli([surface, 'status', '--offline', '--json', '--project-root', env.project], noCopy(env));
+    assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    assert.ok(!`${result.stdout}${result.stderr}`.includes(SECRET));
+    const report = parseJson(result, host).surfaces[surface];
+    const found = report.diagnostics.filter((item) => item.code === 'RETIRED_ROUTE');
+    assert.strictEqual(found.length, 1, JSON.stringify(report.diagnostics));
+    assert.strictEqual(found[0].severity, 'drift');
+    assert.deepStrictEqual(found[0].affectedPaths, [path.join(env.project, receipt)]);
+    const [first, ...steps] = found[0].remediation;
+    assert.match(first.summary, /this release cannot uninstall it/i);
+    assert.ok(first.summary.includes(release), first.summary);
+    assert.match(steps.map((entry) => entry.command || '').join('\n'), native);
+    assert.ok(!found[0].remediation.some((entry) => /dhpk-install \S+ uninstall|--uninstall/.test(entry.command || '')));
+  });
+}
+
+test('status gives a project without a receipt no RETIRED_ROUTE diagnostic', () => {
+  const env = setup('removed-no-receipt');
+  for (const { surface } of RECEIPTS) {
+    const result = runCli([surface, 'status', '--offline', '--json', '--project-root', env.project], noCopy(env));
+    const report = parseJson(result, surface);
+    assert.ok(!report.diagnostics.some((item) => item.code === 'RETIRED_ROUTE'), JSON.stringify(report.diagnostics));
+  }
+});
+
+// The fragment of this change leaves changelog.d with the release bump that
+// follows it, so until then the constant is the version in package.json.
+test('the last release with the uninstall follows package.json until the release bump', () => {
+  if (!fs.existsSync(path.join(ROOT, 'changelog.d', 'feat.delete-retired-installers.md'))) return;
+  const { version } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.strictEqual(lastRelease(), version);
+});
+
+run('retired-installer-removed');
