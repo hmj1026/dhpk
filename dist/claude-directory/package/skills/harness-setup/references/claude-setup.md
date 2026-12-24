@@ -8,8 +8,8 @@ instructions for the active Claude Host. An unprobed Host run remains
 
 The installed Skill contains its executable adapter and local procedure
 resources. Native packaging supplies a distribution artifact explicitly when
-asset bytes are needed. For the cross-Host installation, `DHPK_INSTALLER_ROOT`,
-and verification matrix, see the [platform installation SSOT](https://github.com/hmj1026/dhpk/blob/main/docs/platform-installation.md).
+asset bytes are needed. For the cross-Host installation and verification
+matrix, see the [platform installation SSOT](https://github.com/hmj1026/dhpk/blob/main/docs/platform-installation.md).
 Require these resources:
 
 - `data/module-catalog.json` — stack, version, review-slot, and hook
@@ -21,11 +21,10 @@ A missing local resource is `BLOCKED_RESOURCE_MISSING`. Do not search a
 plugin cache, consumer `.claude`, parent checkout, or a remote URL to replace
 it. The maintained writer is read only as artifact data at
 `install-assets.sh` (not shipped in the Directory Plugin); synchronization places its
-bytes at `install-assets-writer.sh` (not shipped in the Directory Plugin). Note that
-`DHPK_INSTALLER_ROOT` governs Codex/Cursor project-local data selection
-(ADR-0038), while Claude asset installation always uses `--source-artifact`
-(or `--source` when calling `install-assets.sh` (not shipped in the Directory Plugin) directly) and
-never borrows `CLAUDE_PLUGIN_ROOT` for cross-Host asset selection.
+bytes at `install-assets-writer.sh` (not shipped in the Directory Plugin). Claude asset
+installation always uses `--source-artifact` (or `--source` when calling
+`install-assets.sh` (not shipped in the Directory Plugin) directly) and never borrows
+`CLAUDE_PLUGIN_ROOT` for cross-Host asset selection.
 
 ## Root and existing state
 

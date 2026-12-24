@@ -1,31 +1,30 @@
 # Harness Setup — Manual Procedure
 
-Use this fallback when `install-assets.sh` (not shipped in the Directory Plugin) or
-`install-codex-project.sh` (not shipped in the Directory Plugin) is absent (such as in the instruction-only
-Directory Plugin) or cannot execute. The result must match what the scripts
-produce.
+Use this fallback when `install-assets.sh` (not shipped in the Directory Plugin) is absent (such as in the
+instruction-only Directory Plugin) or cannot execute. The result must match
+what the script produces.
 
 ## Safety Rules
 
 - Run this skill **only on an explicit user request**; stop and ask before any
   write if selected autonomously.
-- Preserve existing settings, unknown JSON keys, user-owned `.codex/config.toml`,
-  receipt entries, and unrelated dirty worktree files. Reject symlinks along any
-  read or write path.
+- Preserve existing settings, unknown JSON keys, receipt entries, and unrelated
+  dirty worktree files. Reject symlinks along any read or write path.
 - Treat `--source-artifact <dir>` as data only — never infer an artifact from an
   ambient checkout or execute arbitrary code inside the artifact. If `--install`
-  or Codex asset synchronization lacks an explicit `--source-artifact`, stop
-  `BLOCKED` (`SOURCE_ARTIFACT_REQUIRED`). The artifact must be an existing
-  physical directory with no symlink in its path.
+  lacks an explicit `--source-artifact`, stop `BLOCKED`
+  (`SOURCE_ARTIFACT_REQUIRED`). The artifact must be an existing physical
+  directory with no symlink in its path.
 - Keep `PASS`, `BLOCKED`, `UNAVAILABLE`, `NOT_CONFIGURED`, and `NOT_RUN`
   distinct. Never treat `--show` or `--dry-run` as an installation pass, and
   include `mode: manual` in every report.
 
 ## Stage: resolve-host-and-root
 
-1. Identify the active Host from the invocation context (`Claude` vs `Codex`;
-   stop `BLOCKED` `HOST_UNRESOLVED` if ambiguous, without inventing a `--host`
-   flag).
+1. Identify the active Host from the invocation context (stop `BLOCKED`
+   `HOST_UNRESOLVED` if ambiguous, without inventing a `--host` flag). This
+   procedure serves Claude only; on Codex, stop `BLOCKED` and name the
+   `dhpk-setup` skill.
 2. Resolve the consumer project root with `git rev-parse --show-toplevel`,
    falling back to the current working directory outside a Git repository.
 
@@ -33,17 +32,14 @@ produce.
 
 1. Read [module-catalog.json](../data/module-catalog.json),
    [settings.local.example.json](../templates/settings.local.example.json),
-   project `.claude/settings.local.json`, `~/.claude/settings.json`, and (on
-   Codex) `.codex/.dhpk-installed.json` using `Read`.
+   project `.claude/settings.local.json`, and `~/.claude/settings.json` using
+   `Read`.
 2. If `--show` or `--dry-run` was supplied, print effective configuration layers
    (Project > Global > Environment; disclosing any unreadable file without
    claiming full config coverage) and stop cleanly with `mode: manual` and no
    writes.
 3. Otherwise confirm planned changes with the operator before modifying any
-   file. On Codex, reject `--profile` (retired; stop without writing). The
-   Codex scripts have no `--install` option: `install-codex-project.sh`
-   forwards it and the installer rejects it as an unknown argument. Do not
-   accept or act on it.
+   file.
 
 ## Stage: install-claude-assets
 
@@ -115,25 +111,12 @@ produce.
 4. `--dry-run` lists each planned `COPY`, `OVERWRITE`, or `SKIP` and writes
    nothing; it is not an installation pass.
 
-## Stage: install-codex-project
+## Verify and report
 
-1. The Codex project sync is retired (ADR-0045): this stage installs and updates
-   nothing and copies no files into `.codex/`. For an install or update, give the
-   native steps `codex plugin marketplace add hmj1026/dhpk` and
-   `codex plugin add dhpk@dhpk`, then start a new Codex session and run the skill
-   `$dhpk-setup`.
-2. For an existing project sync, offer only `--uninstall` and `--recover` through
-   the Codex adapter, with an explicit `--source-artifact <dir>`; if it is
-   missing, stop `BLOCKED` `SOURCE_ARTIFACT_REQUIRED`.
-3. If the adapter is absent, inspect `.codex/.dhpk-installed.json` read-only,
-   delete nothing, and record the removal as `NOT_RUN`.
-
-## Stage: verify-setup-receipt
-
-1. Re-read the updated `.claude/settings.local.json`, `.claude/rules/dhpk-overrides.md`,
-   or `.codex/.dhpk-installed.json` receipt with `Read` to confirm the written
+1. Re-read the updated `.claude/settings.local.json` or
+   `.claude/rules/dhpk-overrides.md` with `Read` to confirm the written
    structure and preserved keys.
-2. Emit the Host-appropriate setup report with `mode: manual`, exact changed
-   paths, preserved conflicts, explicit terminal verdict (`PASS`, `BLOCKED`,
+2. Emit the setup report with `mode: manual`, exact changed paths, preserved
+   conflicts, explicit terminal verdict (`PASS`, `BLOCKED`,
    `UNAVAILABLE`, `NOT_CONFIGURED`, or `NOT_RUN`), and the `.scratch/`
    `.gitignore` reminder if handoffs are used.

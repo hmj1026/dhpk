@@ -39,26 +39,21 @@ instruction-only Directory Plugin) or cannot execute, follow
 ## Host and resource resolution
 
 1. Detect the current Host from the native invocation context and available
-   tools. A Claude command context selects the Claude adapter; a Codex
-   project-local skill context selects the Codex adapter. If the context is
-   ambiguous, stop `BLOCKED` with `HOST_UNRESOLVED` rather than guessing.
-2. Load exactly one package-local adapter reference: [Claude setup](references/claude-setup.md)
-   or [Codex setup](references/codex-setup.md). A missing reference or declared
-   runtime asset is `BLOCKED_RESOURCE_MISSING`; do not scan ambient checkouts or
-   remote URLs for a replacement.
+   tools. Only a Claude command context selects an adapter. On Codex, stop
+   `BLOCKED` and name the `dhpk-setup` skill, which sets up the native Codex
+   plugin. If the context is ambiguous, stop `BLOCKED` with `HOST_UNRESOLVED`
+   rather than guessing.
+2. Load the package-local adapter reference [Claude setup](references/claude-setup.md).
+   A missing reference or declared runtime asset is `BLOCKED_RESOURCE_MISSING`;
+   do not scan ambient checkouts or remote URLs for a replacement.
 3. Preserve the caller's argument string. The accepted grammar is the
    `argument-hint` above; unknown options are `BLOCKED`. `--source-artifact`
-   is explicit task input for asset or Codex installation; it is never inferred
-   from a checkout, plugin cache, parent directory, or sibling Skill.
+   is explicit task input for asset installation; it is never inferred from a
+   checkout, plugin cache, parent directory, or sibling Skill.
 
-The Codex project sync is retired (ADR-0045). Through the Codex adapter offer
-only `--uninstall` and `--recover`; send an install or update to the native steps
-of [Codex setup](references/codex-setup.md) and the `dhpk-setup` skill.
-
-The adapter references, executable wrappers, and procedure resources are
-Skill-local. `scripts/install-assets.sh` and
-`scripts/install-codex-project.sh` resolve their physical helpers from their
-own `BASH_SOURCE`; they execute no adapter selected from the source artifact.
+The adapter reference, executable wrapper, and procedure resources are
+Skill-local. `scripts/install-assets.sh` resolves its physical helper from its
+own `BASH_SOURCE`; it executes no adapter selected from the source artifact.
 The source artifact supplies bytes and manifests only. A missing local helper
 is `BLOCKED_RESOURCE_MISSING`; a missing or invalid explicit artifact is
 `SOURCE_ARTIFACT_REQUIRED` or `SOURCE_ARTIFACT_INVALID`.
@@ -114,5 +109,3 @@ their `.gitignore`; do not edit that file.
 
 - [references/claude-setup.md](references/claude-setup.md) — Claude settings,
   `userConfig`, and asset behavior.
-- [references/codex-setup.md](references/codex-setup.md) — Codex project
-  installer, receipt ownership, and Claude-only option boundaries.

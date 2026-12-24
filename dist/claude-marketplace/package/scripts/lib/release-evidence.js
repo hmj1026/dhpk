@@ -160,8 +160,6 @@ const REQUIREMENT_EVIDENCE_FIELDS = new Set([
   'nativeProof', 'runtimeVerified', 'outcomeReason', 'observedStatus', 'identity', 'evidenceReuse',
 ]);
 const REQUIREMENT_ADAPTER_FIELDS = new Set(['id', 'version']);
-const NATIVE_PROOF_HASH = /^[a-f0-9]{64}$/i;
-const ROLE_CONTRACT_KEYS = ['path', 'fingerprint', 'sourceFingerprint', 'destinationFingerprint'];
 const CONSUMER_CHECK_IDENTITY_FIELDS = Object.freeze([
   'contractVersion',
   'sourceFingerprint',
@@ -304,11 +302,8 @@ function requirementTuple(surface, capability, kind, trigger) {
   if (capability === 'installation-contract') {
     return kind === 'contract' && !['activation-defect', 'explicit-native'].includes(trigger);
   }
-  if (capability === 'package-loader') {
-    return ['agent-plugin', 'cursor-plugin'].includes(surface) && ['contract', 'native'].includes(kind);
-  }
-  return surface === 'codex-sync'
-    && /^named-role-[a-z][a-z0-9-]{0,62}$/.test(capability)
+  return capability === 'package-loader'
+    && ['agent-plugin', 'cursor-plugin'].includes(surface)
     && ['contract', 'native'].includes(kind);
 }
 
@@ -320,69 +315,9 @@ function normalizeRequirementAdapter(adapter, surface, capability, kind) {
     || typeof adapter.version !== 'string' || adapter.version.length === 0 || adapter.version.length > 80) {
     throw new Error('consumer evidence: requirement adapter is malformed');
   }
-  const expectedId = capability === 'installation-contract'
-    ? 'consumer-gate'
-    : capability === 'package-loader'
-      ? 'consumer-platform-probe'
-      : kind === 'native' ? 'codex-named-role-probe' : 'codex-role-materialization';
+  const expectedId = { 'installation-contract': 'consumer-gate', 'package-loader': 'consumer-platform-probe' }[capability];
   if (adapter.id !== expectedId) throw new Error(`consumer evidence: requirement adapter does not match ${surface}:${capability}:${kind}`);
   return boundedEvidenceValue(adapter);
-}
-
-function normalizeRoleContract(contractEvidence, capability, status, surfaceRecord) {
-  const roleId = capability.slice('named-role-'.length);
-  const role = contractEvidence.role;
-  if (!role || typeof role !== 'object' || Array.isArray(role)
-    || Object.keys(role).some((key) => !ROLE_CONTRACT_KEYS.includes(key))
-    || role.path !== `agents/${roleId}.toml`) {
-    throw new Error('consumer evidence: Codex role contract proof does not match its capability');
-  }
-  const normalizedRole = { path: role.path };
-  for (const field of ['fingerprint', 'sourceFingerprint', 'destinationFingerprint']) {
-    if (role[field] !== undefined) {
-      if (typeof role[field] !== 'string' || !NATIVE_PROOF_HASH.test(role[field])) {
-        throw new Error(`consumer evidence: Codex role contract ${field} is invalid`);
-      }
-      normalizedRole[field] = role[field].toLowerCase();
-    }
-  }
-  const resources = contractEvidence.resources;
-  if (!Array.isArray(resources) || resources.length > 64) {
-    throw new Error('consumer evidence: Codex role contract resources must be a bounded array');
-  }
-  const normalizedResources = resources.map((resource) => {
-    if (!resource || typeof resource !== 'object' || Array.isArray(resource)
-      || Object.keys(resource).some((key) => !ROLE_CONTRACT_KEYS.includes(key))
-      || typeof resource.path !== 'string' || !/^\.codex\/dhpk\/[A-Za-z0-9._/-]+\.md$/.test(resource.path)
-      || resource.path.length > 4096
-      || resource.path.split('/').includes('..')) {
-      throw new Error('consumer evidence: Codex role contract resource is invalid');
-    }
-    const normalized = { path: resource.path };
-    for (const field of ['fingerprint', 'sourceFingerprint', 'destinationFingerprint']) {
-      if (resource[field] !== undefined) {
-        if (typeof resource[field] !== 'string' || !NATIVE_PROOF_HASH.test(resource[field])) {
-          throw new Error(`consumer evidence: Codex role contract resource ${field} is invalid`);
-        }
-        normalized[field] = resource[field].toLowerCase();
-      }
-    }
-    return normalized;
-  });
-  if (status === 'PASS') {
-    if (!NATIVE_PROOF_HASH.test(normalizedRole.sourceFingerprint || '')
-      || !NATIVE_PROOF_HASH.test(normalizedRole.destinationFingerprint || '')
-      || normalizedRole.sourceFingerprint !== normalizedRole.destinationFingerprint
-      || (normalizedRole.fingerprint && normalizedRole.fingerprint !== normalizedRole.destinationFingerprint)
-      || normalizedResources.some((resource) => (
-        !NATIVE_PROOF_HASH.test(resource.sourceFingerprint || '')
-          || !NATIVE_PROOF_HASH.test(resource.destinationFingerprint || '')
-          || resource.sourceFingerprint !== resource.destinationFingerprint
-      ))) {
-      throw new Error('consumer evidence: passing Codex role contract lacks matching receipt fingerprints');
-    }
-  }
-  return { role: normalizedRole, resources: normalizedResources };
 }
 
 function normalizeRequirementContract(contractEvidence, surface, capability, status, surfaceRecord) {
@@ -390,7 +325,7 @@ function normalizeRequirementContract(contractEvidence, surface, capability, sta
     if (status === 'PASS') throw new Error('consumer evidence: contract PASS requires observed contract evidence');
     return null;
   }
-  const allowed = new Set(['status', 'adapterRoute', 'reason', 'evidenceRef', 'role', 'resources']);
+  const allowed = new Set(['status', 'adapterRoute', 'reason', 'evidenceRef']);
   if (!contractEvidence || typeof contractEvidence !== 'object' || Array.isArray(contractEvidence)
     || Object.keys(contractEvidence).some((key) => !allowed.has(key))
     || !REQUIREMENT_STATUSES.has(contractEvidence.status)
@@ -400,22 +335,12 @@ function normalizeRequirementContract(contractEvidence, surface, capability, sta
       && (typeof contractEvidence.reason !== 'string' || contractEvidence.reason.length > 512))) {
     throw new Error('consumer evidence: requirement contract evidence is malformed or has a mismatched status');
   }
-  const expectedRoute = capability === 'installation-contract'
-    ? 'consumer-gate-installation'
-    : capability === 'package-loader'
-      ? `${surface === 'agent-plugin' ? 'agent' : 'cursor'}-plugin-package-contract`
-      : 'codex-role-materialization';
+  const expectedRoute = {
+    'installation-contract': 'consumer-gate-installation',
+    'package-loader': `${surface === 'agent-plugin' ? 'agent' : 'cursor'}-plugin-package-contract`,
+  }[capability];
   if (contractEvidence.adapterRoute !== expectedRoute) {
     throw new Error('consumer evidence: contract evidence adapter route does not match its capability');
-  }
-  if (capability === 'named-role-security-reviewer' || capability.startsWith('named-role-')) {
-    const proof = normalizeRoleContract(contractEvidence, capability, status, surfaceRecord);
-    return {
-      status,
-      adapterRoute: expectedRoute,
-      reason: boundedEvidenceValue(contractEvidence.reason || 'Codex role receipt evidence was observed'),
-      ...proof,
-    };
   }
   const expectedRef = `surfaceResults.${surface}.installationEvidence`;
   if (contractEvidence.evidenceRef !== expectedRef) {
@@ -430,48 +355,6 @@ function normalizeRequirementContract(contractEvidence, surface, capability, sta
     adapterRoute: expectedRoute,
     reason: boundedEvidenceValue(contractEvidence.reason || 'Installation contract evidence was observed'),
     evidenceRef: expectedRef,
-  };
-}
-
-function normalizeCodexNativeProof(proof, capability) {
-  const expectedRole = capability.slice('named-role-'.length);
-  const allowed = new Set(['executionOrigin', 'adapterRoute', 'roles', 'registryPreconditions', 'cliVersion']);
-  if (!proof || typeof proof !== 'object' || Array.isArray(proof)
-    || Object.keys(proof).some((key) => !allowed.has(key))
-    || proof.executionOrigin !== 'native' || proof.adapterRoute !== 'codex-named-role'
-    || !Array.isArray(proof.roles) || proof.roles.length !== 1) {
-    throw new Error('consumer evidence: Codex native role proof is missing or malformed');
-  }
-  const [role] = proof.roles;
-  if (!role || typeof role !== 'object' || Array.isArray(role)
-    || Object.keys(role).some((key) => !['id', 'agentTypeAccepted', 'threadId', 'childCompleted'].includes(key))
-    || role.id !== expectedRole || role.agentTypeAccepted !== true
-    || typeof role.threadId !== 'string' || role.threadId.trim().length === 0 || role.threadId.length > 200
-    || role.childCompleted !== true) {
-    throw new Error('consumer evidence: Codex native proof must cover the exact completed singleton role');
-  }
-  const preconditions = proof.registryPreconditions;
-  if (!preconditions || typeof preconditions !== 'object' || Array.isArray(preconditions)
-    || Object.keys(preconditions).sort().join(',') !== 'authReference,disposableCodexHome,projectTrust,userConfigIgnored'
-    || preconditions.disposableCodexHome !== true || preconditions.authReference !== 'symlink'
-    || preconditions.projectTrust !== 'trusted' || preconditions.userConfigIgnored !== false) {
-    throw new Error('consumer evidence: Codex native proof is missing registry preconditions');
-  }
-  if (proof.cliVersion !== undefined
-    && (typeof proof.cliVersion !== 'string' || proof.cliVersion.trim().length === 0 || proof.cliVersion.length > 200)) {
-    throw new Error('consumer evidence: Codex native proof CLI version is invalid');
-  }
-  return {
-    executionOrigin: 'native',
-    adapterRoute: 'codex-named-role',
-    roles: [{ id: expectedRole, agentTypeAccepted: true, threadId: role.threadId, childCompleted: true }],
-    registryPreconditions: {
-      disposableCodexHome: true,
-      authReference: 'symlink',
-      projectTrust: 'trusted',
-      userConfigIgnored: false,
-    },
-    ...(proof.cliVersion !== undefined ? { cliVersion: boundedEvidenceValue(proof.cliVersion) } : {}),
   };
 }
 
@@ -508,9 +391,10 @@ function pathIsAbsolute(value) {
 }
 
 function normalizeRequirementProof(proof, surface, capability) {
-  return capability === 'package-loader'
-    ? normalizeLoaderNativeProof(proof, surface)
-    : normalizeCodexNativeProof(proof, capability);
+  if (capability !== 'package-loader') {
+    throw new Error('consumer evidence: no native proof is supported for this capability');
+  }
+  return normalizeLoaderNativeProof(proof, surface);
 }
 
 function normalizeRequirementEvidence(raw, surface, surfaceRecord) {

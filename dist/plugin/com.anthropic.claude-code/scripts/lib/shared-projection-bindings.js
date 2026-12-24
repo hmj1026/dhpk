@@ -6,7 +6,6 @@ const path = require('node:path');
 const { normalizeConsumerEvidence } = require('./release-evidence');
 const { lstatOrNull } = require('./bounded-filesystem');
 const { LEGACY_JOURNAL_RECOVERY_RELEASE } = require('./projection-journal');
-const planBoundary = require('./plan-boundary-envelope');
 const { DIRECTORY_SHAPE, DIRECT_FILE_SHAPE, AGY_DIRECT_FILE_TRANSFORM_ID } = require('./project-agent-projection-plan');
 
 const DIRECT_SHAPE = 'direct';
@@ -1331,53 +1330,6 @@ function inspectLegacyHostJournals(projectRoot, installerHosts = INSTALLER_HOSTS
   return found;
 }
 
-/**
- * @param {string} projectRoot
- * @param {{ surface?: string, recoverCommand?: string, mode?: string, skillIds?: string[] }} [options]
- */
-function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', recoverCommand = 'dhpk-install --recover', mode, skillIds } = {}) {
-  const { inspectProjectProjectionBoundaries } = require('./project-agent-projection-publisher');
-  const projectArg = `--project-root ${planBoundary.shellWord(projectRoot)}`;
-  const versionBoundary = () => planBoundary.versionBoundaryRemediation({
-    surface,
-    projectRoot,
-    mode,
-    skillIds,
-    uninstallCommand: `dhpk-install ${surface} uninstall ${projectArg}`,
-  });
-  return inspectProjectProjectionBoundaries({ projectRoot }).map((finding) => {
-    const base = { message: `${finding.path}: ${finding.message}`, affectedPaths: [finding.path] };
-    const receiptVersion = finding.generatorVersion || finding.sourceVersion || null;
-    switch (finding.kind) {
-      case 'journal-held':
-        return planBoundary.blocker({ ...base, reasonCode: 'HELD_PROJECTION_JOURNAL', journalVersion: finding.schema,
-          remediation: planBoundary.transitionRecoverRemediation({ transitionVersion: finding.recoveryRelease, recoverCommand }) });
-      case 'journal-schema':
-        return planBoundary.blocker({ ...base, reasonCode: 'UNSUPPORTED_PROJECTION_TRANSACTION', journalVersion: finding.schema,
-          remediation: finding.recoveryRelease
-            ? planBoundary.transitionRecoverRemediation({ transitionVersion: finding.recoveryRelease, recoverCommand })
-            : planBoundary.manualRemediation(`Inspect ${finding.path}; no release recovers this schema.`) });
-      case 'receipt-fingerprint-missing':
-        return planBoundary.blocker({ ...base, reasonCode: 'MISSING_FINGERPRINT_ALGORITHM', receiptVersion, remediation: versionBoundary() });
-      case 'receipt-fingerprint-unsupported':
-        return planBoundary.blocker({ ...base, reasonCode: 'UNSUPPORTED_FINGERPRINT_ALGORITHM', receiptVersion, remediation: versionBoundary() });
-      case 'receipt-generator-superseded':
-        return planBoundary.blocker({ ...base, reasonCode: 'SUPERSEDED_GENERATOR_VERSION', receiptVersion, remediation: versionBoundary() });
-      case 'managed-content-missing':
-      case 'managed-content-changed':
-        return planBoundary.blocker({
-          ...base,
-          reasonCode: finding.code,
-          affectedPaths: Array.isArray(finding.paths) && finding.paths.length > 0 ? finding.paths : base.affectedPaths,
-          remediation: planBoundary.managedContentRemediation(finding.code),
-        });
-      default:
-        return planBoundary.blocker({ ...base, reasonCode: finding.kind === 'receipt-unreadable' ? 'INVALID_SHARED_PROJECTION_RECEIPT' : 'UNSAFE_SHARED_PROJECTION',
-          remediation: planBoundary.manualRemediation(`Inspect ${finding.path}; this release cannot read it.`) });
-    }
-  });
-}
-
 function ownedNativeBindingLinks({ projectRoot, host, destinationRoot }) {
   const { inspectHostBindingReceipt } = require('./project-agent-projection-publisher');
   const { receipt } = inspectHostBindingReceipt({ projectRoot });
@@ -1458,6 +1410,5 @@ module.exports = {
   NATIVE_SHARED_SKILL_HOSTS,
   syncHostSkillBindings,
   unbindHostSkills,
-  inspectSharedProjectionBlockers,
   ownedNativeBindingLinks,
 };
