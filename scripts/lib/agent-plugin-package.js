@@ -37,7 +37,6 @@ const { parseFrontmatter } = require('./agent-frontmatter');
 const AGENT_PLUGIN_VERSION = '1.0.0';
 const AGENT_PLUGIN_SCHEMA = `https://agent-plugins.org/schemas/${AGENT_PLUGIN_VERSION}/plugin.schema.json`;
 const MCP_SCHEMA = `https://agent-plugins.org/schemas/${AGENT_PLUGIN_VERSION}/mcp.schema.json`;
-const GENERATOR_VERSION = '1.1.0';
 
 const MANIFEST_FIELDS = new Set([
   '$schema', 'name', 'version', 'description', 'author', 'homepage',
@@ -480,13 +479,11 @@ module.exports = {
   MCP_SECRET_PATTERNS,
   AGENT_PLUGIN_SCHEMA,
   MCP_SCHEMA,
-  GENERATOR_VERSION,
   parseFrontmatter,
   normalizePortableFrontmatter,
   validatePortableManifest,
   validateMcpConfig,
   selectPortableSkills,
-  matrixEntries,
   validateAgentPluginPackage,
   fingerprintDir,
   stableStringify,

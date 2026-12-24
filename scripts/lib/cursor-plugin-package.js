@@ -34,7 +34,6 @@ const {
 const {
   TREE_FINGERPRINT_ALGORITHM,
   sha256Hex,
-  treeNodeFingerprint,
   treeNodeFingerprints,
   fingerprintPath,
   fingerprintPath: fingerprintDir,
@@ -638,14 +637,6 @@ function collectAdaptedCursorHooks(root, transformations, traversalBudget) {
   traversalBudget.accountBytes(output.content.byteLength, output.destination);
   files.push(output);
   return { adapted, files };
-}
-
-// Single-prefix form, kept because the golden digest test loads it by name.
-function cursorVirtualFingerprint(files, prefix) {
-  return treeNodeFingerprint(
-    files.map((file) => ({ path: file.destination, type: 'file', content: file.content })),
-    prefix,
-  );
 }
 
 // One node tree for all prefixes; Map prefix -> digest ('' when absent).
@@ -2262,8 +2253,6 @@ module.exports = {
   COMPONENT_EXTENSIONS,
   listComponentFiles,
   adaptNativeDocument,
-  rewriteCursorHarnessBody,
-  cursorDocumentDestinationName,
   cursorSkillProjection,
   compileCursorPackage,
   validateCursorPackage,

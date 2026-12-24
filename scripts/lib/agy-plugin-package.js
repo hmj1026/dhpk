@@ -569,7 +569,7 @@ function compileAgyPluginPackage({
       if (!checked.ok) throw new Error(`generated AGY package failed validation: ${checked.errors.join('; ')}`);
     },
   });
-  return { plan: planned.value, adapter, state, manifest, selected, files, destination, sourceRoot, parent };
+  return { plan: planned.value, adapter, state, manifest, selected, files, destination };
 }
 
 // The package receipt records the selected rule ids; an empty list means the
@@ -773,10 +773,7 @@ function validateAgyPluginPackage(packageRoot, { expectedVersion = null, invento
 }
 
 module.exports = {
-  SURFACE,
   PACKAGE_SCHEMA,
   compileAgyPluginPackage,
   validateAgyPluginPackage,
-  // Host Adapter contract name; validation is the verification of a package.
-  verifyAgyPluginPackage: validateAgyPluginPackage,
 };

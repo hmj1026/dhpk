@@ -32,7 +32,6 @@ const {
   fingerprintPath,
   resolveFingerprintAlgorithm,
   treeFingerprint,
-  treeNodeFingerprint,
 } = require('../scripts/lib/content-fingerprint');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -416,12 +415,7 @@ test('T1 golden: treeFingerprint records symlinks without dereferencing and fing
   });
 });
 
-test('T1 golden: cursorVirtualFingerprint locks all 6 Cursor prefixes and matches physical tree walks', () => {
-  const cursorVirtualFingerprint = loadPrivateFunction(
-    'scripts/lib/cursor-plugin-package.js',
-    'cursorVirtualFingerprint',
-    { treeNodeFingerprint },
-  );
+test('T1 golden: fingerprintPath locks all 6 Cursor prefixes on physical tree walks', () => {
   // Deliberately unsorted so path sorting and leaf normalization stay pinned.
   const files = [
     { destination: 'rules/core/01-rule.mdc', content: Buffer.from('---\nalwaysApply: true\n---\nRule body\n', 'utf8'), mode: 0o644 },
@@ -449,7 +443,6 @@ test('T1 golden: cursorVirtualFingerprint locks all 6 Cursor prefixes and matche
       fs.writeFileSync(target, file.content, { mode: file.mode });
     }
     for (const [prefix, digest] of Object.entries(expected)) {
-      assert.strictEqual(cursorVirtualFingerprint(files, prefix), digest, prefix);
       assert.strictEqual(fingerprintPath(path.join(disk, prefix)), digest, `disk parity ${prefix}`);
     }
   } finally {
