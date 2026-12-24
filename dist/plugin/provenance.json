@@ -416,7 +416,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "978ebd4695a699d68d7c3d0d246e91eaba6b8c91b2a47a996802c054528ad19b"
+      "sha256": "ffb05f3431f2f012c355f8d500b2152da1fbbbab959e06c7a11f3ae7692c2691"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -848,7 +848,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/harness-surfaces.js",
-      "sha256": "e574756c6e77e79ab6ade5e62b9fea374abe41c790acbe525c00f2070c4a58f7"
+      "sha256": "617a3aa7a80b1f1ac1beff3d4189795f316ee7e49a4c206facc7129dd174cd88"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-cli-probe.js",
