@@ -1,10 +1,12 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 // Status codex-native probe budget and timeout classification (#1613).
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const { setup, runLifecycle, installCodexSync } = require('./_lib/dhpk-install-update-fixtures');
@@ -235,7 +237,8 @@ for (const receipt of ['missing', 'installed', 'invalid']) {
     for (const all of [false, true]) {
       const args = all ? ['status', '--all'] : ['codex-native', 'status'];
       const report = runLifecycle(env, [...args, '--strict']);
-      assert.strictEqual(report.exitCode, all && receipt === 'invalid' ? 2 : 0);
+      // The retired project sync is drift, which --strict counts.
+        assert.strictEqual(report.exitCode, all && receipt !== 'missing' ? 1 : 0);
       const surface = report.surfaces['codex-native'];
       assert.strictEqual(surface.state, 'ABSENT');
       const notice = surface.diagnostics.find((d) => d.code === 'CODEX_CLI_LISTED_NO_DHPK');

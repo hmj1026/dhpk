@@ -243,9 +243,8 @@ if (process.env.DHPK_TEST_ARGV_LOG) {
   fs.appendFileSync(process.env.DHPK_TEST_ARGV_LOG, '${host} ' + args.join(' ') + '\\n');
 }
 
-if (process.env.DHPK_TEST_REQUIRE_MIGRATE === '${host}' && args.includes('--update') && !args.includes('--migrate')) {
-  process.stderr.write('[fixture] state=stale_receipt: explicit migration is required\\n');
-  process.stderr.write('[fixture] ACTION REQUIRED: bash install.sh --migrate --update --force\\n');
+if (process.env.DHPK_TEST_RETIRED_PRIOR === '${host}' && !args.includes('--uninstall')) {
+  process.stderr.write('[fixture] RETIRED_ROUTE: project sync is retired\\n');
   process.exit(2);
 }
 
@@ -315,15 +314,6 @@ if ('${host}' === 'cursor') {
   fs.mkdirSync(path.dirname(linkPath), { recursive: true });
   try { fs.unlinkSync(linkPath); } catch (_) {}
   fs.symlinkSync('../../.agents/skills/flow-guide', linkPath);
-} else {
-  // Simulate #1582 retirement of overlapping .codex/skills/flow-guide on update.
-  const oldLink = path.join(project, '.codex', 'skills', 'flow-guide');
-  if (!args.includes('--update')) {
-    fs.mkdirSync(oldLink, { recursive: true });
-    fs.writeFileSync(path.join(oldLink, 'SKILL.md'), '# legacy codex copy v' + version + '\\n');
-  } else if (fs.existsSync(oldLink)) {
-    fs.rmSync(oldLink, { recursive: true, force: true });
-  }
 }
 
 fs.mkdirSync(path.join(project, hostDir), { recursive: true });
@@ -334,6 +324,24 @@ fs.writeFileSync(receiptPath, JSON.stringify({
   managed_entries: { skills: {}, agents: { sample: { destination: 'agents/sample.md' } }, supporting_assets: { doc: { destination: 'doc.md' } } },
 }, null, 2) + '\\n');
 `;
+
+  // The head `status` of a retired surface: it reports an install it finds.
+  writeFile(path.join(repo, 'scripts', 'dhpk-install.js'), `'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const args = process.argv.slice(2);
+const surface = args[0];
+const project = args[args.indexOf('--project-root') + 1];
+// The head refuses an install, unless the test breaks that refusal.
+if (args[1] === 'install' && !process.env.DHPK_TEST_HEAD_ACCEPTS) {
+  console.log('RETIRED_ROUTE');
+  process.exit(2);
+}
+if (args[1] === 'install') process.exit(0);
+const hostDir = surface === 'cursor' ? '.cursor' : '.codex';
+const installed = fs.existsSync(path.join(project, hostDir, '.dhpk-installed.json'));
+console.log(JSON.stringify({ surfaces: { [surface]: { diagnostics: installed ? [{ code: 'RETIRED_ROUTE' }] : [] } } }));
+`, 0o755);
 
   writeFile(path.join(repo, 'scripts', 'hooks', '_lib', 'fixture-codex.js'), installerScript('codex'), 0o755);
   writeFile(path.join(repo, 'scripts', 'hooks', '_lib', 'fixture-cursor.js'), installerScript('cursor'), 0o755);
@@ -509,13 +517,15 @@ test('cross-version rehearsal resolves v(N-1), upgrades, reruns, rolls back, mig
 
   assert.strictEqual(report.stages.codexSync.status, 'PASS');
   assert.strictEqual(report.stages.codexSync.baseline.version, '1.1.0');
-  assert.strictEqual(report.stages.codexSync.upgrade.version, '1.2.0');
-  assert.strictEqual(report.stages.codexSync.rerun.version, '1.2.0');
+  assert.strictEqual(report.stages.codexSync.upgrade.version, '1.1.0');
+  assert.strictEqual(report.stages.codexSync.upgrade.reason, 'RETIRED_ROUTE');
+  assert.strictEqual(report.stages.codexSync.rerun.version, '1.1.0');
   assert.strictEqual(report.stages.codexSync.rollback.thirdPartyPreserved, true);
 
   assert.strictEqual(report.stages.cursorSync.status, 'PASS');
   assert.strictEqual(report.stages.cursorSync.baseline.version, '1.1.0');
-  assert.strictEqual(report.stages.cursorSync.upgrade.version, '1.2.0');
+  assert.strictEqual(report.stages.cursorSync.upgrade.version, '1.1.0');
+  assert.strictEqual(report.stages.cursorSync.upgrade.reason, 'RETIRED_ROUTE');
   assert.strictEqual(report.stages.cursorSync.rollback.thirdPartyPreserved, true);
 
   assert.strictEqual(report.stages.cursorLocalPlugins.status, 'PASS');
@@ -561,12 +571,15 @@ test('stubbed Host CLIs verify generated/ -> dist/ marketplace migration, live d
   };
   const probeRunner = (command, args, options) => {
     const script = path.basename(args[0] || '');
+    if (script === 'dhpk-install.js' && args[2] === 'status') {
+      projectSteps.push(`${args[1] === 'cursor' ? 'cursor' : 'codex'}:status`);
+    }
     if (script === 'check-duplicate-discovery.js') {
       const project = args[args.indexOf('--project-root') + 1];
       for (const host of ['codex', 'cursor']) {
         assert.strictEqual(JSON.parse(fs.readFileSync(
           path.join(project, `.${host}`, '.dhpk-installed.json'), 'utf8',
-        )).plugin_version, '1.1.0');
+        )).plugin_version, '1.0.0');
       }
       projectSteps.push('observe');
     } else if (command === 'bash' && Object.hasOwn(projectScripts, script) && !args.includes('--plan')) {
@@ -583,8 +596,8 @@ test('stubbed Host CLIs verify generated/ -> dist/ marketplace migration, live d
   });
   assert.strictEqual(report.verdict, 'PASS', JSON.stringify(report.diagnostics));
   assert.deepStrictEqual(projectSteps, [
-    'codex:baseline', 'cursor:baseline', 'codex:update', 'cursor:update',
-    'codex:update', 'cursor:update', 'observe', 'cursor:rollback', 'codex:rollback',
+    'codex:baseline', 'cursor:baseline', 'codex:status', 'cursor:status',
+    'codex:status', 'cursor:status', 'cursor:status', 'observe', 'cursor:rollback', 'codex:rollback',
   ]);
   assert.strictEqual(report.stages.claudeMarketplaceMigration.cliMigration.status, 'PASS');
   const calls = fs.readFileSync(callLog, 'utf8');
@@ -600,51 +613,43 @@ test('stubbed Host CLIs verify generated/ -> dist/ marketplace migration, live d
   assert.strictEqual(report.stages.liveFreshSession.hosts.agy.status, 'UNAVAILABLE');
 });
 
-function rehearseWithArgvLog(requireMigrate) {
+test('a head that accepts the retired install fails, also after a prior release that refuses it', () => {
+  const { rehearseReleaseUpgrade } = require(REHEARSAL_LIB);
+  for (const retiredPrior of [null, 'codex']) {
+    const { repo, stubs } = seedFixtureRepo({ versions: ['1.0.0'], headVersion: '1.1.0' });
+    const env = { ...process.env, PATH: minimalPathWithoutHosts(stubs), DHPK_TEST_HEAD_ACCEPTS: '1' };
+    if (retiredPrior) env.DHPK_TEST_RETIRED_PRIOR = retiredPrior;
+    const report = rehearseReleaseUpgrade({ repoRoot: repo, offline: true, env });
+    assert.strictEqual(report.verdict, 'FAIL', JSON.stringify(report.diagnostics));
+    assert.strictEqual(report.stages.codexSync.status, 'FAIL');
+    assert.match(report.stages.codexSync.error, /codex-sync head CLI did not refuse the install/);
+  }
+});
+
+function rehearseWithArgvLog(retiredPrior) {
   const { rehearseReleaseUpgrade } = require(REHEARSAL_LIB);
   const { repo, stubs } = seedFixtureRepo({ versions: ['1.0.0'], headVersion: '1.1.0' });
   const logFile = path.join(path.dirname(repo), 'installer-argv.log');
   const env = { ...process.env, PATH: minimalPathWithoutHosts(stubs), DHPK_TEST_ARGV_LOG: logFile };
-  if (requireMigrate) env.DHPK_TEST_REQUIRE_MIGRATE = requireMigrate;
+  if (retiredPrior) env.DHPK_TEST_RETIRED_PRIOR = retiredPrior;
   const report = rehearseReleaseUpgrade({ repoRoot: repo, offline: true, env });
   const lines = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean) : [];
   return { report, lines };
 }
 
-test('codex plain --update --force upgrade records migration_required false and never passes --migrate', () => {
-  const { report, lines } = rehearseWithArgvLog(null);
-  const upgrade = report.stages.codexSync.upgrade;
-  assert.strictEqual(upgrade.status, 'PASS');
-  assert.strictEqual(upgrade.migration_required, false);
-  assert.strictEqual(upgrade.firstExitCode, 0);
-  assert.ok(!lines.some((l) => l.startsWith('codex ') && l.includes('--migrate')), lines.join('\n'));
-  assert.strictEqual(lines.filter((l) => l === 'codex --update --force').length, 2, lines.join('\n'));
+test('the head never writes a retired project sync: it reports it and uninstalls it', () => {
+  const { lines } = rehearseWithArgvLog(null);
+  assert.deepStrictEqual(lines, ['codex --force', 'cursor --force', 'cursor --uninstall --force', 'codex --uninstall --force']);
 });
 
-test('codex stale-receipt ACTION REQUIRED --migrate failure retries with --migrate and records migration_required', () => {
-  const { report, lines } = rehearseWithArgvLog('codex');
-  const upgrade = report.stages.codexSync.upgrade;
-  assert.strictEqual(upgrade.status, 'PASS', JSON.stringify(upgrade));
-  assert.strictEqual(upgrade.migration_required, true);
-  assert.strictEqual(upgrade.firstExitCode, 2);
-  assert.ok(lines.includes('codex --migrate --update --force'), lines.join('\n'));
-  assert.ok(lines.indexOf('codex --update --force') < lines.indexOf('codex --migrate --update --force'));
-});
-
-test('cursor plain success never receives --migrate; ACTION REQUIRED failure retries with --migrate', () => {
-  const plain = rehearseWithArgvLog(null);
-  const plainUpgrade = plain.report.stages.cursorSync.upgrade;
-  assert.strictEqual(plainUpgrade.status, 'PASS');
-  assert.strictEqual(plainUpgrade.migration_required, false);
-  assert.strictEqual(plainUpgrade.firstExitCode, 0);
-  assert.ok(!plain.lines.some((l) => l.startsWith('cursor ') && l.includes('--migrate')), plain.lines.join('\n'));
-
-  const stale = rehearseWithArgvLog('cursor');
-  const staleUpgrade = stale.report.stages.cursorSync.upgrade;
-  assert.strictEqual(staleUpgrade.status, 'PASS', JSON.stringify(staleUpgrade));
-  assert.strictEqual(staleUpgrade.migration_required, true);
-  assert.strictEqual(staleUpgrade.firstExitCode, 2);
-  assert.ok(stale.lines.includes('cursor --migrate --update --force'), stale.lines.join('\n'));
+test('a prior release that already refuses the install leaves the phase NOT_RUN, not failed', () => {
+  for (const [host, stage] of [['codex', 'codexSync'], ['cursor', 'cursorSync']]) {
+    const { report } = rehearseWithArgvLog(host);
+    assert.strictEqual(report.verdict, 'PASS', JSON.stringify(report.diagnostics));
+    assert.strictEqual(report.stages[stage].status, 'NOT_RUN');
+    assert.strictEqual(report.stages[stage].reason, 'RETIRED_ROUTE');
+    assert.strictEqual(report.stages[stage].rollback, null);
+  }
 });
 
 test('offline mode keeps duplicate discovery live checks and fresh-session checks strictly NOT_RUN', () => {
@@ -770,6 +775,9 @@ test('release rehearsal uses shared host-cli-probe runner and integrates with re
   copyFromRoot(repo, 'scripts/release/extract-notes.sh');
   copyFromRoot(repo, 'scripts/release/release-rehearsal.js');
   copyFromRoot(repo, 'scripts/lib/release-rehearsal.js');
+  copyFromRoot(repo, 'scripts/lib/retired-install-routes.js');
+  copyFromRoot(repo, 'scripts/lib/plan-boundary-envelope.js');
+  copyFromRoot(repo, 'scripts/lib/project-sync-command.js');
   writeFile(path.join(repo, 'CHANGELOG.md'), '# Changelog\n\n## 1.1.0 — 2026-11-27 — fixture\n\n- note\n');
   writeFile(path.join(repo, 'scripts', 'release', 'verify-publication-bundle.js'), '// stub\n');
   writeFile(path.join(repo, 'scripts', 'ci', 'verify-release-parity.js'), '// stub\n');

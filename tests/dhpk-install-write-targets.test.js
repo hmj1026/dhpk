@@ -1,10 +1,11 @@
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
+const path = require('node:path');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
-const { setup, runLifecycle, runCli, installCodexSync, writeFile, syncRow } = require('./_lib/dhpk-install-update-fixtures');
+const { setup, runLifecycle, runCli, writeFile } = require('./_lib/dhpk-install-update-fixtures');
 
 test('a user receipt cannot select a project for update', () => {
   const env = setup('user-only');
@@ -17,21 +18,6 @@ test('a user receipt cannot select a project for update', () => {
     assert.ok(report.skipped.includes('codex-sync'));
     assert.deepStrictEqual(snapshotTree(env.project), before);
   }
-});
-
-test('update --all without --yes previews a stale project exactly like --dry-run', () => {
-  const env = setup('preview');
-  installCodexSync(env);
-  const file = path.join(env.project, '.codex', '.dhpk-installed.json');
-  const receipt = JSON.parse(fs.readFileSync(file, 'utf8'));
-  writeFile(file, JSON.stringify({ ...receipt, plugin_version: '0.0.1' }));
-  const before = snapshotTree(env.project);
-  const dry = runLifecycle(env, ['update', '--all', '--dry-run']);
-  assert.strictEqual(syncRow(dry).result, 'PLANNED');
-  const preview = runLifecycle(env, ['update', '--all']);
-  assert.strictEqual(preview.dryRun, dry.dryRun);
-  assert.deepStrictEqual(preview, dry);
-  assert.deepStrictEqual(snapshotTree(env.project), before);
 });
 
 const cursor = setup('cursor');

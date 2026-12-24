@@ -617,7 +617,7 @@
       "sourcePath": "skills/dhpk-setup/scripts/lib/plan.js",
       "destination": "skills/dhpk-setup/scripts/lib/plan.js",
       "kind": "entry",
-      "sha256": "4827398dc6ddd267ad8bd76165ab766d2348e53e27fda66a1b132a378a760182"
+      "sha256": "e47fa6b3f6262ac940077c310fd8ef3cfa10e81d636cdcae499cbc79f8f9dca8"
     },
     {
       "skillId": "dhpk-setup",
@@ -2553,7 +2553,7 @@
       "sourcePath": "skills/harness-setup/SKILL.md",
       "destination": "skills/harness-setup/SKILL.md",
       "kind": "entry",
-      "sha256": "d341f41ed30b3c5ec9dc40b4f5ce4c80c77b49b90277e8724ee0af638133d1de"
+      "sha256": "84b4678cdeb631126f45f482d6ab6228eb9003307d9249b4b23ec5975a6964ff"
     },
     {
       "skillId": "harness-setup",
@@ -2593,7 +2593,7 @@
       "sourcePath": "skills/harness-setup/references/codex-setup.md",
       "destination": "skills/harness-setup/references/codex-setup.md",
       "kind": "entry",
-      "sha256": "9f8eb1ae37df9a58bb5ff33961e861676c32ad254926c29c48fa2647d1b6edb8"
+      "sha256": "916764239d3a1a8342dc0be14d60402748117396dc3dfce77adfb8023ce352a9"
     },
     {
       "skillId": "harness-setup",
@@ -2609,7 +2609,7 @@
       "sourcePath": "skills/harness-setup/references/manual-procedure.md",
       "destination": "skills/harness-setup/references/manual-procedure.md",
       "kind": "entry",
-      "sha256": "5a29b099da3fd7c99e2b41cbd565d4a77a0a63a7f0b3305bdec580415fb2e2a1"
+      "sha256": "c8e710c1c7ce06c1c67bf3ab9b0e0c1d6a1b99b6251f9cf3d04d0dc7ce0b0480"
     },
     {
       "skillId": "harness-setup",
@@ -2625,7 +2625,7 @@
       "sourcePath": "skills/harness-setup/scripts/install-codex-project.sh",
       "destination": "skills/harness-setup/scripts/install-codex-project.sh",
       "kind": "entry",
-      "sha256": "4f7a8e800e944879ca0e46cc748a1b4d76876081145891cf2c87a126257a6316"
+      "sha256": "ff8294879e4d2d821455521f946cebb7866c3e135273456af907b2a47eddb36e"
     },
     {
       "skillId": "harness-setup",
@@ -2721,7 +2721,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex-cli.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex-cli.js",
       "kind": "packaging-resource",
-      "sha256": "46b7ca370fb399de2acd202d45e98472f5f33f38f7c40e6be89bce21853a8a72"
+      "sha256": "28767b7b0c24ab1a428f43e96d712e2cef870e53cd556c1de5ae5967b836a705"
     },
     {
       "skillId": "harness-setup",
@@ -2737,7 +2737,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex-reconciliation.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex-reconciliation.js",
       "kind": "packaging-resource",
-      "sha256": "4e53ed650bd573af234aed6a9989701011f3a2f263b6f1c4fb491b4b50b596a5"
+      "sha256": "ae1275387d8c7efc19a8c4bec8e6adac6bab7ab2af6a315b778e3f78db43113f"
     },
     {
       "skillId": "harness-setup",
@@ -2745,7 +2745,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
       "kind": "packaging-resource",
-      "sha256": "97eeabe8a43dab10875ccd5fc43326c72ddaa0f33a842ccef6fcffcac772046c"
+      "sha256": "c3479b91825fb1c5a128f7c4c3ba77efac15c9f2ce38b7a888a4f26aa21ebd63"
     },
     {
       "skillId": "harness-setup",
@@ -2761,7 +2761,7 @@
       "sourcePath": "scripts/lib/install-adapters/project-sync.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/project-sync.js",
       "kind": "packaging-resource",
-      "sha256": "6bd4ecc66974cda29a62254a9c507c1a07efeb0e9893fc7134c19565f0985b05"
+      "sha256": "1e566b0839c44a6455d86b13bfc856df19a07800555dc3eb2495f866b4c6266e"
     },
     {
       "skillId": "harness-setup",
@@ -2785,7 +2785,7 @@
       "sourcePath": "scripts/hooks/install-codex-skills.sh",
       "destination": "skills/harness-setup/scripts/lib/install-codex-skills.sh",
       "kind": "packaging-resource",
-      "sha256": "2857169361178a2aad1a8536f46c54ec742a724ea78f5691403cc8f19eab2b94"
+      "sha256": "976e75cd43d517b0ff0b19db1f83f206b443316f82e2e1359180f9978463a878"
     },
     {
       "skillId": "harness-setup",
@@ -2801,7 +2801,7 @@
       "sourcePath": "scripts/lib/plan-boundary-envelope.js",
       "destination": "skills/harness-setup/scripts/lib/plan-boundary-envelope.js",
       "kind": "packaging-resource",
-      "sha256": "68f32ad43c398c90531b1b6ee134256835efef15a0b05e441b41928f13e42d19"
+      "sha256": "8c22be57d3bd1c01452111fafe3319e1ae75cb6f5cadff42a4c7faa4d1527c15"
     },
     {
       "skillId": "harness-setup",
@@ -2866,6 +2866,14 @@
       "destination": "skills/harness-setup/scripts/lib/release-evidence.js",
       "kind": "packaging-resource",
       "sha256": "43c93a257f0a76243d89c1b00d9774109431ae136b4cf9ac5ac4fea1bc1c5086"
+    },
+    {
+      "skillId": "harness-setup",
+      "ownerId": "harness-setup",
+      "sourcePath": "scripts/lib/retired-install-routes.js",
+      "destination": "skills/harness-setup/scripts/lib/retired-install-routes.js",
+      "kind": "packaging-resource",
+      "sha256": "04b309e10cb57adb8d37d2d44d97c9f22c8a92b7c7d8cc60db44f04f78f98571"
     },
     {
       "skillId": "harness-setup",

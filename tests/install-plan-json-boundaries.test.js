@@ -1,5 +1,8 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 // `--plan --json` on fail-closed policy and version boundaries (ADR-0031,
 // ADR-0036; #1584). Every expected blocker reports a parseable envelope on
 // stdout -- verdict BLOCKED, a stable reasonCode, the detected receipt or
@@ -9,7 +12,6 @@
 // fingerprint_algorithm, the unfinished journals a 0.72/0.73 installer left,
 // and a receipt of a retired named profile.
 
-const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -22,7 +24,6 @@ const {
   versionBoundaryRemediation,
   staleReceiptCommand,
   staleReceiptBoundary,
-  codexNativeDuplicateRemediation,
 } = require('../scripts/lib/plan-boundary-envelope');
 const { projectSyncCommand, transitionUpgradeCommand, installerUpdateCommand, adoptCommand } = require('../scripts/lib/project-sync-command');
 const { inspectProjectSyncReceipts } = require('../scripts/lib/install-adapters/project-sync-receipts');
@@ -617,7 +618,6 @@ test('command builders reject missing or invalid mode or skillIds and hooks reje
     ['staleReceiptCommand', (extra) => staleReceiptCommand({ surface: 'cursor', projectRoot: '/tmp/p', ...extra })],
     ['staleReceiptBoundary', (extra) => staleReceiptBoundary({ surface: 'cursor', projectRoot: '/tmp/p', ...extra })],
     ['staleReceiptBoundary unsupported surface', (extra) => staleReceiptBoundary({ surface: null, projectRoot: '/tmp/p', ...extra })],
-    ['codexNativeDuplicateRemediation', (extra) => codexNativeDuplicateRemediation({ projectRoot: '/tmp/p', ...extra })],
     ['versionBoundaryRemediation', (extra) => versionBoundaryRemediation({ surface: 'codex-sync', projectRoot: '/tmp/p', uninstallCommand: 'dhpk-install codex-sync uninstall --project-root /tmp/p', ...extra })],
   ];
   for (const [label, call] of calls) {

@@ -1,8 +1,10 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
 const {
   setup, updateAll, runCli, parseJson, installCodexSync,
 } = require('./_lib/dhpk-install-update-fixtures');

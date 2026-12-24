@@ -158,7 +158,7 @@ test('harness adapter uses the canonical installer only at the exact checkout sk
       timeout: 10000,
     });
     assert.strictEqual(checkoutHelp.status, 0, `${checkoutHelp.stdout}\n${checkoutHelp.stderr}`);
-    assert.match(checkoutHelp.stdout, /--migrate/);
+    assert.match(checkoutHelp.stdout, /--recover/);
 
     fs.mkdirSync(lookalike, { recursive: true });
     for (const [source, relative] of [
@@ -201,7 +201,7 @@ test('--help invocation is a safe no-op (no .codex/ created, exit 0)', () => {
       timeout: 10000,
     });
     assert.strictEqual(res.status, 0, `expected exit 0: ${res.stderr}`);
-    assert.match(res.stdout, /--migrate/);
+    assert.match(res.stdout, /--recover/);
     assert.match(res.stdout, /--uninstall/);
     assert.ok(!fs.existsSync(path.join(scratch, '.codex')),
       'expected --help to provably no-op: no .codex/ directory created');

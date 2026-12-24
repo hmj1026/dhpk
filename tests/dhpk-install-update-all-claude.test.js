@@ -1,11 +1,13 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 // Issues #2242, #2403 and #2404: `dhpk-install update --all` on Claude plugin
 // installations. The other surfaces are in dhpk-install-update-all.test.js.
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
 const { textListing, writeJson } = require('./_lib/claude-status-fixtures');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const {
@@ -201,7 +203,7 @@ test('update --all leaves current surfaces and their receipts untouched', () => 
   for (const mode of ['--dry-run', '--yes']) {
     const report = updateAll(env, { mode });
     const results = Object.fromEntries(report.rows.map((row) => [row.surface, row.result]));
-    for (const surface of ['claude', 'codex-sync', 'cursor']) assert.strictEqual(results[surface], 'CURRENT', `${mode} ${surface}`);
+    assert.deepStrictEqual([results.claude, results['codex-sync'], results.cursor], ['CURRENT', 'RETIRED', 'RETIRED'], mode);
     assert.strictEqual(report.mutation.performed, false, mode);
   }
   assert.deepStrictEqual(receipts(), before);

@@ -14,6 +14,7 @@ const { hostCliProbeEvidence, runHostCliProbe } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
 const { createDuplicateDiscoveryReport } = require('./host-observation');
 const { loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
+const { retiredRoute } = require('./retired-install-routes');
 
 const SCHEMA = 'dhpk.release-rehearsal.v1';
 const SEMVER_TAG_RE = /^v(\d+)\.(\d+)\.(\d+)$/;
@@ -261,8 +262,65 @@ function needsExplicitMigration(run) {
   return output.includes('ACTION REQUIRED') && output.includes('--migrate');
 }
 
+const STATUS_CLI = path.join('scripts', 'dhpk-install.js');
+const STATUS_MAX_BUFFER_BYTES = 16 * 1024 * 1024;
+
+// What the head reports for a retired project sync (ADR-0045): read-only.
+function headStatus({ repoRoot, surface, projectDir, sandboxEnv, probeRunner }) {
+  // A named input: the inferred parameter type of invokeCli omits cwd.
+  const options = {
+    cwd: projectDir,
+    env: { ...sandboxEnv, DHPK_INSTALLER_ROOT: repoRoot },
+    probeRunner,
+    maxBuffer: STATUS_MAX_BUFFER_BYTES,
+  };
+  const args = [path.join(repoRoot, STATUS_CLI), surface, 'status', '--offline', '--json', '--project-root', projectDir];
+  const run = invokeCli(process.execPath, args, options);
+  let diagnostics = [];
+  try {
+    diagnostics = JSON.parse(String(run.stdout)).surfaces[surface].diagnostics;
+  } catch (_) { /* no report: no code is found */ }
+  return { run, codes: diagnostics.map((item) => item.code) };
+}
+
+// The head refuses the install of a retired surface in a clean project and
+// writes nothing there, also when the prior release left no install.
+function headRefusesInstall({ repoRoot, surface, projectDir, sandboxEnv, probeRunner }, state) {
+  if (state.status === 'FAIL') return;
+  const cleanDir = fs.mkdtempSync(path.join(path.dirname(projectDir), 'refusal-'));
+  fs.mkdirSync(path.join(cleanDir, '.git'));
+  // A named input: the inferred parameter type of invokeCli omits cwd.
+  const options = { cwd: cleanDir, env: { ...sandboxEnv, DHPK_INSTALLER_ROOT: repoRoot }, probeRunner };
+  const args = [path.join(repoRoot, STATUS_CLI), surface, 'install', '--yes', '--project-root', cleanDir];
+  const run = invokeCli(process.execPath, args, options);
+  const written = fs.readdirSync(cleanDir, { recursive: true }).join() !== '.git';
+  if (run.exitCode === 2 && `${run.stdout}${run.stderr}`.includes('RETIRED_ROUTE') && !written) return;
+  state.status = 'FAIL';
+  state.error = `${surface} head CLI did not refuse the install with RETIRED_ROUTE and no write (exit=${run.exitCode} timedOut=${run.timedOut} written=${written})`;
+}
+
+// The upgrade and rerun of a retired surface: the head reports the old install.
+function retiredStatusPhase(options, state, phase, readReceipt) {
+  if (state.status !== 'PASS') return false;
+  const { run, codes } = headStatus(options);
+  const receipt = readReceipt();
+  const ok = run.ok && codes.includes('RETIRED_ROUTE');
+  state[phase] = {
+    status: ok ? 'PASS' : 'FAIL',
+    version: receipt ? receipt.plugin_version : null,
+    ...(ok ? { reason: 'RETIRED_ROUTE' } : {}),
+    probe: compactProbe(run),
+  };
+  if (!ok) {
+    state.status = 'FAIL';
+    state.error = `${options.surface} ${phase}: head status did not report RETIRED_ROUTE (exit=${run.exitCode} timedOut=${run.timedOut})`;
+  }
+  return ok;
+}
+
 function runProjectSyncPhase({
   host,
+  surface,
   installerRelPath,
   receiptRelPath,
   thirdPartySkillDir,
@@ -297,9 +355,19 @@ function runProjectSyncPhase({
     rollback: null,
   };
 
+  const retired = retiredRoute(surface, 'update');
+  const statusOptions = { repoRoot, surface, projectDir, sandboxEnv, probeRunner };
+
   return {
     installBaseline() {
       const baselineRun = runInstaller(baselineRepo, ['--force']);
+      // A prior release that already retired the route leaves nothing to rehearse.
+      if (retired && `${baselineRun.stdout || ''}${baselineRun.stderr || ''}`.includes('RETIRED_ROUTE')) {
+        state.status = 'NOT_RUN';
+        state.reason = 'RETIRED_ROUTE';
+        state.baseline = { status: 'NOT_RUN', reason: 'RETIRED_ROUTE', version: null, probe: compactProbe(baselineRun) };
+        return false;
+      }
       const baselineReceipt = readReceipt();
       const ok = baselineRun.ok && baselineReceipt && baselineReceipt.plugin_version === priorVersion;
       state.baseline = {
@@ -314,6 +382,10 @@ function runProjectSyncPhase({
       return ok;
     },
     upgradeToHead() {
+      if (retired) {
+        headRefusesInstall(statusOptions, state);
+        return retiredStatusPhase(statusOptions, state, 'upgrade', readReceipt);
+      }
       if (state.status !== 'PASS') return false;
       const firstRun = runInstaller(repoRoot, ['--update', '--force']);
       const migrationRequired = needsExplicitMigration(firstRun);
@@ -336,6 +408,7 @@ function runProjectSyncPhase({
       return ok;
     },
     rerunHead() {
+      if (retired) return retiredStatusPhase(statusOptions, state, 'rerun', readReceipt);
       if (state.status !== 'PASS') return false;
       const rerunRun = runInstaller(repoRoot, ['--update', '--force']);
       const rerunReceipt = readReceipt();
@@ -388,6 +461,7 @@ function rehearseSharedProjection(options, observeUpgradedProject) {
   const codex = runProjectSyncPhase({
     ...options,
     host: 'codex',
+    surface: 'codex-sync',
     installerRelPath: path.join('scripts', 'hooks', 'install-codex-skills.sh'),
     receiptRelPath: path.join('.codex', '.dhpk-installed.json'),
     thirdPartySkillDir: path.join('.codex', 'skills', 'third-party-custom'),
@@ -395,6 +469,7 @@ function rehearseSharedProjection(options, observeUpgradedProject) {
   const cursor = runProjectSyncPhase({
     ...options,
     host: 'cursor',
+    surface: 'cursor',
     installerRelPath: path.join('scripts', 'hooks', 'install-cursor-harness.sh'),
     receiptRelPath: path.join('.cursor', '.dhpk-installed.json'),
     thirdPartySkillDir: path.join('.cursor', 'skills', 'third-party-cursor-custom'),
@@ -445,6 +520,24 @@ function validateCursorLocalLink(linkPath, expectedTargetDir, expectedVersion, v
   return { ok: true, version, probe: compactProbe(run) };
 }
 
+// Cache drift as the head sees it: from status when the plan is retired.
+function cursorDriftProbe({ repoRoot, projectDir, sandboxEnv, probeRunner }) {
+  if (retiredRoute('cursor', 'update')) {
+    const { run, codes } = headStatus({ repoRoot, surface: 'cursor', projectDir, sandboxEnv, probeRunner });
+    return { planProbe: run, planWarnings: codes.filter((code) => code === 'CACHE_DRIFT') };
+  }
+  const planProbe = invokeCli(
+    'bash',
+    [path.join(repoRoot, 'scripts', 'hooks', 'install-cursor-harness.sh'), '--update', '--plan', '--json', '--force'],
+    { cwd: projectDir, env: { ...sandboxEnv, DHPK_INSTALLER_ROOT: repoRoot }, probeRunner },
+  );
+  let planWarnings = [];
+  try {
+    planWarnings = (JSON.parse(planProbe.stdout || '{}').warnings || []).map((w) => w.code).filter(Boolean);
+  } catch (_) { /* a failed probe is reported by the caller */ }
+  return { planProbe, planWarnings };
+}
+
 function runCursorLocalPluginsLifecycle({
   baselineRepo,
   repoRoot,
@@ -487,15 +580,7 @@ function runCursorLocalPluginsLifecycle({
   replaceSymlinkAtomically(headPackages['cursor-plugin'], cursorLink);
   const headAgent = validateCursorLocalLink(agentLink, headPackages['agent-plugin'], targetVersion, repoRoot, 'agent-plugin', sandboxEnv, probeRunner);
   const headCursor = validateCursorLocalLink(cursorLink, headPackages['cursor-plugin'], targetVersion, repoRoot, 'cursor-plugin', sandboxEnv, probeRunner);
-  const planProbe = invokeCli(
-    'bash',
-    [path.join(repoRoot, 'scripts', 'hooks', 'install-cursor-harness.sh'), '--update', '--plan', '--json', '--force'],
-    { cwd: projectDir, env: { ...sandboxEnv, DHPK_INSTALLER_ROOT: repoRoot }, probeRunner },
-  );
-  let planWarnings = [];
-  try {
-    planWarnings = (JSON.parse(planProbe.stdout || '{}').warnings || []).map((w) => w.code).filter(Boolean);
-  } catch (_) { /* handled below */ }
+  const { planProbe, planWarnings } = cursorDriftProbe({ repoRoot, projectDir, sandboxEnv, probeRunner });
   if (!headAgent.ok || !headCursor.ok || !planProbe.ok) {
     return {
       status: 'FAIL',
@@ -1194,7 +1279,8 @@ function rehearseReleaseUpgrade({
       }
     }
 
-    const failed = requiredStages.some((stage) => stage.status !== 'PASS') || liveFreshSession.status === 'FAIL';
+    const failed = requiredStages.some((stage) => stage.status !== 'PASS'
+      && !(stage.status === 'NOT_RUN' && stage.reason === 'RETIRED_ROUTE')) || liveFreshSession.status === 'FAIL';
     return {
       schema: SCHEMA,
       verdict: failed ? 'FAIL' : 'PASS',

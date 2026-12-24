@@ -11,6 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { assert } = require('./tinytest');
+const { ungatedEnv } = require('./ungated-preload');
 
 const ROOT = path.join(__dirname, '..', '..');
 const HOOK = path.join(ROOT, 'scripts', 'hooks', 'install-codex-skills.sh');
@@ -48,12 +49,12 @@ const INSTALLER_CHILD_TIMEOUT_MS = 60_000;
 function runInstaller(project, args, pluginRoot = ROOT, envOverrides = {}) {
   return spawnSync('bash', [HOOK, ...args], {
     cwd: project,
-    env: {
+    env: ungatedEnv({
       ...process.env,
       PATH: `${CODEX_STUB_BIN}:${process.env.PATH || ''}`,
       DHPK_INSTALLER_ROOT: pluginRoot,
       ...envOverrides,
-    },
+    }),
     encoding: 'utf8',
     timeout: INSTALLER_CHILD_TIMEOUT_MS,
   });

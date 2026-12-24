@@ -32,8 +32,8 @@ Claude 用 `/dhpk:<name>`，Cursor 用同步的 skill，Codex 用 `$<name>`
 [`docs/skill-platform-migration.zh-TW.md`](./skill-platform-migration.zh-TW.md)、
 [`docs/distribution-surfaces.zh-TW.md`](./distribution-surfaces.zh-TW.md)、
 [`distribution-inventory.json`](../manifests/distribution-inventory.json)、
-[`scripts/install.sh`](../scripts/install.sh)、支援的
-[`install-codex-skills.sh`](../scripts/hooks/install-codex-skills.sh)，以及支援的
+[`scripts/install.sh`](../scripts/install.sh)、已退役（只保留解除安裝與復原）的
+[`install-codex-skills.sh`](../scripts/hooks/install-codex-skills.sh) 與
 [`install-cursor-harness.sh`](../scripts/hooks/install-cursor-harness.sh)。OpenSpec
 變更提案、specification 與 task 證據位於 `openspec/changes/`；validator 通過不等於
 版本控制交付完成。
@@ -56,8 +56,8 @@ dhpk 刻意提供多個不同支援等級的 surface：
 | Codex native plugin | 支援的原生途徑 | Codex 的首選，subagents 以 `$dhpk-setup` 安裝（[指令](#native-routes)）。 |
 | Cursor native plugin | 支援的原生途徑 | Cursor 的首選：複製 `dist/plugin/`（[指令](#native-routes)）。 |
 | AGY `agy plugin install` | 支援的原生途徑 | AGY 的首選（[指令](#native-routes)）。 |
-| `install-codex-skills.sh` | Supported | ADR-0045 將退役的舊 Codex project sync；runtime activation 與 native `dhpk@dhpk` plugin 互斥。 |
-| `install-cursor-harness.sh` | Supported | ADR-0045 將退役的舊 Cursor project-local sync（`.cursor/`）。 |
+| `install-codex-skills.sh` | Retired | 舊 Codex project sync 的解除安裝與復原（ADR-0045）。 |
+| `install-cursor-harness.sh` | Retired | 舊 Cursor project sync 的解除安裝與復原（ADR-0045）。 |
 | OpenAI Public Plugin Directory | Submission candidate（`NOT_PUBLISHED`） | 平台核准並發布後，才是 Codex 與 ChatGPT Work 的預定日常路徑；local/repository marketplace 只供開發與測試。 |
 | Antigravity / AGY sync | Adapter/package | Antigravity project skills 使用 `.agents/skills` mapping，rules/workflows 仍在 `.agent`；AGY 使用原生 plugin package 與 validator。 |
 
@@ -222,33 +222,13 @@ project scope 安裝必須加上 `--scope project`；在非 TTY 或 CI 環境請
 在 Claude Code 內也可使用 `/plugin update dhpk@dhpk`、`/plugin uninstall dhpk@dhpk`、
 `/plugin marketplace remove dhpk`。
 
-使用支援的 Codex projection 時，先更新 Claude，再從持久 checkout 重新整理
-project-local 檔案。已安裝的 Claude plugin 不含 `codex/`。請設定
-`DHPK_ROOT=/absolute/path/to/dhpk`，不要把 ephemeral marketplace cache path 寫進
-project command。
+Codex project sync 已退役（ADR-0045），plugin 更新後不再刷新。請改為更新
+native Codex plugin，並以 `dhpk-install codex-sync uninstall --project-root <dir>`
+移除舊的 sync。改名與合併紀錄見
+[`skill-platform-migration.md`](./skill-platform-migration.zh-TW.md)。
 
-```bash
-claude plugin update -y dhpk@dhpk
-DHPK_ROOT=/absolute/path/to/dhpk
-bash "$DHPK_ROOT/scripts/hooks/install-codex-skills.sh" --update
-```
-
-若 project 有舊版 Codex receipt 或未加 dhpk prefix 的 skill directory，先明確 migrate：
-
-```bash
-DHPK_ROOT=/absolute/path/to/dhpk
-bash "$DHPK_ROOT/scripts/hooks/install-codex-skills.sh" --migrate --update
-```
-
-`--migrate` 只接管 legacy source 完全相符且 receipt-owned、未修改的 destination。
-User-owned、已編輯、retargeted、格式錯誤或 ambiguous 的 entry 會保留並報告。
-`--force` 只略過 project-root heuristic，不會繞過 ownership、collision、symlink、
-containment 或 modified-file safety。`--uninstall` 只移除 receipt-owned 且未修改的 entry。
-完整 rename／merge／rollback 請看 [`skill-platform-migration.zh-TW.md`](./skill-platform-migration.zh-TW.md)。
-
-要移除兩個 surface，依相反順序執行：plugin root 還在時，先在每個 project 以
-`--uninstall` 移除 Codex projection，再執行 `claude plugin uninstall dhpk@dhpk`，最後
-視需要移除 marketplace。這也適用於 copy mode。
+要一併移除舊 sync 與 Claude plugin 時，先在每個專案解除安裝 Codex projection，
+再執行 `claude plugin uninstall dhpk@dhpk`。
 
 ### 安裝疑難排解
 
@@ -825,45 +805,16 @@ runner 介面均已退役。舊介面的處置與保留這些功能的固定版�
 
 ## 同步 Codex CLI 內容
 
-此 project sync 是 ADR-0045 將退役的舊途徑。新安裝請使用 [native 途徑](#native-routes)。
-
-同時使用 Claude Code 與 Codex CLI 的 project：
-
-已安裝的 Claude plugin 不含 `codex/`；請從 repository checkout 執行 installer。
-普通 terminal 請使用 [更新／移除](#更新移除) 中的 persistent-checkout 形式。
+Codex project sync 已退役（ADR-0045）。請使用 [native 途徑](#native-routes)。
+安裝、更新與 plan 會以 `RETIRED_ROUTE` 結束；既有的 sync 只保留以下指令：
 
 ```bash
-# From any project root and a persistent local dhpk checkout:
-DHPK_ROOT=/absolute/path/to/dhpk
-bash "$DHPK_ROOT/scripts/hooks/install-codex-skills.sh"
+dhpk-install codex-sync status --project-root <dir>
+dhpk-install codex-sync uninstall --project-root <dir>
+dhpk-install --recover --project-root <dir>
+bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --uninstall
+bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --recover
 ```
-
-必須明確設定 `DHPK_ROOT`；不要把 ephemeral marketplace-cache path 複製到 project command。
-
-此 script 是支援的 Codex distribution path，預設採 hybrid，另有整體實體化 fallback：
-
-- **`--copy`（portable supported fallback）**：將 `.codex/` managed entry 全部實體化。project 可能搬移、
-  archive 或離開 plugin source tree 時建議使用；copy 不依賴 plugin checkout 持續存在。
-- **Hybrid（預設，source-checkout dependent）**：skill 與 supporting asset 連回 plugin
-  source，但 agent TOML 一律為實體檔。linked entry 重新 sync 快且會跟隨 source checkout，
-  但 plugin root/cache 被搬移、
-  清理或刪除就會斷。Marketplace cache 只要仍存在就可用；`--update` 可採用新的 owned plugin
-  root。若 source lifetime 不保證，請使用 `--copy`。[Issue #88](https://github.com/hmj1026/dhpk/issues/88)
-  曾由 source lifetime 斷裂造成。
-
-兩種 mode 都會在 `.codex/.dhpk-installed.json` 記錄 version、source-fingerprint、per-entry
-mode 與 schema-v3 managed-entry provenance；skill entry 也包含 stable inventory id 與目前 public `dhpk-*` name。
-Plugin 更新後以 `--update` 重新執行。Unowned collision 會保留；`--migrate` 只重新命名
-receipt-owned、未修改的 legacy destination；edited、third-party、retargeted、malformed 或
-ambiguous path 仍會報告 conflict。`--uninstall` 只移除未修改且 receipt-owned 的 entry。
-Codex tree 是 canonical Claude package 的 curated subset，不是第二份完整 inventory。
-`codex/agents/` 有 20 個 direct role：4 個手動維護 generic role 與由 `scripts/gen-codex-agents.js` 從 canonical Claude agent
-產生的 16 個 role。雙 harness 模型請看 `codex/guidance.md` 與 `codex/README.md`。
-
-Generated role 可能依賴共用的 prompt-defense、trap-sheet、artifact-contract
-或 execution-policy。這些 support file 由 `manifests/distribution-inventory.json` 的
-`supporting_assets` section mapping，複製到 `.codex/dhpk/`，並用同一份 schema-v3 receipt 追蹤。
-Runtime projection validator 會拒絕 unreachable reference 或 Claude plugin-root path。
 
 ### Codex Plugin Marketplace
 
@@ -942,7 +893,8 @@ Root `package.json` 為 private、零 dependency，提供兩類指令。
 
 | 指令 | 用途 |
 |------|------|
-| `dhpk-install <claude\|cursor\|codex-sync\|agy-plugin> <plan\|status\|verify>` | 規劃、查詢或驗證安裝面 |
+| `dhpk-install <claude\|agy-plugin> <plan\|status\|verify>` | 規劃、查詢或驗證安裝面 |
+| `dhpk-install <cursor\|codex-sync> <status\|uninstall>` | 查詢或移除已退役的 project sync |
 | `dhpk harness ...` | Harness facade |
 | `dhpk distribution <surface> <generate\|preview\|validate\|verify>` | 分發套件操作 |
 

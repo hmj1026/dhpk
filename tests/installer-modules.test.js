@@ -1,10 +1,12 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 // scripts/lib/installer-modules.js names the JS Codex/Cursor installer and its
 // module closure, which a packaged harness-setup Skill ships as readable source
 // files (no generated bundle) so it runs without a scripts/lib/ tree beside it.
 
-const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -146,7 +148,7 @@ test('testPackagedModules_installAProjectFromAnEmptyDirectory', () => {
       fs.mkdirSync(path.dirname(path.join(alone, id)), { recursive: true });
       fs.copyFileSync(path.join(REPO_ROOT, id), path.join(alone, id));
     }
-    const env = installerEnv({ host: 'codex', pluginRoot: plugin, projectRoot: project, mode: 'copy', modeExplicit: true, baseEnv: { PATH: process.env.PATH } });
+    const env = installerEnv({ host: 'codex', pluginRoot: plugin, projectRoot: project, mode: 'copy', modeExplicit: true, baseEnv: { PATH: process.env.PATH, NODE_OPTIONS: process.env.NODE_OPTIONS } });
     const result = spawnSync(process.execPath, [path.join(alone, ENTRY)], { cwd: project, env, encoding: 'utf8', timeout: 60_000 });
     assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
     assert.ok(fs.existsSync(path.join(project, '.codex', '.dhpk-installed.json')));

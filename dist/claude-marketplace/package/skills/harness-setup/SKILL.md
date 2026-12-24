@@ -51,6 +51,10 @@ instruction-only Directory Plugin) or cannot execute, follow
    is explicit task input for asset or Codex installation; it is never inferred
    from a checkout, plugin cache, parent directory, or sibling Skill.
 
+The Codex project sync is retired (ADR-0045). Through the Codex adapter offer
+only `--uninstall` and `--recover`; send an install or update to the native steps
+of [Codex setup](references/codex-setup.md) and the `dhpk-setup` skill.
+
 The adapter references, executable wrappers, and procedure resources are
 Skill-local. `scripts/install-assets.sh` and
 `scripts/install-codex-project.sh` resolve their physical helpers from their

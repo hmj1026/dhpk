@@ -1,19 +1,20 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 // Issue #2242: `dhpk-install update --all` updates every installed surface,
 // skips absent ones, and keeps going after a surface failure. The cases for
-// Claude plugin installations are in dhpk-install-update-all-claude.test.js, for
-// Cursor in -cursor.test.js and for the shared projection in -shared.test.js.
+// Claude plugin installations are in dhpk-install-update-all-claude.test.js and
+// for Cursor in -cursor.test.js.
 
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
-const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const { installAgyPlugin } = require('../scripts/lib/agy-plugin-install');
 const {
-  ROOT, SOURCE_VERSION, setup, runLifecycle, updateAll, runCli, parseJson, installCodexSync, writeFile, syncRow,
+  ROOT, SOURCE_VERSION, setup, runLifecycle, updateAll, runCli, installCodexSync, writeFile, syncRow,
 } = require('./_lib/dhpk-install-update-fixtures');
 
 const COMMIT = 'c'.repeat(40);
@@ -49,68 +50,6 @@ function installAgy(env, version = SOURCE_VERSION) {
     mode: 'install',
   });
 }
-
-function snapshotFixture(env) {
-  return {
-    project: snapshotTree(env.project),
-    home: snapshotTree(env.home),
-    xdg: snapshotTree(env.xdgState),
-    onDemand: fs.existsSync(path.join(ROOT, 'dist', 'on-demand'))
-      ? snapshotTree(path.join(ROOT, 'dist', 'on-demand'))
-      : null,
-  };
-}
-
-function rowSurfaces(report) {
-  return (report.rows || []).map((row) => row.surface);
-}
-
-test('update --all --dry-run leaves fixtures unchanged and reports one row per installed surface', () => {
-  const env = setup('dry-run');
-  installCodexSync(env);
-  installAgy(env, '0.0.1');
-  const before = snapshotFixture(env);
-
-  const status = runLifecycle(env, ['status', '--all']);
-  const installed = Object.entries(status.surfaces)
-    .filter(([, surface]) => surface.installed)
-    .map(([name]) => name);
-
-  const result = runCli([
-    'update', '--all', '--dry-run', '--project-root', env.project, '--json',
-  ], env);
-  assert.notStrictEqual(result.status, 64, result.stderr);
-  const report = parseJson(result, 'dry-run');
-  const surfaces = rowSurfaces(report);
-
-  assert.deepStrictEqual(snapshotFixture(env), before);
-  assert.deepStrictEqual(surfaces, installed);
-  assert.ok(installed.includes('codex-sync'), JSON.stringify(status.surfaces));
-  assert.ok(installed.includes('agy-plugin'), JSON.stringify(status.surfaces));
-  for (const row of report.rows) {
-    assert.ok(Object.hasOwn(row, 'oldVersion'), JSON.stringify(row));
-    assert.ok(Object.hasOwn(row, 'newVersion'), JSON.stringify(row));
-    assert.ok(row.result, JSON.stringify(row));
-    assert.notStrictEqual(row.result, 'BLOCKED', JSON.stringify(row));
-    assert.ok(typeof row.action === 'string' && row.action.length > 0, JSON.stringify(row));
-  }
-  assert.ok(!surfaces.includes('cursor'), JSON.stringify(report.rows));
-  assert.ok(!surfaces.includes('claude'), JSON.stringify(report.rows));
-
-  const textResult = runCli([
-    'update', '--all', '--dry-run', '--project-root', env.project,
-  ], env);
-  assert.notStrictEqual(textResult.status, 64, textResult.stderr);
-  const lines = textResult.stdout.trim().split('\n');
-  assert.strictEqual(lines[0], 'surface\toldVersion\tnewVersion\tresult\tplannedAction');
-  assert.strictEqual(lines[report.rows.length + 1], 'Nothing was changed. To update, run with --yes and without --dry-run.');
-  for (const row of report.rows) {
-    const line = lines.find((item) => item.startsWith(`${row.surface}\t`));
-    assert.ok(line, `${row.surface}: missing text row`);
-    assert.strictEqual(line.split('\t')[4], row.action);
-  }
-  assert.deepStrictEqual(snapshotFixture(env), before);
-});
 
 test('update --all dry-run reports the source version as the planned target', () => {
   const env = setup('planned-version');
@@ -150,63 +89,6 @@ test('a recorded skill the Host surface cannot install does not block status or 
 
   const requested = runLifecycle(env, ['codex-sync', 'update', '--skill', 'deploy-list', '--dry-run']);
   assert.strictEqual(requested.exitCode, 2, JSON.stringify(requested.diagnostics));
-});
-
-test('update --all keeps an installable recorded overlay beside an uninstallable one', () => {
-  const env = setup('kept-overlay');
-  installCodexSync(env);
-  const file = path.join(env.project, '.codex', '.dhpk-installed.json');
-  const { selectedStableIds } = JSON.parse(fs.readFileSync(file, 'utf8'));
-  assert.ok(selectedStableIds.includes('merge-prep'));
-  editCodexReceipt(env, { selectedStableIds: [...selectedStableIds, 'deploy-list'], plugin_version: '0.0.1' });
-
-  assert.strictEqual(syncRow(updateAll(env, { mode: '--yes' })).result, 'UPDATED');
-  const after = JSON.parse(fs.readFileSync(file, 'utf8')).selectedStableIds;
-  assert.ok(after.includes('merge-prep'), JSON.stringify(after));
-  assert.ok(!after.includes('deploy-list'), JSON.stringify(after));
-});
-
-test('update --all dry-run plans a pending project-sync update that --yes then applies', () => {
-  const env = setup('pending-sync');
-  installCodexSync(env);
-  editCodexReceipt(env, { plugin_version: '0.0.1' });
-  const before = snapshotFixture(env);
-
-  const preview = updateAll(env);
-
-  assert.deepStrictEqual(snapshotFixture(env), before);
-  assert.strictEqual(preview.exitCode, 0, JSON.stringify(preview.rows));
-  const { reason, ...planned } = syncRow(preview);
-  assert.deepStrictEqual(planned, {
-    surface: 'codex-sync', oldVersion: '0.0.1', newVersion: SOURCE_VERSION,
-    result: 'PLANNED', reasonCode: null, action: `Update to ${SOURCE_VERSION}`,
-  });
-  assert.strictEqual(syncRow(updateAll(env, { mode: '--yes' })).result, 'UPDATED');
-});
-
-test('update --all dry-run reports an up-to-date surface as current', () => {
-  const env = setup('current-rows');
-  installCodexSync(env);
-  installAgy(env);
-
-  const report = updateAll(env);
-
-  assert.strictEqual(syncRow(report).result, 'CURRENT');
-  assert.strictEqual(syncRow(report).newVersion, SOURCE_VERSION);
-  assert.match(syncRow(report).action, /^No action \(already current\)$/);
-});
-
-test('update --all dry-run blocks a project-sync update that needs --migrate, as --yes does', () => {
-  const env = setup('needs-migrate');
-  installCodexSync(env);
-  editCodexReceipt(env, { selectionFingerprint: 'changed' });
-
-  const preview = updateAll(env);
-
-  assert.strictEqual(preview.exitCode, 2);
-  assert.strictEqual(syncRow(preview).result, 'BLOCKED');
-  assert.strictEqual(syncRow(preview).reasonCode, 'STALE_RECEIPT');
-  assert.strictEqual(syncRow(updateAll(env, { mode: '--yes' })).reasonCode, 'STALE_RECEIPT');
 });
 
 test('a single-surface update --dry-run predicts the outcome of the real update', () => {
@@ -255,48 +137,6 @@ test('update --all without dry-run keeps the existing four-column header', () =>
   ], env);
   assert.notStrictEqual(result.status, 64, result.stderr);
   assert.strictEqual(result.stdout.split('\n')[0], 'surface\toldVersion\tnewVersion\tresult');
-});
-
-test('update --all skips an absent surface and continues after a failing surface', () => {
-  const env = setup('continue');
-  installAgy(env);
-  writeFile(path.join(env.project, '.codex', '.dhpk-installed.json'), '{not-json\n');
-
-  const report = updateAll(env);
-  const bySurface = Object.fromEntries((report.rows || []).map((row) => [row.surface, row]));
-
-  assert.ok(!rowSurfaces(report).includes('cursor'), JSON.stringify(report.rows));
-  assert.ok(bySurface['codex-sync'], JSON.stringify(report.rows));
-  assert.strictEqual(bySurface['codex-sync'].reasonCode, 'STALE_RECEIPT');
-  assert.ok(bySurface['codex-sync'].remediation?.some((entry) => entry.command?.includes('--migrate')),
-    JSON.stringify(bySurface['codex-sync']));
-  assert.ok(['BLOCKED', 'FAILED'].includes(bySurface['codex-sync'].result), JSON.stringify(bySurface['codex-sync']));
-  assert.match(bySurface['codex-sync'].action, /^No action/);
-  assert.ok(bySurface['agy-plugin'], JSON.stringify(report.rows));
-  assert.notStrictEqual(bySurface['agy-plugin'].result, 'BLOCKED', JSON.stringify(bySurface['agy-plugin']));
-});
-
-test('update --all --yes updates a stale install when TMPDIR is inside the project, while --dry-run is blocked', () => {
-  const env = setup('tmpdir-in-project');
-  installCodexSync(env);
-  editCodexReceipt(env, { plugin_version: '0.0.1' });
-  const innerTmp = path.join(env.project, '.tmp');
-  fs.mkdirSync(innerTmp, { recursive: true });
-  const previousTmp = process.env.TMPDIR;
-  process.env.TMPDIR = innerTmp;
-  try {
-    const dry = updateAll(env);
-    assert.strictEqual(dry.exitCode, 2);
-    assert.deepStrictEqual([syncRow(dry).result, syncRow(dry).reasonCode], ['BLOCKED', 'DRY_RUN_COPY_FAILED']);
-
-    const real = updateAll(env, { mode: '--yes' });
-    assert.strictEqual(real.exitCode, 0, JSON.stringify(real.rows));
-    assert.strictEqual(syncRow(real).result, 'UPDATED', JSON.stringify(real.rows));
-    assert.strictEqual(syncRow(real).newVersion, SOURCE_VERSION);
-  } finally {
-    if (previousTmp === undefined) delete process.env.TMPDIR;
-    else process.env.TMPDIR = previousTmp;
-  }
 });
 
 test('package.json exposes setup:update', () => {

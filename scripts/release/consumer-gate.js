@@ -35,6 +35,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const { onDemandPackageDir, onDemandRelativeDir } = require('../lib/on-demand-packages');
+const { retiredRoute } = require('../lib/retired-install-routes');
 const { validatePortableCoreProvenance } = require('../build/check-package');
 const {
   VERDICTS,
@@ -1734,7 +1735,92 @@ function runCodexNamedRoleProbe(project, {
   }
 }
 
+// A retired project sync (ADR-0045) passes when its shell entry and
+// `dhpk-install` both refuse in a clean project and write nothing there.
+function runRetiredEntry(root, { hook, surface, env = {} }) {
+  const project = mkTempProject();
+  const entries = [
+    { label: `bash scripts/hooks/${hook} --force`, command: 'bash', args: [path.join(root, 'scripts', 'hooks', hook), '--force'] },
+    {
+      label: `node scripts/dhpk-install.js ${surface} install --yes`,
+      command: process.execPath,
+      args: [path.join(root, 'scripts', 'dhpk-install.js'), surface, 'install', '--yes', '--project-root', project],
+    },
+  ];
+  try {
+    const commands = [];
+    for (const { label, command, args } of entries) {
+      const res = spawnSync(command, args, {
+        cwd: project,
+        encoding: 'utf8',
+        env: { ...process.env, DHPK_INSTALLER_ROOT: root, ...env },
+      });
+      commands.push({ cmd: `${label} (in clean project)`, exitCode: res.status });
+      const output = `${res.stdout || ''}${res.stderr || ''}`;
+      const written = fs.readdirSync(project, { recursive: true }).join() !== '.git';
+      if (res.status === 2 && output.includes('RETIRED_ROUTE') && !written) continue;
+      const failure = `${label} did not refuse with RETIRED_ROUTE and no write (exit ${res.status}): ${redactEvidence(output.trim(), root)}`;
+      return { refused: false, commands, failure };
+    }
+    return { refused: true, commands, failure: null };
+  } finally {
+    fs.rmSync(project, { recursive: true, force: true });
+  }
+}
+
+function retiredInstallEvidence(hook) {
+  return {
+    installationEvidence: { status: 'PASS', reason: `${hook} refused the retired project sync with RETIRED_ROUTE and wrote no receipt` },
+    runtimeEvidence: { status: 'NOT_RUN', reason: 'A retired project sync has no client runtime to invoke' },
+    checkedClaims: ['retired-route-refusal'],
+  };
+}
+
+// A named-role check needs a project sync, which a retired route cannot make.
+function verifyRetiredCodexSync(root, roleChecks = []) {
+  const hook = 'install-codex-skills.sh';
+  const entry = runRetiredEntry(root, { hook, surface: 'codex-sync', env: { DHPK_CODEX_CONSUMER_EVIDENCE: '' } });
+  if (!entry.refused) return { verdict: VERDICTS.FAIL, commands: entry.commands, reasons: [entry.failure] };
+  const blocked = { status: 'BLOCKED', observedStatus: 'NOT_RUN', outcomeReason: 'RETIRED_ROUTE' };
+  return {
+    verdict: VERDICTS.PASS,
+    status: 'NOT_RUN',
+    commands: entry.commands,
+    reasons: [],
+    diagnostics: [retiredInstallEvidence(hook).installationEvidence.reason],
+    ...retiredInstallEvidence(hook),
+    targetedRequirementEvidence: Object.fromEntries(roleChecks.map((check) => [check.checkKey, { ...blocked }])),
+  };
+}
+
+function verifyRetiredCursorSync(root, commands) {
+  const hook = 'install-cursor-harness.sh';
+  const entry = runRetiredEntry(root, {
+    hook,
+    surface: 'cursor',
+    env: {
+      DHPK_HARNESS_KIND: 'cursor',
+      DHPK_SRC_REL: 'cursor',
+      DHPK_DEST_REL: '.cursor',
+      DHPK_SOURCE_KINDS: 'skills,agents,rules,commands',
+      DHPK_INSTALLER_NAME: 'install-cursor-harness',
+      DHPK_CURSOR_CONSUMER_EVIDENCE: '',
+    },
+  });
+  commands.push(...entry.commands);
+  if (!entry.refused) return { verdict: VERDICTS.FAIL, status: 'FAIL', commands, reasons: [entry.failure] };
+  const evidence = retiredInstallEvidence(hook);
+  return {
+    verdict: VERDICTS.PENDING,
+    status: 'NOT_RUN',
+    commands,
+    ...evidence,
+    reasons: [evidence.installationEvidence.reason],
+  };
+}
+
 function verifyCodexSync(root, version, options = {}) {
+  if (retiredRoute('codex-sync', 'install')) return verifyRetiredCodexSync(root, options.roleChecks);
   const commands = [];
   const project = mkTempProject();
   try {
@@ -2264,6 +2350,8 @@ function verifyCursorSync(root, version) {
       reasons: [`checked-in Cursor sync projection validation failed: ${redactEvidence((validation.stdout || validation.stderr || '').trim(), root)}`],
     };
   }
+
+  if (retiredRoute('cursor', 'install')) return verifyRetiredCursorSync(root, commands);
 
   const project = mkTempProject();
   try {

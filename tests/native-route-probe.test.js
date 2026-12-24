@@ -290,7 +290,7 @@ test('SIGTERM during a session removes the workspace and the login link', async 
   }
 });
 
-test('the login link is removed after a failed session',() => {
+test('the login link is removed after a failed session', () => {
   withSandbox('agy', [], (box) => {
     const result = probe(box, { env: { STUB_EXIT: '1' } });
     assert.strictEqual(result.status, 1);

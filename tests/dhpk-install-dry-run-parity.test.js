@@ -1,6 +1,8 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
@@ -243,12 +245,11 @@ if (registerParityMatrix('cursor', __filename)) {
     fs.symlinkSync(env.project, link);
     fs.symlinkSync(missing, dangling);
     const install = ['install'];
-    const reset = ['update', '--reset'];
     const cases = [file, path.join(file, 'below'), missing, dangling, link].map((project) => [project, install]);
     try {
       for (const surface of ['codex-sync', 'cursor']) {
         assert.strictEqual(runLifecycle(env, [surface, 'install', '--mode', 'copy', '--yes']).exitCode, 0);
-        for (const [project, action] of [...cases, [link, ['update']], [link, ['uninstall']], [link, reset]]) {
+        for (const [project, action] of [...cases, [link, ['update']], [link, ['uninstall']]]) {
           const at = { ...env, project };
           const label = `${surface} ${action.join(' ')} ${path.relative(env.root, project)}`;
           const dry = runLifecycle(at, [surface, ...action, '--yes', '--dry-run']);

@@ -1,8 +1,10 @@
 'use strict';
 
+const { test, assert, run } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, assert, run } = require('./_lib/tinytest');
 const { setup, runLifecycle } = require('./_lib/dhpk-install-update-fixtures');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const { loadLegacyFixture, restoreTree } = require('./_lib/legacy-journal-fixtures');

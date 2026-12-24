@@ -1,9 +1,11 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const { setup, runLifecycle, runCli, writeFile } = require('./_lib/dhpk-install-update-fixtures');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const lifecycle = require('../scripts/lib/dhpk-install-lifecycle');
@@ -60,19 +62,7 @@ function scenarioReport(env, surface, scenario) {
     fs.writeFileSync(receiptPath, `${JSON.stringify(receipt)}\n`);
     return runLifecycle(env, [surface, 'update', '--yes']);
   }
-  if (scenario !== 'failed reset') return runLifecycle(env, [surface, 'status', '--offline']);
-  let receiptRemoved = false;
-  const reset = runLifecycle(env, [surface, 'update', '--reset', '--yes'], {
-    installerHooks: {
-      afterStep(step) {
-        if (receiptRemoved && step === 1) throw new Error(`${surface} reinstall fails`);
-        receiptRemoved = receiptRemoved || !fs.existsSync(receiptPath);
-      },
-    },
-  });
-  assert.strictEqual(reset.exitCode, 2, `${surface} failed reset: ${JSON.stringify(reset.reasonCodes)}`);
-  assert.match(reset.rows[0].restoreCommand || '', new RegExp(`^dhpk-install ${surface} install --mode symlink --skill merge-prep --yes `));
-  return reset;
+  return runLifecycle(env, [surface, 'status', '--offline']);
 }
 
 function executePrintedCommand(source, command, label) {
@@ -93,7 +83,7 @@ test('printed project-sync commands parse and reach a handler for each receipt s
     const installed = runLifecycle(base, [surface, 'install', '--mode', 'symlink', '--skill', 'merge-prep', '--yes']);
     assert.strictEqual(installed.exitCode, 0, `${surface}: ${JSON.stringify(installed.reasonCodes)}`);
     for (const command of printedCommands(installed)) executePrintedCommand(base, command, surface);
-    for (const scenario of ['failed reset', 'healthy', 'stale receipt', 'missing ledger', 'receipt without fingerprint_algorithm']) {
+    for (const scenario of ['healthy', 'stale receipt', 'missing ledger', 'receipt without fingerprint_algorithm']) {
       const env = cloneProject(base);
       for (const command of printedCommands(scenarioReport(env, surface, scenario))) {
         executePrintedCommand(env, command, `${surface} ${scenario}`);

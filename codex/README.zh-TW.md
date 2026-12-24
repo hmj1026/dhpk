@@ -13,66 +13,26 @@ agent 轉成 Codex CLI 格式，讓同時使用 Claude Code 與 Codex CLI 的專
 package 的 repo-relative symlink；這個 projection 沒有實體 skill copy。Codex
 Public Plugin 由 checkout 外的 `dist/plugin/` 建置。
 
-## 同步到專案
+## Project sync（已退役）
 
-在專案根目錄執行：
-
-已安裝的 Claude plugin 不含 `codex/`。請從持久 checkout 呼叫 installer：先設
-`DHPK_ROOT=/absolute/path/to/dhpk`，再執行
-`bash "$DHPK_ROOT/scripts/hooks/install-codex-skills.sh"`；不要依賴暫時性的
-marketplace cache path。
+同步到 `.codex/` 的 project sync 已退役（ADR-0045）。請用 native 途徑安裝與更新
+dhpk：
 
 ```bash
-DHPK_ROOT=/absolute/path/to/dhpk
-bash "$DHPK_ROOT/scripts/hooks/install-codex-skills.sh"
+codex plugin marketplace add hmj1026/dhpk
+codex plugin add dhpk@dhpk
 ```
 
-預設採 **hybrid projection**：skill 與 receipt-managed supporting asset 會
-symlink 回 source，但 `<project>/.codex/agents/*.toml` 一律建立為實體檔，讓
-Codex 能載入 configuration layer。Plugin 更新後執行 `--update`；既有
-receipt-owned agent link 會轉成實體檔，不會重做 skill link。Receipt 是
-ownership boundary：只有記錄在
-`.dhpk-installed.json` 且 destination 仍吻合 marker 的項目能被取代或移除。
+接著開啟新的 Codex session 並執行 skill `$dhpk-setup`。project sync 的安裝、更新
+與 plan 會以 `RETIRED_ROUTE` 結束。既有的 sync 只保留以下指令：
 
-### Flags
-
-| Flag | 效果 |
-|---|---|
-| `--copy` | 將整個 projection 改為實體檔；預設 hybrid mode 的 agent TOML 已是實體檔。 |
-| `--update` | 即使 receipt 版本相同仍重新對齊；plugin 更新後使用。 |
-| `--migrate` | 升級 legacy receipt；只接管完全吻合且未變更的 destination。 |
-| `--uninstall` | 移除未變更且 receipt-owned 的項目；保留 edited/orphan/unrelated asset。 |
-| `--force` | 只略過 project-root heuristic；不會繞過 ownership 或安全檢查。 |
-| `--help` | 印出 inline 摘要。 |
-
-### Idempotency 與 migration
-
-Script 寫入 schema-v3 `<project>/.codex/.dhpk-installed.json`，記錄 plugin 版本、
-source fingerprint、mode，以及 skill、agent、supporting asset 的 managed-entry
-inventory。Skill entry 保留 stable inventory id、目前 public name、destination、
-fingerprint、source 與 mode。
-
-在 `--update` 或 `--migrate` 時，receipt-owned 且未變更的 legacy skill destination
-會重新命名為 public `dhpk-*`；已編輯、unowned、third-party、retargeted、malformed
-或 ambiguous path 一律保留並回報 conflict。每次 mutating run 都會輸出 created、
-updated、migrated、preserved、collision、pruned 與 orphaned 數量，不暴露絕對私人
-路徑。缺少 `managed_entries` 的 legacy receipt 遇到同名 collision 時會 fail closed，
-直到明確使用 `--migrate`。
-
-### `config.toml.example`
-
-Script 會將 `config.toml.example` 複製到既有 `.codex/config.toml` 旁邊（不會覆蓋）。
-此範例反映可運作的 Codex 設定，專案專屬值已去識別化為 placeholder
-（`<PROJECT_PATH>`、`<PHP_CONTAINER>`、`<MYSQL_CONTAINER>`）；使用前請先自行替換。
-
-## Plugin 更新後
-
-1. `claude plugin update dhpk@dhpk`
-2. 在每個 Codex 專案執行：
-   `bash "$DHPK_ROOT/scripts/hooks/install-codex-skills.sh" --update`
-
-若從整併前版本升級，第一次改用 `--migrate --update`。完整名稱對照與 rollback 見
-[`../docs/skill-platform-migration.zh-TW.md`](../docs/skill-platform-migration.zh-TW.md)。
+```bash
+dhpk-install codex-sync status --project-root <dir>
+dhpk-install codex-sync uninstall --project-root <dir>
+dhpk-install --recover --project-root <dir>
+bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --uninstall
+bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --recover
+```
 
 ## 呼叫 skill
 

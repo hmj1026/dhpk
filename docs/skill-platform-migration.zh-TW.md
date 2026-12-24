@@ -344,30 +344,20 @@ TTY 的環境（例如 CI）執行更新時，請加上 `-y`／`--yes`。
 
 ## 升級專案本地 Codex projection
 
-更新 Claude plugin 後，在專案根目錄執行（依
+project sync 已退役（ADR-0045）：project-local Codex projection 不再升級、遷移或重新安裝。
+請移除後改用 [native 途徑](platform-installation.md#native-codex)。在專案根目錄執行（依
 [ADR-0038](adr/0038-resolve-runtime-resources-from-the-owning-package.md) 以
 `DHPK_INSTALLER_ROOT=/path/to/dhpk` 明確指定資料來源；`CLAUDE_PLUGIN_ROOT` 絕不
 用於選擇 Codex/Cursor 安裝資料）：
 
 ```bash
-DHPK_INSTALLER_ROOT=/path/to/dhpk bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --update --plan --json
-bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --migrate --update
-# 或透過統一生命週期 CLI：
-dhpk-install codex-sync update --project-root "$PWD"
+dhpk-install codex-sync status --project-root "$PWD"
+dhpk-install codex-sync uninstall --project-root "$PWD"
 ```
 
 依 [ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md)，Codex 直接由
-`.agents/skills/` 探索專案技能，`--update` 會在驗證 Skill Identity 存在於
-`.agents/skills/` 後，自動退役未修改且由 receipt 擁有的 `.codex/skills/<name>` 連結或
-副本（若 source checkout 的 `.agents/skills` 需要執行 `npm run sync:local-skills`，則回報
-`COMPATIBILITY_PROJECTION_STALE`）。
-
-Schema-v3 receipt 會記錄每個 managed skill、agent 與 supporting asset 的 stable id、
-public name、destination、source、mode 與 fingerprint。`--plan --json` 會輸出結構化
-修復建議（`READY` exit `0`、`CHANGES_PENDING` exit `1`、`BLOCKED` exit `2`，含
-`reasonCode`、`receiptVersion`、`journalVersion`、`affectedPaths` 及 `0.69.x`／
-`0.74.x` 等過渡版本指引）。Migration 只接管內容未變更且完全吻合的 legacy destination；
-使用者自有、已編輯、重新指向、格式錯誤、無法判定或 collision 的內容一律保留並回報。
+`.agents/skills/` 探索專案技能，解除安裝後請檢查該目錄。被拒絕的寫入會印出
+`RETIRED_ROUTE` 拒絕訊息；`--plan --json` 則印出 blocked plan envelope。
 
 針對 Claude 專案資產（`.claude/dhpk`），`scripts/setup/install-assets.sh` 維護獨立的
 Asset Receipt（`.claude/dhpk/.dhpk-asset-receipt.json`，`dhpk.asset-receipt.v1`）並支援
@@ -380,12 +370,8 @@ Asset Receipt（`.claude/dhpk/.dhpk-asset-receipt.json`，`dhpk.asset-receipt.v1
 
 | Flag | 契約 |
 |---|---|
-| `--copy` | Materialize 實體檔；適合 plugin root 可能消失的可攜情境。 |
-| `--update` | 依目前 plugin root 對齊 receipt-owned entry，並退役未修改的 `.codex/skills/<name>` 重複項目。 |
-| `--migrate` | 接管完全吻合且未變更的 legacy destination，重新命名為目前 public name。 |
-| `--plan --json` | 唯讀對齊計畫，回傳結構化 `READY`／`CHANGES_PENDING`／`BLOCKED` 修復建議。 |
 | `--uninstall` | 只移除未變更且 receipt-owned 的 entry；保留已編輯、orphan 與無關檔案。 |
-| `--force` | 只略過 project-root heuristic；永遠不繞過 ownership 或 filesystem safety。 |
+| `--recover` | 撤銷中斷的 installer transaction。 |
 
 不要刪除整個 `.codex/`，其中可能有專案自有的 agent、skill、MCP 設定與 hook。
 
@@ -424,10 +410,8 @@ capability identity 只存在 ledger，不屬於 active publication。
 
 ## Rollback
 
-遷移前先 commit 或 snapshot `.codex/` 與 receipt。若 migration 回報 collision，請勿
-強制刪除；還原 snapshot 或處理特定的 user-owned destination，再重跑
-`--migrate --update`。若要停止 dhpk 專案同步，執行 `--uninstall`；它會保留已修改與
-無關的 entry。
+解除安裝前先 commit 或 snapshot `.codex/` 與 receipt。若要停止 dhpk 專案同步，執行
+`--uninstall`；它會保留已修改與無關的 entry。請勿強制刪除它保留的內容。
 
 若遷移後 Codex capability regression，請 pin 仍帶有 MCP grant 的最後相容 `0.51.0`
 release。不要在目前 release 重新引入 hidden MCP fallback，也不要重建已退休 identity。

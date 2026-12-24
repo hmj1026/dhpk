@@ -11,7 +11,7 @@ const { snapshotTree } = require('./install-codex-skills-fixtures');
 const { JOURNAL, markHolderDead } = require('./adapter-journal-sweep');
 const { SimulatedCrash } = require('../../scripts/lib/projection-journal');
 
-const actions = ['uninstall', 'install', 'update', 'update --migrate', 'update --reset'];
+const actions = ['uninstall', 'install', 'update', 'update --migrate'];
 const ledger = '.agents/.dhpk-installed.json';
 const skill = '.agents/skills/change-verdict/SKILL.md';
 const remove = (file) => fs.rmSync(file, { recursive: true });
@@ -197,7 +197,7 @@ function registerRefusalTests(surface) {
       const count = snapshotTree(dir).split('\n').filter((line) => /^(file|link):/.test(line) && !line.includes('/.dhpk-backups/')).length;
       const notices = row.diagnostics.filter(({ code }) => code === 'LEFTOVER_ENTRIES');
       assert.strictEqual(notices.length, 1);
-      assert.strictEqual(notices[0].message, `${host} holds ${count} files or links that no dhpk install manages`);
+      assert.ok(notices[0].message.startsWith(`${host} holds ${count} files or links that no dhpk install manages;`), notices[0].message);
     });
   }
   test(`${surface} uninstall refuses a linked host without a receipt`, () => {
@@ -226,7 +226,7 @@ function registerRefusalTests(surface) {
       try {
         const row = assertAbsent(env, surface);
         const notice = row.diagnostics.find(({ code }) => code === 'LEFTOVER_ENTRIES');
-        assert.strictEqual(notice.message, `${host} holds 1 files or links that no dhpk install manages`);
+        assert.ok(notice.message.startsWith(`${host} holds 1 files or links that no dhpk install manages;`), notice.message);
       } finally {
         fs.chmodSync(hidden, 0o700);
       }
@@ -260,7 +260,7 @@ function registerRefusalTests(surface) {
         const notices = row.diagnostics.filter(({ code }) => code === 'LEFTOVER_ENTRIES');
         assert.strictEqual(notices.length, 1);
         assert.strictEqual(notices[0].severity, 'notice');
-        assert.strictEqual(notices[0].message, `${host} holds 1 files or links that no dhpk install manages`);
+        assert.ok(notices[0].message.startsWith(`${host} holds 1 files or links that no dhpk install manages;`), notices[0].message);
         const update = updateAll(env);
         assert.strictEqual(update.exitCode, 0);
         assert.ok(!update.rows.some((item) => item.surface === surface));
@@ -304,7 +304,7 @@ function registerRefusalTests(surface) {
     assert.ok(result.remediation?.length);
     assert.strictEqual(snapshotTree(env.project), before);
   });
-  test(`${surface} ledger recovery retains overlay`, () => {
+  test(`${surface} ledger refusal retains overlay`, () => {
     const env = setup('overlay');
     const install = runLifecycle(env, [surface, 'install', '--mode', 'copy', '--skill', 'merge-prep', '--yes']);
     assert.strictEqual(install.exitCode, 0);
@@ -312,10 +312,6 @@ function registerRefusalTests(surface) {
     const update = runLifecycle(env, [surface, 'update', '--migrate', '--mode', 'symlink', '--skill', 'code-simplify', '--yes']);
     assert.strictEqual(update.reasonCodes[0], 'SHARED_LEDGER_MISSING');
     assert.match(update.remediation[0].command, /--mode symlink --skill code-simplify --skill merge-prep /);
-    const result = runLifecycle(env, [surface, 'update', '--reset', '--yes']);
-    assert.strictEqual(result.reasonCodes[0], 'SHARED_LEDGER_MISSING');
-    assert.ok(result.remediation[0].command.includes('--skill merge-prep'));
-    recover(env, result.remediation[0]);
   });
   for (const state of Object.keys(states)) {
     for (const action of actions) {
@@ -394,7 +390,7 @@ function registerUnownedTests(surface) {
   };
   // A run that fails after it skipped files keeps its own reason.
   if (process.getuid?.() !== 0) {
-    for (const action of ['install', 'update', 'update --reset']) {
+    for (const action of ['install', 'update']) {
       test(`${surface} write failure after unowned files keeps its reason: ${action}`, () => {
         const env = unowned();
         const [name, ...flags] = action.split(' ');
@@ -410,24 +406,10 @@ function registerUnownedTests(surface) {
         assert.strictEqual(report.exitCode, 2, action);
         assert.deepStrictEqual(report.reasonCodes, ['EACCES'], action);
         assert.ok(report.remediation.length && report.remediation.every((entry) => !entry.command), action);
-        if (action !== 'update --reset') return;
-        assert.strictEqual(report.rows[0].reasonCode, 'EACCES');
-        assert.strictEqual(report.rows[0].reason, 'EACCES');
-        assert.strictEqual(report.rows[0].restoreCommand, `dhpk-install ${surface} install --yes --project-root ${env.project}`);
-        assert.strictEqual(report.mutation.performed, false);
       });
     }
   }
-  for (const mode of ['--dry-run', '--yes']) {
-    test(`${surface} unowned files block the update --all ${mode} row with the plan command`, () => {
-      const env = unowned();
-      const row = updateAll(env, { mode }).rows.find((item) => item.surface === surface);
-      assert.strictEqual(row.result, 'BLOCKED');
-      assert.strictEqual(row.reasonCode, 'UNOWNED_COLLISION');
-      assert.strictEqual(row.remediation?.[0]?.command, `dhpk-install ${surface} plan --project-root ${env.project}`);
-    });
-  }
-  for (const action of ['install', 'install --dry-run', 'update', 'update --migrate', 'update --reset', 'update --reset --dry-run']) {
+  for (const action of ['install', 'install --dry-run', 'update', 'update --migrate']) {
     test(`${surface} unowned files refuse ${action}`, () => {
       const env = unowned();
       const [name, ...flags] = action.split(' ');

@@ -1,5 +1,8 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 // The `.claude/skills` directory symlink to `.agents/skills`: Claude duplicate
 // remediation converts it to per-skill links, and `status`, `codex-sync` and
 // the installer entry report it.
@@ -7,7 +10,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const {
   REPO, CLI, REMEDIATION, writeJson, writeSkill, pluginFixture, status, duplicateDiagnostics, syncedWhileInactive,
 } = require('./_lib/claude-plugin-fixture');

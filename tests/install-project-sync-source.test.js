@@ -1,10 +1,12 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -87,7 +89,7 @@ for (const [surface, directory, hook] of [
       assert.strictEqual(JSON.parse(finalPlan.stdout).verdict, 'READY');
       const status = spawnSync('bash', [path.join(ROOT, 'bin', 'dhpk'), 'install', surface, 'status', '--scope', 'project', '--project-root', project, '--source', source, '--offline', '--json'], { cwd: project, env, encoding: 'utf8' });
       assert.strictEqual(status.status, 0, status.stdout || status.stderr);
-      assert.strictEqual(JSON.parse(status.stdout).surfaces[surface].state, 'CURRENT');
+      assert.strictEqual(JSON.parse(status.stdout).surfaces[surface].state, 'STALE');
     } finally { fs.rmSync(temp, { recursive: true, force: true }); }
   });
 }

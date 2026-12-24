@@ -38,7 +38,7 @@ function formatResult(request, result) {
     process.stdout.write(formatStatusReport(result));
     return;
   }
-  if (request.action === 'update' && request.reset) {
+  if (request.action === 'update' && request.reset && result.rows) {
     const paths = result.preview ? (result.wouldRemove || []) : (result.removed || []);
     for (const cachePath of paths) process.stdout.write(`${cachePath}\n`);
     for (const row of result.rows || []) {
@@ -69,6 +69,7 @@ function formatResult(request, result) {
       if (request.dryRun) columns.push(row.action || 'No action');
       process.stdout.write(`${columns.join('\t')}\n`);
     }
+    for (const row of rows.filter((item) => item.result === 'RETIRED')) printRemediation(row);
     if (request.dryRun && rows.some((row) => row.result === 'PLANNED')) {
       process.stdout.write('Nothing was changed. To update, run with --yes and without --dry-run.\n');
     }

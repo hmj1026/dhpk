@@ -1,12 +1,14 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 // Behavioral tests for top-level `dhpk-install verify` (structural phase, #1861).
 
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const {
@@ -96,8 +98,8 @@ test('testConsumerVerify_StaleProjectReceipt_ListsUpgradeRequiredAndExitsNonZero
   assert.strictEqual(report.structural.pass, false);
   assert.strictEqual(report.structural.verdict, 'DRIFT');
   assert.ok(
-    report.classified.upgradeRequired.some((item) => item.surface === 'cursor' && item.code === 'SURFACE_STALE'),
-    `expected cursor SURFACE_STALE in upgradeRequired: ${JSON.stringify(report.classified.upgradeRequired)}`,
+    report.classified.upgradeRequired.some((item) => item.surface === 'cursor' && item.code === 'RETIRED_ROUTE'),
+    `expected cursor RETIRED_ROUTE in upgradeRequired: ${JSON.stringify(report.classified.upgradeRequired)}`,
   );
 });
 
@@ -379,20 +381,22 @@ test('testUpgradePlan_StaleCursorReceipt_EmitsMigrationAndBecomesReady', () => {
   const { upgradePlan } = parseJson(result, 'stale cursor upgrade plan');
   assert.strictEqual(upgradePlan.verdict, 'CHANGES_PENDING');
   assert.deepStrictEqual(upgradePlan.steps.map(({ order, surface, kind }) => [order, surface, kind]), [
-    [1, 'cursor', 'update'],
-    [2, null, 'verify'],
+    [1, 'cursor', 'uninstall'],
+    [2, 'cursor', 'native-route'],
+    [3, null, 'verify'],
   ]);
-  assert.match(upgradePlan.steps[0].command, / --migrate\b/);
-  assert.match(upgradePlan.steps[1].command, /^dhpk-install verify --project-root /);
+  assert.match(upgradePlan.steps[0].command, /^dhpk-install cursor uninstall --project-root /);
+  assert.match(upgradePlan.steps[1].command, /cp -R /);
+  assert.match(upgradePlan.steps[2].command, /^dhpk-install verify --project-root /);
   const human = runUpgradePlan(fixture);
   assert.strictEqual(human.status, 1, human.stderr);
-  assert.match(human.stdout, /CHANGES_PENDING[\s\S]*cursor[\s\S]*--migrate[\s\S]*dhpk-install verify --project-root/);
+  assert.match(human.stdout, /CHANGES_PENDING[\s\S]*cursor uninstall[\s\S]*cp -R[\s\S]*dhpk-install verify --project-root/);
 
   const update = runProjectRemediation(upgradePlan.steps[0].command, fixture);
   assert.strictEqual(update.status, 0, `${update.stderr}\n${update.stdout}`);
   const after = runUpgradePlan(fixture, '--json');
   assert.strictEqual(after.status, 0, after.stderr);
-  assert.deepStrictEqual(parseJson(after, 'after cursor upgrade').upgradePlan, {
+  assert.deepStrictEqual(parseJson(after, 'after cursor uninstall').upgradePlan, {
     verdict: 'READY', steps: [], blockers: [],
   });
 });
@@ -411,8 +415,8 @@ test('testUpgradePlan_BlockedAndStaleSurfaces_ListsBlockerAndKeepsStaleSteps', (
   assert.strictEqual(diagnostic?.severity, 'blocked');
   assert.strictEqual(report.upgradePlan.verdict, 'BLOCKED');
   assert.ok(report.upgradePlan.blockers.some(({ surface }) => surface === 'claude'), 'expected Claude blocker');
-  const update = report.upgradePlan.steps.find(({ surface, kind }) => surface === 'cursor' && kind === 'update');
-  assert.match(update?.command ?? '', /^dhpk-install cursor update --migrate\b/);
+  const uninstall = report.upgradePlan.steps.find(({ surface, kind }) => surface === 'cursor' && kind === 'uninstall');
+  assert.match(uninstall?.command ?? '', /^dhpk-install cursor uninstall\b/);
   assert.strictEqual(result.status, 2, result.stderr);
   assert.strictEqual(snapshotTree(fixture.root), before, 'the project and home trees must be byte-identical');
 });
@@ -583,22 +587,6 @@ test('testUpgradePlan_ReadOnly_PreservesFixtureBytesAndLegacyJson', () => {
     reasonCodes: [],
   };
   assert.strictEqual(legacy.stdout, `${JSON.stringify(expected, null, 2)}\n`);
-});
-
-test('testStatusRemediation_StaleCursorSelection_UsesStructuralMigrationField', () => {
-  const fixture = setupStaleCursor('status-migrate');
-  const status = runInstallCli(['status', '--all', '--project-root', fixture.project, '--offline', '--json'], fixture);
-  assert.strictEqual(status.status, 0, status.stderr);
-  const surface = parseJson(status, 'stale Cursor status').surfaces.cursor;
-  const entry = surface.remediation.find(({ kind }) => kind === 'update');
-  assert.deepStrictEqual(Object.keys(entry).sort(), ['command', 'kind', 'releasesEntries', 'summary', 'transitionVersion']);
-  assert.match(entry.command, / --migrate\b/);
-  const installerPlan = runInstallCli(['cursor', 'plan', '--project-root', fixture.project, '--json'], fixture);
-  assert.strictEqual(parseJson(installerPlan, 'Cursor installer plan').plan.requires_structural_migration, true);
-  const planned = parseJson(runUpgradePlan(fixture, '--json'), 'Cursor upgrade plan');
-  assert.strictEqual(planned.upgradePlan.steps[0].command, entry.command);
-  const update = runProjectRemediation(entry.command, fixture);
-  assert.strictEqual(update.status, 0, `${update.stderr}\n${update.stdout}`);
 });
 
 test('testUpgradePlan_PhaseContract_MarksCodexNativeExperimentalAndHostSide', () => {

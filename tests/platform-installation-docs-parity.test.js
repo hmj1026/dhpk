@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { readEvidence, validateEvidence } = require('../scripts/maintainer/native-route/evidence');
+const { ROUTES, retiredRoute } = require('../scripts/lib/retired-install-routes');
 
 const ROOT = path.resolve(__dirname, '..');
 const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -105,7 +106,7 @@ const REQUIRED_SSOT_CONTRACTS = [
   ['DHPK_INSTALLER_ROOT', /DHPK_INSTALLER_ROOT/],
   ['ADR-0038 explicit non-use of CLAUDE_PLUGIN_ROOT for Codex/Cursor installer data', /CLAUDE_PLUGIN_ROOT/],
   ['ADR-0042 Codex direct .agents/skills discovery', /0042-codex-direct-shared-projection-discovery\.md/],
-  ['COMPATIBILITY_PROJECTION_STALE', /COMPATIBILITY_PROJECTION_STALE/],
+  ['RETIRED_ROUTE', /RETIRED_ROUTE/],
   ['dhpk-install status --all', /dhpk-install status --all/],
   ['--strict', /--strict/],
   ['--offline', /--offline/],
@@ -232,7 +233,7 @@ function codexSyncSection(markdown, heading) {
   return section;
 }
 
-test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate/source fallback, and Codex status gap', () => {
+test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate/source fallback, and Codex retirement', () => {
   const cases = [
     {
       rel: 'docs/platform-installation.md',
@@ -242,9 +243,8 @@ test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate
       requiresClaude: /requires the `claude` binary/,
       reloadInSession: /`\/reload-plugins` applies to the in-session route/,
       migrateReplacesUpdate: /legacy[\s\S]*`migrate`[\s\S]*instead of[\s\S]*`update`|`migrate` replaces `update`[\s\S]*legacy/i,
-      statusGap: /`dhpk-install codex-sync status` does not report `COMPATIBILITY_PROJECTION_STALE`/,
       buildFirst: /build[\s\S]*first|first[\s\S]*build/i,
-      codexHeading: 'Codex project-local sync (Supported)',
+      codexHeading: 'Codex project-local sync (Retired)',
     },
     {
       rel: 'docs/platform-installation.zh-TW.md',
@@ -254,9 +254,8 @@ test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate
       requiresClaude: /需要 `claude`/,
       reloadInSession: /`\/reload-plugins` 適用於 session 內途徑/,
       migrateReplacesUpdate: /legacy[\s\S]*`migrate`[\s\S]*取代[\s\S]*`update`|`migrate` 取代 `update`[\s\S]*legacy/i,
-      statusGap: /`dhpk-install codex-sync status` 不會回報 `COMPATIBILITY_PROJECTION_STALE`/,
       buildFirst: /先[\s\S]*建置|建置[\s\S]*先/,
-      codexHeading: 'Codex project-local sync（Supported）',
+      codexHeading: 'Codex project-local sync（Retired）',
     },
   ];
 
@@ -282,7 +281,9 @@ test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate
     assert.match(staleRow, /bin\/dhpk distribution build agy-plugin/, `${spec.rel} SURFACE_STALE row missing rebuild command`);
 
     const codex = codexSyncSection(markdown, spec.codexHeading);
-    assert.match(codex, spec.statusGap, `${spec.rel} Codex section must state that status does not report COMPATIBILITY_PROJECTION_STALE`);
+    assert.match(codex, /RETIRED_ROUTE/, `${spec.rel} Codex section must state the retirement`);
+    // The duplicate-discovery subsection quotes the checker's own wording.
+    assert.doesNotMatch(codex.split('\n### ')[0], /--migrate|--update\b|codex-sync (install|update) --/, `${spec.rel} Codex section names a retired write`);
   }
 });
 
@@ -342,6 +343,97 @@ test('the guide calls a native route supported only when its record is PASS', ()
   const evidence = readEvidence(ROOT);
   assert.deepStrictEqual(validateEvidence(evidence), []);
   assert.deepStrictEqual(nativeClaimProblems(guideDocs(), evidence), []);
+});
+
+const USER_DOCS = [
+  'docs/platform-installation', 'docs/basic-operations', 'docs/distribution-surfaces',
+  'docs/skill-platform-migration', 'README', 'codex/README',
+].flatMap((stem) => [`${stem}.md`, `${stem}.zh-TW.md`]).concat('codex/guidance.md');
+
+// A passage that explains the refusal says so with this comment on the line
+// above it; the comment needs a reason and covers only that passage.
+const REFUSAL_MARKER = /^<!-- retired-command: \S.* -->$/;
+const DHPK_INSTALL = /dhpk[- ]install +(<[^>]+>|[a-z-]+) +(<[^>]+>|[a-z][a-z-]*)/g;
+const SYNC_SCRIPT = /install-(?:codex-skills|cursor-harness)\.sh/g;
+// What may follow a script name that no `bash` precedes, to make it a call.
+const FLAG_AFTER = /^["'`]?\s*(?:(?:or|或)\s*)?["'`]?--/;
+const KEPT_FORM = /--(?:uninstall|recover|help)\b/;
+
+// The retired surfaces that a surface token stands for. `<surface>` is the one
+// the passage names.
+function surfacesOf(token, passage) {
+  if (token === '<surface>') return Object.keys(ROUTES).filter((name) => passage.includes(`\`${name}\``));
+  return token.replace(/[<>]/g, '').split('|').filter((name) => Object.hasOwn(ROUTES, name));
+}
+
+function refusedCommands(line, passage) {
+  const found = [];
+  for (const [command, surface, action] of line.matchAll(DHPK_INSTALL)) {
+    const actions = action.replace(/[<>]/g, '').split('|').filter((name) => name !== 'action');
+    if (surfacesOf(surface, passage).some((name) => actions.some((item) => retiredRoute(name, item)))) found.push(command);
+  }
+  return found;
+}
+
+function refusedScriptCalls(line, inFence) {
+  return [...line.matchAll(SYNC_SCRIPT)].filter((match) => {
+    const before = line.slice(0, match.index);
+    const after = line.slice(match.index + match[0].length).split(/[|;]|&&/)[0];
+    const whole = line.slice(match.index + match[0].length);
+    const called = inFence || /\bbash\s+\S*$/.test(before) || FLAG_AFTER.test(after);
+    return called && !KEPT_FORM.test(whole);
+  }).map((match) => match[0]);
+}
+
+function retiredCommandProblems(rel, markdown) {
+  const lines = markdown.replace(/\\\|/g, '|').split(/\r?\n/);
+  const problems = [];
+  let inFence = false;
+  let allowed = false;
+  lines.forEach((line, index) => {
+    if (/^\s*```/.test(line)) { inFence = !inFence; return; }
+    if (REFUSAL_MARKER.test(line)) { allowed = true; return; }
+    if (!line.trim()) { allowed = false; return; }
+    if (allowed) return;
+    // A table row is its own passage; prose is read with its paragraph.
+    let start = index;
+    let end = index;
+    while (!line.startsWith('|') && lines[start - 1]?.trim()) start -= 1;
+    while (!line.startsWith('|') && lines[end + 1]?.trim()) end += 1;
+    const passage = lines.slice(start, end + 1).join('\n');
+    for (const command of [...refusedCommands(line, passage), ...refusedScriptCalls(line, inFence)]) {
+      problems.push(`${rel}:${index + 1}: ${command}`);
+    }
+  });
+  return problems;
+}
+
+test('the retired command scan reads each form and honours only its marker', () => {
+  const problems = (text) => retiredCommandProblems('x.md', text).length;
+  for (const text of [
+    'Run `dhpk-install cursor plan --json`.',
+    '`codex-sync` and `cursor`: `dhpk-install <surface> update`.',
+    '`dhpk-install <codex-sync\\|cursor> plan`',
+    '```bash\nbash /x/install-codex-skills.sh\n```',
+    'After `install-cursor-harness.sh` or `--update`, choose it.',
+    '<!-- retired-command: -->\ndhpk-install cursor update',
+    '<!-- retired-command: refusal -->\n\ndhpk-install cursor update',
+  ]) assert.strictEqual(problems(text), 1, text);
+  for (const text of [
+    'Run `dhpk-install cursor <status|uninstall>` or `dhpk-install claude update`.',
+    'The `agy-plugin` row: `dhpk-install <surface> plan`.',
+    'The installer of `install-codex-skills.sh` and `install-cursor-harness.sh`.',
+    'bash /x/install-codex-skills.sh <--uninstall|--recover>',
+    '<!-- retired-command: explains the refusal -->\n`dhpk-install cursor update` ends with `RETIRED_ROUTE`.',
+  ]) assert.strictEqual(problems(text), 0, text);
+});
+
+test('no user document gives a command of a retired route', () => {
+  const skillDocs = fs.readdirSync(path.join(ROOT, 'skills', 'harness-setup'), { recursive: true })
+    .filter((name) => name.endsWith('.md'))
+    .map((name) => path.join('skills', 'harness-setup', name));
+  const problems = [...USER_DOCS, ...skillDocs].flatMap((rel) => retiredCommandProblems(rel, readDoc(rel)));
+  assert.deepStrictEqual(problems, [], problems.join('\n'));
 });
 
 run('platform-installation-docs-parity');
