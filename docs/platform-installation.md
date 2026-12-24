@@ -1330,10 +1330,13 @@ copy of what you move.
 A missing `.claude/skills/<name>` link for an identity the enabled plugin
 provides is expected; see [Claude plugin and project bindings](#claude-plugin-and-project-bindings).
 
+A deleted Host directory (`.codex/` or `.cursor/`) needs no repair: the
+uninstall works.
+
 Use this procedure when a previously managed directory under
 `.agents/skills/` was replaced by a symlink, or its receipt-owned files are
-missing, and you want the uninstall to remove the whole install. Removing the
-symlink alone does not restore receipt integrity.
+missing or edited, and you want the uninstall to remove the whole install.
+Removing the symlink alone does not restore receipt integrity.
 
 1. Stop installers and other writers in the consumer project. Preserve the
    current `.agents/.dhpk-installed.json`, the conflicting symlink and its
@@ -1374,16 +1377,18 @@ symlink alone does not restore receipt integrity.
    maintainer assistance.
 5. Once all affected backup files match, move the conflicting symlink itself
    to a separate preserved location without following it. If it was already
-   removed, keep the destination absent. Confirm all its parents under the
+   removed, keep the destination absent. If the affected skill is a directory
+   with edited files, first move that directory aside to a preserved location.
+   Confirm all its parents under the
    project are physical directories and the destination does not exist
    (including a dangling link). Restore the verified skill directory to its
    original location as physical files, retaining the backup. Restore only the
    receipt-listed files; preserve backup-only foreign files externally. Recheck
    restored hashes and the unchanged receipt hash. Preserve unrelated files
    and other Hosts' bindings.
-6. Run `dhpk-install status --all --project-root <dir>`, then the uninstall
-   command that it prints, then the native steps. If another affected path is
-   reported, repeat the checks for that path; retain diagnostics if receipt
+6. Run `dhpk-install <codex-sync|cursor> uninstall --project-root <dir>` for
+   each installed project sync, then the native steps. If another affected path
+   is reported, repeat the checks for that path; retain diagnostics if receipt
    validation fails. Never delete receipt entries or use `--force` to work around
    ownership or fingerprint validation.
 

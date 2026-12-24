@@ -345,7 +345,11 @@ const USER_DOCS = [
 // A passage that explains the refusal says so with this comment on the line
 // above it; the comment needs a reason and covers only that passage.
 const REFUSAL_MARKER = /^<!-- retired-command: \S.* -->$/;
-const DHPK_INSTALL = /dhpk[- ]install +(<[^>]+>|[a-z-]+) +(<[^>]+>|[a-z][a-z-]*)/g;
+// Options, each with or without a value, may stand before the action. A value
+// is never a known action: `--yes uninstall` leaves `uninstall` as the action.
+const DHPK_INSTALL = /dhpk[- ]install +(<[^>]+>|[a-z-]+)(?: +--[a-z-]+(?:[ =](?:<[^>]+>|(?!(?:plan|status|verify|install|update|uninstall)(?![\w/-]))[^\s`<-][^\s`]*))?)* +(<[^>]+>|[a-z][a-z-]*)/g;
+// A retired write that a code span gives without the installer name.
+const BARE_WRITE = /(?<=`)(?:update --migrate|--migrate --update|cursor update)\b[^`]*(?=`)/g;
 const SYNC_SCRIPT = /install-(?:codex-skills|cursor-harness)\.sh/g;
 // The AGY installer needs an action, so only a name with a retired one is a call.
 const AGY_ACTION = '(?:plan|status|install|update|migrate|uninstall|rollback)';
@@ -376,13 +380,23 @@ function refusedCommands(line, passage) {
   return found;
 }
 
+// The arguments of one call: up to the next command or comment, and up to the
+// end of a code span that holds both the script and arguments.
+function callArguments(before, after) {
+  const command = after.split(/[|;]|&&|\s#/)[0];
+  const inSpan = before.split('`').length % 2 === 0;
+  // `<--uninstall|--recover>` is one argument, not a pipe.
+  const args = /<[^>]*$/.test(command) ? after.slice(0, after.indexOf('>') + 1) : command;
+  return inSpan && !args.startsWith('`') ? args.split('`')[0] : args;
+}
+
 function refusedScriptCalls(line, inFence) {
   return [...line.matchAll(SYNC_SCRIPT)].filter((match) => {
     const before = line.slice(0, match.index);
-    const after = line.slice(match.index + match[0].length).split(/[|;]|&&/)[0];
-    const whole = line.slice(match.index + match[0].length);
-    const called = inFence || /\bbash\s+\S*$/.test(before) || FLAG_AFTER.test(after);
-    return called && !KEPT_FORM.test(whole);
+    const after = line.slice(match.index + match[0].length);
+    const args = callArguments(before, after);
+    const called = inFence || /\bbash\s+\S*$/.test(before) || FLAG_AFTER.test(args);
+    return called && !KEPT_FORM.test(args);
   }).map((match) => match[0]);
 }
 
@@ -402,7 +416,8 @@ function retiredCommandProblems(rel, markdown) {
     while (!line.startsWith('|') && lines[start - 1]?.trim()) start -= 1;
     while (!line.startsWith('|') && lines[end + 1]?.trim()) end += 1;
     const passage = lines.slice(start, end + 1).join('\n');
-    for (const command of [...refusedCommands(line, passage), ...refusedScriptCalls(line, inFence)]) {
+    const bare = [...line.matchAll(BARE_WRITE)].map(([command]) => command);
+    for (const command of [...refusedCommands(line, passage), ...refusedScriptCalls(line, inFence), ...bare]) {
       problems.push(`${rel}:${index + 1}: ${command}`);
     }
   });
@@ -425,14 +440,28 @@ test('the retired command scan reads each form and honours only its marker', () 
     'node scripts/ci/install-agy-plugin.js --source /x install',
     'Use `install-agy-plugin.js migrate` instead.',
     '`install-agy-plugin.js <status\\|update> --target <root>`',
+    'Then run dhpk-install cursor --yes update to refresh.',
+    'Then run `update --migrate`.',
+    'Then run `--migrate --update`.',
+    'Then run `cursor update`.',
+    '`dhpk-install cursor --project-root x update`',
+    '`dhpk-install codex-sync --offline --project-root <dir> plan`',
+    '`bash /x/install-codex-skills.sh --update` or `--uninstall`.',
+    '```bash\nbash /x/install-codex-skills.sh --force # not --uninstall\n```',
+    '| `bash /x/install-cursor-harness.sh` | then `--uninstall` it |',
   ]) assert.strictEqual(problems(text), 1, text);
   for (const text of [
+    'Run dhpk-install cursor --yes uninstall to clean up.',
     'Run `dhpk-install cursor <status|uninstall>` or `dhpk-install claude update`.',
     'The `claude` row: `dhpk-install <surface> plan`.',
     'node scripts/ci/install-agy-plugin.js <status|uninstall|rollback> --target <root>',
     'The installer `install-agy-plugin.js` is retired; `dhpk-install agy-plugin status` stays.',
     'The installer of `install-codex-skills.sh` and `install-cursor-harness.sh`.',
     'bash /x/install-codex-skills.sh <--uninstall|--recover>',
+    'Run `bash "$ROOT/install-codex-skills.sh" --project-root <dir> --uninstall`.',
+    'The script `install-codex-skills.sh` `--uninstall` removes it.',
+    'Run `dhpk-install cursor --project-root x status`, then `dhpk-install claude --offline update`.',
+    'The `agy-plugin` route runs `migrate` instead of `update`.',
     '<!-- retired-command: explains the refusal -->\n`dhpk-install cursor update` ends with `RETIRED_ROUTE`.',
   ]) assert.strictEqual(problems(text), 0, text);
 });

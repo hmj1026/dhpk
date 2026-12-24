@@ -900,7 +900,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/project-agent-projection-publisher.js",
-      "sha256": "0b5502b4b2f67677adfa6cb4597bf06354a97118e0630f9a23d8e5a7e3a970f6"
+      "sha256": "b934531a461e4f8843483d17698d7dd66d9143d0c024e566dfac536cb466cf75"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/project-sync-command.js",
@@ -2016,7 +2016,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex-reconciliation.js",
-      "sha256": "ae1275387d8c7efc19a8c4bec8e6adac6bab7ab2af6a315b778e3f78db43113f"
+      "sha256": "1a551d486af00ec3de25ac052b42da4e453dc8d19af1cf4dc80e0e86d7cc9f65"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
@@ -2060,7 +2060,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/project-agent-projection-publisher.js",
-      "sha256": "0b5502b4b2f67677adfa6cb4597bf06354a97118e0630f9a23d8e5a7e3a970f6"
+      "sha256": "b934531a461e4f8843483d17698d7dd66d9143d0c024e566dfac536cb466cf75"
     },
     {
       "path": "skills/harness-setup/scripts/lib/project-sync-command.js",

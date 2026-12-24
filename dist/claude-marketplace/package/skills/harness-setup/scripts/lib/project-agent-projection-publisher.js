@@ -3282,7 +3282,8 @@ function uninstallAgentsSkillsProjection(options = {}) {
       const preservedPaths = [...receipt.managedPaths.map((entry) => `${roots.config.managed_root}/${entry}`), ...(receipt.claudeManagedPaths || []).map((entry) => `${roots.claudeManagedRootRelative}/${entry}`), ...flattenBindingPaths(receipt.bindingPaths || {}).map((entry) => entry.path)];
       return { ok: true, state: 'REMOVED', removedPaths: [], preservedPaths, released: preservedPaths.map((entry) => ({ name: entry })), projectRoot: roots.projectRoot };
     }
-    validateManagedFiles(roots, receipt);
+    // A link that was deleted by hand needs no proof before its removal.
+    validateManagedFiles(roots, receipt, { requireBindings: false });
     const published = publishManagedCandidate({
       roots,
       previous: receipt,
