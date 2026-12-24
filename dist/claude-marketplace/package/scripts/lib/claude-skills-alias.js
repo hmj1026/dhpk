@@ -82,10 +82,6 @@ function inspectClaudeSkillsAliasTracking({ projectRoot, env = process.env, root
 }
 
 module.exports = {
-  DIRECTORY_ALIAS_TRADEOFF,
   gitTrackingOfSkillsLink,
-  classifySkillsLink,
-  trackingOfSkillsLink,
-  claudeSkillsDirectoryAliasRemediation,
   inspectClaudeSkillsAliasTracking,
 };

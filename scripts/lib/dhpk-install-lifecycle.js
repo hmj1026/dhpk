@@ -954,7 +954,7 @@ function stopOutcome(surfaceReport) {
 }
 
 // The outcome of the update that a reset of `claude` starts with.
-function updateForReset(request, surface, surfaceReport, selectionConfig, env) {
+function updateForReset(request, surfaceReport, selectionConfig, env) {
   if (!surfaceReport?.installed) {
     return { result: 'CURRENT', reason: 'No plugin installed. Cache cleanup only.' };
   }
@@ -970,7 +970,7 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
   const oldVersion = surfaceInstalledVersion(surfaceReport);
   const hostReset = surface === 'claude';
   let update = hostReset
-    ? stopOutcome(surfaceReport) || updateForReset({ ...request, dryRun: preview }, surface, surfaceReport, selectionConfig, env)
+    ? stopOutcome(surfaceReport) || updateForReset({ ...request, dryRun: preview }, surfaceReport, selectionConfig, env)
     : null;
   let report = surfaceReport;
   if (surface === 'claude' && update.result === 'UPDATED') {
@@ -987,16 +987,8 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
   const refused = caches.entries.filter((entry) => entry.action === 'refuse');
   const invalid = caches.entries.filter((entry) => entry.action === 'invalid');
   const hasCache = caches.entries.length > 0;
-  const hostActions = [];
-  const protectHostCache = caches.hostOwned && !request.purge;
-  if (protectHostCache && removable.length > 0) {
-    hostActions.push({
-      surface: 'cursor',
-      action: CURSOR_CACHE_ACTION,
-    });
-  }
-  const wouldRemove = protectHostCache ? [] : removable.map((entry) => entry.path);
-  const base = { surface, kept, refused, invalid, hostActions };
+  const wouldRemove = removable.map((entry) => entry.path);
+  const base = { surface, kept, refused, invalid, hostActions: [] };
   if (update && (update.result === 'BLOCKED' || update.result === 'UNAVAILABLE')) {
     return resetRow(base, { ...update, oldVersion, newVersion: oldVersion });
   }

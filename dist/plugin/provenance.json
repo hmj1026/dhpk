@@ -796,7 +796,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/claude-skills-alias.js",
-      "sha256": "d1f5a513e88a0631019f5cc11cae4c5c21a05c8e9362985075547dfdbe57e9c8"
+      "sha256": "05b5836c374f7d0d8202eaa2d70fcfe869e0c5c1c84560baeef1c3631f5c1697"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/content-fingerprint.js",
@@ -924,7 +924,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/shared-projection-bindings.js",
-      "sha256": "ec4ecac148f4da00e2aed504dd06bac4305e069c0a69bfeecbc9e672028ed116"
+      "sha256": "cd5d88d6e4077c17a3d2fde8b137abea8344d5425045fef91824969f3294eec7"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/skill-routing-projection.js",

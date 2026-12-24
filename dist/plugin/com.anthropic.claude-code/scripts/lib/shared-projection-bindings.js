@@ -4,8 +4,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { normalizeConsumerEvidence } = require('./release-evidence');
-const { lstatOrNull } = require('./bounded-filesystem');
-const { LEGACY_JOURNAL_RECOVERY_RELEASE } = require('./projection-journal');
 const { DIRECTORY_SHAPE, DIRECT_FILE_SHAPE, AGY_DIRECT_FILE_TRANSFORM_ID } = require('./project-agent-projection-plan');
 
 const DIRECT_SHAPE = 'direct';
@@ -1276,78 +1274,7 @@ function recoverSharedProjection({ projectRoot } = {}) {
   }
 }
 
-const INSTALLER_HOSTS = Object.freeze(['.codex', '.cursor']);
-const HOST_JOURNAL_PHASES = Object.freeze(['committed', 'rolled_back', 'active', 'rollback_incomplete']);
-const JOURNAL_NAME = /^\.dhpk-transaction-(\d{8}T\d{6}Z-\d+)\.json$/;
-
-function inspectLegacyHostJournals(projectRoot, installerHosts = INSTALLER_HOSTS) {
-  const found = [];
-  for (const hostRoot of installerHosts) {
-    const directory = path.join(projectRoot, hostRoot);
-    const stat = lstatOrNull(directory);
-    if (!stat || !stat.isDirectory() || stat.isSymbolicLink()) continue;
-    let names;
-    try {
-      names = fs.readdirSync(directory);
-    } catch (error) {
-      if (error && error.code === 'ENOENT') continue;
-      throw error;
-    }
-    for (const name of names.sort()) {
-      const match = JOURNAL_NAME.exec(name);
-      if (!match) continue;
-      const journalPath = path.join(directory, name);
-      let phase;
-      let journalVersion = null;
-      let error = null;
-      try {
-        const fd = fs.openSync(journalPath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
-        try {
-          if (!fs.fstatSync(fd).isFile()) throw new Error('journal is not a regular file');
-          const document = JSON.parse(fs.readFileSync(fd, 'utf8'));
-          phase = document.phase;
-          journalVersion = typeof document.plugin_version === 'string' ? document.plugin_version : null;
-        } finally {
-          fs.closeSync(fd);
-        }
-        // A phase this release cannot classify is not a finished journal: block, never all-clear.
-        if (!HOST_JOURNAL_PHASES.includes(phase)) {
-          error = `unsupported phase: ${JSON.stringify(phase === undefined ? null : phase)}`;
-          phase = 'unreadable';
-        }
-      } catch (readError) {
-        phase = 'unreadable';
-        error = readError.message;
-      }
-      if (phase === 'active' || phase === 'rollback_incomplete') {
-        found.push({ host: hostRoot, run: match[1], phase, journalPath, journalVersion, code: 'LEGACY_HOST_JOURNAL', action: `recover it with dhpk ${LEGACY_JOURNAL_RECOVERY_RELEASE} --recover` });
-      } else if (phase === 'unreadable') {
-        // No release can replay a journal it cannot read; say so instead of suggesting it.
-        found.push({ host: hostRoot, run: match[1], phase, journalPath, journalVersion, error, action: 'inspect or restore this journal by hand; the installer cannot replay it' });
-      }
-    }
-  }
-  return found;
-}
-
-function ownedNativeBindingLinks({ projectRoot, host, destinationRoot }) {
-  const { inspectHostBindingReceipt } = require('./project-agent-projection-publisher');
-  const { receipt } = inspectHostBindingReceipt({ projectRoot });
-  const bindings = receipt && receipt.bindingPaths && receipt.bindingPaths[host];
-  if (!Array.isArray(bindings)) return [];
-  return bindings.flatMap((entry) => {
-    if (!entry || typeof entry.path !== 'string') return [];
-    const name = entry.path.split('/').pop();
-    const relative = `skills/${name}`;
-    const target = `../../.agents/skills/${name}`;
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)
-      || entry.path !== `${destinationRoot}/${relative}` || entry.target !== target) return [];
-    return [{ relative, target }];
-  });
-}
-
 module.exports = {
-  inspectLegacyHostJournals,
   DIRECT_SHAPE,
   NATIVE_LINK_SHAPE,
   uniqueSorted,
@@ -1410,5 +1337,4 @@ module.exports = {
   NATIVE_SHARED_SKILL_HOSTS,
   syncHostSkillBindings,
   unbindHostSkills,
-  ownedNativeBindingLinks,
 };

@@ -1964,13 +1964,11 @@ function formatStatusReport(report) {
 
 const RESET_CACHE_PACKAGES = Object.freeze({
   claude: Object.freeze(['dhpk', 'dhpk-stacks']),
-  cursor: Object.freeze(['dhpk']),
 });
 const DHPK_CACHE_NAMES = Object.freeze(['dhpk', 'dhpk-stacks', 'dhpk-agent', 'dhpk-cursor']);
 
 function hostCacheRoot(home, surface) {
   if (surface === 'claude') return path.join(home, '.claude', 'plugins', 'cache');
-  if (surface === 'cursor') return path.join(home, '.cursor', 'plugins', 'cache');
   return null;
 }
 
@@ -2050,17 +2048,15 @@ function claudeCacheUseGuard(home, { loaded, isReplaced }) {
 function listSurfaceResetCaches({ home, surface, targetVersion, loaded = [], isReplaced = null }) {
   const cacheRoot = hostCacheRoot(home, surface);
   const packages = RESET_CACHE_PACKAGES[surface];
-  const hostOwned = surface === 'cursor';
   if (!packages) {
-    return { cacheRoot: null, entries: [], hostOwned: false };
+    return { cacheRoot: null, entries: [] };
   }
   const rootStat = lstatOrNull(cacheRoot);
-  if (!rootStat) return { cacheRoot, entries: [], hostOwned };
+  if (!rootStat) return { cacheRoot, entries: [] };
   if (rootStat.isSymbolicLink()) {
     return {
       cacheRoot,
       entries: [{ path: cacheRoot, action: 'refuse', reason: 'UNTRUSTED_SYMLINK', version: null, name: null }],
-      hostOwned,
     };
   }
   let resolvedRoot = null;
@@ -2070,7 +2066,7 @@ function listSurfaceResetCaches({ home, surface, targetVersion, loaded = [], isR
     resolvedRoot = null;
   }
   const entries = [];
-  const guard = surface === 'claude' ? claudeCacheUseGuard(home, { loaded, isReplaced }) : (_pkg, entry) => entry;
+  const guard = claudeCacheUseGuard(home, { loaded, isReplaced });
   for (const pkg of packages) {
     const pkgRoot = path.join(cacheRoot, 'dhpk', pkg);
     const pkgStat = lstatOrNull(pkgRoot);
@@ -2094,7 +2090,7 @@ function listSurfaceResetCaches({ home, surface, targetVersion, loaded = [], isR
       })));
     }
   }
-  return { cacheRoot, entries, hostOwned };
+  return { cacheRoot, entries };
 }
 
 module.exports = {
