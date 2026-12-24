@@ -331,7 +331,7 @@ The store and the Projection Receipt publisher SHALL use one shared implementati
 
 #### Scenario: Existing planned paths remain valid
 
-- **WHEN** the current plans of the Agent Plugin, Codex native, Cursor plugin, and Claude profile surfaces are checked against the shared predicates
+- **WHEN** the current plans of the Cursor plugin and Claude profile surfaces are checked against the shared predicates
 - **THEN** none of their destinations or link targets is newly rejected
 
 ### Requirement: Store fingerprints are order-independent
