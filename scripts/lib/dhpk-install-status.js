@@ -1315,7 +1315,7 @@ const MAX_LISTED_ROLES = 20;
 function codexRoleFileDiagnostics(projectRoot, codexHome) {
   const configPath = path.join(projectRoot, '.codex', 'config.toml');
   // Status run from the home directory: this is the user-level config.
-  if (configPath === path.join(codexHome, 'config.toml')) return [];
+  if (normalizePathSafe(configPath) === normalizePathSafe(path.join(codexHome, 'config.toml'))) return [];
   const missing = findMissingRoleFiles(configPath, { maxBytes: MAX_READ_BYTES });
   if (missing.length === 0) return [];
   const roles = missing.slice(0, MAX_LISTED_ROLES)

@@ -52,7 +52,7 @@
     },
     {
       "path": "agent-traps/e2e-runner/playwright.md",
-      "sha256": "02af993c2339c0e681dcd2ff828598b0ea13ead4515b292d754194ce9708711d"
+      "sha256": "18afd33af9187c940941f1d72ccc73126c13896ed364ffe280c3892dc913cb5f"
     },
     {
       "path": "agents/agy-worker.md",
@@ -236,7 +236,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/e2e-runner/playwright.md",
-      "sha256": "02af993c2339c0e681dcd2ff828598b0ea13ead4515b292d754194ce9708711d"
+      "sha256": "18afd33af9187c940941f1d72ccc73126c13896ed364ffe280c3892dc913cb5f"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/migration-reviewer/ios.md",
@@ -1012,7 +1012,7 @@
     },
     {
       "path": "com.cursor/agent-traps/e2e-runner/playwright.md",
-      "sha256": "02af993c2339c0e681dcd2ff828598b0ea13ead4515b292d754194ce9708711d"
+      "sha256": "18afd33af9187c940941f1d72ccc73126c13896ed364ffe280c3892dc913cb5f"
     },
     {
       "path": "com.cursor/agents/agy-worker.md",
@@ -1464,7 +1464,7 @@
     },
     {
       "path": "skills/dhpk-setup/data/codex-agents.json",
-      "sha256": "f03dfdc37ac6372ced4397e5e4028ceb017d793baea15f75d412668bd2933ceb"
+      "sha256": "78d4d516d3ee641e22ad7f5e0c3725d4c73fa4b037960b2ca3aac542d64b67f2"
     },
     {
       "path": "skills/dhpk-setup/scripts/codex-agents.js",

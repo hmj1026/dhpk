@@ -550,7 +550,7 @@
           "tasks": ["T2"],
           "anchors": ["coordinates are already relative to the main viewport"]
         },
-        "Auto-scroll pollutes \"before click\" measurements: `click()` scrolls the element into view before it clicks. An offset read before the click differs from one read after it, although the page's handler scrolls nothing.": {
+        "Auto-scroll pollutes \"before click\" measurements: `click()` scrolls the element into view before it clicks. An offset read before the click differs from one read after it when the element is not already fully in view, although the page's handler scrolls nothing.": {
           "tasks": ["T3"],
           "anchors": ["Call `scrollIntoViewIfNeeded()`, let the scroll settle"]
         },
