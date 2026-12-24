@@ -29,7 +29,7 @@ In a fresh worktree, run `npm ci --workspace=tools/typecheck --workspace=tools/m
 | Regenerate canonical projections before delivery | `npm run check:generated` |
 | Open the release PR into main only after its bump commit is on develop | `scripts/ci/validate-changelog-fragments.js` (missing release bump) |
 | Verify committed writer delivery against a clean, pinned HEAD | `verify-handoff.js --require-committed`; `scripts/hooks/posttool-agent-writer-advisory.sh` |
-| Writer roles change files with the edit tools, not the shell | the worktree write guard for writer roles |
+| Writer roles change files with the edit tools, not the shell | `scripts/maintainer/delivery-run.js` (`verify`) judges the effect: changed files against the Agent Brief scope. The worktree write guard is early feedback for visible targets only |
 | Complete the verification setup above | `tests/run-all.js` checks prerequisites for dependent suites. The Markdown validator prints the install command. |
 | Merge to develop only through the delivery gate, which also deletes the merged remote branch | `.claude/hooks/block-raw-gh-pr-merge.js`; `scripts/maintainer/delivery-gate.js` |
 | Keep Pre-Exec Guard work inside ADR-0037 / Guard Review scope (no Constructed Bypass hunting) | `scripts/maintainer/check-agent-brief.js`; `.claude/hooks/block-guard-security-reviewer.js` |
