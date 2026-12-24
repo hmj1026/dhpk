@@ -8,13 +8,12 @@ usage() {
   cat <<'EOF'
 Usage: scripts/maintainer/ci-preflight.sh [--sync-only]
 
-Stages canonical-source verification and provenance-bound platform package
-generation outside the checkout.
+Stages canonical-source verification and writes the CI plan outside the
+checkout.
 
 Required environment variables (unless --sync-only is passed):
   DHPK_PREFLIGHT_BASE_SHA             Base commit SHA for B..S
   DHPK_PREFLIGHT_BASE_REF             Base ref used to route the source plan
-  DHPK_PACKAGE_VERSION                Package version for generated artifacts
 EOF
 }
 
@@ -34,7 +33,6 @@ fi
 
 : "${DHPK_PREFLIGHT_BASE_SHA:?Set the base commit SHA for B..S}"
 : "${DHPK_PREFLIGHT_BASE_REF:?Set the base ref used to route this source plan}"
-: "${DHPK_PACKAGE_VERSION:?Set the package version for generated artifacts}"
 
 node scripts/maintainer/verification-run.js preflight \
   --root "$PWD" --base "$DHPK_PREFLIGHT_BASE_SHA" --base-ref "$DHPK_PREFLIGHT_BASE_REF"
@@ -59,14 +57,4 @@ node scripts/ci/ci-plan.js validate \
   --base-ref "$DHPK_PREFLIGHT_BASE_REF" \
   --require-clean
 
-dhpk_packages=$(mktemp -d /tmp/dhpk-packages.XXXXXX)
-dhpk_packages=$(cd "$dhpk_packages" && pwd -P)
-dhpk_surfaces=(agent-plugin cursor-plugin agy-plugin)
-for surface in "${dhpk_surfaces[@]}"; do
-  bin/dhpk distribution "$surface" generate \
-    --output "$dhpk_packages/$surface" --version="$DHPK_PACKAGE_VERSION" --json
-done
-
 echo "preflight_plan=$dhpk_plan_file"
-echo "preflight_packages=$dhpk_packages"
-echo "preflight_surfaces=$(IFS=,; echo "${dhpk_surfaces[*]}")"
