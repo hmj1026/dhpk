@@ -115,8 +115,9 @@ skill，每個已移除的 command 對應哪個 skill 見 BREAKING changelog 條
 
 `dhpk-agent`、`dhpk-cursor` 與 `dhpk-agy` 的本機安裝已退役（ADR-0045）。請改用
 [Cursor](./docs/platform-installation.zh-TW.md#native-cursor) 或
-[AGY](./docs/platform-installation.zh-TW.md#native-agy) 的 native 途徑。這些套件不提交進 repo；
-退役期間每個 GitHub Release 仍會附上其壓縮檔。
+[AGY](./docs/platform-installation.zh-TW.md#native-agy) 的 native 途徑。0.104.1 之後的版本
+不附上這些套件的封存檔。已安裝的副本在其版本上繼續運作，但不再取得更新。見
+[最後附有封存檔的版本](./docs/platform-installation.zh-TW.md#last-release-with-archives)。
 
 Claude 的詳細安裝路徑、更新、migration 與 receipt 管理請見[平台安裝指南](./docs/platform-installation.zh-TW.md)。
 

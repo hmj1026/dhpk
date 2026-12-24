@@ -394,11 +394,6 @@ evaluates the three preconditions.
 Product scripts clean up after themselves except where the file is evidence
 the user is told to read:
 
-- `bin/dhpk distribution <surface> preview` without `--output` writes the
-  preview under a fresh `dhpk-preview-output-*` directory in `TMPDIR` and
-  reports its path as `output`. A successful preview is kept for inspection and
-  is the caller's to delete; a failed preview removes the directory. Pass
-  `--output` to choose the location.
 - `scripts/release/source-gate.js` and `package-gate.js` (via
   `scripts/lib/gate-runner.js`) write a failed step's full output to a
   `dhpk-gate-*` directory in `TMPDIR` and cite it as

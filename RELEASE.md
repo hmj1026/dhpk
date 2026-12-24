@@ -106,10 +106,9 @@ or Release workflow described below. A GitHub Release does not imply that the
 OpenAI listing was submitted or published.
 
 For the Issue #534 breaking default transition, release evidence MUST cover
-`scripts/install.sh`, `scripts/hooks/install-codex-skills.sh`,
-`scripts/hooks/install-cursor-harness.sh`, and
-`scripts/ci/install-agy-plugin.js`. The published clean-install default is the
-exact four-capability minimal profile. Record each consumer as `PASS`,
+`scripts/install.sh`. The Codex, Cursor and AGY installer scripts are deleted
+(ADR-0045); the native route evidence replaces them. The published
+clean-install default is the exact four-capability minimal profile. Record each consumer as `PASS`,
 `NOT_RUN`, `UNAVAILABLE`, or `BLOCKED`; generic `dhpk-install` writes are
 `NOT_IMPLEMENTED`. Known limitation: static package validation cannot prove
 runtime discovery. Rollback restores the prior receipt-bound or version-pinned
@@ -453,8 +452,9 @@ evidence but are not themselves proof of publication.
 Publishing does not update installed consumers automatically.
 
 - Claude marketplace installation is the supported primary consumer path.
-- `scripts/hooks/install-codex-skills.sh` is the supported Codex project sync
-  path.
+- Codex installs dhpk from the committed `dist/plugin/` by its
+  [native route](./docs/platform-installation.md#native-codex). The project sync
+  is removed (ADR-0045).
 - Codex marketplace remains Experimental.
 - AGY native plugin remains Experimental; package/discovery evidence is separate from runtime support.
 - `claude --plugin-dir <path>` is Development-only and must not be used as
@@ -462,8 +462,9 @@ Publishing does not update installed consumers automatically.
 
 For an installed Claude consumer, update the marketplace, reinstall when a
 version pin prevents `install` from changing the cached version, and start a
-fresh session. Verify Codex consumers with the supported install/update script
-and its recorded version/fingerprint.
+fresh session. Verify Codex consumers with
+`node scripts/maintainer/native-route-probe.js --host codex` and record the
+result.
 
 ## Non-goals
 

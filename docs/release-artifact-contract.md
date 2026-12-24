@@ -33,9 +33,9 @@ package archive.
 
 ## Consumer probe scheduling
 
-The supported consumer IDs are `claude-core`, `codex-native`,
-`cursor-plugin`, `agent-plugin`, and `agy-plugin`. A requirements file that
-names `codex-sync` or `cursor-sync` ends with a usage error. A release
+The supported consumer IDs are `claude-core` and `codex-native`. A
+requirements file that names `codex-sync`, `cursor-sync`, `agent-plugin`,
+`cursor-plugin`, or `agy-plugin` ends with a usage error. A release
 attempt records the selected acceptance scope and the independent observation
 for each selected surface. Selection comes from the explicit requirements
 declaration, an explicit surface option, or deterministic repository
@@ -64,7 +64,7 @@ required native obligation that remains unavailable or unexecuted stays
 
 For schema-v2 CONSUMER results, `PASS` requires process exit 0 and `FAIL` or
 `BLOCKED` requires exit 1. Legacy reports without acceptance keep their
-historical outcome and exit behavior, with five identity rows and five
+historical outcome and exit behavior, with two identity rows and two
 required-runtime rows. Release
 summaries name the selected acceptance scope and show raw observations
 separately; they do not summarize unselected surfaces as runtime `PASS`.

@@ -302,8 +302,6 @@ node tests/run-all.js
 
 除下列作為證據供使用者檢視的輸出外，產品腳本皆會自行清理暫存檔：
 
-- 未指定 `--output` 的 `bin/dhpk distribution <surface> preview` 會把預覽寫入 `TMPDIR` 下的
-  `dhpk-preview-output-*` 目錄並回報路徑；成功時保留供檢視（由呼叫端自行刪除），失敗時刪除。
 - `scripts/release/source-gate.js` 與 `package-gate.js`（透過 `scripts/lib/gate-runner.js`）
   會將失敗步驟的完整輸出寫入 `TMPDIR` 下的 `dhpk-gate-*` 目錄，並在失敗原因附上
   `[full output: <dir>/NN-step.log]`；通過時不建立任何檔案。

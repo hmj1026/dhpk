@@ -18,23 +18,15 @@ Consumer installation 及其子目錄都不是合法的 adapter target。
 
 ## 建立、驗證與安裝
 
-先建立並驗證同一份 staging package：
+dhpk 不再發布獨立的 AGY 套件，`bin/dhpk distribution agy-plugin` 以結束狀態 64 拒絕。
+AGY 使用已提交的 `dist/plugin/`。在 checkout 中建立並檢查它：
 
 ```bash
-bin/dhpk distribution agy-plugin generate \
-  --output /tmp/dhpk-agy-staging \
-  --version=<version> --json
-bin/dhpk distribution agy-plugin validate \
-  --output /tmp/dhpk-agy-staging --json
+npm run build
+npm run build -- --check
 ```
 
-若需要單獨重跑 transform，使用上述 owner-controlled staging root：
-
-```bash
-node scripts/agy-adapt-agents.js --staging-root /tmp/dhpk-agy-staging
-```
-
-staging package 不再由 dhpk 安裝：自訂的 AGY installer 已移除。安裝請使用
+自訂的 AGY installer 已移除。安裝請使用
 [native AGY 途徑](platform-installation.zh-TW.md#native-agy)。
 
 Canonical target 為 `~/.gemini/config/plugins/dhpk/`（AGY 1.5.32 實測會載入 skills）。
