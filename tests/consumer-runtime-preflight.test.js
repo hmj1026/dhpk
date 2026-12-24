@@ -24,8 +24,8 @@ function identity(overrides = {}) {
     targetCommit: TARGET,
     targetTree: TARGET_TREE,
     worktree: 'CLEAN',
-    selectedSurfaces: ['claude-core', 'codex-native', 'cursor-plugin', 'agent-plugin', 'agy-plugin'],
-    requiredRuntimeSurfaces: ['claude-core', 'codex-native', 'cursor-plugin', 'agent-plugin', 'agy-plugin'],
+    selectedSurfaces: ['claude-core', 'codex-native'],
+    requiredRuntimeSurfaces: ['claude-core', 'codex-native'],
     ...overrides,
   };
 }
@@ -41,6 +41,17 @@ test('preflight identity normalizes exact head and never retains credentials', (
   assert.strictEqual(result.identity.worktree, 'CLEAN');
   assert.deepStrictEqual(result.identity.sessionFiles, ['.config/cursor/auth.json']);
   assert.doesNotMatch(JSON.stringify(result), /super-secret|Bearer|\/home\/private/);
+});
+
+test('runner capabilities name no removed package surface', () => {
+  const capabilities = preflight.collectRunnerCapabilities({
+    pathValue: '/path/that/does/not/exist',
+    env: { PATH: '/path/that/does/not/exist' },
+  });
+  for (const removed of ['agent-plugin', 'cursor-plugin', 'agy-plugin']) {
+    assert.ok(!(removed in capabilities), removed);
+    assert.ok(!preflight.RUNNER_CAPABILITY_NAMES.has(removed), removed);
+  }
 });
 
 test('preflight identity rejects foreign or stale exact-head evidence', () => {

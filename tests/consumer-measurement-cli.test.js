@@ -1,5 +1,4 @@
 'use strict';
-// dhpk:requires-on-demand-packages
 
 // The consumer CLI must keep context/discovery research separate from normal
 // installation acceptance. These probes run in a child process with only
@@ -51,7 +50,11 @@ function writeHostStub(directory, command) {
     "const fs = require('node:fs');",
     "const path = require('node:path');",
     'fs.appendFileSync(process.env.DHPK_HOST_CALL_LOG, `${JSON.stringify({ command: path.basename(process.argv[1]), args: process.argv.slice(2) })}\\n`);',
-    'process.stdout.write(`${path.basename(process.argv[1])} 1.0.0\\n`);',
+    "if (process.argv[2] === 'plugin' && process.argv[3] === 'list') {",
+    "  process.stdout.write(JSON.stringify([{ id: 'dhpk@dhpk', version: process.env.DHPK_STUB_VERSION, scope: 'project', installPath: process.cwd() }]));",
+    '} else {',
+    "  process.stdout.write('2.1.223\\n');",
+    '}',
   ].join('\n'), { mode: 0o755 });
 }
 
@@ -76,7 +79,7 @@ test('ordinary selected consumer acceptance does not run context research or a H
       CLI,
       '--version', VERSION,
       '--repo-root', ROOT,
-      '--surface', 'agent-plugin',
+      '--surface', 'claude-core',
     ], {
       encoding: 'utf8',
       env: {
@@ -84,6 +87,7 @@ test('ordinary selected consumer acceptance does not run context research or a H
         PATH: [bin, nodePath, '/usr/bin', '/bin'].join(path.delimiter),
         CI: 'true',
         DHPK_CONSUMER_PROBE_EXECUTE: '1',
+        DHPK_STUB_VERSION: VERSION,
         DHPK_HOST_CALL_LOG: hostCallLog,
         DHPK_RESEARCH_CALL_LOG: evaluatorLog,
         DHPK_RESEARCH_MODULE_PATH: RESEARCH_MODULE,
@@ -95,12 +99,12 @@ test('ordinary selected consumer acceptance does not run context research or a H
     const report = JSON.parse(result.stdout);
     assert.strictEqual(report.acceptance.verdict, 'PASS');
     assert.deepStrictEqual(report.acceptance.requiredChecks.map((check) => [check.id, check.status]), [
-      ['install.agent-plugin', 'PASS'],
+      ['install.claude', 'PASS'],
     ]);
 
-    const selected = report.surfaceResults.find((entry) => entry.surface === 'agent-plugin');
-    assert.ok(selected, 'the selected package installation result is present');
-    assert.notStrictEqual(selected.runtimeEvidence.status, 'PASS');
+    const selected = report.surfaceResults.find((entry) => entry.surface === 'claude');
+    assert.ok(selected, 'the selected installation result is present');
+    assert.ok(!selected.runtimeEvidence || selected.runtimeEvidence.status !== 'PASS');
     assert.notStrictEqual(selected.runtimeVerified, true);
     assert.ok([...report.acceptance.requiredChecks, ...report.acceptance.excludedChecks]
       .every((check) => check.kind !== 'research'));
@@ -109,7 +113,8 @@ test('ordinary selected consumer acceptance does not run context research or a H
     const hostCalls = readLines(hostCallLog).map((line) => JSON.parse(line));
     const allowedNonInferenceCalls = hostCalls.filter((call) => (
       ['--version', '--help'].includes(call.args[0])
-      || (call.command === 'codex' && JSON.stringify(call.args) === JSON.stringify(['plugin', 'list', '--json', '--marketplace', 'dhpk']))
+      || (call.command === 'claude' && call.args[0] === 'plugin')
+      ||(call.command === 'codex' && JSON.stringify(call.args) === JSON.stringify(['plugin', 'list', '--json', '--marketplace', 'dhpk']))
     ));
     assert.deepStrictEqual(hostCalls, allowedNonInferenceCalls, `unexpected Host/model calls: ${JSON.stringify(hostCalls)}`);
   } finally {
