@@ -10,7 +10,7 @@ const { spawnSync } = require('node:child_process');
 const { test, assert, run } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
-const { setup, runCli, runLifecycle, parseJson, writeFile, SOURCE_VERSION } = require('./_lib/dhpk-install-update-fixtures');
+const { setup, runCli, parseJson,writeFile, SOURCE_VERSION } = require('./_lib/dhpk-install-update-fixtures');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const { ungatedEnv } = require('./_lib/ungated-preload');
 const { markHolderDead } = require('./_lib/adapter-journal-sweep');
@@ -189,6 +189,7 @@ test('the help of a row lists the kept actions and the native route only', () =>
       const { status, stdout } = runCli(args, env);
       assert.strictEqual(status, 0);
       assert.match(stdout, /actions: uninstall \| status \| recover\n/);
+      assert.match(stdout, surface === 'cursor' ? /native route of Cursor:/ : /native route of Codex:/);
       assert.match(stdout, surface === 'cursor' ? /cp -R/ : /codex plugin add dhpk@dhpk/);
       assert.doesNotMatch(stdout, /\b(install|update|plan) \||--migrate|--reset|--skill/);
     }
@@ -229,6 +230,30 @@ test('both shell entries refuse every form but --uninstall and --recover', () =>
       assert.strictEqual(result.status, 0, `${surface} ${form[0]}\n${result.stderr}`);
     }
   }
+});
+
+test('the Codex adapter of the setup skill passes the refusal on as RETIRED_ROUTE', () => {
+  const env = setup('retired-adapter');
+  const artifact = path.join(env.root, 'artifact');
+  fs.mkdirSync(path.join(artifact, 'codex'), { recursive: true });
+  const adapter = path.join(ROOT, 'skills', 'harness-setup', 'scripts', 'install-codex-project.sh');
+  const invoke = (args) => spawnSync('bash', [adapter, ...args], {
+    cwd: env.project,
+    encoding: 'utf8',
+    timeout: 60000,
+    env: {
+      ...process.env, HOME: env.home, CODEX_HOME: env.codexHome, PATH: `${NODE_BASH_ONLY_PATH}:/usr/bin:/bin`,
+      XDG_STATE_HOME: env.xdgState, DHPK_NO_INSTALL_HISTORY: '1',
+    },
+  });
+  const refused = invoke(['--source-artifact', artifact, '--update']);
+  assertRefused(refused, 'adapter');
+  const outcome = JSON.parse(refused.stdout.trim().split('\n').pop());
+  assert.deepStrictEqual([outcome.status, outcome.code], ['BLOCKED', 'RETIRED_ROUTE']);
+  const usage = invoke(['--source-artifact']);
+  assert.strictEqual(usage.status, 64);
+  assert.match(usage.stderr, /--uninstall\|--recover/);
+  assert.doesNotMatch(usage.stderr, /--copy|--update|--migrate|--plan|--skill|--adopt/);
 });
 
 // One install per surface, copied into each state: an install is the slow part.
@@ -273,6 +298,10 @@ const STATES = {
     installed(env, surface);
     fs.writeFileSync(receiptFile(env, surface), '{');
   },
+  arrayReceipt(env, surface) {
+    installed(env, surface);
+    fs.writeFileSync(receiptFile(env, surface), '[]');
+  },
   unreadableLedger(env, surface) {
     installed(env, surface);
     fs.writeFileSync(path.join(env.project, '.agents', '.dhpk-installed.json'), '{');
@@ -284,7 +313,7 @@ const STATES = {
   absent() {},
 };
 
-const WRITE_HINTS = /install-(codex-skills|cursor-harness)(\.sh)? --|Then install again|--transition/;
+const WRITE_HINTS = /install-(codex-skills|cursor-harness)(\.sh)? --|Then install again|--transition|install or update|through 0\.69/;
 
 // Every printed dhpk-install command must parse and must not be refused.
 function assertNoRetiredCommand(output, label) {
@@ -298,13 +327,15 @@ function assertNoRetiredCommand(output, label) {
   }
 }
 
-// The kept actions run in process: the entry contracts are covered above.
+// The kept actions run through the CLI in a child process. This process loaded
+// the ungated preload for its builders, so nothing in it may answer for an entry.
 function keptRun(env, args, label) {
-  const report = runLifecycle(env, args);
+  const result = runCli([...args, '--project-root', env.project, '--json'], env);
+  const report = parseJson(result, label);
   const output = JSON.stringify(report, null, 2);
   assert.doesNotMatch(output, /"code": "(SURFACE_STALE|COLLISION|UNKNOWN_RECEIPT_PROFILE|UNMET_SKILL_DEPENDENCY)"/, label);
-  assertNoRetiredCommand([output, ...(report.installer?.stderr || [])].join('\n'), `${label} ${args.join(' ')}`);
-  return { report, output, status: report.exitCode ?? 0 };
+  assertNoRetiredCommand(`${output}\n${result.stderr}`, `${label} ${args.join(' ')}`);
+  return { report, output, status: result.status };
 }
 
 for (const surface of SURFACES) {
@@ -327,7 +358,7 @@ for (const surface of SURFACES) {
       }
       if (state === 'absent') assert.strictEqual(report.state, 'ABSENT', status.output);
       if (state === 'unreadableLedger') assert.ok(codes.includes('INVALID_RECEIPT'), codes.join());
-      if (['interrupted', 'unreadableLedger', 'hostLink'].includes(state)) {
+      if (['interrupted', 'arrayReceipt', 'unreadableLedger', 'hostLink'].includes(state)) {
         assert.strictEqual(report.state, 'BLOCKED', status.output);
         assert.ok(!codes.includes('RETIRED_ROUTE'), codes.join());
       }
@@ -360,6 +391,38 @@ test('update --all updates the other surface and leaves each old project sync in
     assert.match(text.stdout, /dhpk-install codex-sync uninstall/, flags.join(' '));
     assert.match(text.stdout, /codex plugin add dhpk@dhpk/, flags.join(' '));
     assertNoRetiredCommand(text.stdout, flags.join(' '));
+  }
+});
+
+test('update --all updates a Claude plugin beside the retired project syncs', () => {
+  const env = setup('retired-update-claude');
+  SURFACES.forEach((surface) => installed(env, surface));
+  const installPath = path.join(env.home, '.claude', 'plugins', 'cache', 'dhpk', 'dhpk', SOURCE_VERSION);
+  writeFile(path.join(installPath, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'dhpk', version: SOURCE_VERSION }));
+  const registry = path.join(env.home, '.claude', 'plugins', 'installed_plugins.json');
+  const record = (version) => JSON.stringify({ version: 2, plugins: { 'dhpk@dhpk': [{ scope: 'user', version, installPath }] } });
+  writeFile(registry, record('0.0.1'));
+  // A fake client: it lists the registry, and `plugin update` moves the record.
+  const client = path.join(env.binDir, 'claude');
+  writeFile(client, [
+    `#!${process.execPath}`,
+    "const fs = require('node:fs');",
+    `const { textListing } = require(${JSON.stringify(path.join(__dirname, '_lib', 'claude-status-fixtures'))});`,
+    `const registry = ${JSON.stringify(registry)};`,
+    'const args = process.argv.slice(2);',
+    "const list = Object.entries(JSON.parse(fs.readFileSync(registry, 'utf8')).plugins)",
+    '  .flatMap(([id, records]) => records.map((item) => ({ id, enabled: true, ...item })));',
+    "if (args[1] === 'list') process.stdout.write(args.includes('--json') ? JSON.stringify(list) : textListing(list));",
+    `if (args[1] === 'update') fs.writeFileSync(registry, ${JSON.stringify(record(SOURCE_VERSION))});`,
+  ].join('\n'));
+  fs.chmodSync(client, 0o755);
+  env.path = `${env.binDir}${path.delimiter}${NODE_BASH_ONLY_PATH}`;
+  for (const [flag, status, claude] of [['--dry-run', 0, 'PLANNED'], ['--yes', 1, 'UPDATED']]) {
+    const result = runCli(['update', '--all', flag, '--project-root', env.project, '--json'], env);
+    const { rows } = parseJson(result, flag);
+    assert.strictEqual(result.status, status, `${flag}\n${result.stdout}`);
+    const resultOf = (surface) => rows.find((row) => row.surface === surface)?.result;
+    assert.deepStrictEqual(['claude', ...SURFACES].map(resultOf), [claude, 'RETIRED', 'RETIRED'], JSON.stringify(rows));
   }
 });
 

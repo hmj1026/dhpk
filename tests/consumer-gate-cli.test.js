@@ -1129,6 +1129,44 @@ test('verifies the Cursor project-local sync route in an isolated project', () =
   assert.strictEqual(cursorSync.installationEvidence.status, 'PASS', JSON.stringify(cursorSync));
 });
 
+// A repository whose shell entries refuse; `cli` is the body of its dhpk-install.
+function retiredEntryRoot(cli) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-consumer-retired-'));
+  const write = (relative, content) => {
+    fs.mkdirSync(path.dirname(path.join(root, relative)), { recursive: true });
+    fs.writeFileSync(path.join(root, relative), content);
+  };
+  for (const hook of ['install-codex-skills.sh', 'install-cursor-harness.sh']) {
+    write(path.join('scripts', 'hooks', hook), 'echo RETIRED_ROUTE >&2\nexit 2\n');
+  }
+  write(path.join('scripts', 'ci', 'validate-cursor-sync.js'), '');
+  write(path.join('scripts', 'dhpk-install.js'), cli);
+  return root;
+}
+
+test('a retired surface fails the gate when dhpk-install does not refuse the install', () => {
+  const refuses = "console.log('RETIRED_ROUTE');\nprocess.exit(2);\n";
+  const cases = [
+    [refuses, 'PASS'],
+    ["console.log('installed');\n", 'FAIL'],
+    [`require('node:fs').writeFileSync('left-behind', '');\n${refuses}`, 'FAIL'],
+  ];
+  for (const surface of ['codex-sync', 'cursor-sync']) {
+    for (const [cli, expected] of cases) {
+      const root = retiredEntryRoot(cli);
+      try {
+        const res = runCliAtRoot(root, { PATH: NODE_BASH_ONLY_PATH }, ['--surface', surface]);
+        const row = JSON.parse(res.stdout).surfaceResults.find((item) => item.surface === surface);
+        const passed = row.installationEvidence?.status === 'PASS';
+        assert.strictEqual(passed ? 'PASS' : 'FAIL', expected, `${surface} ${cli}\n${res.stdout}`);
+        if (!passed) assert.match(JSON.stringify(row), /dhpk-install/, surface);
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    }
+  }
+});
+
 test('selected Cursor sync evidence keeps the gate pending without a Cursor client probe', () => {
   const res = spawnSync('node', [CLI, '--version', REAL_VERSION, '--repo-root', ROOT, '--surface', 'cursor-sync'], {
     encoding: 'utf8',

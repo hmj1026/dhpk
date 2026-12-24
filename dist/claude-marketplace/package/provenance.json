@@ -2625,7 +2625,7 @@
       "sourcePath": "skills/harness-setup/scripts/install-codex-project.sh",
       "destination": "skills/harness-setup/scripts/install-codex-project.sh",
       "kind": "entry",
-      "sha256": "4f7a8e800e944879ca0e46cc748a1b4d76876081145891cf2c87a126257a6316"
+      "sha256": "ff8294879e4d2d821455521f946cebb7866c3e135273456af907b2a47eddb36e"
     },
     {
       "skillId": "harness-setup",
@@ -2745,7 +2745,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
       "kind": "packaging-resource",
-      "sha256": "97eeabe8a43dab10875ccd5fc43326c72ddaa0f33a842ccef6fcffcac772046c"
+      "sha256": "c3479b91825fb1c5a128f7c4c3ba77efac15c9f2ce38b7a888a4f26aa21ebd63"
     },
     {
       "skillId": "harness-setup",
@@ -2785,7 +2785,7 @@
       "sourcePath": "scripts/hooks/install-codex-skills.sh",
       "destination": "skills/harness-setup/scripts/lib/install-codex-skills.sh",
       "kind": "packaging-resource",
-      "sha256": "f3467ccaa823c61df705515937dc8c165ffc53cf276eca9b3197927e655a8cac"
+      "sha256": "976e75cd43d517b0ff0b19db1f83f206b443316f82e2e1359180f9978463a878"
     },
     {
       "skillId": "harness-setup",
@@ -2873,7 +2873,7 @@
       "sourcePath": "scripts/lib/retired-install-routes.js",
       "destination": "skills/harness-setup/scripts/lib/retired-install-routes.js",
       "kind": "packaging-resource",
-      "sha256": "dd93ad5b0df9f59e935aa58906637f7de1fdca53dfd67703ce9876bf4d8d5d4e"
+      "sha256": "04b309e10cb57adb8d37d2d44d97c9f22c8a92b7c7d8cc60db44f04f78f98571"
     },
     {
       "skillId": "harness-setup",

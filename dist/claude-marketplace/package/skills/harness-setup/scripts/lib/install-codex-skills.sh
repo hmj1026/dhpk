@@ -73,8 +73,8 @@ fi
 PROJECT_ROOT="$(pwd)"
 if [ ! -d "$PLUGIN_ROOT/$SRC_REL" ]; then
     echo "[$NAME] ERROR: plugin $SRC_REL/ source not found" >&2
-    echo "[$NAME] Codex and Cursor project-local sync require a repository checkout; an installed Claude plugin does not include this tree." >&2
-    die "From a dhpk checkout, run: bash /path/to/dhpk/scripts/hooks/${NAME}.sh"
+    echo "[$NAME] Removing or recovering a project sync requires a repository checkout; an installed Claude plugin does not include this tree." >&2
+    die "From a dhpk checkout, run: bash /path/to/dhpk/scripts/hooks/${NAME}.sh --uninstall (or --recover)"
 fi
 if [ "$UNINSTALL" -ne 1 ] && [ "$PLAN" -ne 1 ] && ! command -v node >/dev/null 2>&1; then
     die "ERROR: node is required to materialize portable project skill metadata"

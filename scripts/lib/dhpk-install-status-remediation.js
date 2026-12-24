@@ -89,7 +89,7 @@ function cursorPackageAction(packageName) {
     const { summary, command } = nativeUpdateRemediation('cursor');
     return `${summary} \`${command}\`. See ${docRef(DOC_SECTIONS.nativeCursor)}.`;
   }
-  return`dhpk does not replace the user-level package \`${name}\`. `
+  return `dhpk does not replace the user-level package \`${name}\`. `
     + `Build it with \`bin/dhpk distribution build ${buildSurface}\` or download the release archive, `
     + `replace the \`~/.cursor/plugins/local/${name}\` directory, then reload Cursor. `
     + `See ${docRef(DOC_SECTIONS.cursorUpgrade)}.`;

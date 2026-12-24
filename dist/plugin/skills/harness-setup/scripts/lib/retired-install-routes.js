@@ -61,6 +61,7 @@ function retiredRoute(surface, action) {
     reasonCode: REASON_CODE,
     surface,
     host: route.host,
+    hostName: route.hostName,
     message: `${surface} project sync is retired (ADR-0045): ${route.hostName} takes dhpk through its native route. `
       + 'Only uninstall, status and recover remain for this surface.',
     steps: route.steps.map((item) => step(item.summary, withSource(item.command))),

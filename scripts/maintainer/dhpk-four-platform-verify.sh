@@ -6,7 +6,6 @@
 #   PROJECT_ROOT  consumer project (default: current directory)
 #   SCRATCH       evidence directory (default: PROJECT_ROOT/.scratch/dhpk-verify-<date>)
 #   DHPK_ROOT     dhpk checkout for the Cursor probe (default: this script's checkout)
-#   APPLY_FIX     1 runs the codex-sync update; the later status then decides
 #   DHPK_PROBE_TIMEOUT_SECONDS  limit for each load probe (default 180);
 #                 needs timeout or gtimeout
 #   DHPK_AGENT, DHPK_CURSOR_PKG  Cursor package directories
@@ -35,7 +34,6 @@ PROJECT_PHYSICAL="$(cd "$PROJECT_ROOT" && pwd -P)"
 SCRATCH="${SCRATCH:-$PROJECT_ROOT/.scratch/dhpk-verify-$(date -u +%Y%m%d)}"
 mkdir -p "$SCRATCH/09-cursor-probe" || exit 1
 SCRATCH="$(cd "$SCRATCH" && pwd)"
-APPLY_FIX="${APPLY_FIX:-0}"
 PROBE_LIMIT="${DHPK_PROBE_TIMEOUT_SECONDS:-180}"
 DHPK_AGENT="${DHPK_AGENT:-$HOME/.cursor/plugins/local/dhpk-agent}"
 DHPK_CURSOR_PKG="${DHPK_CURSOR_PKG:-$HOME/.cursor/plugins/local/dhpk-cursor}"
@@ -250,17 +248,9 @@ check_install_status() {
   if has dhpk-install; then
     capture "$out" dhpk-install status --all --project-root "$PROJECT_ROOT" --strict --json
   fi
-  if [ "$APPLY_FIX" = 1 ]; then
-    capture "$SCRATCH/04-codex-sync-update.txt" \
-      dhpk install codex-sync update --project-root "$PROJECT_ROOT" --yes
-  fi
   if ! has dhpk-install; then
     report UNAVAILABLE install-status "dhpk-install not on PATH" -
     return
-  fi
-  if [ "$APPLY_FIX" = 1 ]; then
-    out="$SCRATCH/05-install-status-after-fix.json"
-    capture "$out" dhpk-install status --all --project-root "$PROJECT_ROOT" --strict --json
   fi
   if ! code="$(exit_of "$out")"; then
     report FAIL install-status "exit status not written" "$out"
