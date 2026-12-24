@@ -6,6 +6,7 @@
 // blocked case below must stay blocked through both entry scripts.
 const { test, run, assert } = require('./_lib/tinytest');
 const { mkRepo, rmRepo, runHook, ROOT } = require('./_lib/hookharness');
+const { timedScript, parseCpuMs } = require('./_lib/cpu-time');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -497,16 +498,11 @@ print('ok')
 // Linear-time bounds, measured as the hook's own CPU time like tests/hook-differential.test.js.
 function hookCpu(command) {
   const wrapper = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-shapes-cpu-')), 'timed.sh');
-  fs.writeFileSync(
-    wrapper,
-    `TIMEFORMAT='DHPK_CPU %3U %3S'\ntime bash "${path.join(ROOT, 'scripts', 'hooks', 'pre-bash-dispatch.sh')}"\n`
-  );
+  fs.writeFileSync(wrapper, timedScript(path.join(ROOT, 'scripts', 'hooks', 'pre-bash-dispatch.sh')));
   try {
     const res = at(wrapper, command, { timeout: 60000 });
     assert.strictEqual(res.signal, null, `killed by ${res.signal}`);
-    const m = /DHPK_CPU (\d+)\.(\d+) (\d+)\.(\d+)/.exec(String(res.stderr));
-    assert.ok(m, `no DHPK_CPU line in stderr: ${String(res.stderr).slice(-200)}`);
-    return { status: res.status, ms: Number(`${m[1]}${m[2]}`) + Number(`${m[3]}${m[4]}`) };
+    return { status: res.status, ms: parseCpuMs(res.stderr) };
   } finally {
     fs.rmSync(path.dirname(wrapper), { recursive: true, force: true });
   }
