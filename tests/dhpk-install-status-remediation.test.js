@@ -410,9 +410,10 @@ test('the status remediation map documents the Cursor CACHE_DRIFT host action', 
   assert.match(section, /`CACHE_DRIFT` \(`cursor`\)/);
   assert.match(section, CURSOR_CACHE_SUMMARY);
   assert.match(section, CURSOR_CACHE_ACTION);
-  assert.match(section, /dhpk-install cursor update --reset --purge --yes --project-root <dir>/);
-  const resetSection = doc.slice(doc.indexOf('`--purge` is the opt-in for the Cursor marketplace cache'));
-  assert.match(resetSection, /dhpk-install cursor update --reset --purge --yes --project-root <dir>/);
+  // The Plugins/Marketplace UI is the only step: the `cursor` reset is retired.
+  const row = section.split('\n').find((line) => line.startsWith('| `CACHE_DRIFT` (`cursor`)'));
+  assert.match(row, /Plugins\/Marketplace UI, then reload or restart Cursor/);
+  assert.doesNotMatch(row, /--reset|--purge|dhpk-install cursor (?!status\b)/);
   assert.match(section, /`VERSION_DRIFT`, `CACHE_DRIFT` \(`claude`\)/);
   assert.match(section, /\/plugin marketplace update dhpk/);
 });
