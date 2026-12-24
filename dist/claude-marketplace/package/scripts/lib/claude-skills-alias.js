@@ -21,7 +21,10 @@ function gitTrackingOfSkillsLink(projectRoot, env = process.env) {
     ['ls-files', '--error-unmatch', '--', '.claude/skills'],
     env,
   );
-  if (listed.error) return listed.error.code === 'ENOENT' ? { state: 'unknown', reason: 'GIT_UNAVAILABLE' } : unknown;
+  if (listed.error) {
+    const { code } = /** @type {NodeJS.ErrnoException} */ (listed.error);
+    return code === 'ENOENT' ? { state: 'unknown', reason: 'GIT_UNAVAILABLE' } : unknown;
+  }
   if (listed.status === 0) return { state: 'tracked' };
   if (listed.status === 1) return { state: 'untracked' };
   if (/not a git repository/i.test(`${listed.stderr || ''}`)) return { state: 'untracked' };
@@ -45,6 +48,7 @@ function trackingOfSkillsLink(projectRoot, env) {
   }
 }
 
+/** @param {{ projectRoot?: string, root?: string, tracked?: boolean }} [options] */
 function claudeSkillsDirectoryAliasRemediation({ projectRoot, root, tracked = false } = {}) {
   const script = path.join(root, 'scripts', 'claude-duplicate-remediation.js');
   const preview = ['node', script, '--project-root', projectRoot, '--preview', '--json'];
@@ -64,15 +68,17 @@ function claudeSkillsDirectoryAliasRemediation({ projectRoot, root, tracked = fa
 
 // Link kind plus git tracking, with no plugin-state gate. Status uses this
 // because duplicate evidence already implies a loaded plugin.
+/** @param {{ projectRoot?: string, env?: NodeJS.ProcessEnv, root?: string }} [options] */
 function inspectClaudeSkillsAliasTracking({ projectRoot, env = process.env, root } = {}) {
   if (!projectRoot || typeof projectRoot !== 'string') return null;
   const link = classifySkillsLink(projectRoot);
   if (!link || link.kind !== 'alias') return null;
   const tracking = trackingOfSkillsLink(projectRoot, env);
   const tracked = tracking.state === 'tracked';
-  const result = { link, tracking, tracked };
-  if (root) result.remediation = claudeSkillsDirectoryAliasRemediation({ projectRoot, root, tracked });
-  return result;
+  return {
+    link, tracking, tracked,
+    ...(root ? { remediation: claudeSkillsDirectoryAliasRemediation({ projectRoot, root, tracked }) } : {}),
+  };
 }
 
 module.exports = {

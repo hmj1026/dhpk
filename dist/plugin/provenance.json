@@ -804,7 +804,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/claude-skills-alias.js",
-      "sha256": "2c16e58daf045000da28297eaf067563c52f3a83ab97ffeb95e9f0baffc3024d"
+      "sha256": "d1f5a513e88a0631019f5cc11cae4c5c21a05c8e9362985075547dfdbe57e9c8"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/content-fingerprint.js",
@@ -1976,7 +1976,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/claude-skills-alias.js",
-      "sha256": "2c16e58daf045000da28297eaf067563c52f3a83ab97ffeb95e9f0baffc3024d"
+      "sha256": "d1f5a513e88a0631019f5cc11cae4c5c21a05c8e9362985075547dfdbe57e9c8"
     },
     {
       "path": "skills/harness-setup/scripts/lib/content-fingerprint.js",
