@@ -429,11 +429,14 @@ preflight `PASS` to `COMPLETE`.
 commands). `<surface> verify` is the plan and distribution check for one surface;
 `dhpk-install verify` is the read-only consumer structural acceptance check across all
 surfaces (`dhpk.consumer-verify.v1`, with opt-in `--expect-project-surfaces <list>`).
+The only surface that the list accepts is `claude`.
 `--strict` is accepted for parity with `status`; `verify` fails on findings with or without it.
 
 `dhpk-install verify --upgrade-plan --project-root <dir>` previews upgrade steps from
 status and marks actions that must run on the host. Add `--json` to read the
-`upgradePlan` field.
+`upgradePlan` field. The `phase` of a step is `user-scope` (`cursor`,
+`agy-plugin`), `host-side` (`claude`, `codex-native`, `agent-plugin`) or `verify`.
+The `project-sync` phase of earlier releases is removed.
 If verification fails, the plan cannot be `READY`. A policy violation blocks
 steps on that surface. This includes a missing required project installation.
 Exempt drift still shows `CHANGES_PENDING` and exits 0.
@@ -718,7 +721,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | `INVALID_VERSION_PIN`, `VERSION_PIN_MISMATCH` | Inspect `.claude/dhpk-versions.json` ([Install troubleshooting](basic-operations.md#install-troubleshooting)) |
 | `INVALID_ASSET_RECEIPT`, `ASSET_RECEIPT_STALE` | Inspect the receipt; for a stale receipt preview `install-assets.sh ... --plan --json` ([Asset Receipt](#claude-project-asset-installer-and-standalone-asset-receipt)) |
 | `AMBIGUOUS_TARGETS`, `FOREIGN_CHECKOUT`, `INVALID_RECEIPT`, `MODIFIED_MANAGED`, `UNOWNED_TARGET`, `UNSAFE_TARGET`, `LEGACY_UNBOUND` (`agy-plugin`) | Inspect the target yourself. This release removes no AGY target ([AGY install-path contract](#agy-install-path-contract)) |
-| Plan-boundary blockers (`MISSING_FINGERPRINT_ALGORITHM`, `HELD_PROJECTION_JOURNAL`, and others) | The entries the blocker already carries ([boundary remediation](#plan-json-boundary-remediation)) |
+| Any other `drift` or `blocked` code | Resolve the reported finding with the help of this map, then re-run status |
 
 <a id="claude-plugin-cache-orphaned"></a>
 

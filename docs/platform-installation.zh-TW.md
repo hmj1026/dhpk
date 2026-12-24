@@ -397,10 +397,12 @@ preflight `PASS` 升級成 `COMPLETE`。
 `dhpk-install status --all`、`dhpk-install verify`）。
 `<surface> verify` 是單一 surface 的 plan 與 distribution check；`dhpk-install verify`
 則是跨 surface 的唯讀 consumer structural acceptance check（輸出 `dhpk.consumer-verify.v1`，
-並支援 opt-in 的 `--expect-project-surfaces <list>`）。`--strict` 為與 `status` 保持參數一致而接受；無論是否加上 `--strict`，`verify` 只要發現問題就會失敗。
+並支援 opt-in 的 `--expect-project-surfaces <list>`）。清單只接受 `claude`。`--strict` 為與 `status` 保持參數一致而接受；無論是否加上 `--strict`，`verify` 只要發現問題就會失敗。
 
 `dhpk-install verify --upgrade-plan --project-root <dir>` 會依據 status 預覽升級步驟，
 並標示必須在 Host 執行的操作。加上 `--json` 可讀取 `upgradePlan` 欄位。
+步驟的 `phase` 為 `user-scope`（`cursor`、`agy-plugin`）、`host-side`（`claude`、
+`codex-native`、`agent-plugin`）或 `verify`。舊版的 `project-sync` phase 已移除。
 驗證失敗時，計畫不會顯示 `READY`。違反政策時，計畫會略過該 surface 的升級步驟。
 缺少指定的專案安裝也適用。只有豁免的漂移時，計畫仍顯示 `CHANGES_PENDING`，退出碼為 0。
 
@@ -604,7 +606,7 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | `INVALID_VERSION_PIN`、`VERSION_PIN_MISMATCH` | 檢查 `.claude/dhpk-versions.json`（[Install troubleshooting](basic-operations.md#install-troubleshooting)） |
 | `INVALID_ASSET_RECEIPT`、`ASSET_RECEIPT_STALE` | 檢查 receipt；receipt 過期時先預覽 `install-assets.sh ... --plan --json`（[Asset Receipt](#claude-專案資產安裝程式與獨立-asset-receipt)） |
 | `AMBIGUOUS_TARGETS`、`FOREIGN_CHECKOUT`、`INVALID_RECEIPT`、`MODIFIED_MANAGED`、`UNOWNED_TARGET`、`UNSAFE_TARGET`、`LEGACY_UNBOUND`（`agy-plugin`） | 自行檢查目標。本版不移除任何 AGY 目標（[AGY install-path contract](#agy-install-path-contract)） |
-| Plan-boundary blocker（`MISSING_FINGERPRINT_ALGORITHM`、`HELD_PROJECTION_JOURNAL` 等） | blocker 本身帶的項目（[boundary remediation](#plan-json-boundary-remediation)） |
+| 其他任何 `drift` 或 `blocked` code | 依本表處理回報的 finding，再重跑 status |
 
 <a id="claude-plugin-cache-orphaned"></a>
 
