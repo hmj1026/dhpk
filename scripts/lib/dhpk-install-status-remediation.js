@@ -230,6 +230,10 @@ function projectionBesideNative(diag, ctx) {
 
 const REMEDIATION_BY_CODE = Object.freeze({
   PROJECTION_BESIDE_NATIVE: projectionBesideNative,
+  CODEX_ROLE_FILE_MISSING: (diag, ctx) => docAndVerify(
+    `In ${seePath(diag)}, remove each named \`[agents.<name>]\` table, or restore its role file; then start a new Codex session. dhpk never edits config.toml.`,
+    DOC_SECTIONS.map,
+  )(diag, ctx),
   INVALID_CLAUDE_REGISTRY: inspectFile(DOC_SECTIONS.status),
   INVALID_CLAUDE_SETTINGS: inspectFile(DOC_SECTIONS.status),
   INVALID_CODEX_PLUGIN_REGISTRY: inspectFile(DOC_SECTIONS.status),

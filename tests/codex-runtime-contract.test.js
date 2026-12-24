@@ -193,9 +193,8 @@ test('all committed direct roles match the approved runtime map and global defau
   assert.match(config, /^enabled\s*=\s*true\s*$/m);
   assert.match(config, /default_subagent_model\s*=\s*"gpt-6\.1-sol"/);
   assert.match(config, /default_subagent_reasoning_effort\s*=\s*"medium"/);
-  for (const role of ['ui-verifier', 'docs-writer', 'scoped-worker']) {
-    assert.match(config, new RegExp(`\\[agents\\."${role}"\\][\\s\\S]*?config_file = "agents/${role}\\.toml"`), role);
-  }
+  // A table for an installed role without `config_file` makes Codex ignore the role file.
+  assert.doesNotMatch(config, /^\s*\[\s*agents\s*\./m, 'Codex finds role files in its agents directory');
 });
 
 test('every active Codex bridge surface selects only the GPT-6 family', () => {

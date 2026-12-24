@@ -1070,4 +1070,122 @@ test('the dhpk source checkout does not report its own projection', () => {
   assert.deepStrictEqual(projectionFindings(statusFrom(env.project), 'cursor'), []);
 });
 
+function roleStatus(env) {
+  const result = runInstallCli([
+    'codex-native', 'status', '--project-root', env.project, '--strict', '--offline', '--json',
+  ], { home: env.home, codexHome: env.codexHome });
+  const report = parseJson(result, 'codex role files');
+  const surface = report.surfaces['codex-native'];
+  const found = surface.diagnostics.filter((d) => d.code === 'CODEX_ROLE_FILE_MISSING');
+  return { result, surface, found };
+}
+
+function roleProject(label, lines) {
+  const env = setupCleanEnv(label);
+  const config = path.join(env.project, '.codex', 'config.toml');
+  writeFile(config, `${lines.join('\n')}\n`);
+  return { ...env, config };
+}
+
+test('codex-native status reports each role whose config_file does not exist', () => {
+  const env = roleProject('role-missing', [
+    '[agents.worker]',
+    'config_file = "agents/worker.toml"',
+    '[agents."bug-investigator"] # quoted name',
+    "config_file = 'agents/bug-investigator.toml' # literal string",
+    "[agents.'ui-verifier']",
+    'description = "UI"',
+    'config_file="agents\\u002Fui-verifier.toml"',
+  ]);
+  const { result, surface, found } = roleStatus(env);
+  assert.strictEqual(result.status, 1, result.stdout);
+  assert.strictEqual(surface.state, 'DRIFT');
+  assert.strictEqual(found.length, 1, JSON.stringify(surface.diagnostics));
+  assert.strictEqual(found[0].scope, 'project');
+  assert.strictEqual(found[0].severity, 'drift');
+  assert.deepStrictEqual(found[0].affectedPaths, [env.config]);
+  for (const role of ['worker', 'bug-investigator', 'ui-verifier']) {
+    assert.ok(found[0].message.includes(`"${role}"`), found[0].message);
+    assert.ok(found[0].message.includes(`${role}.toml`), found[0].message);
+  }
+});
+
+test('codex-native status accepts existing role files, relative to config.toml or absolute', () => {
+  const env = roleProject('role-present', ['[agents.worker]', 'config_file = "agents/worker.toml"']);
+  writeFile(path.join(env.project, '.codex', 'agents', 'worker.toml'), 'name = "worker"\n');
+  const absolute = path.join(env.root, 'explorer.toml');
+  writeFile(absolute, 'name = "explorer"\n');
+  fs.appendFileSync(env.config, `[agents.explorer]\nconfig_file = '${absolute}'\n`);
+  const { result, surface, found } = roleStatus(env);
+  assert.deepStrictEqual(found, [], JSON.stringify(surface.diagnostics));
+  assert.strictEqual(result.status, 0, result.stdout);
+  assert.strictEqual(surface.state, 'ABSENT');
+});
+
+test('codex-native status ignores comments, other tables, multiline strings and non-string values', () => {
+  const env = roleProject('role-ignored', [
+    'config_file = "root.toml"',
+    '# [agents.commented]',
+    '# config_file = "commented.toml"',
+    '[agents]',
+    'config_file = "agents-table.toml"',
+    '[profiles.worker]',
+    'config_file = "profile.toml"',
+    '[agents.worker.extra]',
+    'config_file = "nested.toml"',
+    '[agents.worker]',
+    '# config_file = "commented.toml"',
+    'config_file = 7',
+    'config_file = ["array.toml"]',
+    'config_file = """triple.toml"""',
+    'config_file = "unterminated.toml',
+    'config_file = "bad\\qescape.toml"',
+    // Accepted limit: a home-relative (`~`) value is skipped, even when the file is absent.
+    'config_file = "~/home.toml"',
+    'developer_instructions = """',
+    '[agents.quoted]',
+    'config_file = "inside-string.toml"',
+    '"""',
+  ]);
+  const { result, surface, found } = roleStatus(env);
+  assert.deepStrictEqual(found, [], JSON.stringify(surface.diagnostics));
+  assert.strictEqual(result.status, 0, result.stdout);
+});
+
+test('codex-native status survives lines crafted to exhaust the role reader', () => {
+  const env = roleProject('role-crafted', [
+    `a = ${'""""""'.repeat(100000)}`,
+    `b = "${'\\"'.repeat(200000)}`,
+    '[agents.worker]',
+    'config_file = "agents/worker.toml"',
+  ]);
+  const { result, found } = roleStatus(env);
+  assert.strictEqual(result.status, 1, result.stderr);
+  assert.strictEqual(found.length, 1);
+});
+
+test('codex-native status gives no role diagnostic without a readable regular config.toml', () => {
+  const table = '[agents.worker]\nconfig_file = "agents/worker.toml"\n';
+  const absent = setupCleanEnv('role-no-config');
+  const directory = setupCleanEnv('role-config-dir');
+  fs.mkdirSync(path.join(directory.project, '.codex', 'config.toml'), { recursive: true });
+  const oversized = roleProject('role-config-huge', [table, `#${'x'.repeat(4 * 1024 * 1024)}`]);
+  for (const env of [absent, directory, oversized]) {
+    const { result, surface, found } = roleStatus(env);
+    assert.deepStrictEqual(found, [], JSON.stringify(surface.diagnostics));
+    assert.strictEqual(result.status, 0, result.stdout);
+  }
+});
+
+test('codex-native status escapes project-controlled role names and paths', () => {
+  const env = roleProject('role-untrusted', [
+    '[agents."evil\\u001b[31m\\nname\\u202e"]',
+    'config_file = "gone\\u001b]0;x\\u0007.toml"',
+  ]);
+  const { found } = roleStatus(env);
+  assert.strictEqual(found.length, 1);
+  assert.doesNotMatch(found[0].message, /[\u0000-\u001f\u007f-\u009f\u202e]/);
+  assert.ok(found[0].message.includes('\\u001b'), found[0].message);
+});
+
 run('dhpk-install-status');
