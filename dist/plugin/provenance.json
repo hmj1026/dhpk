@@ -1472,7 +1472,7 @@
     },
     {
       "path": "skills/dhpk-setup/scripts/codex-agents.js",
-      "sha256": "5fa1bcce623c20bee5dd92759e6b5efdefebab15596a549a99a2d29bf464b86b"
+      "sha256": "078945eefa4b085b3cf2233a058f56391d9b296d1b00532ab51c31f49ff92a02"
     },
     {
       "path": "skills/dhpk-setup/scripts/lib/plan.js",

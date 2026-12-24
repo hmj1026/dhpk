@@ -327,7 +327,7 @@ probe 未執行：更新與移除指令。AGY 不會把 explicit-only skill 列�
 
 ## 最後可解除安裝的版本
 
-最後能解除安裝 project sync 或自訂 AGY 安裝的版本是 **0.104.1**。本版不能。本版沒有
+最後能解除安裝 project sync 或自訂 AGY 安裝的版本是 **0.105.0**。本版不能。本版沒有
 project sync、沒有 shell installer、沒有自訂的 AGY installer、沒有
 `dhpk-install --recover`，也沒有它們的解除安裝。
 
@@ -335,7 +335,7 @@ project sync、沒有 shell installer、沒有自訂的 AGY installer、沒有
 
 <!-- retired-command: commands of the old release, run from its own checkout -->
 ```bash
-git clone --branch v0.104.1 https://github.com/hmj1026/dhpk.git dhpk-last-uninstall
+git clone --branch v0.105.0 https://github.com/hmj1026/dhpk.git dhpk-last-uninstall
 bash dhpk-last-uninstall/bin/dhpk-install --recover --project-root <dir>   # 僅在執行中斷後
 bash dhpk-last-uninstall/bin/dhpk-install codex-sync uninstall --project-root <dir>
 bash dhpk-last-uninstall/bin/dhpk-install cursor uninstall --project-root <dir>

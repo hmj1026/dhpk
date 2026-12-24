@@ -13,7 +13,7 @@ const planBoundary = require('./plan-boundary-envelope');
 
 const REASON_CODE = 'RETIRED_ROUTE';
 // The last release that can uninstall a project sync or a custom AGY install.
-const LAST_UNINSTALL_RELEASE = '0.104.1';
+const LAST_UNINSTALL_RELEASE = '0.105.0';
 // Where the installer code runs from; the native steps take its package.
 const SOURCE_ROOT = path.join(__dirname, '..', '..');
 

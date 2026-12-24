@@ -75,7 +75,7 @@ function projectCodexDir(projectRoot) {
   if (codex && codex.isSymbolicLink()) refuseLink(codexDir);
   if (lstatIfPresent(path.join(codexDir, '.dhpk-installed.json'))) {
     throw new Refusal('CODEX_SYNC_ACTIVE', `codex-sync manages this project: ${root}.`,
-      'This release cannot uninstall codex-sync: use dhpk 0.104.1, the last release that can, then run the command again.');
+      'This release cannot uninstall codex-sync: use dhpk 0.105.0, the last release that can, then run the command again.');
   }
   return codexDir;
 }
