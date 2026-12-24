@@ -14,7 +14,6 @@ const {
   createSurfaceReceipt,
   createInstallationReceiptIdentity,
   resolveGeneratedFromTree,
-  validateSurfaceReceipt,
   PACKAGE_RECEIPT_SURFACES,
   packageInventoryDigest,
   readPackageReceipt,
@@ -37,7 +36,7 @@ const {
 } = require('./content-fingerprint');
 const { bindSurfaceSelection } = require('./capability-bundle-selection');
 const { compileDistribution } = require('./distribution-compiler');
-const { hostPackageAdapter, publishHostPackage } = require('./host-package-pipeline');
+const { hostPackageAdapter } = require('./host-package-pipeline');
 const { containsSecret } = require('./secret-patterns');
 const { sanitizeMarkdownLinks } = require('./markdown-link-sanitizer');
 const { runtimeSupportSkillIds } = require('./internal-runtime-skills');
@@ -214,17 +213,6 @@ function readJson(filePath, label) {
   }
 }
 
-// Reads a JSON file once and returns both the parsed value and the exact text,
-// with the same label-prefixed error as readJson.
-function readJsonWithText(filePath, label) {
-  try {
-    const text = readFileBounded(filePath).toString('utf8');
-    return { text, value: JSON.parse(text) };
-  } catch (error) {
-    throw new Error(`${label} is not valid JSON: ${error.message}`);
-  }
-}
-
 function inventorySkillMap(inventory) {
   return new Map((inventory && inventory.skills || []).map((entry) => [entry.id, entry]));
 }
@@ -299,60 +287,6 @@ function fingerprintFiles(packageRoot, files, contents = null, traversalLimits =
 
 function jsonText(value) {
   return `${stableStringify(value)}\n`;
-}
-
-function assertOwnedOutputRoot(outDir) {
-  const existing = lstatOrNull(outDir);
-  if (!existing) return false;
-  if (existing.isSymbolicLink() || !existing.isDirectory()) throw new Error(`AGY output root must be a physical directory: ${outDir}`);
-  const provenancePath = path.join(outDir, 'provenance.json');
-  const provenanceStat = lstatOrNull(provenancePath);
-  if (!provenanceStat || provenanceStat.isSymbolicLink() || !provenanceStat.isFile()) {
-    throw new Error('refusing to replace AGY output without an owner receipt');
-  }
-  const { text: provenanceText, value: provenance } = readJsonWithText(provenancePath, 'existing AGY provenance');
-  if (!provenance || typeof provenance !== 'object' || Array.isArray(provenance)) {
-    throw new Error('refusing to replace AGY output with invalid provenance');
-  }
-  if (provenanceText !== serializePackageReceipt(SURFACE, { provenance, fingerprints: provenance.fingerprints || {} }).provenance) {
-    throw new Error('refusing to replace changed AGY provenance');
-  }
-  const checked = validateSurfaceReceipt({ ...provenance, schema: 'dhpk.platform-provenance.v1' }, SURFACE);
-  if (!checked.ok || provenance.schema !== PACKAGE_SCHEMA || provenance.owner !== 'plugins/dhpk-agy' || provenance.packageRoot !== PACKAGE_RECEIPT_SURFACES[SURFACE].packageRoot) {
-    throw new Error(`refusing to replace foreign or invalid AGY output: ${checked.errors.join('; ')}`);
-  }
-  const files = listPhysicalFiles(outDir, PACKAGE_WALK_LABELS);
-  const fingerprints = provenance.fingerprints;
-  if (!fingerprints || typeof fingerprints !== 'object') throw new Error('refusing to replace AGY output without fingerprints');
-  const dataFiles = files.filter((file) => !['provenance.json', 'fingerprints.json'].includes(file));
-  if (stableStringify(Object.keys(fingerprints).sort()) !== stableStringify(dataFiles.sort())) {
-    throw new Error('refusing to replace AGY output with incomplete or foreign fingerprints');
-  }
-  for (const relative of dataFiles) {
-    const target = path.join(outDir, relative);
-    if (!Object.prototype.hasOwnProperty.call(fingerprints, relative) || sha256Hex(readFileBounded(target)) !== fingerprints[relative]) {
-      throw new Error(`refusing to replace changed AGY output: ${relative}`);
-    }
-  }
-  const fingerprintsPath = path.join(outDir, 'fingerprints.json');
-  const { text: fingerprintsText, value: fingerprintPayload } = readJsonWithText(fingerprintsPath, 'existing AGY fingerprints');
-  if (!fingerprintPayload || typeof fingerprintPayload !== 'object' || fingerprintPayload.schema !== PACKAGE_SCHEMA
-    || stableStringify(fingerprintPayload.files || {}) !== stableStringify(fingerprints)
-    || fingerprintsText !== serializePackageReceipt(SURFACE, { provenance, fingerprints }).fingerprints) {
-    throw new Error('refusing to replace AGY output with changed fingerprints');
-  }
-  return true;
-}
-
-// Ownership proof for an existing AGY output root.  The store runs it only
-// when the root exists and reports a refusal; the verdict keeps today's text.
-function verifyAgyOwnership(existingRoot) {
-  try {
-    assertOwnedOutputRoot(existingRoot);
-    return { ok: true };
-  } catch (error) {
-    return { ok: false, code: 'AGY_OWNERSHIP_REFUSED', message: error.message };
-  }
 }
 
 function planEntry(destination, content) {
@@ -638,18 +572,6 @@ function compileAgyPluginPackage({
   return { plan: planned.value, adapter, state, manifest, selected, files, destination, sourceRoot, parent };
 }
 
-function materializeAgyPluginPackage(options = {}) {
-  const projection = compileAgyPluginPackage(options);
-  publishHostPackage(SURFACE, projection, {
-    root: projection.parent,
-    sourceRoot: projection.sourceRoot,
-    publishRoot: projection.destination,
-    verify: verifyAgyOwnership,
-  });
-  const { manifest, selected, files, destination, state } = projection;
-  return { packageRoot: destination, manifest, selected, files, fingerprints: state.fingerprints, receipt: state.receipt };
-}
-
 // The package receipt records the selected rule ids; an empty list means the
 // package legitimately has no rules/ directory.
 function receiptDeclaresNoRules(root) {
@@ -852,13 +774,9 @@ function validateAgyPluginPackage(packageRoot, { expectedVersion = null, invento
 
 module.exports = {
   SURFACE,
-  GENERATOR_VERSION,
   PACKAGE_SCHEMA,
   compileAgyPluginPackage,
-  materializeAgyPluginPackage,
   validateAgyPluginPackage,
   // Host Adapter contract name; validation is the verification of a package.
   verifyAgyPluginPackage: validateAgyPluginPackage,
-  sanitizeMarkdownLinks,
-  projectAgyRuleContent,
 };
