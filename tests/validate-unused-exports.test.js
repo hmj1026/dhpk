@@ -1,5 +1,9 @@
 'use strict';
 
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { compare, findUnusedExports, main } = require('../scripts/ci/validate-unused-exports');
 
@@ -34,6 +38,22 @@ test('exportThatIsOnlyPassedOn_isReportedInBothFiles', () => {
   assert.deepStrictEqual(findUnusedExports(sources), ['scripts/x.js a', 'scripts/y.js a']);
 });
 
+test('assignedAndRenamedExports_areReported', () => {
+  const sources = new Map([['scripts/x.js',
+    'function a() {}\nfunction b() {}\nmodule.exports = { publicA: a };\nmodule.exports.b = b;\n']]);
+  assert.deepStrictEqual(findUnusedExports(sources), ['scripts/x.js b', 'scripts/x.js publicA']);
+  sources.set('scripts/y.js', "const { publicA, b } = require('./x');\npublicA(b);\n");
+  assert.deepStrictEqual(findUnusedExports(sources), []);
+});
+
+test('exceptionInOneFile_doesNotHideTheSameNameInAnother', () => {
+  const excepted = 'function a() {}\nmodule.exports = {\n  a, // dhpk:unused-export-ok reason (approved by maintainer, expires 2027-01-31)\n};\n';
+  const sources = new Map([['scripts/x.js', excepted], ['scripts/y.js', 'function a() {}\nmodule.exports = { a };\n']]);
+  assert.deepStrictEqual(findUnusedExports(sources, '2027-01-01'), ['scripts/y.js a']);
+  sources.set('scripts/x.js', excepted.replace('2027-01-31', '2099-99-99'));
+  assert.deepStrictEqual(findUnusedExports(sources, '2027-01-01'), ['scripts/x.js a', 'scripts/y.js a']);
+});
+
 test('approvedException_hidesTheExportUntilItExpires', () => {
   const line = '  matchConsumerCheckEvidence, // dhpk:unused-export-ok next release calls it (approved by maintainer, expires 2027-01-31)';
   const sources = new Map([[LIB, lib(line)], ['scripts/a.js', user('normalizeConsumerEvidence')]]);
@@ -47,6 +67,21 @@ test('baseline_allowsKnownEntriesAndRejectsNewAndFixedOnes', () => {
   assert.deepStrictEqual(compare(['a.js x'], ['a.js x']), []);
   assert.match(compare(['a.js x'], [])[0], /a\.js: export 'x' has no production user; delete it/);
   assert.match(compare([], ['a.js x'])[0], /'a\.js x' is fixed; run .*--prune/);
+});
+
+test('prune_dropsFixedEntriesAndNeverAddsOne', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'unused-exports-'));
+  const baseline = path.join(root, 'scripts/ci/unused-exports-baseline.json');
+  fs.mkdirSync(path.dirname(baseline), { recursive: true });
+  execFileSync('git', ['init', '-q', root]);
+  fs.writeFileSync(path.join(root, 'scripts/x.js'), 'function a() {}\nfunction b() {}\nmodule.exports = { a, b };\n');
+  assert.throws(() => main([], root), /ENOENT/);
+  fs.writeFileSync(baseline, 'not json');
+  assert.throws(() => main([], root), SyntaxError);
+  fs.writeFileSync(baseline, JSON.stringify(['scripts/x.js a', 'scripts/x.js gone']));
+  assert.match(main(['--prune'], root).join('\n'), /^scripts\/x\.js: export 'b' has no production user/);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(baseline, 'utf8')), ['scripts/x.js a']);
+  fs.rmSync(root, { recursive: true, force: true });
 });
 
 test('repository_hasNoNewUnusedExport', () => {

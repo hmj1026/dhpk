@@ -4,6 +4,7 @@
 // Fails when a module exports a name that no production code uses: the name
 // occurs only in its own definition and export list. Tests do not count as
 // users, because a test keeps dead code alive after its last caller is deleted.
+// The test runner tests/run-all.js is a tool, so it counts.
 // Known entries are in unused-exports-baseline.json, which only shrinks.
 //
 //   node scripts/ci/validate-unused-exports.js           check
@@ -18,10 +19,12 @@ const path = require('node:path');
 
 const BASELINE = 'scripts/ci/unused-exports-baseline.json';
 const CODE_FILE = /\.(?:js|cjs|mjs|sh|py|ya?ml|json)$/;
-const NOT_PRODUCTION = /^(?:tests|dist|docs|openspec|changelog\.d)\/|^scripts\/ci\/unused-exports-baseline\.json$/;
+const NOT_PRODUCTION = /^(?:tests\/(?!run-all\.js$)|(?:dist|docs|openspec|changelog\.d)\/|scripts\/ci\/unused-exports-baseline\.json$)/;
 const EXPORTING_FILE = /^(?:scripts|benchmarks|skills)\/.*\.c?js$/;
 const COMMENTS = /^[ \t]*\/\*[\s\S]*?\*\/|^[ \t]*\/\/.*$/gm;
 const EXPORT_BLOCK = /module\.exports\s*=\s*\{([\s\S]*?)\};/;
+const EXPORT_ASSIGNMENT = /^(?:module\.)?exports\.([\w$]+)\s*=\s*([\w$]+);(.*)$/gm;
+const EXPORT_ENTRY = /^([A-Za-z_$][\w$]*)(?:\s*:\s*([A-Za-z_$][\w$]*))?$/;
 const IDENTIFIER = /[A-Za-z_$][\w$]*/g;
 const EXCEPTION = /\/\/ dhpk:unused-export-ok \S.* \(approved by [^,)]+, expires (\d{4}-\d{2}-\d{2})\)\s*$/;
 
@@ -31,31 +34,47 @@ function countNames(text) {
   return counts;
 }
 
+function hasException(line, today) {
+  const date = EXCEPTION.exec(line)?.[1];
+  return date !== undefined && !Number.isNaN(Date.parse(date)) && date >= today;
+}
+
+/** Export entries as { name, local, excepted }, and the source without the export list. */
 function readExports(source, today) {
-  const block = EXPORT_BLOCK.exec(source);
-  if (!block) return { names: [], rest: source };
-  const names = block[1].split('\n').flatMap((line) => {
-    const exception = EXCEPTION.exec(line);
-    if (exception && exception[1] >= today) return [];
-    return line.replace(/\/\/.*$/, '').split(',').map((entry) => entry.trim());
-  }).filter((entry) => /^[A-Za-z_$][\w$]*$/.test(entry));
-  return { names, rest: source.replace(block[0], '') };
+  const entries = [];
+  const add = (text, line) => {
+    const match = EXPORT_ENTRY.exec(text.trim());
+    if (match) entries.push({ name: match[1], local: match[2] || match[1], excepted: hasException(line, today) });
+  };
+  const rest = source
+    .replace(EXPORT_BLOCK, (_block, body) => {
+      for (const line of body.split('\n')) {
+        for (const text of line.replace(/\/\/.*$/, '').split(',')) add(text, line);
+      }
+      return '';
+    })
+    .replace(EXPORT_ASSIGNMENT, (line, name, local) => {
+      add(`${name}: ${local}`, line);
+      return '';
+    });
+  return { entries, rest };
 }
 
 /** @param {Map<string, string>} sources production file path to content */
 function findUnusedExports(sources, today = new Date().toISOString().slice(0, 10)) {
-  const users = new Map();
+  const users = new Set();
   const candidates = [];
   for (const [file, raw] of sources) {
     const source = /\.[cm]?js$/.test(file) ? raw.replace(COMMENTS, '') : raw;
-    const { names, rest } = EXPORTING_FILE.test(file) ? readExports(source, today) : { names: [], rest: source };
+    const { entries, rest } = EXPORTING_FILE.test(file) ? readExports(source, today) : { entries: [], rest: source };
     const counts = countNames(rest);
     // One occurrence is the definition or the import of a name that is only passed on.
-    const idle = new Set(names.filter((name) => (counts.get(name) || 0) <= 1));
-    for (const name of idle) candidates.push({ file, name });
-    for (const name of counts.keys()) if (!idle.has(name)) users.set(name, true);
+    const idle = entries.filter(({ local }) => (counts.get(local) || 0) <= 1);
+    candidates.push(...idle.filter(({ excepted }) => !excepted).map(({ name }) => ({ file, name })));
+    const idleLocals = new Set(idle.map(({ local }) => local));
+    for (const name of counts.keys()) if (!idleLocals.has(name)) users.add(name);
   }
-  return candidates.filter(({ name }) => !users.has(name)).map(({ file, name }) => `${file} ${name}`).sort();
+  return [...new Set(candidates.filter(({ name }) => !users.has(name)).map(({ file, name }) => `${file} ${name}`))].sort();
 }
 
 function readSources(root) {
