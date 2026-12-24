@@ -3,52 +3,7 @@
 const { test, run, assert } = require('./_lib/tinytest');
 require('./_lib/ungated-installer');
 
-const fs = require('node:fs');
-const path = require('node:path');
-const { spawnSync } = require('node:child_process');
 const { makeTempDir } = require('./_lib/temp-dir');
-
-const ROOT = path.join(__dirname, '..');
-const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
-
-function writeJson(file, value) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
-}
-
-function setupProject() {
-  const root = makeTempDir('dhpk-status-canonical-');
-  const home = path.join(root, 'home');
-  const project = path.join(root, 'project');
-  fs.mkdirSync(home, { recursive: true });
-  fs.mkdirSync(path.join(project, '.git'), { recursive: true });
-  const env = {
-    ...process.env,
-    HOME: home,
-    CODEX_HOME: path.join(home, '.codex'),
-    XDG_STATE_HOME: path.join(root, 'state'),
-    PATH: '/usr/bin:/bin',
-  };
-  const install = spawnSync(process.execPath, [CLI, 'codex-sync', 'install', '--project-root', project, '--mode', 'copy', '--offline', '--yes', '--json'], {
-    cwd: ROOT,
-    encoding: 'utf8',
-    timeout: 30000,
-    env,
-  });
-  assert.strictEqual(install.status, 0, `${install.stderr}\n${install.stdout}`);
-  return { root, project, env };
-}
-
-function status(project, env) {
-  const result = spawnSync(process.execPath, [CLI, 'codex-sync', 'status', '--project-root', project, '--offline', '--json'], {
-    cwd: ROOT,
-    encoding: 'utf8',
-    timeout: 30000,
-    env,
-  });
-  assert.strictEqual(result.status, 0, `${result.stderr}\n${result.stdout}`);
-  return JSON.parse(result.stdout).surfaces['codex-sync'];
-}
 
 test('only source checkout project drift is expected and remains actionable', () => {
   const { consumerVerifyReport, formatConsumerVerifyReport } = require('../scripts/lib/dhpk-install-consumer-verify');

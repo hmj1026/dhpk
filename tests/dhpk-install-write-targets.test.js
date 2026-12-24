@@ -3,10 +3,9 @@
 const { test, run, assert } = require('./_lib/tinytest');
 require('./_lib/ungated-installer');
 
-const fs = require('node:fs');
 const path = require('node:path');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
-const { setup, runLifecycle, runCli, installCodexSync, writeFile, syncRow } = require('./_lib/dhpk-install-update-fixtures');
+const { setup, runLifecycle, runCli, writeFile } = require('./_lib/dhpk-install-update-fixtures');
 
 test('a user receipt cannot select a project for update', () => {
   const env = setup('user-only');

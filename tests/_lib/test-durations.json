@@ -140,7 +140,6 @@
   "dhpk-install-unowned-collision.test.js": 30.5,
   "dhpk-install-update-all-claude.test.js": 6.6,
   "dhpk-install-update-all-cursor.test.js": 8,
-  "dhpk-install-update-all-shared.test.js": 6.4,
   "dhpk-install-update-all.test.js": 12,
   "dhpk-install-update-reset.test.js": 2,
   "dhpk-install-upgrade-plan-invariant.test.js": 0.1,
