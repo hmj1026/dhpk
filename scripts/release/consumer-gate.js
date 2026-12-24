@@ -73,7 +73,6 @@ const CONSUMER_REQUIREMENT_TRIGGERS = new Set([
 ]);
 const MAX_REQUIREMENTS_BYTES = 64 * 1024;
 const MAX_REQUIREMENT_CHECKS = 64;
-const MAX_CONSUMER_EVIDENCE_BYTES = 4 * 1024 * 1024;
 const SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const REQUIREMENT_TEXT_CONTROL = /[\u0000-\u001f\u007f]/;
 
@@ -647,47 +646,6 @@ function applyCodexHostBindingOwnership(project, entries) {
     }
     return { ...entry, owned: true };
   });
-}
-
-function readConsumerEvidenceFileBounded(filePath) {
-  let initialStat;
-  try {
-    initialStat = fs.lstatSync(filePath);
-  } catch (_) {
-    throw new Error('evidence input could not be read safely');
-  }
-  if (!initialStat.isFile() || initialStat.isSymbolicLink()) {
-    throw new Error('evidence input must be a physical regular file');
-  }
-
-  const flags = fs.constants.O_RDONLY
-    | (fs.constants.O_NONBLOCK || 0)
-    | (fs.constants.O_NOFOLLOW || 0);
-  let descriptor;
-  try {
-    descriptor = fs.openSync(filePath, flags);
-  } catch (_) {
-    throw new Error('evidence input could not be opened safely');
-  }
-  try {
-    const openedStat = fs.fstatSync(descriptor);
-    if (!openedStat.isFile()) throw new Error('evidence input must be a physical regular file');
-    if (initialStat.dev !== openedStat.dev || initialStat.ino !== openedStat.ino) {
-      throw new Error('evidence input changed before it could be read');
-    }
-    const snapshot = readBoundedDescriptor(descriptor, openedStat, MAX_CONSUMER_EVIDENCE_BYTES);
-    if (snapshot.status === 'TOO_LARGE') throw new Error('evidence input exceeds the 4 MiB size bound');
-    if (snapshot.status !== 'PASS') throw new Error('evidence input changed while it was read');
-    let pathStat;
-    try { pathStat = fs.lstatSync(filePath); } catch (_) { pathStat = null; }
-    if (!pathStat || !pathStat.isFile() || pathStat.isSymbolicLink()
-      || snapshot.finalStat.dev !== pathStat.dev || snapshot.finalStat.ino !== pathStat.ino) {
-      throw new Error('evidence input changed while it was read');
-    }
-    return snapshot.buffer;
-  } finally {
-    fs.closeSync(descriptor);
-  }
 }
 
 function parseArgs(argv) {
@@ -1365,7 +1323,6 @@ module.exports = {
   fingerprintDir,
   fingerprintPath,
   fingerprintProjectSkill,
-  readConsumerEvidenceFileBounded,
   redactEvidence,
   runGate,
 };

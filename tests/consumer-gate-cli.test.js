@@ -20,7 +20,6 @@ const {
   fingerprintDir,
   fingerprintPath,
   fingerprintProjectSkill,
-  readConsumerEvidenceFileBounded,
   redactEvidence,
 } = require(CLI);
 const { inspectCodexDiscovery } = require('../scripts/lib/host-observation');
@@ -1452,83 +1451,6 @@ test('--evidence is an unknown argument and the named file never reaches the out
     }
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-test('bounded evidence reader rejects symlink, FIFO and oversized inputs', () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-consumer-evidence-reader-'));
-  const target = path.join(directory, 'target.json');
-  const link = path.join(directory, 'link.json');
-  const fifo = path.join(directory, 'fifo.json');
-  const oversized = path.join(directory, 'oversized.json');
-  try {
-    fs.writeFileSync(target, '{}');
-    fs.symlinkSync(target, link);
-    const created = spawnSync('mkfifo', [fifo], { encoding: 'utf8' });
-    assert.strictEqual(created.status, 0, created.stdout + created.stderr);
-    fs.writeFileSync(oversized, Buffer.alloc(4 * 1024 * 1024 + 1, 0x20));
-    assert.strictEqual(readConsumerEvidenceFileBounded(target).toString('utf8'), '{}');
-    assert.throws(() => readConsumerEvidenceFileBounded(link), /physical regular file/);
-    assert.throws(() => readConsumerEvidenceFileBounded(fifo), /physical regular file/);
-    assert.throws(() => readConsumerEvidenceFileBounded(oversized), /4 MiB size bound/);
-  } finally {
-    fs.rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-function listRepositoryFiles() {
-  const listed = spawnSync('git', ['-C', ROOT, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  if (listed.status !== 0) throw new Error(`git ls-files failed: ${listed.stderr || listed.error}`);
-  return listed.stdout.split('\0').filter(Boolean);
-}
-
-// Copies a fixed file list rather than walking the live root: other test files
-// running in parallel create and delete repo-root scratch dirs
-// (`.agents-skills-*`), and a tree walk that lists one then lstat()s it after
-// deletion fails with ENOENT (#1284). An entry that vanishes between listing
-// and copying is such a scratch path, so it is skipped.
-function copyRepositoryTree(destination, { listFiles = listRepositoryFiles } = {}) {
-  for (const relative of listFiles()) {
-    if (relative.startsWith('.dhpk-')) continue;
-    const source = path.join(ROOT, relative);
-    const target = path.join(destination, relative);
-    let stat;
-    try {
-      stat = fs.lstatSync(source);
-    } catch (error) {
-      if (error.code === 'ENOENT') continue;
-      throw error;
-    }
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    try {
-      if (stat.isSymbolicLink()) {
-        fs.symlinkSync(fs.readlinkSync(source), target);
-      } else {
-        fs.copyFileSync(source, target);
-        fs.chmodSync(target, stat.mode & 0o7777);
-      }
-    } catch (error) {
-      if (error.code === 'ENOENT' && !fs.existsSync(source)) continue;
-      throw error;
-    }
-  }
-}
-
-test('copyRepositoryTree copies a fixed file list and skips entries that vanished before copying', () => {
-  const destination = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-consumer-copy-'));
-  try {
-    copyRepositoryTree(destination, {
-      listFiles: () => ['package.json', 'scripts/release/release-verify.sh', '.agents-skills-validate-gone/x', '.dhpk-local/state.json'],
-    });
-    assert.deepStrictEqual(fs.readdirSync(destination).sort(), ['package.json', 'scripts']);
-    assert.strictEqual(fs.readFileSync(path.join(destination, 'package.json'), 'utf8'), fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-    const script = path.join(destination, 'scripts', 'release', 'release-verify.sh');
-    assert.strictEqual(fs.statSync(script).mode & 0o777, fs.statSync(path.join(ROOT, 'scripts', 'release', 'release-verify.sh')).mode & 0o777, 'file modes must survive the copy');
-  } finally {
-    fs.rmSync(destination, { recursive: true, force: true });
   }
 });
 
