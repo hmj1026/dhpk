@@ -15,6 +15,8 @@ const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
 const { withProjectCopy } = require('./project-sync-copy');
 const { projectSyncCommand, shellWord } = require('./project-sync-command');
+const { KEPT_ACTIONS, retiredRoute } = require('./retired-install-routes');
+const { retiredProjectSync } = require('./install-adapters/project-sync');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
@@ -42,9 +44,18 @@ const INSTALL_OPTIONS_HELP = [
   'options: --scope <project|user|local> --mode <auto|copy|symlink|client-managed> --project-root <dir> --source <source>',
   '         --skill <id> --standalone <id> --agent-profile <core|extended|full> --agent <id> --offline --strict --dry-run --yes --reset --purge --json --help',
 ].join('\n');
-function installOptionsHelp(surface) {
-  if (!['codex-sync', 'cursor'].includes(surface)) return INSTALL_OPTIONS_HELP;
-  return INSTALL_OPTIONS_HELP.replace('--skill <id> --standalone <id>', '--migrate --update --skill <id> --standalone <id>');
+// A retired surface lists only its kept actions and the native route (ADR-0045).
+function retiredHelp(surface) {
+  const { hostName, steps } = retiredRoute(surface, 'install');
+  return [
+    `usage: dhpk install ${surface} <uninstall|status> [--project-root <dir>] [--json]`,
+    '       dhpk install --recover [--project-root <dir>] [--json]',
+    `actions: ${KEPT_ACTIONS.join(' | ')}`,
+    `The project sync of this surface is retired (ADR-0045). Use the native route of ${hostName}:`,
+    ...steps.map((item) => `  ${item.command || item.summary}`),
+    'options: --project-root <dir> --offline --strict --dry-run --yes --json --help',
+    '',
+  ].join('\n');
 }
 const CONSUMER_VERIFY_USAGE = 'dhpk install verify [--project-root <dir>] [--offline] [--strict] [--json] [--upgrade-plan] [--consumer-probe] [--expect-project-surfaces <list>]';
 const CONSUMER_PROBE_HELP = '--consumer-probe runs one model canary per configured Host using the current login. '
@@ -88,18 +99,18 @@ function helpFor({ surface = null, action = null, recover = false, all = false }
       + 'options: --all --project-root <dir> --offline --strict --json --help\n';
   }
   if (!surface) return HELP;
+  if (retiredRoute(surface, 'install')) return retiredHelp(surface);
   const { operations } = contract.surfaces[surface];
-  const actions = Object.keys(operations).filter((name) =>
-    operations[name] === 'READ_ONLY' || (PROJECT_SYNC_HOSTS[surface] && operations[name] === 'ADAPTER'));
+  const actions = Object.keys(operations).filter((name) => operations[name] === 'READ_ONLY');
   if (!action) {
     return `usage: dhpk install ${surface} <action> [options]\n`
       + `actions: ${actions.join(' | ')}\n`
       + (['claude', 'codex-native', 'agy-plugin'].includes(surface)
         ? `reset: dhpk install ${surface} update --reset [--purge] [--dry-run] [--yes]\n` : '')
-      + `${installOptionsHelp(surface)}\n`;
+      + `${INSTALL_OPTIONS_HELP}\n`;
   }
   return `usage: dhpk install ${surface} ${action} [options]\n`
-    + `${installOptionsHelp(surface)}\n`;
+    + `${INSTALL_OPTIONS_HELP}\n`;
 }
 
 function rejectLeadingOption(token, nextToken) {
@@ -1627,7 +1638,25 @@ function resetResult(request, inventory, selectionConfig = {}) {
   };
 }
 
+function retiredResult(request, refusal) {
+  return {
+    ...createLifecycleResult({
+      lifecycleVerdict: 'BLOCKED', request,
+      diagnostics: [{ code: refusal.reasonCode, message: refusal.message }],
+      remediation: refusal.remediation,
+    }),
+    ...refusal.envelope,
+    ok: false,
+    exitCode: 2,
+    reasonCodes: [refusal.reasonCode],
+  };
+}
+
 function executeAction(request, inventory, selectionConfig = {}) {
+  // Before any project copy, Host CLI or write.
+  const refusal = retiredProjectSync(request.surface, request.action,
+    request.projectRoot ? path.resolve(request.projectRoot) : null);
+  if (refusal) return retiredResult(request, refusal);
   const host = request.scope === 'project' && PROJECT_SYNC_HOSTS[request.surface];
   if (request.action === 'recover') return request.recover || host ? recoveryResult(request, selectionConfig) : unsupportedWriteResult(request);
   if (request.action === 'update' && request.reset) return resetResult(request, inventory, selectionConfig);

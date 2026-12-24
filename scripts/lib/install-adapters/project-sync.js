@@ -9,6 +9,7 @@ const { readBoundedJson } = boundedFilesystem;
 const skillsAlias = require('../claude-skills-alias');
 const { resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain } = require('../host-registry-state');
 const planBoundary = require('../plan-boundary-envelope');
+const { retiredRoute, retirementRemediation } = require('../retired-install-routes');
 const { inspectProjectSyncReceipts } = require('./project-sync-receipts');
 const { isDict, isDirFollow, pyJsonLoads, pySorted } = require('./python-compat');
 
@@ -388,7 +389,28 @@ function recoverProjectSync(options, hooks) {
   return executeInstallerEnv(installerEnv({ ...options, recover: true }), hooks);
 }
 
+// Evidence that cannot be read names no uninstall: status reports that state.
+function projectSyncInstalled(projectRoot, host) {
+  try {
+    return inspectProjectSyncReceipts({ projectRoot, host, hostDir: `.${host}`, sourceRoot: null }).installed;
+  } catch (_) {
+    return false;
+  }
+}
+
+// The refusal of a retired action with the next steps for this project, or
+// null. The entry points ask this; the runs above stay ungated.
+function retiredProjectSync(surface, action, projectRoot) {
+  const refusal = retiredRoute(surface, action);
+  if (!refusal) return null;
+  const installed = Boolean(projectRoot) && projectSyncInstalled(projectRoot, refusal.host);
+  const remediation = retirementRemediation(surface, { projectRoot, installed });
+  const blocker = planBoundary.blocker({ reasonCode: refusal.reasonCode, message: refusal.message, remediation });
+  return { ...refusal, remediation, envelope: planBoundary.blockedEnvelope([blocker]) };
+}
+
 module.exports = {
+  retiredProjectSync,
   planProjectSync,
   inspectProjectSyncPlan,
   refusalBlockers,

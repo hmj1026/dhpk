@@ -38,7 +38,7 @@ function formatResult(request, result) {
     process.stdout.write(formatStatusReport(result));
     return;
   }
-  if (request.action === 'update' && request.reset) {
+  if (request.action === 'update' && request.reset && result.rows) {
     const paths = result.preview ? (result.wouldRemove || []) : (result.removed || []);
     for (const cachePath of paths) process.stdout.write(`${cachePath}\n`);
     for (const row of result.rows || []) {
