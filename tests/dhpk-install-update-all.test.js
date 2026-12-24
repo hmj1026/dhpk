@@ -67,7 +67,7 @@ function rowSurfaces(report) {
   return (report.rows || []).map((row) => row.surface);
 }
 
-test('update --all dry-run reports the source version as the planned target', () => {
+test('update --all dry-run plans no new version for the retired AGY install', () => {
   const env = setup('planned-version');
   installAgy(env, '0.0.1');
 
@@ -75,9 +75,8 @@ test('update --all dry-run reports the source version as the planned target', ()
   const row = report.rows.find((item) => item.surface === 'agy-plugin');
 
   assert.ok(row, JSON.stringify(report.rows));
-  assert.strictEqual(row.result, 'PLANNED');
-  assert.strictEqual(row.oldVersion, '0.0.1');
-  assert.strictEqual(row.newVersion, SOURCE_VERSION);
+  assert.deepStrictEqual([row.result, row.action], ['RETIRED', 'No action (RETIRED_ROUTE)']);
+  assert.deepStrictEqual([row.oldVersion, row.newVersion], ['0.0.1', '0.0.1']);
 });
 
 function editCodexReceipt(env, change) {
@@ -132,18 +131,6 @@ test('a single-surface update --dry-run predicts the outcome of the real update'
   const migrate = runLifecycle(env, [...update, '--migrate']);
   assert.strictEqual(migrate.exitCode, 0, JSON.stringify(migrate.diagnostics));
   assert.strictEqual(migrate.verdict, 'NOT_RUN');
-});
-
-test('update --all dry-run uses a dash when the source version is unknown', () => {
-  const env = setup('unknown-source-version');
-  installAgy(env, '0.0.1');
-  const result = updateAll(env, { sourceVersion: null });
-  const row = result.rows.find((item) => item.surface === 'agy-plugin');
-
-  assert.ok(row, JSON.stringify(result.rows));
-  assert.strictEqual(row.result, 'PLANNED');
-  assert.strictEqual(row.newVersion, '-');
-  assert.strictEqual(row.action, 'Update to -');
 });
 
 test('update --all without dry-run keeps the existing four-column header', () => {

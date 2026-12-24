@@ -25,14 +25,10 @@ const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
 const {
-  AGY_BLOCKED_CLASSIFICATIONS,CACHE_OWNER_BY_SURFACE, cursorCachePurgeNote, cursorPackageAction,
+  AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorCachePurgeNote, cursorPackageAction,
 } = require('./dhpk-install-status-remediation');
 const { inspectProjectSyncReceipts } = require('./install-adapters/project-sync-receipts');
-const { readPackageSourceVersion } = require('./install-history');
-const { onDemandPackageDir } = require('./on-demand-packages');
-const {
-  commandFailureReason, updateClaudeSurface, staleCopyBlocker,
-} = require('./dhpk-install-claude-update');
+const { updateClaudeSurface, staleCopyBlocker } = require('./dhpk-install-claude-update');
 
 const SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
 const { installation_contract: contract } = JSON.parse(fs.readFileSync(
@@ -1093,78 +1089,25 @@ function updateProjectSyncSurface(request, surface, selectionConfig) {
   return projectSyncResetOutcome(outcome, 'UPDATE_FAILED', `${surface} update failed`, applied);
 }
 
-function agyPackageVersion(root) {
-  return readPackageSourceVersion(onDemandPackageDir(root, 'agy-plugin'));
+// The row of a retired AGY install or Cursor package; status names the steps.
+function retiredPackageOutcome(surfaceReport) {
+  const found = (surfaceReport?.diagnostics || [])
+    .filter((item) => item.code === 'RETIRED_ROUTE' && item.scope === 'user');
+  if (!found.length) return null;
+  return {
+    result: 'RETIRED',
+    reasonCode: found[0].code,
+    reason: found[0].message,
+    remediation: found.flatMap((item) => item.remediation || []),
+  };
 }
 
-function rebuildAgyPackage(root, env) {
-  return spawnSync('bash', [path.join(root, 'bin', 'dhpk'), 'distribution', 'build', 'agy-plugin', '--json'], {
-    cwd: root,
-    encoding: 'utf8',
-    env,
-    timeout: 120000,
-  });
-}
-
-function runAgyInstaller(root, action, env) {
-  return spawnSync(process.execPath, [path.join(root, 'scripts', 'ci', 'install-agy-plugin.js'), action, '--json'], {
-    cwd: root,
-    encoding: 'utf8',
-    env,
-    timeout: 120000,
-  });
-}
-
-function parseAgyJson(result) {
-  try {
-    return JSON.parse(result.stdout);
-  } catch (_) {
-    return null;
-  }
-}
-
-function updateAgySurface(request, selectionConfig, env) {
-  const root = selectionConfig.root || path.resolve(__dirname, '..', '..');
-  const checkoutVersion = selectionConfig.sourceVersion || readPackageSourceVersion(root);
-  const packageVersion = agyPackageVersion(root);
-  const needsRebuild = !packageVersion || (checkoutVersion && packageVersion !== checkoutVersion);
-  if (needsRebuild && request.dryRun) {
-    return { result: 'PLANNED', reasonCode: 'PACKAGE_REBUILD_REQUIRED', reason: 'on-demand AGY package version differs from the checkout' };
-  }
-  if (needsRebuild) {
-    const built = rebuildAgyPackage(root, env);
-    if (built.status !== 0) {
-      return { result: 'BLOCKED', reasonCode: 'PACKAGE_REBUILD_FAILED', reason: commandFailureReason(built) };
-    }
-  }
-  const plan = runAgyInstaller(root, 'plan', env);
-  const planReport = parseAgyJson(plan);
-  if (!planReport) {
-    return { result: 'BLOCKED', reasonCode: 'AGY_PLAN_FAILED', reason: commandFailureReason(plan) };
-  }
-  if (planReport.verdict === 'BLOCKED' || plan.status === 2) {
-    return {
-      result: 'BLOCKED',
-      reasonCode: planReport.reasonCode || planReport.classification || 'BLOCKED',
-      reason: planReport.next_action || commandFailureReason(plan),
-    };
-  }
-  const legacy = planReport.classification === 'LEGACY_OWNED' || planReport.state === 'LEGACY' || planReport.target_role === 'legacy';
-  if (!legacy && planReport.verdict === 'READY' && plan.status !== 1) {
-    return { result: 'CURRENT', reasonCode: null, reason: null };
-  }
-  if (request.dryRun) return { result: 'PLANNED', reasonCode: null, reason: null };
-  const action = legacy ? 'migrate' : 'update';
-  const applied = runAgyInstaller(root, action, env);
-  if (applied.status !== 0) {
-    const appliedReport = parseAgyJson(applied);
-    return {
-      result: 'BLOCKED',
-      reasonCode: (appliedReport && (appliedReport.reasonCode || appliedReport.classification)) || 'AGY_UPDATE_FAILED',
-      reason: commandFailureReason(applied),
-    };
-  }
-  return { result: 'UPDATED', reasonCode: null, reason: null };
+// The native AGY package is updated by its own client.
+function nativeAgyOutcome(surfaceReport) {
+  if (surfaceReport?.classification !== 'NATIVE_PACKAGE') return null;
+  const drift = (surfaceReport.diagnostics || []).find((item) => item.code === 'VERSION_DRIFT');
+  if (!drift) return { result: 'CURRENT', reasonCode: null, reason: null };
+  return { result: 'HOST_OWNED', reasonCode: drift.code, reason: drift.message, remediation: drift.remediation };
 }
 
 function hostOwnedOutcome(surface, surfaceReport, hostActions, request) {
@@ -1174,12 +1117,12 @@ function hostOwnedOutcome(surface, surfaceReport, hostActions, request) {
     const actions = cacheDrift ? [cursorCacheAction(request.projectRoot)] : [];
     const packageActions = (surfaceReport.diagnostics || [])
       .filter((item) => item && item.packageName)
-      .map((item) => cursorPackageAction(item.packageName));
+      .map(() => cursorPackageAction());
     actions.push(...packageActions);
     hostActions.push(...actions.map((action) => ({ surface: 'cursor', action })));
     const projectInstalled = projectScopeInstalled(surfaceReport);
     if (!projectInstalled) {
-      return {
+      return retiredPackageOutcome(surfaceReport) || {
         result: 'HOST_OWNED',
         reasonCode: cacheDrift ? 'CACHE_DRIFT' : (packageActions.length > 0 ? 'VERSION_DRIFT' : null),
         reason: actions.join(' ') || 'Cursor user-scope packages are host-owned',
@@ -1188,6 +1131,8 @@ function hostOwnedOutcome(surface, surfaceReport, hostActions, request) {
     return null;
   }
   if (HOST_OWNED_SURFACES.includes(surface)) {
+    const retired = retiredPackageOutcome(surfaceReport);
+    if (retired) return retired;
     const action = surface === 'codex-native'
       ? 'Update dhpk@dhpk with the Codex client marketplace commands.'
       : 'Update the managed Agent Plugin through the client-owned route.';
@@ -1197,8 +1142,10 @@ function hostOwnedOutcome(surface, surfaceReport, hostActions, request) {
   return null;
 }
 
-// A retired project sync is never updated or reset; its row says how to leave it.
-function retiredRowOutcome(surface, request) {
+// A retired route is never updated or reset; its row says how to leave it.
+function retiredRowOutcome(surface, request, surfaceReport) {
+  const packages = retiredPackageOutcome(surfaceReport);
+  if (!PROJECT_SYNC_HOSTS[surface]) return nativeAgyOutcome(surfaceReport) || packages;
   const refusal = retiredRoute(surface, 'update');
   if (!refusal) return null;
   const projectRoot = path.resolve(request.projectRoot || process.cwd());
@@ -1206,16 +1153,22 @@ function retiredRowOutcome(surface, request) {
     result: 'RETIRED',
     reasonCode: refusal.reasonCode,
     reason: refusal.message,
-    remediation: retirementRemediation(surface, { projectRoot, installed: true }),
+    remediation: planBoundary.uniqueRemediation([
+      ...retirementRemediation(surface, { projectRoot, installed: true }),
+      ...(packages?.remediation || []),
+    ]),
   };
 }
 
 // The reset of a retired surface removes nothing, not even a cache.
 function retiredResetRow(request, surface, surfaceReport) {
-  const retired = retiredRowOutcome(surface, request);
-  if (!retired) return null;
+  if (!retiredRoute(surface, 'update')) return null;
   const base = { surface, kept: [], refused: [], invalid: [], hostActions: [] };
-  if (!surfaceHasInstall(surface, surfaceReport)) {
+  const stop = PROJECT_SYNC_HOSTS[surface] ? null : stopOutcome(surfaceReport);
+  const retired = stop || (surfaceHasInstall(surface, surfaceReport)
+    ? retiredRowOutcome(surface, request, surfaceReport)
+    : retiredPackageOutcome(surfaceReport));
+  if (!retired) {
     return resetRow(base, {
       result: 'ABSENT', oldVersion: null, newVersion: null, reasonCode: 'ABSENT', reason: `${surface} has no install`,
     });
@@ -1263,12 +1216,12 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
     if (stop) {
       outcome = { result: 'BLOCKED', reasonCode: stop.code, reason: stop.message || stop.code };
     } else {
-      outcome = hostOwnedOutcome(surface, surfaceReport, hostActions, request) || retiredRowOutcome(surface, request);
+      outcome = hostOwnedOutcome(surface, surfaceReport, hostActions, request)
+        || retiredRowOutcome(surface, request, surfaceReport);
       if (!outcome) {
         if (!request.dryRun) hostQueryCache.clear();
         if (surface === 'claude') outcome = updateClaudeSurface(request, env, { sourceVersion: selectionConfig.sourceVersion, report: surfaceReport });
-        else if (surface === 'codex-sync' || surface === 'cursor') outcome = updateProjectSyncSurface(request, surface, cachedSelection);
-        else outcome = updateAgySurface(request, cachedSelection, env);
+        else outcome = updateProjectSyncSurface(request, surface, cachedSelection);
         if (!request.dryRun) hostQueryCache.clear();
       }
     }
@@ -1502,12 +1455,11 @@ function stopOutcome(surfaceReport) {
   return stop && { result: 'BLOCKED', reasonCode: stop.code, reason: stop.message || stop.code };
 }
 
-// The outcome of the update that a reset of `claude` or `agy-plugin` starts with.
+// The outcome of the update that a reset of `claude` starts with.
 function updateForReset(request, surface, surfaceReport, selectionConfig, env) {
   if (!surfaceHasInstall(surface, surfaceReport)) {
     return { result: 'CURRENT', reason: 'No plugin installed. Cache cleanup only.' };
   }
-  if (surface === 'agy-plugin') return updateAgySurface(request, selectionConfig, env);
   return updateClaudeSurface(request, env, { sourceVersion: selectionConfig.sourceVersion, report: surfaceReport });
 }
 
@@ -1518,7 +1470,7 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
   const installed = surfaceHasInstall(surface, surfaceReport);
   const preview = resetPreview(request);
   const oldVersion = surfaceInstalledVersion(surfaceReport);
-  const hostReset = surface === 'claude' || surface === 'agy-plugin';
+  const hostReset = surface === 'claude';
   let update = hostReset
     ? stopOutcome(surfaceReport) || updateForReset({ ...request, dryRun: preview }, surface, surfaceReport, selectionConfig, env)
     : null;

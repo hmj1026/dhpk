@@ -190,4 +190,53 @@ test('no AGY directory and no Cursor package are ABSENT', () => {
   for (const surface of ['agy-plugin', 'agent-plugin']) assert.strictEqual(statusOf(env, surface).state, 'ABSENT');
 });
 
+const ALL_MODES = [['--dry-run'], ['--yes'], ['--reset', '--yes']];
+const rowOf = (report, surface) => report.rows.find((row) => row.surface === surface);
+const updateAllWith = (env, flags) => runLifecycle(env, ['update', '--all', ...flags]);
+
+// The checkout has no on-demand package, so a build or an installer run fails.
+test('update --all and its reset leave a receipt-owned AGY install and the Cursor packages in place', () => {
+  for (const relative of [CANONICAL, LEGACY]) {
+    const env = setup('retired-update-all-owned');
+    const target = ownedInstall(env, relative);
+    cursorPackages(env);
+    const before = snapshotTree(env.home);
+    for (const flags of ALL_MODES) {
+      const report = updateAllWith(env, flags);
+      for (const surface of ['agy-plugin', 'agent-plugin', 'cursor']) {
+        const row = rowOf(report, surface);
+        assert.deepStrictEqual([row.result, row.reasonCode], ['RETIRED', 'RETIRED_ROUTE'], `${surface} ${flags.join(' ')}`);
+        assertNoRetiredAction(commandsOf(row.remediation), `${surface} ${flags.join(' ')}`);
+      }
+      assert.strictEqual(report.verdict === 'BLOCKED', false, flags.join(' '));
+      assert.ok(commandsOf(rowOf(report, 'agy-plugin').remediation)[0].endsWith(uninstallTail(target)), flags.join(' '));
+      assert.ok(commandsOf(rowOf(report, 'cursor').remediation).includes(NATIVE_CURSOR), flags.join(' '));
+      assert.strictEqual(snapshotTree(env.home), before, flags.join(' '));
+    }
+  }
+});
+
+test('update --all never blocks the native AGY package and names its replacement when it is older', () => {
+  for (const [version, expected] of [[SOURCE_VERSION, ['CURRENT', null]], ['0.0.1', ['HOST_OWNED', 'VERSION_DRIFT']]]) {
+    const env = setup('retired-update-all-native');
+    nativeInstall(env, version);
+    const before = snapshotTree(env.home);
+    for (const flags of ALL_MODES) {
+      const row = rowOf(updateAllWith(env, flags), 'agy-plugin');
+      assert.deepStrictEqual([row.result, row.reasonCode], expected, `${version} ${flags.join(' ')}`);
+      assert.strictEqual(snapshotTree(env.home), before, flags.join(' '));
+    }
+  }
+});
+
+test('update --all keeps a changed AGY target BLOCKED', () => {
+  const env = setup('retired-update-all-blocked');
+  const target = ownedInstall(env);
+  fs.appendFileSync(path.join(target, 'rules', 'sample.md'), 'changed\n');
+  for (const flags of ALL_MODES) {
+    const row = rowOf(updateAllWith(env, flags), 'agy-plugin');
+    assert.deepStrictEqual([row.result, row.reasonCode], ['BLOCKED', 'MODIFIED_MANAGED'], flags.join(' '));
+  }
+});
+
 run('retired-package-status');
