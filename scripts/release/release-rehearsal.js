@@ -3,7 +3,7 @@
 
 // Cross-version release rehearsal CLI (#1587). Resolves v(N-1) from git
 // history and verifies v(N-1) -> HEAD upgrade, rerun, rollback, path
-// migration, Cursor local links, AGY Package Receipt, and Duplicate Discovery.
+// migration, Cursor local links, and Duplicate Discovery.
 
 const fs = require('node:fs');
 const path = require('node:path');
