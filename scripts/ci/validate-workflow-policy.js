@@ -638,7 +638,6 @@ if (require.main === module) {
 
 module.exports = {
   main,
-  NODE_BASELINE,
   LINUX_RUNNER_BASELINE,
   WORKFLOW_TIMEOUTS,
   CHECKOUT_CREDENTIAL_EXEMPTIONS,

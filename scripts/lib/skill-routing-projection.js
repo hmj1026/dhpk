@@ -153,7 +153,5 @@ function buildSkillRoutingProjection({
 
 module.exports = {
   PROJECTION_SCHEMA,
-  BUDGET_FIELDS,
   buildSkillRoutingProjection,
-  deterministicFingerprint,
 };

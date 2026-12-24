@@ -254,8 +254,6 @@ function rollbackUserConfigMetadata({ root, manifestPath, legacyManifest, legacy
 
 module.exports = {
   SCHEMA,
-  CATEGORY,
-  SCOPE_KIND,
   validateUserConfigMetadata,
   generateUserConfigMetadata,
   measureUserConfigMetadata,

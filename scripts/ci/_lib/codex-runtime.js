@@ -821,8 +821,6 @@ function collectCodexCanonicalRoleDefaultErrors(root, {
 }
 
 module.exports = {
-  collectCodexRoleMetadataErrors,
-  collectCodexRoleOwnershipErrors,
   collectCodexCoverageErrors,
   collectCodexProjectionReferenceErrors,
   collectCodexRuntimeErrors,

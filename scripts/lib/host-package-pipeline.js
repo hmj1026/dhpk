@@ -52,7 +52,6 @@ function hostPackageAdapter({ surface, version, renderOutputs, metadata, renderD
 }
 
 module.exports = {
-  SKILL_ENTRY_FIELDS,
   skillEntryFields,
   hostPackageAdapter,
 };

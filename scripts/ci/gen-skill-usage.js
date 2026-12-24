@@ -269,4 +269,4 @@ function run(argv, io) {
 
 if (require.main === module) process.exit(run());
 
-module.exports = { parseArgs, run, serializeSkillUsageCatalog, writeAtomically };
+module.exports = { parseArgs, run };

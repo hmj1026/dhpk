@@ -628,7 +628,4 @@ function main() {
   }
 }
 
-// Export for testing
-module.exports = { matchPattern, compilePattern, detectEcosystems, scoreEntries };
-
 if (require.main === module) main();

@@ -39,4 +39,4 @@ function readsUpstream(trace) {
   return (trace?.calls || []).some((call) => isChannel(call.name) && readsRepo(call));
 }
 
-module.exports = { readsUpstream, namesUpstream };
+module.exports = { readsUpstream };

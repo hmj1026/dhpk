@@ -27,9 +27,29 @@ test('exportWhoseLastCallerWasDeleted_isReported', () => {
   assert.deepStrictEqual(findUnusedExports(after), [`${LIB} matchConsumerCheckEvidence`]);
 });
 
-test('exportUsedOnlyInItsOwnFile_isNotReported', () => {
-  const source = 'function a() {}\nfunction b() { a(); }\nb();\nmodule.exports = { a, b };\n';
-  assert.deepStrictEqual(findUnusedExports(new Map([['scripts/x.js', source]])), []);
+const OWN_USE = 'function a() {}\nfunction b() { a(); }\nb();\nmodule.exports = { a, b };\n';
+
+test('exportUsedOnlyInItsOwnFileAndNeverImported_isReported', () => {
+  const sources = new Map([['scripts/x.js', OWN_USE]]);
+  assert.deepStrictEqual(findUnusedExports(sources), ['scripts/x.js a', 'scripts/x.js b']);
+  sources.set('scripts/y.js', "const { a, b } = require('./x');\nb(a);\n");
+  assert.deepStrictEqual(findUnusedExports(sources), []);
+});
+
+test('generatedCopyOfAModule_isNotAnotherUser', () => {
+  const sources = new Map([['scripts/x.js', OWN_USE], ['skills/s/scripts/x.js', OWN_USE]]);
+  assert.deepStrictEqual(findUnusedExports(sources),
+    ['scripts/x.js a', 'scripts/x.js b', 'skills/s/scripts/x.js a', 'skills/s/scripts/x.js b']);
+});
+
+test('namespaceAccess_countsAsUse', () => {
+  const sources = new Map([['scripts/x.js', OWN_USE], ['scripts/y.js', "const x = require('./x');\nx.a(x.b);\n"]]);
+  assert.deepStrictEqual(findUnusedExports(sources), []);
+});
+
+test('nameInTheScriptStringOfAShellFile_countsAsUse', () => {
+  const sources = new Map([['scripts/x.js', OWN_USE], ['scripts/y.sh', "node -e \"const x = require('./x'); x.a(); x.b();\"\n"]]);
+  assert.deepStrictEqual(findUnusedExports(sources), []);
 });
 
 test('exportThatIsOnlyPassedOn_isReportedInBothFiles', () => {
@@ -65,7 +85,7 @@ test('approvedException_hidesTheExportUntilItExpires', () => {
 
 test('baseline_allowsKnownEntriesAndRejectsNewAndFixedOnes', () => {
   assert.deepStrictEqual(compare(['a.js x'], ['a.js x']), []);
-  assert.match(compare(['a.js x'], [])[0], /a\.js: export 'x' has no production user; delete it/);
+  assert.match(compare(['a.js x'], [])[0], /a\.js: export 'x' has no production user; .*remove it from the export list and keep the code; otherwise delete it/);
   assert.match(compare([], ['a.js x'])[0], /'a\.js x' is fixed; run .*--prune/);
 });
 

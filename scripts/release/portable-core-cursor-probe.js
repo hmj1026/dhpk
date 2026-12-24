@@ -90,4 +90,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { stageFixture, steps, PLUGIN_NAME, DUPLICATE_AGENT };
+module.exports = { steps, PLUGIN_NAME };

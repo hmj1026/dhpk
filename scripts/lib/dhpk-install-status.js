@@ -2137,9 +2137,7 @@ function listSurfaceResetCaches({ home, surface, targetVersion, loaded = [], isR
 }
 
 module.exports = {
-  STATUS_SCHEMA,
   ALL_SURFACES,
-  parseClaudeTextPluginList,
   inspectStatus,
   formatStatusReport,
   listSurfaceResetCaches,

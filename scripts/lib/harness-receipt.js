@@ -9,7 +9,6 @@ const {
   COMMIT,
   TREE,
   SAFE_ID,
-  FINGERPRINT,
   sha256,
   canonicalJson,
   isFingerprint,
@@ -727,8 +726,6 @@ function validateReceipt(attemptPath, {
 
 module.exports = {
   RECEIPT_SCHEMA,
-  EVENT_SCHEMA,
-  FINGERPRINT,
   LIFECYCLE_PHASES,
   OUTCOMES,
   IDENTITY_FIELDS,
@@ -742,7 +739,6 @@ module.exports = {
   fingerprintForBytes,
   fingerprintDirectory,
   revalidateBytes,
-  lifecycleTransition,
   resolveGitTree,
   resolveGitCommit,
   resolveGitBinding,

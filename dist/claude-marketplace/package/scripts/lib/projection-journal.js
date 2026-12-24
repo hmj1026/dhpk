@@ -636,8 +636,6 @@ function recoverJournal(journal, options) {
 
 module.exports = {
   EFFECT_KINDS,
-  EFFECT_REMOVE_MODES,
-  EFFECT_STATES,
   EFFECT_PHASES,
   LEGACY_JOURNAL_RECOVERY_RELEASE,
   SimulatedCrash,
@@ -645,7 +643,6 @@ module.exports = {
   ProjectionJournal,
   applyEffect,
   effectRelative,
-  effectAbsolute,
   recordTransientDirectory,
   recordRemoveEmptyDirectories,
   validateJournalRecords,

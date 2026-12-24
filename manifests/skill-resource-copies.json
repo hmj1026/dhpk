@@ -142,13 +142,13 @@
     "skills/flow-guide/scripts/_lib/feature-resolver.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/feature-resolver.js",
-      "sha256": "sha256:8a3ba85f1381877a61d3b65f5382977916ed884547fbc5c4d5465c97fd60062d",
+      "sha256": "sha256:cae84f959be3e0100ef79535f98bab070e4e634d44359479a676cb0f6ee1cbc1",
       "mode": "0644"
     },
     "skills/flow-guide/scripts/_lib/frontmatter.js": {
       "skill_id": "flow-guide",
       "source": "scripts/ci/_lib/frontmatter.js",
-      "sha256": "sha256:c5e6ce0c517c68e0f74920b5adbdac6dc02d95d0098c536d4e3b1f54ee3b4c45",
+      "sha256": "sha256:88610df005d357443c5c92e00f1d91ff208053f480b3dbda3862bd41ef751fa9",
       "mode": "0644"
     },
     "skills/flow-guide/scripts/_lib/runner-utils.js": {
@@ -166,7 +166,7 @@
     "skills/flow-guide/scripts/_lib/skill-usage.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/skill-usage.js",
-      "sha256": "sha256:94bf27bbb8620dad52dca7befc6744999f42b2388df10b84ad8fe418fe101730",
+      "sha256": "sha256:b2ae7260f621c58e0a69fc005157842931f3c3a3047dd1597d9f8ab5871be787",
       "mode": "0644"
     },
     "skills/harness-setup/data/module-catalog.json": {

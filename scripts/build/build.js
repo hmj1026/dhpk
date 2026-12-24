@@ -242,5 +242,5 @@ if (require.main === module) process.exit(main());
 
 module.exports = {
   DEFAULT_OUTPUT, DEFAULT_STACKS_OUTPUT, PROVENANCE_SCHEMA, buildPackageFiles, buildStacksFiles,
-  check, driftedFiles, main, mergeFiles, publish, publishAll, publishStacks,
+  check, main, mergeFiles, publish, publishAll, publishStacks,
 };

@@ -1212,12 +1212,10 @@ module.exports = {
   ACTIONS,
   SCOPES,
   MODES,
-  AGENT_PROFILES,
   LIFECYCLE_VERDICTS,
   VERDICTS,
   parseRequest,
   helpFor,
-  compileLifecyclePlan,
   createLifecycleResult,
   execute,
 };

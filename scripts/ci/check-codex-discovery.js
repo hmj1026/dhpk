@@ -152,4 +152,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { compactReceipt, inferVersion, parseArgs, run };
+module.exports = { parseArgs, run };

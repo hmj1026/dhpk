@@ -37,9 +37,6 @@ const {
   uninstallAgentsSkillsProjection,
   rollbackAgentsSkillsProjection,
   recoverAgentsSkillsProjection,
-  readProjectProjectionReceipt,
-  PROJECT_RECEIPT_SCHEMA,
-  PROJECT_ROLLBACK_SCHEMA,
   PROJECT_TRANSACTION_SCHEMA,
 } = require('./project-agent-projection-publisher');
 
@@ -1016,8 +1013,6 @@ module.exports = {
   agentsSkillsOwnership,
   planUnmanagedSkillEntries,
   reservedNamePredicate,
-  PROJECT_RECEIPT_SCHEMA,
-  PROJECT_ROLLBACK_SCHEMA,
   PROJECT_TRANSACTION_SCHEMA,
   materializeAgentsSkillsProjection,
   validateAgentsSkillsProjection,
@@ -1026,5 +1021,4 @@ module.exports = {
   uninstallAgentsSkillsProjection,
   rollbackAgentsSkillsProjection,
   recoverAgentsSkillsProjection,
-  readProjectProjectionReceipt,
 };

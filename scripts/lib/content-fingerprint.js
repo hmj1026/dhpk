@@ -371,9 +371,6 @@ function fingerprintPath(target, options = {}) {
 module.exports = {
   fingerprintPath,
   isBytecodeName,
-  fileLeafDigest,
-  linkLeafDigest,
-  directoryDigest,
   sha256Hex,
   canonicalJson,
   canonicalJsonSha256Prefixed,

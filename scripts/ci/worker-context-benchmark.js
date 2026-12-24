@@ -455,7 +455,6 @@ async function main() {
 }
 
 module.exports = {
-  CLIENTS,
   buildBenchmarkPlan,
   buildClaudeArgs,
   buildCodexArgs,
@@ -463,7 +462,6 @@ module.exports = {
   scoreResponse,
   runBenchmark,
   parseArgs,
-  defaultInvoke,
   validateEvidenceTarget,
 };
 if (require.main === module) main();

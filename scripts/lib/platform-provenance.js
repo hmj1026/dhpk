@@ -652,7 +652,6 @@ function packageFingerprintAlgorithm(packageRoot) {
 }
 
 module.exports = {
-  PACKAGE_RECEIPT_FILES,
   PACKAGE_RECEIPT_SURFACES,
   packageInventoryDigest,
   serializePackageReceipt,

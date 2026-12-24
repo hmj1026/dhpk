@@ -150,4 +150,4 @@ function tasksForHost(host, ids) {
     && !(TASKS[id].excludeHosts || []).includes(host));
 }
 
-module.exports = { TASKS, TASK_IDS, DEFAULT_TASKS, SECTION_TASKS, MAINTAINER_TASKS, CONSUMER_TASKS, TASKS_BY_LINE_KIND, tasksForHost };
+module.exports = { TASKS, TASK_IDS, DEFAULT_TASKS, SECTION_TASKS, TASKS_BY_LINE_KIND, tasksForHost };

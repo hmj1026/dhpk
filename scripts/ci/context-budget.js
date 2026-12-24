@@ -358,6 +358,5 @@ module.exports = {
   inspectDiscoveryContext,
   inspectAggregateDiscoveryContext,
   renderBudgetReport,
-  renderAggregateBudgetReport,
   counts,
 };

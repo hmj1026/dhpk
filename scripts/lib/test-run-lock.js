@@ -192,8 +192,6 @@ function registerLockCleanup(releaseLock) {
 }
 
 module.exports = {
-  LOCK_FILENAME,
-  lockPathForCheckout,
   acquireTestRunLock,
   registerLockCleanup,
 };

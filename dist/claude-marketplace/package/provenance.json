@@ -417,7 +417,7 @@
       "sourcePath": "skills/repo-intake/scripts/scan_repo.js",
       "destination": "skills/code-trace/references/repo-intake/scripts/scan_repo.js",
       "kind": "branch",
-      "sha256": "180f398129586c02eea464a4770034f507bcb8506c0c4b905608897abee3b86f"
+      "sha256": "74e7cabdbdf8ea6e885423303626603fbd4596dda8a671a2ca7d62afcd33e9ff"
     },
     {
       "skillId": "code-trace",
@@ -2337,7 +2337,7 @@
       "sourcePath": "skills/flow-guide/scripts/_lib/feature-resolver.js",
       "destination": "skills/flow-guide/scripts/_lib/feature-resolver.js",
       "kind": "entry",
-      "sha256": "8a3ba85f1381877a61d3b65f5382977916ed884547fbc5c4d5465c97fd60062d"
+      "sha256": "cae84f959be3e0100ef79535f98bab070e4e634d44359479a676cb0f6ee1cbc1"
     },
     {
       "skillId": "flow-guide",
@@ -2345,7 +2345,7 @@
       "sourcePath": "skills/flow-guide/scripts/_lib/frontmatter.js",
       "destination": "skills/flow-guide/scripts/_lib/frontmatter.js",
       "kind": "entry",
-      "sha256": "c5e6ce0c517c68e0f74920b5adbdac6dc02d95d0098c536d4e3b1f54ee3b4c45"
+      "sha256": "88610df005d357443c5c92e00f1d91ff208053f480b3dbda3862bd41ef751fa9"
     },
     {
       "skillId": "flow-guide",
@@ -2377,7 +2377,7 @@
       "sourcePath": "skills/flow-guide/scripts/_lib/skill-usage.js",
       "destination": "skills/flow-guide/scripts/_lib/skill-usage.js",
       "kind": "entry",
-      "sha256": "94bf27bbb8620dad52dca7befc6744999f42b2388df10b84ad8fe418fe101730"
+      "sha256": "b2ae7260f621c58e0a69fc005157842931f3c3a3047dd1597d9f8ab5871be787"
     },
     {
       "skillId": "flow-guide",
@@ -2393,7 +2393,7 @@
       "sourcePath": "skills/flow-guide/scripts/analyze.js",
       "destination": "skills/flow-guide/scripts/analyze.js",
       "kind": "entry",
-      "sha256": "a890e3d1a7ee0dde8eb7fd7cdbd8f7d4ca99efcfa25b70cfbfee64742bb670aa"
+      "sha256": "05bf3fec962a271974c5c51430582e40ecd084613dc534061bb6080ddf4ab65e"
     },
     {
       "skillId": "flow-guide",
@@ -2449,7 +2449,7 @@
       "sourcePath": "skills/flow-guide/scripts/usage-card.js",
       "destination": "skills/flow-guide/scripts/usage-card.js",
       "kind": "entry",
-      "sha256": "29b13f27f8f2bbe460c31fa103654fc16bd8840e5586044c593c1e856f85d1c7"
+      "sha256": "fdd07515c79105148a881f9029a006481c1013cbae79bb11307e0aee6842bce9"
     },
     {
       "skillId": "flow-guide",

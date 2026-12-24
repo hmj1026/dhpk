@@ -420,4 +420,4 @@ if (require.main === module) {
   process.exit(main());
 }
 
-module.exports = { scanRepo, scanText, harnessFiles, checkNaturalLanguageRefs };
+module.exports = { scanRepo, scanText };

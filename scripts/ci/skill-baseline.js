@@ -641,15 +641,8 @@ if (require.main === module) {
 module.exports = {
   SCHEMA,
   buildBaseline,
-  collectPackageAssets,
-  extractLocalLinks,
   hostForSurface,
   normalizeRuntimeRows,
-  collectTestReuseCandidates,
-  dispositionRecord,
-  readSkillContract,
   parseArgs,
-  profileMemberships,
-  gitTree,
   verifyRootMatchesCommit,
 };

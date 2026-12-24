@@ -271,9 +271,5 @@ module.exports = {
   readPinnedVersion,
   checkMarkdownlintInstallation,
   readGlobsConfig,
-  resolveMarkdownlintBin,
-  TOOLING_PACKAGE_PATH,
-  RULES_CONFIG_PATH,
-  GLOBS_CONFIG_PATH,
   INSTALL_COMMAND,
 };

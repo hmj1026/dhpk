@@ -289,4 +289,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { parseArgs, namespaceFor, batchMain };
+module.exports = { parseArgs, namespaceFor };

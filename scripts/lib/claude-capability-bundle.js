@@ -786,8 +786,6 @@ function materializeClaudeCapabilityBundle({ compiled, artifactStore, root } = {
 }
 
 module.exports = {
-  BUNDLE_VERSION,
-  CLAUDE_SURFACE,
   catalogModules,
   resolveClaudeProfile,
   compileClaudeCapabilityBundle,

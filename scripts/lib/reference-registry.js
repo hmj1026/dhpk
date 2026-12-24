@@ -117,7 +117,6 @@ function extractNaturalLanguageReferences(text) {
 
 module.exports = {
   ALIASES,
-  EXTERNAL_CAPABILITIES,
   buildReferenceRegistry,
   resolveReference,
   extractNaturalLanguageReferences,

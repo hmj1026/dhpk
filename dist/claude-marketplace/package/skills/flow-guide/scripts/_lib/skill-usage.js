@@ -971,7 +971,6 @@ function renderSkillUsageDocumentation(catalog, locale = 'en') {
 }
 
 module.exports = {
-  AUTHORITY_RANK,
   CATALOG_SCHEMA,
   deriveArgumentHint,
   INVOCATION_CLASSES,
