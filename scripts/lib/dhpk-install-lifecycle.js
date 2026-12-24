@@ -15,11 +15,9 @@ const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
 const { withProjectCopy } = require('./project-sync-copy');
 const { projectSyncCommand, shellWord } = require('./project-sync-command');
-const {
-  KEPT_ACTIONS, retiredRoute, retirementRemediation, agyUninstallRemediation,
-} = require('./retired-install-routes');
+const { KEPT_ACTIONS, retiredRoute, retirementRemediation } = require('./retired-install-routes');
 const planBoundary = require('./plan-boundary-envelope');
-const { customAgyRoots, resolveAgyInstallRoot } = require('./agy-plugin-install');
+const { installedAgyRoots, agyRemovalRemediation } = require('./agy-plugin-install');
 const { retiredProjectSync } = require('./install-adapters/project-sync');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
@@ -644,15 +642,9 @@ function unsupportedWriteResult(request, selectionConfig = {}) {
     lifecycleVerdict: 'BLOCKED', request,
     diagnostics: [{ code: 'NOT_IMPLEMENTED', message: `${request.surface} ${request.action} is not enabled` }],
     remediation: agyUninstall
-      ? agyUninstallEntries(home)
+      ? agyRemovalRemediation(installedAgyRoots(home))
       : ['This lifecycle action is not enabled until its adapter has receipt and ArtifactStore characterization.'],
   });
-}
-
-// The installer command owns the removal; without an install it names the canonical path.
-function agyUninstallEntries(home) {
-  const roots = customAgyRoots(home);
-  return (roots.length ? roots : [resolveAgyInstallRoot(home)]).map(agyUninstallRemediation);
 }
 
 // The refusal of a write or plan on a retired package surface. Uninstall and

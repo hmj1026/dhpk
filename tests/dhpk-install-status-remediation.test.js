@@ -213,7 +213,8 @@ test('claude probe failure and invalid Asset Receipt carry remediation', () => {
   assertContract(report);
 });
 
-test('an AGY target that dhpk does not own carries remediation with the installer uninstall', () => {
+// The installer cannot remove a target without its receipt, so no command is named.
+test('an AGY target that dhpk does not own carries a manual inspection and no command', () => {
   const env = setup('agy');
   const target = path.join(env.home, '.gemini', 'antigravity-cli', 'plugins', 'dhpk', 'agents');
   fs.mkdirSync(target, { recursive: true });
@@ -221,7 +222,8 @@ test('an AGY target that dhpk does not own carries remediation with the installe
   const report = status(env, ['status', '--all', '--offline']);
   const agy = report.surfaces['agy-plugin'];
   assert.strictEqual(agy.state, 'BLOCKED');
-  assert.ok(agy.remediation.some((e) => / uninstall --target /.test(e.command || '')), JSON.stringify(agy.remediation));
+  assert.deepStrictEqual(agy.remediation.map((e) => [e.kind, e.command]), [['manual-inspection', null]]);
+  assert.ok(agy.remediation[0].summary.includes(path.dirname(target)), agy.remediation[0].summary);
   assertContract(report);
 });
 

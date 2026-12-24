@@ -23,6 +23,8 @@ const {
   loadAgyPathContract,
   resolveAgyInstallPaths,
 } = require('./agy-path-contract');
+const planBoundary = require('./plan-boundary-envelope');
+const { agyUninstallRemediation } = require('./retired-install-routes');
 
 const SURFACE = 'agy-plugin';
 const NATIVE_RECEIPT_SCHEMA = 'dhpk.portable-core-package.v1';
@@ -580,13 +582,14 @@ function observeAgyInstallCandidate(candidate) {
 }
 
 // The package of the native route (`agy plugin install dist/plugin`), or null.
-// It never carries the receipt of this installer.
+// It needs its manifest and the package receipt of `dist/plugin`, which is never
+// the receipt of this installer.
 function readNativeAgyPackage(root) {
   try {
     const manifest = readJsonFile(root, path.join('.antigravity-plugin', 'plugin.json'), 'AGY native manifest');
     if (!manifest || manifest.name !== 'dhpk') return null;
     const receipt = readJsonFile(root, 'provenance.json', 'AGY target receipt');
-    if (receipt && receipt.schema !== NATIVE_RECEIPT_SCHEMA) return null;
+    if (!receipt || receipt.schema !== NATIVE_RECEIPT_SCHEMA) return null;
     const { version } = manifest;
     return { version: typeof version === 'string' && version ? version : null };
   } catch (_) {
@@ -594,11 +597,33 @@ function readNativeAgyPackage(root) {
   }
 }
 
-// The roots that hold an install other than the native package.
-function customAgyRoots(homeDirectory = os.homedir(), contract = loadAgyPathContract()) {
-  return existingTargets(resolveAgyInstallCandidates(homeDirectory, contract))
-    .map((candidate) => candidate.root)
-    .filter((root) => !readNativeAgyPackage(root));
+// The roots that hold anything, custom or native.
+function installedAgyRoots(homeDirectory = os.homedir(), contract = loadAgyPathContract()) {
+  return existingTargets(resolveAgyInstallCandidates(homeDirectory, contract)).map((candidate) => candidate.root);
+}
+
+// The uninstall of this installer works only for an unchanged install that it owns.
+function ownedAgyRemovals(roots) {
+  return [...new Set(roots)]
+    .filter((root) => observeAgyInstallCandidate({ role: 'target', root }).classification === 'AGY_OWNED')
+    .map(agyUninstallRemediation);
+}
+
+// The removal that works for these roots. The native package has its own
+// client, and any other target is left to its owner.
+function agyRemovalRemediation(roots) {
+  const owned = ownedAgyRemovals(roots);
+  if (owned.length) return owned;
+  if (!roots.length) {
+    return [planBoundary.remediation('manual-inspection', 'The AGY installer has nothing installed; there is nothing to uninstall.')];
+  }
+  if (roots.every((root) => readNativeAgyPackage(root))) {
+    return [planBoundary.remediation('uninstall', 'Remove the native dhpk package with the AGY client.', {
+      command: 'agy plugin uninstall dhpk',
+    })];
+  }
+  return [planBoundary.remediation('manual-inspection',
+    `Inspect ${roots.join(', ')} yourself; the AGY installer cannot remove it.`)];
 }
 
 function candidateRoots(paths) {
@@ -815,7 +840,9 @@ module.exports = {
   resolveAgyInstallCandidates,
   observeAgyInstallCandidate,
   readNativeAgyPackage,
-  customAgyRoots,
+  installedAgyRoots,
+  ownedAgyRemovals,
+  agyRemovalRemediation,
   inspectAgyInstallTargets,
   resolveAgyInstallTarget,
   migrateAgyPlugin,

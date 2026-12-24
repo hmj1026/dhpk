@@ -72,7 +72,7 @@ test('the help of the AGY and Agent Plugin surfaces lists status and the native 
   }
 });
 
-test('uninstall of both surfaces stays NOT_IMPLEMENTED, and AGY names the installer command', () => {
+test('uninstall of both surfaces stays NOT_IMPLEMENTED, and AGY prints no command with nothing installed', () => {
   for (const surface of PACKAGE_SURFACES) {
     const env = setup('retired-package-uninstall');
     const result = runCli([surface, 'uninstall', ...scopeFlags(surface), '--project-root', env.project, '--json'], env);
@@ -81,8 +81,9 @@ test('uninstall of both surfaces stays NOT_IMPLEMENTED, and AGY names the instal
     assert.deepStrictEqual(report.diagnostics.map((item) => item.code), ['NOT_IMPLEMENTED']);
     if (surface !== 'agy-plugin') continue;
     const [entry] = report.remediation;
-    assert.ok(entry.command.endsWith(`uninstall --target ${path.join(env.home, '.gemini/config/plugins/dhpk')}`), entry.command);
-    assert.match(entry.command, /scripts\/ci\/install-agy-plugin\.js/);
+    assert.strictEqual(report.remediation.length, 1);
+    assert.deepStrictEqual([entry.kind, entry.command], ['manual-inspection', null]);
+    assert.match(entry.summary, /nothing to uninstall/);
   }
 });
 

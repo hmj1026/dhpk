@@ -138,9 +138,9 @@ runtime support，也不能讓 experimental surface 自動畢業。Evidence verd
 | `dhpk-stacks` | `dist/stacks`（退役前保留 `dist/claude-marketplace/stacks-package`） | Claude Code；需要 Full Plugin | `/plugin install dhpk-stacks@dhpk` |
 | Directory Plugin（`dhpk-lite`） | `dist/claude-directory/package` | Claude Code（Official Plugin Directory，純指引） | 官方 Claude Plugin Directory 為 `NOT_PUBLISHED`（`dhpk-lite`）；請改裝 Full Plugin：`/plugin marketplace add hmj1026/dhpk`，再執行 `/plugin install dhpk@dhpk` |
 | Public Plugin（`dhpk`） | Codex 從 `dist/plugin` 安裝；directory submission 在 checkout 外建置 | Codex 與 ChatGPT Work | Public Plugins Directory，或 `codex plugin add dhpk@dhpk` |
-| `dhpk-agent` | `dist/on-demand/dhpk-agent` | Agent Plugins 1.0.0 client | Release 壓縮檔，或 `bin/dhpk distribution build agent-plugin` |
-| `dhpk-cursor` | `dist/on-demand/dhpk-cursor` | Cursor | Release 壓縮檔，或 `bin/dhpk distribution build cursor-plugin` |
-| `dhpk-agy` | `dist/on-demand/dhpk-agy` | AGY | Release 壓縮檔，或 `bin/dhpk distribution build agy-plugin` |
+| `dhpk-agent` | `dist/on-demand/dhpk-agent` | Agent Plugins 1.0.0 client | 本機安裝已退役：改用 [Cursor](platform-installation.zh-TW.md#native-cursor) 或 [AGY](platform-installation.zh-TW.md#native-agy) 的 native 途徑 |
+| `dhpk-cursor` | `dist/on-demand/dhpk-cursor` | Cursor | 本機安裝已退役：改用 [native 途徑](platform-installation.zh-TW.md#native-cursor) |
+| `dhpk-agy` | `dist/on-demand/dhpk-agy` | AGY | 本機安裝已退役：改用 [native 途徑](platform-installation.zh-TW.md#native-agy) |
 
 `dhpk-agent`、`dhpk-cursor` 與 `dhpk-agy` 的本機安裝已退役（ADR-0045）：只保留 status 與
 移除。退役期間仍會建置並附上這些套件。

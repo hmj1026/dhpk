@@ -30,7 +30,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 | AGY `agy plugin install`（Portable Core） | 於 checkout 或 release 原始碼：`agy plugin install dist/plugin` | [更新與移除](#native-agy) | `node scripts/maintainer/native-route-probe.js --host agy` | 紀錄為 `PASS` 時，為 AGY **支援的原生途徑**；不可與已退役的 receipt-owned AGY 安裝併用 |
 | Codex project-local sync | 已退役：不再安裝或更新 | `dhpk-install codex-sync uninstall --project-root <dir>`；`dhpk-install --recover` | `dhpk-install codex-sync status` | 依 ADR-0045 退役；請用 [native 途徑](#native-codex) |
 | OpenAI Public Plugin Directory（Codex 與 ChatGPT Work） | 公開 listing 出現後，在產品 Plugins Directory 搜尋 DHPK | 使用該產品的 plugin manager | 核准的公開 listing，以及每個 Host 的 fresh-session workflow probe | 目前僅為 candidate，狀態 `NOT_PUBLISHED`；local/repository marketplace 僅供開發 |
-| Standard Agent Plugin | 從 GitHub Release 下載 `dhpk-agent-<version>.tar.gz`，或執行 `bin/dhpk distribution build agent-plugin`；再透過已驗證 client route 安裝 `dist/on-demand/dhpk-agent/` | 由 client 更新或移除。Cursor 的本機 symlink 若指向 checkout 的套件，先執行 `bin/dhpk distribution build agent-plugin --json`，再由 client 重新載入套件 | root `plugin.json`、schema、固定 `skills/`、optional `mcp.json`、provenance、`dhpk-install agent-plugin status` | 結構合規不等於 Codex runtime proof |
+| Standard Agent Plugin | 已退役：不再進行本機安裝或更新；退役期間每個 release 仍附上 `dhpk-agent-<version>.tar.gz` | [手動移除本機目錄](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | 依 ADR-0045 退役；請用 [Cursor](#native-cursor) 或 [AGY](#native-agy) 的 native 途徑 |
 | Cursor standard Agent Plugin（`dhpk-agent`） | 已退役：不再進行本機安裝或更新 | [手動移除目錄](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | 依 ADR-0045 退役；請用 [native 途徑](#native-cursor) |
 | Cursor Plugin（`dhpk-cursor`） | 已退役：不再進行本機安裝或更新 | [手動移除目錄](#cursor-local-package-upgrade) | `dhpk-install cursor status` | 依 ADR-0045 退役；請用 [native 途徑](#native-cursor) |
 | Cursor project-local sync | 已退役：不再安裝或更新 | `dhpk-install cursor uninstall --project-root <dir>`；`dhpk-install --recover` | `dhpk-install cursor status` | 依 ADR-0045 退役；請用 [native 途徑](#native-cursor) |
@@ -591,7 +591,7 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | `BROKEN_LINK`、`LEGACY_MIGRATED_LINK` | 檢查診斷中指出的連結；status 不會修復連結 |
 | `INVALID_VERSION_PIN`、`VERSION_PIN_MISMATCH` | 檢查 `.claude/dhpk-versions.json`（[Install troubleshooting](basic-operations.md#install-troubleshooting)） |
 | `INVALID_ASSET_RECEIPT`、`ASSET_RECEIPT_STALE` | 檢查 receipt；receipt 過期時先預覽 `install-assets.sh ... --plan --json`（[Asset Receipt](#claude-專案資產安裝程式與獨立-asset-receipt)） |
-| `AMBIGUOUS_TARGETS`、`FOREIGN_CHECKOUT`、`INVALID_RECEIPT`、`MODIFIED_MANAGED`、`UNOWNED_TARGET`、`UNSAFE_TARGET`、`LEGACY_UNBOUND`（`agy-plugin`） | 自行檢查目標，再對每個 root 執行 `install-agy-plugin.js uninstall --target <root>`；非其擁有的目標會被拒絕（[AGY install-path contract](#agy-install-path-contract)） |
+| `AMBIGUOUS_TARGETS`、`FOREIGN_CHECKOUT`、`INVALID_RECEIPT`、`MODIFIED_MANAGED`、`UNOWNED_TARGET`、`UNSAFE_TARGET`、`LEGACY_UNBOUND`（`agy-plugin`） | 自行檢查目標。只有保有該 installer 未變更安裝的 root，項目才會給出 `install-agy-plugin.js uninstall --target <root>`；它不會移除其他目標（[AGY install-path contract](#agy-install-path-contract)） |
 | Plan-boundary blocker（`MISSING_FINGERPRINT_ALGORITHM`、`HELD_PROJECTION_JOURNAL` 等） | blocker 本身帶的項目（[boundary remediation](#plan-json-boundary-remediation)） |
 
 <a id="claude-plugin-cache-orphaned"></a>
@@ -891,11 +891,11 @@ project-local projection；不要刪除整個 `.codex/` 目錄。
 
 ## Standard Agent Plugin
 
-Prerequisites：實作 Agent Plugins 1.0.0 schema 且有已驗證 loader route 的
-client；本 repository 尚未驗證最低 client version。
+`dhpk-agent` 的本機安裝已退役（ADR-0045）。不要安裝；請使用 [Cursor](#native-cursor)
+或 [AGY](#native-agy) 的 native 途徑。退役期間仍會建置此套件，並以
+`dhpk-agent-<version>.tar.gz` 附在每個 GitHub Release，因此維護者仍檢查其結構。
 
-從 GitHub Release 的 `dhpk-agent-<version>.tar.gz` 取得，或執行
-`bin/dhpk distribution build agent-plugin` 建置。`dist/on-demand/dhpk-agent/` 具有 Agent Plugins 1.0.0 root `plugin.json`、
+`dist/on-demand/dhpk-agent/` 具有 Agent Plugins 1.0.0 root `plugin.json`、
 immediate-child `skills/` 及 optional schema-versioned `mcp.json`。Claude/Codex
 invocation policy 留在 client-owned metadata；portable skill frontmatter 只含
 standard fields 與 nested metadata。

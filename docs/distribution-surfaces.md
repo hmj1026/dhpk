@@ -165,9 +165,9 @@ and subagents overlap.
 | `dhpk-stacks` | `dist/stacks` (`dist/claude-marketplace/stacks-package` until retirement) | Claude Code; requires the Full Plugin | `/plugin install dhpk-stacks@dhpk` |
 | Directory Plugin (`dhpk-lite`) | `dist/claude-directory/package` | Claude Code (Official Plugin Directory, instruction-only) | `NOT_PUBLISHED` in the official Claude Plugin Directory (`dhpk-lite`); install the Full Plugin with `/plugin marketplace add hmj1026/dhpk` then `/plugin install dhpk@dhpk` |
 | Public Plugin (`dhpk`) | `dist/plugin` for `codex plugin add`; the directory submission is built outside the checkout | Codex and ChatGPT Work | Public Plugins Directory, or `codex plugin add dhpk@dhpk` |
-| `dhpk-agent` | `dist/on-demand/dhpk-agent` | Agent Plugins 1.0.0 clients | Release archive, or `bin/dhpk distribution build agent-plugin` |
-| `dhpk-cursor` | `dist/on-demand/dhpk-cursor` | Cursor | Release archive, or `bin/dhpk distribution build cursor-plugin` |
-| `dhpk-agy` | `dist/on-demand/dhpk-agy` | AGY | Release archive, or `bin/dhpk distribution build agy-plugin` |
+| `dhpk-agent` | `dist/on-demand/dhpk-agent` | Agent Plugins 1.0.0 clients | Retired for local install: use the [Cursor](platform-installation.md#native-cursor) or [AGY](platform-installation.md#native-agy) native route |
+| `dhpk-cursor` | `dist/on-demand/dhpk-cursor` | Cursor | Retired for local install: use the [native route](platform-installation.md#native-cursor) |
+| `dhpk-agy` | `dist/on-demand/dhpk-agy` | AGY | Retired for local install: use the [native route](platform-installation.md#native-agy) |
 
 The local installs of `dhpk-agent`, `dhpk-cursor` and `dhpk-agy` are retired
 (ADR-0045): only status and removal remain. The packages are still built and

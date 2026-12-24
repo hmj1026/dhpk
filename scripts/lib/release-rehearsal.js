@@ -630,6 +630,19 @@ function runCursorLocalPluginsLifecycle({
   };
 }
 
+// The head refuses the retired AGY writes on a clean target and creates nothing,
+// also when the prior release left no install. Returns the failure, or null.
+function headAgyWriteError({ runAgyCli, repoRoot, sandboxHome }) {
+  const cleanTarget = path.join(fs.mkdtempSync(path.join(path.dirname(sandboxHome), 'refusal-')), 'dhpk');
+  for (const action of ['install', 'update']) {
+    const run = runAgyCli(repoRoot, [action, '--target', cleanTarget, '--json']);
+    const written = fs.existsSync(cleanTarget);
+    if (run.exitCode === 2 && `${run.stdout}${run.stderr}`.includes('RETIRED_ROUTE') && !written) continue;
+    return `AGY head CLI did not refuse ${action} with RETIRED_ROUTE and no write (exit=${run.exitCode} timedOut=${run.timedOut} written=${written})`;
+  }
+  return null;
+}
+
 // The install of v(N-1), or the finished stage when there is nothing to rehearse.
 function agyBaseline({ run, readReceipt, priorVersion }) {
   const receipt = readReceipt();
@@ -690,6 +703,8 @@ function runAgyLifecycle({
     { cwd: scriptRoot, env: sandboxEnv, probeRunner },
   );
   const readReceipt = () => readJsonSafe(path.join(agyTarget, 'provenance.json'));
+  const error = headAgyWriteError({ runAgyCli, repoRoot, sandboxHome });
+  if (error) return { status: 'FAIL', error };
   const run = runAgyCli(baselineRepo, ['install', '--source', baselinePackages['agy-plugin'], '--target', agyTarget, '--json']);
   const { stage, baseline } = agyBaseline({ run, readReceipt, priorVersion });
   if (stage) return stage;

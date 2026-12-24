@@ -33,7 +33,7 @@ callable only after the named consumer probe discovers the projected content.
 | AGY `agy plugin install` (Portable Core) | From a checkout or release source: `agy plugin install dist/plugin` | [Update and remove](#native-agy) | `node scripts/maintainer/native-route-probe.js --host agy` | **Supported native route** for AGY when recorded `PASS`; do not combine it with a retired receipt-owned AGY install |
 | Codex project-local sync | Retired: no new install or update | `dhpk-install codex-sync uninstall --project-root <dir>`; `dhpk-install --recover` | `dhpk-install codex-sync status` | Retired by ADR-0045; use [the native route](#native-codex) |
 | OpenAI Public Plugin Directory (Codex and ChatGPT Work) | Search for DHPK in the product's Plugins Directory after the public listing appears | Use that product's plugin manager | Approved public listing and a fresh-session workflow probe per Host | Candidate only; currently `NOT_PUBLISHED`; local/repository marketplaces are development sources |
-| Standard Agent Plugin | Download `dhpk-agent-<version>.tar.gz` from the GitHub Release, or run `bin/dhpk distribution build agent-plugin`; install `dist/on-demand/dhpk-agent/` through a verified client route | Client-owned update/remove; for a Cursor local link to the checkout package, first run `bin/dhpk distribution build agent-plugin --json`, then let the client reload the generated package; replace only the generated package | Root `plugin.json`, Agent Plugins schema, fixed `skills/`, optional `mcp.json`, provenance, `dhpk-install agent-plugin status` | Structural conformance is not Codex runtime proof |
+| Standard Agent Plugin | Retired: no new local install or update; each release still attaches `dhpk-agent-<version>.tar.gz` during the window | [Remove a local directory by hand](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | Retired by ADR-0045; use the native route of [Cursor](#native-cursor) or [AGY](#native-agy) |
 | Cursor standard Agent Plugin (`dhpk-agent`) | Retired: no new local install or update | [Remove the directory by hand](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | Retired by ADR-0045; use [the native route](#native-cursor) |
 | Cursor Plugin (`dhpk-cursor`) | Retired: no new local install or update | [Remove the directory by hand](#cursor-local-package-upgrade) | `dhpk-install cursor status` | Retired by ADR-0045; use [the native route](#native-cursor) |
 | Cursor project-local sync | Retired: no new install or update | `dhpk-install cursor uninstall --project-root <dir>`; `dhpk-install --recover` | `dhpk-install cursor status` | Retired by ADR-0045; use [the native route](#native-cursor) |
@@ -702,7 +702,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | `BROKEN_LINK`, `LEGACY_MIGRATED_LINK` | Inspect the link named in the diagnostic; status never repairs links |
 | `INVALID_VERSION_PIN`, `VERSION_PIN_MISMATCH` | Inspect `.claude/dhpk-versions.json` ([Install troubleshooting](basic-operations.md#install-troubleshooting)) |
 | `INVALID_ASSET_RECEIPT`, `ASSET_RECEIPT_STALE` | Inspect the receipt; for a stale receipt preview `install-assets.sh ... --plan --json` ([Asset Receipt](#claude-project-asset-installer-and-standalone-asset-receipt)) |
-| `AMBIGUOUS_TARGETS`, `FOREIGN_CHECKOUT`, `INVALID_RECEIPT`, `MODIFIED_MANAGED`, `UNOWNED_TARGET`, `UNSAFE_TARGET`, `LEGACY_UNBOUND` (`agy-plugin`) | Inspect the target yourself, then `install-agy-plugin.js uninstall --target <root>` for each root; it refuses a target that it does not own ([AGY install-path contract](#agy-install-path-contract)) |
+| `AMBIGUOUS_TARGETS`, `FOREIGN_CHECKOUT`, `INVALID_RECEIPT`, `MODIFIED_MANAGED`, `UNOWNED_TARGET`, `UNSAFE_TARGET`, `LEGACY_UNBOUND` (`agy-plugin`) | Inspect the target yourself. The entry gives `install-agy-plugin.js uninstall --target <root>` only for a root with an unchanged install of that installer; it removes no other target ([AGY install-path contract](#agy-install-path-contract)) |
 | Plan-boundary blockers (`MISSING_FINGERPRINT_ALGORITHM`, `HELD_PROJECTION_JOURNAL`, and others) | The entries the blocker already carries ([boundary remediation](#plan-json-boundary-remediation)) |
 
 <a id="claude-plugin-cache-orphaned"></a>
@@ -1067,17 +1067,17 @@ whole `.codex/` directory.
 
 ## Standard Agent Plugin
 
-Prerequisites: a client implementing the Agent Plugins 1.0.0 schema and a
-verified loader route; no minimum client version has been verified.
+The local install of `dhpk-agent` is retired (ADR-0045). Do not install it; use
+the native route of [Cursor](#native-cursor) or [AGY](#native-agy). During the
+retirement window the package is still built and attached to each GitHub Release
+as `dhpk-agent-<version>.tar.gz`, so maintainers still check its shape.
 
-Obtain the package from the GitHub Release archive
-`dhpk-agent-<version>.tar.gz` or build it with
-`bin/dhpk distribution build agent-plugin`. `dist/on-demand/dhpk-agent/` has one root `plugin.json` with the Agent Plugins 1.0.0
+`dist/on-demand/dhpk-agent/` has one root `plugin.json` with the Agent Plugins 1.0.0
 schema, immediate-child `skills/` directories, and optional schema-versioned
 `mcp.json`. Claude/Codex invocation policy remains in client-owned metadata;
 portable skill frontmatter contains only standard fields and nested metadata.
 
-Install only through a route verified for the target client. Structural checks:
+Structural checks:
 
 ```bash
 bin/dhpk distribution agent-plugin validate --json

@@ -676,6 +676,21 @@ test('a prior release that already refuses the AGY install leaves that phase NOT
   assert.strictEqual(report.stages.agyPlugin.rollback, null);
 });
 
+test('a head AGY installer that accepts the install fails the AGY phase', () => {
+  const { rehearseReleaseUpgrade } = require(REHEARSAL_LIB);
+  for (const priorAgyRefuses of [false, true]) {
+    const { repo, stubs } = seedFixtureRepo({ versions: ['1.0.0'], headVersion: '1.1.0', priorAgyRefuses });
+    fs.appendFileSync(path.join(repo, 'scripts', 'lib', 'retired-install-routes.js'),
+      '\nmodule.exports.retiredAgyInstaller = () => null;\n');
+    const report = rehearseReleaseUpgrade({
+      repoRoot: repo, offline: true, env: { ...process.env, PATH: minimalPathWithoutHosts(stubs) },
+    });
+    assert.strictEqual(report.stages.agyPlugin.status, 'FAIL', `prior refuses: ${priorAgyRefuses}`);
+    assert.match(report.stages.agyPlugin.error, /did not refuse install with RETIRED_ROUTE and no write/);
+    assert.strictEqual(report.verdict, 'FAIL');
+  }
+});
+
 test('offline mode keeps duplicate discovery live checks and fresh-session checks strictly NOT_RUN', () => {
   const { rehearseReleaseUpgrade } = require(REHEARSAL_LIB);
   const { repo, stubs } = seedFixtureRepo({ versions: ['1.0.0'], headVersion: '1.1.0' });

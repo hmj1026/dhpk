@@ -117,9 +117,11 @@ skill. Stack skills and modules live in `dhpk-stacks`.
 committed directory is now `dist/`. Run `/plugin marketplace update dhpk`, then
 `/reload-plugins` or reinstall with `/plugin install dhpk@dhpk`.
 
-The Cursor, AGY, and `dhpk-agent` packages are not committed. Download the
-`dhpk-agent`, `dhpk-cursor`, and `dhpk-agy` archives from the GitHub Release, or build
-them with `bin/dhpk distribution build <agent-plugin|cursor-plugin|agy-plugin>`.
+The local installs of `dhpk-agent`, `dhpk-cursor`, and `dhpk-agy` are retired
+(ADR-0045). Use the native route of [Cursor](./docs/platform-installation.md#native-cursor)
+or [AGY](./docs/platform-installation.md#native-agy) instead. The packages are not
+committed; each GitHub Release still attaches their archives during the
+retirement window.
 
 For detailed Claude installation routes, updates, migration, and receipt
 handling, see the [platform installation guide](./docs/platform-installation.md).

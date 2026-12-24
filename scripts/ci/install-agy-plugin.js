@@ -20,6 +20,8 @@ const {
   migrateAgyPlugin,
   rollbackAgyPlugin,
   uninstallAgyPlugin,
+  readNativeAgyPackage,
+  agyRemovalRemediation,
 } = require('../lib/agy-plugin-install');
 const planBoundary = require('../lib/plan-boundary-envelope');
 const { retiredAgyInstaller, nativeRemediation } = require('../lib/retired-install-routes');
@@ -88,6 +90,20 @@ function inspectionEnvelope(report) {
     affectedPaths,
     remediation: planBoundary.manualRemediation(report.next_action || 'inspect the AGY target before installing'),
   });
+}
+
+// What `status` says to do next. It keeps the classification of the inspection
+// and names the removal and the native route, never a retired action.
+function statusGuidance(report) {
+  const roots = report.target
+    ? (report.target.exists ? [report.target.root] : [])
+    : report.candidates.filter((candidate) => candidate.installed).map((candidate) => candidate.root);
+  const remediation = roots.length && roots.every((root) => readNativeAgyPackage(root))
+    ? [planBoundary.remediation('manual-inspection',
+      `The native dhpk package is installed at ${roots.join(', ')}; this installer does not manage it.`)]
+    : [...agyRemovalRemediation(roots), ...nativeRemediation('agy-plugin')];
+  const next = remediation.map((entry) => (entry.command ? `${entry.summary} ${entry.command}` : entry.summary));
+  return { remediation, next_action: next.join(' ') };
 }
 
 function errorEnvelope(error, sourceRoot) {
@@ -184,7 +200,7 @@ if (options && !refusal) {
       : ['install', 'update'].includes(action)
       ? installAgyPlugin({ sourceRoot, targetRoot: resolveAgyInstallTarget({ targetRoot, homeDirectory: os.homedir() }), mode: action })
       : (action === 'rollback' ? rollbackAgyPlugin({ targetRoot: targetRoot || resolveAgyInstallRoot() }) : uninstallAgyPlugin({ targetRoot: targetRoot || resolveAgyInstallRoot() }));
-    const report = { surface: 'agy-plugin', action, ...(targetRoot ? { targetRoot } : {}), ...result, ...(inspection ? inspectionEnvelope(result) : {}) };
+    const report = { surface: 'agy-plugin', action, ...(targetRoot ? { targetRoot } : {}), ...result, ...(inspection ? inspectionEnvelope(result) : {}), ...(action === 'status' ? statusGuidance(result) : {}) };
     if (json) console.log(JSON.stringify(report, null, 2));
     else console.log(`${report.status || 'PASS'} [install-agy-plugin]: ${action} ${report.targetRoot || report.target?.root || ''}${report.classification ? ` (${report.classification})` : ''}`);
     let exitCode = 0;
