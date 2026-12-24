@@ -491,7 +491,7 @@ test('inventory bootstrap preserves projection contracts on regeneration', () =>
     installation_contract: {
       schema: 'dhpk.installation-lifecycle.v1',
       operations: ['plan', 'install', 'verify', 'update', 'uninstall', 'status'],
-      surfaces: { 'codex-sync': { adapter: 'scripts/hooks/install-codex-skills.sh', support_tier: 'supported', operations: { plan: 'READ_ONLY', install: 'ADAPTER', verify: 'READ_ONLY', update: 'ADAPTER', uninstall: 'ADAPTER', status: 'READ_ONLY' } } },
+      surfaces: { claude: { adapter: 'scripts/install.sh', support_tier: 'supported', operations: { plan: 'READ_ONLY', install: 'ADAPTER', verify: 'READ_ONLY', update: 'ADAPTER', uninstall: 'ADAPTER', status: 'READ_ONLY' } } },
     },
   };
   const merged = preserveProjectionContract(generated, existing);

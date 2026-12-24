@@ -204,7 +204,7 @@ function skillIdFromPath(relPath) {
 // themselves -> optional/claude-module (opt-in stack packs, per design.md
 // decision 3). codex-sync is added wherever codex/skills/ already mirrors the
 // skill (symlink to the canonical root skill, or an explicit physical module
-// mirror) — the project-local install-codex-skills.sh path. No skill is
+// mirror). No skill is
 // classified experimental or deprecated in this first migration phase
 // (design.md Non-Goals: no canonical deletions yet).
 function classifyCanonicalInventory(root) {
