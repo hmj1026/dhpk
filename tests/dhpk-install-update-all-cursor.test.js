@@ -35,7 +35,7 @@ test('update --all gives a leftover project sync receipt a RETIRED row on each H
     for (const surface of ['codex-native', 'cursor']) {
       const row = report.rows.find((item) => item.surface === surface);
       assert.deepStrictEqual([row?.result, row?.reasonCode], ['RETIRED', 'RETIRED_ROUTE'], `${mode} ${surface}`);
-      assert.match(row.remediation[0].summary, /this release cannot uninstall it/);
+      assert.match(row.remediation[0].summary, /This release cannot uninstall it/);
     }
     assert.strictEqual(report.mutation.performed, false, mode);
   }

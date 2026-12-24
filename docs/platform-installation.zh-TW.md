@@ -5,9 +5,8 @@
 ## 範圍與 runtime 證據（#848/#854）
 
 安裝驗收涵蓋選定的格式、資源、設定、所有權與生命週期檢查。只有選定的整合
-變更、啟用缺陷或明確 native 要求，才需要 native runtime 證據。Named-role
-canary 與 registry diagnostics 仍可供這些情境使用；必要檢查不可用或失敗時仍
-不是通過。Skills-only 安裝不代表所有 Host 都已有 runtime proof。
+變更、啟用缺陷或明確 native 要求，才需要 native runtime 證據。必要檢查不可用或
+失敗時仍不是通過。Skills-only 安裝不代表所有 Host 都已有 runtime proof。
 
 本文件是 dhpk 各 distribution surface 的安裝、驗證、支援層級與 rollback
 SSOT。package 或 manifest 只能證明結構；只有指定的 consumer probe 找到
@@ -570,8 +569,8 @@ CONSUMER_BLOCKED` 不是 projection `PASS`，也不能提升 support tier。已�
   status 不讀取 receipt、不執行任何 installer，也不複製專案。
 - **Exit codes**：預設執行以 `0` 結束（無效參數如裸 `codex` 回傳 `64`）。加上 `--strict`
   時，無診斷且為 `CURRENT`/`ABSENT` 回傳 `0`；存在漂移診斷（`VERSION_DRIFT`、
-  `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH`、`CACHE_DRIFT`、`SURFACE_STALE`、
-  `DUPLICATE_DISCOVERY`、`COLLISION`、`BROKEN_LINK`、`LEGACY_MIGRATED_LINK`、
+  `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH`、`CACHE_DRIFT`、
+  `DUPLICATE_DISCOVERY`、`BROKEN_LINK`、`LEGACY_MIGRATED_LINK`、
   `ASSET_RECEIPT_STALE`、`VERSION_PIN_MISMATCH`）回傳 `1`；存在阻擋診斷（邊界阻擋、探測失敗、
   無效 registry 或 receipt、`AMBIGUOUS_TARGETS`）回傳 `2`。
 - **Claude 重複的修復建議**：Claude 的 `DUPLICATE_DISCOVERY` 會依類別列出受影響的 identity，並在 Claude surface 與彙總的 `--all` 結果加入結構化 `remediation[]`。receipt-owned 的專案 binding 與已啟用的 plugin skill 並存時，會得到唯讀 preview 指令與 apply 指令，由 package 內的 `scripts/claude-duplicate-remediation.js` 執行檔承接。preview 為 `node <package-root>/scripts/claude-duplicate-remediation.js --project-root <dir> --preview --json`；apply 改為加上 `--apply`。plugin 項目保留，只撤回 receipt-owned 的 Claude link，共用內容與 Codex、Cursor、AGY 的 binding 不變。該執行檔及其本地 require closure 隨 Repository Marketplace 的 Full/core package 發布，不加入純指引的 Directory Plugin。plugin catalog 無法讀取時，summary 會指向下方的 `CLAUDE_PLUGIN_STATE_UNKNOWN` 復原步驟。dhpk 不擁有的項目或兩個重疊的 plugin 則得到 `command: null` 的 `manual-inspection` 項目；status 不會提供刪除使用者內容的指令。

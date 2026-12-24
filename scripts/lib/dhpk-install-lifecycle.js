@@ -13,7 +13,7 @@ const { compileDistribution } = require('./distribution-compiler');
 const { createEvidenceResult, VERDICTS } = require('./distribution-projection-contract');
 const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
-const { retiredRoute, removedCommandMessage, retirementRemediation } = require('./retired-install-routes');
+const { retiredRoute, removedCommandMessage, retirementRemediation, lastUninstallRemediation } = require('./retired-install-routes');
 const planBoundary = require('./plan-boundary-envelope');
 const { installedAgyRoots, agyRemovalRemediation, agyNativeSteps } = require('./agy-plugin-install');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
@@ -628,7 +628,10 @@ function retiredPackageSurface(request, env) {
   if (!refusal) return null;
   const remediation = request.surface === 'agy-plugin'
     ? agyNativeSteps(installedAgyRoots(env.HOME || os.homedir()))
-    : retirementRemediation(request.surface, { env });
+    : [
+      ...(request.action === 'uninstall' ? [lastUninstallRemediation('This release cannot uninstall a project sync.')] : []),
+      ...retirementRemediation(request.surface, { env }),
+    ];
   const blocker = planBoundary.blocker({ reasonCode: refusal.reasonCode, message: refusal.message, remediation });
   return { ...refusal, remediation, envelope: planBoundary.blockedEnvelope([blocker]) };
 }
@@ -695,11 +698,12 @@ function surfaceInstalledVersion(surfaceReport) {
 
 function surfaceStopDiagnostic(surfaceReport) {
   const diagnostics = surfaceReport && Array.isArray(surfaceReport.diagnostics) ? surfaceReport.diagnostics : [];
-  const blocked = diagnostics.find((item) => item && item.severity === 'blocked' && UPDATE_ALL_STOP_CODES.includes(item.code));
-  if (blocked) return blocked;
-  if (surfaceReport && surfaceReport.state === 'BLOCKED') {
-    return diagnostics.find((item) => item && item.severity === 'blocked' && item.code)
-      || { code: 'BLOCKED', message: 'BLOCKED' };
+  const blockers = diagnostics.filter((item) => item && item.severity === 'blocked');
+  const stops = blockers.filter((item) => item.stopsUpdate !== false);
+  const known = stops.find((item) => UPDATE_ALL_STOP_CODES.includes(item.code));
+  if (known) return known;
+  if (surfaceReport && surfaceReport.state === 'BLOCKED' && (stops.length || !blockers.length)) {
+    return stops.find((item) => item.code) || { code: 'BLOCKED', message: 'BLOCKED' };
   }
   return null;
 }
@@ -770,7 +774,7 @@ function retiredPackageOutcome(surfaceReport) {
     result: 'RETIRED',
     reasonCode: found[0].code,
     reason: found[0].message,
-    remediation: found.flatMap((item) => item.remediation || []),
+    remediation: planBoundary.uniqueRemediation(found.flatMap((item) => item.remediation || [])),
   };
 }
 

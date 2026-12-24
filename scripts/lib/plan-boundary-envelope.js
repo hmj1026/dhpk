@@ -14,7 +14,7 @@ function shellWord(value) {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`;
 }
 
-function remediation(kind, summary,{ command = null, transitionVersion = null, releasesEntries = false } = {}) {
+function remediation(kind, summary, { command = null, transitionVersion = null, releasesEntries = false } = {}) {
   return { kind, summary, command, transitionVersion, releasesEntries };
 }
 

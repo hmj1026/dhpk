@@ -7,7 +7,8 @@
 const { test, assert, run } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const path = require('node:path');
-const { setup, runCli, parseJson, writeFile } = require('./_lib/dhpk-install-update-fixtures');
+const { setup, runCli, runLifecycle, parseJson, leftoverReceipt, writeFile } = require('./_lib/dhpk-install-update-fixtures');
+const { stubCodex } = require('./_lib/dhpk-install-probe-stub');
 const routes = require('../scripts/lib/retired-install-routes');
 const { agyNativeSteps } = require('../scripts/lib/agy-plugin-install');
 const { loadAgyPathContract } = require('../scripts/lib/agy-path-contract');
@@ -96,6 +97,60 @@ test('the last release with the uninstall follows package.json until the release
   if (!fs.existsSync(path.join(ROOT, 'changelog.d', 'feat.delete-retired-installers.md'))) return;
   const { version } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.strictEqual(lastRelease(), version);
+});
+
+test('every text that names the last release with the uninstall names the same one', () => {
+  const release = lastRelease();
+  const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
+  for (const file of ['docs/platform-installation.md', 'docs/platform-installation.zh-TW.md']) {
+    const section = read(file).split('<a id="last-release-with-uninstall"></a>')[1].split('<a id=')[0];
+    assert.ok(section.includes(`**${release}**`), file);
+    assert.ok(section.includes(`git clone --branch v${release} `), file);
+  }
+  assert.ok(read('skills/dhpk-setup/scripts/codex-agents.js').includes(`use dhpk ${release}, the last release that can`));
+  const fragment = path.join('changelog.d', 'feat.delete-retired-installers.md');
+  if (fs.existsSync(path.join(ROOT, fragment))) assert.ok(read(fragment).includes(`${release} is the last release with the uninstall`));
+});
+
+const codexRow = (report) => report.rows.find((row) => row.surface === 'codex-native');
+
+test('update --all keeps the Codex plugin update when only the skill listing fails', () => {
+  const env = setup('removed-listing-fails');
+  stubCodex(env, { enabled: true, listing: '[]' });
+  const report = runLifecycle(env, ['update', '--all', '--dry-run']);
+  assert.strictEqual(codexRow(report).result, 'HOST_OWNED', JSON.stringify(codexRow(report)));
+  assert.strictEqual(report.exitCode, 0);
+  assert.ok(report.hostActions.some((item) => item.surface === 'codex-native'));
+});
+
+test('a leftover Codex receipt beside the installed native plugin keeps the plugin update', () => {
+  const env = setup('removed-receipt-and-plugin');
+  stubCodex(env, { enabled: true });
+  leftoverReceipt(env);
+  const report = runLifecycle(env, ['update', '--all', '--dry-run']);
+  assert.strictEqual(codexRow(report).result, 'RETIRED');
+  assert.ok(report.hostActions.some((item) => item.surface === 'codex-native'));
+  const { remediation } = codexRow(report);
+  assert.match(remediation[0].summary, /must not be active together/);
+  assert.ok(!remediation.some((entry) => /codex plugin (add|marketplace)/.test(entry.command || '')), JSON.stringify(remediation));
+});
+
+test('a Cursor row prints each step once', () => {
+  const env = setup('removed-cursor-steps');
+  leftoverReceipt(env, '.cursor');
+  for (const name of ['dhpk', 'dhpk-cursor']) {
+    writeFile(path.join(env.home, '.cursor', 'plugins', 'local', name, '.cursor-plugin', 'plugin.json'), JSON.stringify({ name, version: '0.0.1' }));
+  }
+  const row = runLifecycle(env, ['update', '--all', '--dry-run']).rows.find((item) => item.surface === 'cursor');
+  const steps = row.remediation.map((entry) => JSON.stringify(entry));
+  assert.ok(steps.length > 1, steps.join());
+  assert.strictEqual(new Set(steps).size, steps.length, steps.join('\n'));
+});
+
+test('cursor uninstall names the last release that can do it', () => {
+  const report = runLifecycle(setup('removed-cursor-uninstall'), ['cursor', 'uninstall']);
+  assert.strictEqual(report.exitCode, 2);
+  assert.ok(report.remediation[0].summary.includes(lastRelease()), JSON.stringify(report.remediation));
 });
 
 test('the AGY help says that the native install replaces the directory', () => {

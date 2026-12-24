@@ -7,8 +7,7 @@
 Installation acceptance covers the selected format, resources, configuration,
 ownership and lifecycle checks. Native runtime evidence is required only for a
 selected integration change, activation defect, or explicit native request.
-The named-role canary and registry diagnostics remain available for those
-cases; an unavailable or failing required check remains non-passing. Skills-only
+An unavailable or failing required check remains non-passing. Skills-only
 installation does not imply blanket Host runtime proof.
 
 This is the installation and support-status SSOT for dhpk distribution
@@ -665,8 +664,8 @@ native route.
 - **Exit codes**: default runs exit `0` (`64` on invalid arguments such as bare
   `codex`). With `--strict`, exit `0` means `CURRENT`/`ABSENT` with no
   diagnostics, exit `1` means drift diagnostics exist (`VERSION_DRIFT`,
-  `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH`, `CACHE_DRIFT`, `SURFACE_STALE`,
-  `DUPLICATE_DISCOVERY`, `COLLISION`, `BROKEN_LINK`, `LEGACY_MIGRATED_LINK`,
+  `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH`, `CACHE_DRIFT`,
+  `DUPLICATE_DISCOVERY`, `BROKEN_LINK`, `LEGACY_MIGRATED_LINK`,
   `ASSET_RECEIPT_STALE`, `VERSION_PIN_MISMATCH`), and exit `2` means blocked
   diagnostics exist (boundary blockers, failed probes, invalid registries or
   receipts, `AMBIGUOUS_TARGETS`).

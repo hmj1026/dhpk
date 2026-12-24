@@ -154,13 +154,18 @@ function retirementRemediation(surface, { env = process.env } = {}) {
     : nativeRemediation(surface);
 }
 
+// The uninstall of a project sync, which this release does not have.
+function lastUninstallRemediation(subject) {
+  return planBoundary.remediation('manual-inspection',
+    `${subject} dhpk ${LAST_UNINSTALL_RELEASE} is the last release that can: see docs/platform-installation.md#last-release-with-uninstall.`);
+}
+
 // The receipt that a project sync left behind: only its fixed path is named.
-function leftoverReceiptRemediation(surface, receiptPath, { env = process.env } = {}) {
+function leftoverReceiptRemediation(surface, receiptPath, { env = process.env, nativeActive = false } = {}) {
   return [
-    planBoundary.remediation('manual-inspection',
-      `A retired project sync left ${receiptPath}: this release cannot uninstall it. `
-      + `dhpk ${LAST_UNINSTALL_RELEASE} is the last release that can. Then take the native route.`),
-    ...retirementRemediation(surface, { env }),
+    lastUninstallRemediation(`A retired project sync left ${receiptPath}${nativeActive ? '; it and the native plugin must not be active together' : ''}. `
+      + 'This release cannot uninstall it.'),
+    ...(nativeActive ? [] : retirementRemediation(surface, { env })),
   ];
 }
 
@@ -172,6 +177,7 @@ module.exports = {
   retiredRoute,
   removedCommandMessage,
   retirementRemediation,
+  lastUninstallRemediation,
   leftoverReceiptRemediation,
   nativeRemediation,
   nativeUpdateRemediation,

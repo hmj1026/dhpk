@@ -880,7 +880,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/plan-boundary-envelope.js",
-      "sha256": "df4cd90b70bd4dfda562f53c063a412669e163c0d77de86da20cf53a952cddf1"
+      "sha256": "d1e432ea24cf536a36822f8deac29a751885de9ef05a2472521610889faab547"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/portable-skill-metadata.js",

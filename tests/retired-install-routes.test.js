@@ -132,8 +132,11 @@ test('dhpk-install refuses each write and plan of cursor before any write', () =
     assert.strictEqual(report.lifecycle.verdict, 'BLOCKED', label);
     assert.strictEqual(report.verdict, 'BLOCKED', label);
     assert.deepStrictEqual(report.reasonCodes, ['RETIRED_ROUTE'], label);
-    assert.deepStrictEqual(report.remediation.map((entry) => entry.command),
-      retiredRoute('cursor', action).steps.map((step) => step.command), label);
+    // The uninstall starts with the last release that can do it, which has no command here.
+    assert.deepStrictEqual(report.remediation.map((entry) => entry.command), [
+      ...(action === 'uninstall' ? [null] : []),
+      ...retiredRoute('cursor', action).steps.map((step) => step.command),
+    ], label);
   }
   assert.strictEqual(snapshot(env), before);
 });

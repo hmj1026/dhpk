@@ -1067,7 +1067,7 @@ function inspectClaudeSurface({
 }
 
 // The receipt that a retired project sync left: its presence only, never its content.
-function leftoverReceiptDiagnostic(surface, projectRoot, hostDir, env) {
+function leftoverReceiptDiagnostic(surface, projectRoot, hostDir, env, { nativeActive = false } = {}) {
   const receiptPath = path.join(projectRoot, hostDir, '.dhpk-installed.json');
   if (!lstatOrNull(receiptPath)) return null;
   return {
@@ -1077,7 +1077,7 @@ function leftoverReceiptDiagnostic(surface, projectRoot, hostDir, env) {
     severity: 'drift',
     message: `A retired project sync left ${receiptPath} (ADR-0045).`,
     affectedPaths: [receiptPath],
-    remediation: leftoverReceiptRemediation(surface === 'cursor' ? 'cursor' : 'codex-sync', receiptPath, { env }),
+    remediation: leftoverReceiptRemediation(surface === 'cursor' ? 'cursor' : 'codex-sync', receiptPath, { env, nativeActive }),
   };
 }
 
@@ -1247,6 +1247,8 @@ function codexProjectDiagnostics({ projectRoot, home, codexHome, root, discovery
       code: 'CODEX_PROBE_FAILED',
       severity: 'blocked',
       message: `codex debug prompt-input probe failed (${discovery.live.reason})`,
+      // The listing says nothing about the plugin, so it does not stop its update.
+      stopsUpdate: false,
       probe: discovery.live.probe,
     });
   }
@@ -1461,7 +1463,7 @@ function inspectCodexNativeSurface({
   });
   diagnostics.push(...project.diagnostics);
   effectivePaths.push(...project.effectivePaths);
-  const leftover = leftoverReceiptDiagnostic('codex-native', projectRoot, '.codex', env);
+  const leftover = leftoverReceiptDiagnostic('codex-native', projectRoot, '.codex', env, { nativeActive: cliStatus === 'ENABLED' });
   if (leftover) {
     diagnostics.push(leftover);
     remediation.push(...leftover.remediation);
