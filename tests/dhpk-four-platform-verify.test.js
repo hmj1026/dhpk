@@ -291,15 +291,14 @@ test('no timeout or gtimeout makes the probes UNAVAILABLE', () => {
   for (const check of ['load-claude', 'load-codex', 'load-agy']) expect(r, check, 'UNAVAILABLE', /gtimeout/);
 });
 
-test('APPLY_FIX=1 lets the status after the update decide', () => {
+test('APPLY_FIX=1 runs no install command: the first status decides', () => {
   const f = fixture();
-  f.stub('dhpk-install', 'echo \'{"surfaces":{}}\'; [ -f "$PROJECT_ROOT/fixed" ] || exit 1');
+  f.stub('dhpk-install', 'echo \'{"surfaces":{}}\'; exit 1');
   f.stub('dhpk', `[ "$1" = install ] && : > "$PROJECT_ROOT/fixed"; echo ${VERSION}`);
   const r = verify(f, { APPLY_FIX: '1' });
-  expectExit(r, 0);
-  expect(r, 'install-status', 'PASS', /05-install-status-after-fix\.json/);
+  expect(r, 'install-status', 'FAIL', /03-install-status-all\.json/);
   assert.strictEqual(read(f, '03-install-status-all.json.exit'), '1\n');
-  assert.strictEqual(read(f, '04-codex-sync-update.txt.exit'), '0\n');
+  assert.ok(!fs.existsSync(path.join(f.project, 'fixed')));
 });
 
 test('cursor probe: the official path alone is enough, newest executable version', () => {

@@ -1223,7 +1223,7 @@ function inspectProjectHostSyncSurface({
         code: retired.reasonCode,
         severity: 'drift',
         message: retired.message,
-        remediation: retirementRemediation(surface, { projectRoot, installed: true }),
+        remediation: retirementRemediation(surface, { projectRoot, installed: true, env }),
       });
     }
   } else if (projectInstalled && hasReceiptProfileId && !knownProjectProfile(receiptProfileId, profiles)) {
@@ -1400,7 +1400,7 @@ function inspectProjectHostSyncSurface({
     discovery: codexDiscovery,
     diagnostics,
     remediation,
-  }, { projectRoot, root, plan: legacyVerify ? null : planReport, skillIds });
+  }, { projectRoot, root, plan: legacyVerify ? null : planReport, skillIds, env });
 }
 
 function inspectCodexBinding(installPath, label, scope) {
@@ -2031,7 +2031,7 @@ function inspectStatus({
       continue;
     }
     // Every drift or blocked diagnostic leaves its surface with a next step (#1620).
-    surfaces[surface] = completeSurfaceRemediation(surfaces[surface], { projectRoot, root });
+    surfaces[surface] = completeSurfaceRemediation(surfaces[surface], { projectRoot, root, env });
   }
 
   const diagnostics = [];

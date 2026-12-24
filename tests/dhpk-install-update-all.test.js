@@ -5,17 +5,16 @@ require('./_lib/ungated-installer');
 
 // Issue #2242: `dhpk-install update --all` updates every installed surface,
 // skips absent ones, and keeps going after a surface failure. The cases for
-// Claude plugin installations are in dhpk-install-update-all-claude.test.js, for
-// Cursor in -cursor.test.js and for the shared projection in -shared.test.js.
+// Claude plugin installations are in dhpk-install-update-all-claude.test.js and
+// for Cursor in -cursor.test.js.
 
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const { installAgyPlugin } = require('../scripts/lib/agy-plugin-install');
 const {
-  ROOT, SOURCE_VERSION, setup, runLifecycle, updateAll, runCli, parseJson, installCodexSync, writeFile, syncRow,
+  ROOT, SOURCE_VERSION, setup, runLifecycle, updateAll, runCli, installCodexSync, writeFile, syncRow,
 } = require('./_lib/dhpk-install-update-fixtures');
 
 const COMMIT = 'c'.repeat(40);
@@ -50,21 +49,6 @@ function installAgy(env, version = SOURCE_VERSION) {
     targetRoot: path.join(env.home, CANONICAL_AGY),
     mode: 'install',
   });
-}
-
-function snapshotFixture(env) {
-  return {
-    project: snapshotTree(env.project),
-    home: snapshotTree(env.home),
-    xdg: snapshotTree(env.xdgState),
-    onDemand: fs.existsSync(path.join(ROOT, 'dist', 'on-demand'))
-      ? snapshotTree(path.join(ROOT, 'dist', 'on-demand'))
-      : null,
-  };
-}
-
-function rowSurfaces(report) {
-  return (report.rows || []).map((row) => row.surface);
 }
 
 test('update --all dry-run plans no new version for the retired AGY install', () => {

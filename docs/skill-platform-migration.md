@@ -379,33 +379,22 @@ recoverable.
 
 ## Upgrade a project-local Codex projection
 
-Run from the project root after updating the Claude plugin (set
-`DHPK_INSTALLER_ROOT=/path/to/dhpk` when selecting an explicit data source per
-[ADR-0038](adr/0038-resolve-runtime-resources-from-the-owning-package.md);
+The project sync is retired (ADR-0045): there is no upgrade, migration or
+reinstall of a project-local Codex projection. Remove it and use the
+[native route](platform-installation.md#native-codex). Run from the project root
+(set `DHPK_INSTALLER_ROOT=/path/to/dhpk` when selecting an explicit data source
+per [ADR-0038](adr/0038-resolve-runtime-resources-from-the-owning-package.md);
 `CLAUDE_PLUGIN_ROOT` never selects Codex/Cursor installer data):
 
 ```bash
-DHPK_INSTALLER_ROOT=/path/to/dhpk bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --update --plan --json
-bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --migrate --update
-# Or through the unified lifecycle CLI:
-dhpk-install codex-sync update --project-root "$PWD"
+dhpk-install codex-sync status --project-root "$PWD"
+dhpk-install codex-sync uninstall --project-root "$PWD"
 ```
 
 Under [ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md), Codex
-discovers project skills directly from `.agents/skills/`, and `--update`
-retires unchanged receipt-owned `.codex/skills/<name>` links or copies once
-their Skill Identity is verified in `.agents/skills/` (reporting
-`COMPATIBILITY_PROJECTION_STALE` if a source-checkout `.agents/skills` tree
-needs `npm run sync:local-skills`).
-
-The schema-v3 receipt records stable id, public name, destination, source,
-mode, and fingerprint for every managed skill, agent, and supporting asset.
-`--plan --json` emits structured remediation (`READY` exit `0`,
-`CHANGES_PENDING` exit `1`, `BLOCKED` exit `2`, naming `reasonCode`,
-`receiptVersion`, `journalVersion`, `affectedPaths`, and transition versions
-such as `0.69.x` or `0.74.x`). Migration adopts only unchanged exact legacy
-matches. It preserves and reports user-owned, edited, retargeted, malformed,
-ambiguous, or colliding content.
+discovers project skills directly from `.agents/skills/`, so check that
+directory after the uninstall. A refused write prints the `RETIRED_ROUTE`
+refusal; `--plan --json` then prints the blocked plan envelope.
 
 For Claude project assets (`.claude/dhpk`), `scripts/setup/install-assets.sh`
 tracks a standalone Asset Receipt (`.claude/dhpk/.dhpk-asset-receipt.json`,
@@ -419,12 +408,8 @@ Available operations:
 
 | Flag | Contract |
 |---|---|
-| `--copy` | Materialize regular files; portable when the plugin root may disappear. |
-| `--update` | Reconcile receipt-owned entries with the current plugin root and retire unchanged `.codex/skills/<name>` duplicates. |
-| `--migrate` | Adopt exact unchanged legacy destinations and rename them to the current public names. |
-| `--plan --json` | Read-only reconciliation plan with structured `READY` / `CHANGES_PENDING` / `BLOCKED` remediation. |
 | `--uninstall` | Remove only unchanged receipt-owned entries; preserve edited/orphaned/unrelated files. |
-| `--force` | Bypass only the project-root heuristic; never bypass ownership or filesystem safety. |
+| `--recover` | Undo an interrupted installer transaction. |
 
 Do not delete the whole `.codex/` directory: it may contain project-owned
 agents, skills, MCP configuration, and hooks.
@@ -465,10 +450,9 @@ alias-free retirement row with `reasonCode: third-party-text-overlap`, a
 
 ## Rollback
 
-Before migration, commit or snapshot `.codex/` and its receipt. If migration
-reports a collision, do not force deletion: restore the snapshot or resolve the
-specific user-owned destination, then rerun `--migrate --update`. To leave dhpk
-project sync, run `--uninstall`; it preserves modified and unrelated entries.
+Before the uninstall, commit or snapshot `.codex/` and its receipt. To leave
+dhpk project sync, run `--uninstall`; it preserves modified and unrelated
+entries. Do not force deletion of what it keeps.
 
 If a post-migration Codex capability regresses, pin the last compatible `0.51.0`
 release with its MCP grant intact. Do not reintroduce a hidden MCP fallback or

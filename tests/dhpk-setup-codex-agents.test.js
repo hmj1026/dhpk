@@ -384,7 +384,7 @@ test('unavailable: two interrupted installs of two versions leave the written fi
   assert.deepStrictEqual(result.report.kept, []);
 }));
 
-test('untrusted: unsafe names in the payload are refused',() => sandbox((env) => {
+test('untrusted: unsafe names in the payload are refused', () =>sandbox((env) => {
   for (const name of ['../escape.toml', '/tmp/escape.toml', 'agents/../../escape.toml', 'config.toml']) {
     const script = skillCopy(env, (document) => { document.files[name] = 'x\n'; });
     assertRefused(cliJson(env, ['install', '--yes'], { script }), 'PAYLOAD_INVALID');

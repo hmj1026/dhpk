@@ -12,7 +12,6 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
-const { runLifecycle } = require('./_lib/dhpk-install-update-fixtures');
 const { SOURCE_VERSION, writeFile, writeJson } = require('./_lib/claude-status-fixtures');
 
 const ROOT = path.join(__dirname, '..');
@@ -373,17 +372,5 @@ test('update --reset treats a registry without a plugins object as invalid', () 
     assert.deepStrictEqual(refused.sort(), [fixture.oldA, fixture.oldB].sort(), JSON.stringify(document));
   }
 });
-
-function projectSyncReset(env, mode, args = []) {
-  const result = runCli(['cursor', 'update', '--reset', mode, '--project-root', env.project, '--json', ...args], env);
-  return { status: result.status, report: parseJson(result, `reset ${mode}`) };
-}
-
-function installCursorCopy(env) {
-  const result = runCli([
-    'cursor', 'install', '--mode', 'copy', '--skill', 'harness-setup', '--project-root', env.project, '--yes', '--json',
-  ], env);
-  assert.strictEqual(result.status, 0, result.stdout);
-}
 
 run('dhpk-install-update-reset');

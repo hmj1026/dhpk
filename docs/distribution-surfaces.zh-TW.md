@@ -72,10 +72,10 @@ portal submission 與公開 publication 是分開的證據狀態。
 | `experimental` | 尚未對目標 surface 完成 host 驗證。 |
 | `deprecated` | 已離開 promoted publication，但 compatibility window 期間保留 canonical source 與 migration guidance。 |
 
-Publication surface 包含 `claude-core`、`claude-module`、`codex-sync`（支援的
-`install-codex-skills.sh` 路徑）、`codex-native`（來自 Portable Core 的 Codex marketplace 安裝）、
-`agent-plugin`、`cursor-plugin`、`agy-plugin` 與 `cursor-sync`（支援的
-`install-cursor-harness.sh` project-local 路徑）。`agent-plugin`、
+Publication surface 包含 `claude-core`、`claude-module`、`codex-sync`（已退役的
+Codex project sync，ADR-0045）、`codex-native`（來自 Portable Core 的 Codex marketplace 安裝）、
+`agent-plugin`、`cursor-plugin`、`agy-plugin` 與 `cursor-sync`（已退役的
+Cursor project sync，ADR-0045）。`agent-plugin`、
 `cursor-plugin` 與 `agy-plugin` 分別代表 Agent Plugin、Cursor 與 AGY publication package；
 `cursor-sync` 是 consumer `.cursor/` 的 Codex 對應路徑。shared portable skill
 ownership 與 Cursor-native overlay 規則見下節。
@@ -282,19 +282,16 @@ evidence。Claude probe 使用 `claude plugin list --json`，將適用且已啟�
 
 ## Codex project sync
 
-支援的 Codex consumer 路徑是：
+Codex project sync 已退役（ADR-0045），不再安裝或更新；Codex consumer 請用
+[native 途徑](./platform-installation.zh-TW.md#native-codex)。既有安裝只保留解除安裝、
+status 與復原：
 
 ```bash
-bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh
+dhpk-install codex-sync uninstall --project-root <dir>
 ```
 
-已安裝的 Claude plugin 不含 `codex/`；sync 需使用 repository checkout。
-
 目前 `codex/skills/` 有指向 canonical `skills/` 的相對 symlink（皆為可呼叫 skill；內部 `cli-transport` 與
-`cli-dispatch-context` runtime 已於 0.66.2 退役）。專案同步可
-選預設 symlink 或 `--copy` 實體檔，並以 schema-v3 receipt 管理 `--update`、
-`--migrate` 與 `--uninstall`。`--force` 只略過 project-root heuristic，不會繞過
-ownership 或 filesystem safety。完整操作見
+`cli-dispatch-context` runtime 已於 0.66.2 退役）。完整操作見
 [`basic-operations.zh-TW.md`](./basic-operations.zh-TW.md#同步-codex-cli-內容)。
 
 ## 維護與驗證

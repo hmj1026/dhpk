@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { readEvidence, validateEvidence } = require('../scripts/maintainer/native-route/evidence');
+const { ROUTES, retiredRoute } = require('../scripts/lib/retired-install-routes');
 
 const ROOT = path.resolve(__dirname, '..');
 const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -334,6 +335,114 @@ test('the guide calls a native route supported only when its record is PASS', ()
   const evidence = readEvidence(ROOT);
   assert.deepStrictEqual(validateEvidence(evidence), []);
   assert.deepStrictEqual(nativeClaimProblems(guideDocs(), evidence), []);
+});
+
+const USER_DOCS = [
+  'docs/platform-installation', 'docs/basic-operations', 'docs/distribution-surfaces',
+  'docs/skill-platform-migration', 'README', 'codex/README',
+].flatMap((stem) => [`${stem}.md`, `${stem}.zh-TW.md`]).concat('codex/guidance.md');
+
+// A passage that explains the refusal says so with this comment on the line
+// above it; the comment needs a reason and covers only that passage.
+const REFUSAL_MARKER = /^<!-- retired-command: \S.* -->$/;
+const DHPK_INSTALL = /dhpk[- ]install +(<[^>]+>|[a-z-]+) +(<[^>]+>|[a-z][a-z-]*)/g;
+const SYNC_SCRIPT = /install-(?:codex-skills|cursor-harness)\.sh/g;
+// The AGY installer needs an action, so only a name with a retired one is a call.
+const AGY_ACTION = '(?:plan|status|install|update|migrate|uninstall|rollback)';
+const AGY_SCRIPT = new RegExp(
+  `install-agy-plugin\\.js["'\`]?\\s+(?:的\\s*)?(?:--[a-z-]+(?:[= ]\\S+)?\\s+)*["'\`]?<?(${AGY_ACTION}(?:\\|${AGY_ACTION})*)`,
+  'g',
+);
+// What may follow a script name that no `bash` precedes, to make it a call.
+const FLAG_AFTER = /^["'`]?\s*(?:(?:or|或)\s*)?["'`]?--/;
+const KEPT_FORM = /--(?:uninstall|recover|help)\b/;
+
+// The retired surfaces that a surface token stands for. `<surface>` is the one
+// the passage names.
+function surfacesOf(token, passage) {
+  if (token === '<surface>') return Object.keys(ROUTES).filter((name) => passage.includes(`\`${name}\``));
+  return token.replace(/[<>]/g, '').split('|').filter((name) => Object.hasOwn(ROUTES, name));
+}
+
+function refusedCommands(line, passage) {
+  const found = [];
+  for (const [command, surface, action] of line.matchAll(DHPK_INSTALL)) {
+    const actions = action.replace(/[<>]/g, '').split('|').filter((name) => name !== 'action');
+    if (surfacesOf(surface, passage).some((name) => actions.some((item) => retiredRoute(name, item)))) found.push(command);
+  }
+  for (const [command, actions] of line.matchAll(AGY_SCRIPT)) {
+    if (actions.split('|').some((action) => retiredRoute('agy-plugin', action))) found.push(command);
+  }
+  return found;
+}
+
+function refusedScriptCalls(line, inFence) {
+  return [...line.matchAll(SYNC_SCRIPT)].filter((match) => {
+    const before = line.slice(0, match.index);
+    const after = line.slice(match.index + match[0].length).split(/[|;]|&&/)[0];
+    const whole = line.slice(match.index + match[0].length);
+    const called = inFence || /\bbash\s+\S*$/.test(before) || FLAG_AFTER.test(after);
+    return called && !KEPT_FORM.test(whole);
+  }).map((match) => match[0]);
+}
+
+function retiredCommandProblems(rel, markdown) {
+  const lines = markdown.replace(/\\\|/g, '|').split(/\r?\n/);
+  const problems = [];
+  let inFence = false;
+  let allowed = false;
+  lines.forEach((line, index) => {
+    if (/^\s*```/.test(line)) { inFence = !inFence; return; }
+    if (REFUSAL_MARKER.test(line)) { allowed = true; return; }
+    if (!line.trim()) { allowed = false; return; }
+    if (allowed) return;
+    // A table row is its own passage; prose is read with its paragraph.
+    let start = index;
+    let end = index;
+    while (!line.startsWith('|') && lines[start - 1]?.trim()) start -= 1;
+    while (!line.startsWith('|') && lines[end + 1]?.trim()) end += 1;
+    const passage = lines.slice(start, end + 1).join('\n');
+    for (const command of [...refusedCommands(line, passage), ...refusedScriptCalls(line, inFence)]) {
+      problems.push(`${rel}:${index + 1}: ${command}`);
+    }
+  });
+  return problems;
+}
+
+test('the retired command scan reads each form and honours only its marker', () => {
+  const problems = (text) => retiredCommandProblems('x.md', text).length;
+  for (const text of [
+    'Run `dhpk-install cursor plan --json`.',
+    '`codex-sync` and `cursor`: `dhpk-install <surface> update`.',
+    '`dhpk-install <codex-sync\\|cursor> plan`',
+    '```bash\nbash /x/install-codex-skills.sh\n```',
+    'After `install-cursor-harness.sh` or `--update`, choose it.',
+    '<!-- retired-command: -->\ndhpk-install cursor update',
+    '<!-- retired-command: refusal -->\n\ndhpk-install cursor update',
+    'Run `dhpk-install agy-plugin plan`.',
+    '`dhpk-install <agent-plugin\\|agy-plugin> verify`',
+    '`agent-plugin`: `dhpk-install <surface> update`.',
+    'node scripts/ci/install-agy-plugin.js --source /x install',
+    'Use `install-agy-plugin.js migrate` instead.',
+    '`install-agy-plugin.js <status\\|update> --target <root>`',
+  ]) assert.strictEqual(problems(text), 1, text);
+  for (const text of [
+    'Run `dhpk-install cursor <status|uninstall>` or `dhpk-install claude update`.',
+    'The `claude` row: `dhpk-install <surface> plan`.',
+    'node scripts/ci/install-agy-plugin.js <status|uninstall|rollback> --target <root>',
+    'The installer `install-agy-plugin.js` is retired; `dhpk-install agy-plugin status` stays.',
+    'The installer of `install-codex-skills.sh` and `install-cursor-harness.sh`.',
+    'bash /x/install-codex-skills.sh <--uninstall|--recover>',
+    '<!-- retired-command: explains the refusal -->\n`dhpk-install cursor update` ends with `RETIRED_ROUTE`.',
+  ]) assert.strictEqual(problems(text), 0, text);
+});
+
+test('no user document gives a command of a retired route', () => {
+  const skillDocs = fs.readdirSync(path.join(ROOT, 'skills', 'harness-setup'), { recursive: true })
+    .filter((name) => name.endsWith('.md'))
+    .map((name) => path.join('skills', 'harness-setup', name));
+  const problems = [...USER_DOCS, ...skillDocs].flatMap((rel) => retiredCommandProblems(rel, readDoc(rel)));
+  assert.deepStrictEqual(problems, [], problems.join('\n'));
 });
 
 run('platform-installation-docs-parity');

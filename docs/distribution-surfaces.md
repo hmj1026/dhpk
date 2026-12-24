@@ -79,10 +79,10 @@ Every consumer-reachable skill and module carries exactly one lifecycle in
 | `deprecated` | Removed from promoted publication; canonical source and migration guidance remain during a compatibility window (see [Two-stage deprecation](#two-stage-deprecation)). |
 
 Each entry also declares its publication `surfaces`: `claude-core`,
-`claude-module`, `codex-sync` (the supported `install-codex-skills.sh` path),
+`claude-module`, `codex-sync` (the retired Codex project sync, ADR-0045),
 `codex-native` (the Codex marketplace installation from Portable Core),
 `agent-plugin`, `cursor-plugin`, `agy-plugin`, and `cursor-sync` (the
-supported `install-cursor-harness.sh` project-local path). `agent-plugin`,
+retired Cursor project sync, ADR-0045). `agent-plugin`,
 `cursor-plugin`, and `agy-plugin` identify the generated Agent Plugin, Cursor,
 and AGY publication packages; their shared portable skill ownership and Cursor-native overlay
 rules are defined below. `cursor-sync` is the Codex analog for consumer

@@ -339,6 +339,12 @@ const path = require('node:path');
 const args = process.argv.slice(2);
 const surface = args[0];
 const project = args[args.indexOf('--project-root') + 1];
+// The head refuses an install, unless the test breaks that refusal.
+if (args[1] === 'install' && !process.env.DHPK_TEST_HEAD_ACCEPTS) {
+  console.log('RETIRED_ROUTE');
+  process.exit(2);
+}
+if (args[1] === 'install') process.exit(0);
 const hostDir = surface === 'cursor' ? '.cursor' : '.codex';
 const installed = surface === 'agy-plugin'
   ? fs.existsSync(path.join(process.env.HOME, '.gemini', 'config', 'plugins', 'dhpk', 'provenance.json'))
@@ -576,8 +582,9 @@ test('stubbed Host CLIs verify generated/ -> dist/ marketplace migration, live d
   };
   const probeRunner = (command, args, options) => {
     const script = path.basename(args[0] || '');
-    if (script === 'dhpk-install.js' && args[1] === 'codex-sync') projectSteps.push('codex:status');
-    if (script === 'dhpk-install.js' && args[1] === 'cursor') projectSteps.push('cursor:status');
+    if (script === 'dhpk-install.js' && args[2] === 'status') {
+      projectSteps.push(`${args[1] === 'cursor' ? 'cursor' : 'codex'}:status`);
+    }
     if (script === 'check-duplicate-discovery.js') {
       const project = args[args.indexOf('--project-root') + 1];
       for (const host of ['codex', 'cursor']) {
@@ -615,6 +622,19 @@ test('stubbed Host CLIs verify generated/ -> dist/ marketplace migration, live d
   assert.strictEqual(report.stages.liveFreshSession.hosts.codex.status, 'NOT_RUN');
   assert.strictEqual(report.stages.liveFreshSession.hosts.cursor.status, 'UNAVAILABLE');
   assert.strictEqual(report.stages.liveFreshSession.hosts.agy.status, 'UNAVAILABLE');
+});
+
+test('a head that accepts the retired install fails, also after a prior release that refuses it', () => {
+  const { rehearseReleaseUpgrade } = require(REHEARSAL_LIB);
+  for (const retiredPrior of [null, 'codex']) {
+    const { repo, stubs } = seedFixtureRepo({ versions: ['1.0.0'], headVersion: '1.1.0' });
+    const env = { ...process.env, PATH: minimalPathWithoutHosts(stubs), DHPK_TEST_HEAD_ACCEPTS: '1' };
+    if (retiredPrior) env.DHPK_TEST_RETIRED_PRIOR = retiredPrior;
+    const report = rehearseReleaseUpgrade({ repoRoot: repo, offline: true, env });
+    assert.strictEqual(report.verdict, 'FAIL', JSON.stringify(report.diagnostics));
+    assert.strictEqual(report.stages.codexSync.status, 'FAIL');
+    assert.match(report.stages.codexSync.error, /codex-sync head CLI did not refuse the install/);
+  }
 });
 
 function rehearseWithArgvLog(retiredPrior) {

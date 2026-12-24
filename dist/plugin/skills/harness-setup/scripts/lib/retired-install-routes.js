@@ -6,6 +6,8 @@
 // receipt turns it off. A row needs a PASS record of the native route of its
 // Host in manifests/native-route-evidence.json (the test reads that record).
 
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const planBoundary = require('./plan-boundary-envelope');
 
@@ -128,23 +130,33 @@ function nativeUpdateRemediation(surface) {
 }
 
 // Status offers no command that deletes a package directory.
-function packageRemediation(directories) {
+function packageRemediation(directories, env) {
   return [
     planBoundary.remediation('manual-inspection',
       `Remove these retired Cursor packages by hand: ${directories.join(', ')}. `
       + 'See docs/platform-installation.md#cursor-local-package-upgrade.'),
-    ...nativeRemediation('cursor'),
+    ...retirementRemediation('cursor', { env }),
   ];
 }
 
-// The uninstall of an existing project sync first, then the native steps.
-function retirementRemediation(surface, { projectRoot = null, installed = false } = {}) {
+// Whether the native package is at its place under the home that status uses.
+function hasNativePackage(env) {
+  const home = path.resolve(env.HOME || os.homedir());
+  return fs.existsSync(path.join(home, '.cursor', 'plugins', 'local', 'dhpk'));
+}
+
+// The uninstall of an existing project sync first, then the native steps: the
+// update form where a native Cursor package is already there.
+function retirementRemediation(surface, { projectRoot = null, installed = false, env = process.env } = {}) {
   const uninstall = installed && projectRoot
     ? [planBoundary.remediation('uninstall', 'Remove the retired project sync of this project.', {
       command: uninstallCommand(surface, projectRoot),
     })]
     : [];
-  return [...uninstall, ...nativeRemediation(surface)];
+  const native = routeOf(surface).host === 'cursor' && hasNativePackage(env)
+    ? [nativeUpdateRemediation(surface)]
+    : nativeRemediation(surface);
+  return [...uninstall, ...native];
 }
 
 module.exports = {

@@ -189,25 +189,6 @@ test('testStaleReceiptCommand_UntrustedRecordedMode_AddsNoFlag', () => {
   assert.ok(!report.installer.stderr.join('\n').includes('--copy'));
 });
 
-function writeCodexStub(env, { enabled }) {
-  const codexBin = path.join(env.binDir, 'codex');
-  const installed = enabled ? [{ pluginId: 'dhpk@dhpk', enabled: true, version: '0.0.1' }] : [];
-  fs.writeFileSync(codexBin, [
-    '#!/bin/sh',
-    'if [ "$1" = "plugin" ] && [ "$2" = "list" ] && [ "$3" = "--json" ]; then',
-    `  printf '%s\\n' '${JSON.stringify({ installed, available: [] })}'`,
-    '  exit 0',
-    'fi',
-    'if [ "$1" = "debug" ] && [ "$2" = "prompt-input" ]; then',
-    `  printf '%s\\n' '[{"type":"message","content":[{"type":"input_text","text":"<skills_instructions>\\n### Skill roots\\n### Available skills\\n</skills_instructions>"}]}]'`,
-    '  exit 0',
-    'fi',
-    'exit 2',
-    '',
-  ].join('\n'), { mode: 0o755 });
-  env.path = `${env.binDir}:/usr/bin:/bin`;
-}
-
 for (const [surface, dir] of [['cursor', '.cursor'], ['codex-sync', '.codex']]) {
   test(`${surface} retired profile reinstall prefers explicit symlink over recorded copy`, () => {
     const env = setup(`retired-${surface}`);

@@ -32,8 +32,8 @@ Claude 用 `/dhpk:<name>`，Cursor 用同步的 skill，Codex 用 `$<name>`
 [`docs/skill-platform-migration.zh-TW.md`](./skill-platform-migration.zh-TW.md)、
 [`docs/distribution-surfaces.zh-TW.md`](./distribution-surfaces.zh-TW.md)、
 [`distribution-inventory.json`](../manifests/distribution-inventory.json)、
-[`scripts/install.sh`](../scripts/install.sh)、支援的
-[`install-codex-skills.sh`](../scripts/hooks/install-codex-skills.sh)，以及支援的
+[`scripts/install.sh`](../scripts/install.sh)、已退役（只保留解除安裝與復原）的
+[`install-codex-skills.sh`](../scripts/hooks/install-codex-skills.sh) 與
 [`install-cursor-harness.sh`](../scripts/hooks/install-cursor-harness.sh)。OpenSpec
 變更提案、specification 與 task 證據位於 `openspec/changes/`；validator 通過不等於
 版本控制交付完成。
@@ -894,7 +894,8 @@ Root `package.json` 為 private、零 dependency，提供兩類指令。
 | 指令 | 用途 |
 |------|------|
 | `dhpk-install claude <plan\|status\|verify>` | 規劃、查詢或驗證 Claude 安裝 |
-| `dhpk-install <cursor\|codex-sync\|agent-plugin\|agy-plugin> status` | 查詢已退役的安裝途徑（ADR-0045） |
+| `dhpk-install <cursor\|codex-sync> <status\|uninstall>` | 查詢或移除已退役的 project sync |
+| `dhpk-install <agent-plugin\|agy-plugin> status` | 查詢已退役的安裝途徑（ADR-0045） |
 | `dhpk harness ...` | Harness facade |
 | `dhpk distribution <surface> <generate\|preview\|validate\|verify>` | 分發套件操作 |
 

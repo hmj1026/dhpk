@@ -210,8 +210,6 @@ function refusalBlockers(detailBlockers, run, projectRoot) {
   }), ...others];
 }
 
-// Status takes its outcome from `previewUpdate`, the update on a project copy.
-// The plan gives details only, without running a Host CLI or recording history.
 // A retired surface takes its blockers and next steps from the uninstall run,
 // which names files without their directory; the plan adds only those paths.
 function retiredRefusalBlockers(plan, run, projectRoot) {
@@ -412,12 +410,12 @@ function projectSyncInstalled(projectRoot, host) {
 }
 
 // The refusal of a retired action with the next steps for this project, or
-// null. The entry points ask this; the runs above stay ungated.
-function retiredProjectSync(surface, action, projectRoot) {
+// null. The entry points ask this; the runs above do not ask it.
+function retiredProjectSync(surface, action, projectRoot, env = process.env) {
   const refusal = retiredRoute(surface, action);
   if (!refusal) return null;
   const installed = Boolean(projectRoot) && projectSyncInstalled(projectRoot, refusal.host);
-  const remediation = retirementRemediation(surface, { projectRoot, installed });
+  const remediation = retirementRemediation(surface, { projectRoot, installed, env });
   const blocker = planBoundary.blocker({ reasonCode: refusal.reasonCode, message: refusal.message, remediation });
   return { ...refusal, remediation, envelope: planBoundary.blockedEnvelope([blocker]) };
 }

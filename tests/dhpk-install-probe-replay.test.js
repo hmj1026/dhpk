@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const {
-  setup, updateAll, installCodexSync,
+  setup, updateAll,
 } = require('./_lib/dhpk-install-update-fixtures');
 
 const { PLUGIN_LIST_QUERY, stubCodex, queryCount } = require('./_lib/dhpk-install-probe-stub');

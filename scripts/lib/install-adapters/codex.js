@@ -472,8 +472,6 @@ function createInstaller(env, io = {}) {
     return normalized;
   }
 
-
-  // ---------------------------------------------------------------------
   // Inventory, profiles, and selection
 
   function inventoryPath() {
@@ -1244,7 +1242,8 @@ function createInstaller(env, io = {}) {
     try {
       recordFingerprintAlgorithm(receipt);
     } catch (error) {
-      if (!isValueError(error) || !(allowUnmarked && isDict(receipt))) throw error;
+      if (!isValueError(error) || !allowUnmarked) throw error;
+      if (!isDict(receipt)) throw new ValueError('receipt is not a JSON object');
       return [receipt, false];
     }
     return [receipt, !isDict(receipt.managed_entries)];

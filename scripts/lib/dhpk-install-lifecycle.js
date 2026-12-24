@@ -16,7 +16,7 @@ const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
 const { withProjectCopy } = require('./project-sync-copy');
 const { projectSyncCommand, shellWord } = require('./project-sync-command');
 const {
-  KEPT_ACTIONS, retiredRoute, retirementRemediation, nativeRemediation, agyUninstallRemediation,
+  KEPT_ACTIONS, retiredRoute, retirementRemediation, agyUninstallRemediation,
 } = require('./retired-install-routes');
 const planBoundary = require('./plan-boundary-envelope');
 const { customAgyRoots, resolveAgyInstallRoot } = require('./agy-plugin-install');
@@ -25,7 +25,7 @@ const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
 const {
-  AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorCachePurgeNote, cursorPackageAction,
+  AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorPackageAction,
 } = require('./dhpk-install-status-remediation');
 const { inspectProjectSyncReceipts } = require('./install-adapters/project-sync-receipts');
 const { updateClaudeSurface, staleCopyBlocker } = require('./dhpk-install-claude-update');
@@ -657,11 +657,11 @@ function agyUninstallEntries(home) {
 
 // The refusal of a write or plan on a retired package surface. Uninstall and
 // recover stay NOT_IMPLEMENTED.
-function retiredPackageSurface(request) {
+function retiredPackageSurface(request, env) {
   if (PROJECT_SYNC_HOSTS[request.surface] || !['plan', 'verify', 'install', 'update'].includes(request.action)) return null;
   const refusal = retiredRoute(request.surface, request.action);
   if (!refusal) return null;
-  const remediation = nativeRemediation(request.surface);
+  const remediation = retirementRemediation(request.surface, { env });
   const blocker = planBoundary.blocker({ reasonCode: refusal.reasonCode, message: refusal.message, remediation });
   return { ...refusal, remediation, envelope: planBoundary.blockedEnvelope([blocker]) };
 }
@@ -945,10 +945,6 @@ const UPDATE_ALL_STOP_CODES = Object.freeze([
 const HOST_OWNED_SURFACES = Object.freeze(['codex-native', 'agent-plugin']);
 const CURSOR_CACHE_ACTION = 'Update or uninstall the dhpk marketplace plugin in Cursor\'s Plugins/Marketplace UI, then reload or restart Cursor.';
 
-function cursorCacheAction(projectRoot) {
-  return `${CURSOR_CACHE_ACTION} ${cursorCachePurgeNote(projectRoot)}`.trim();
-}
-
 function surfaceInstalledVersion(surfaceReport) {
   if (!surfaceReport || !surfaceReport.scopes) return null;
   for (const scope of Object.values(surfaceReport.scopes)) {
@@ -1114,7 +1110,7 @@ function hostOwnedOutcome(surface, surfaceReport, hostActions, request) {
   if (surface === 'cursor') {
     const cacheDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
       && (surfaceReport.diagnostics || []).some((item) => item && item.code === 'CACHE_DRIFT');
-    const actions = cacheDrift ? [cursorCacheAction(request.projectRoot)] : [];
+    const actions = cacheDrift ? [CURSOR_CACHE_ACTION] : [];
     const packageActions = (surfaceReport.diagnostics || [])
       .filter((item) => item && item.packageName)
       .map(() => cursorPackageAction());
@@ -1143,7 +1139,7 @@ function hostOwnedOutcome(surface, surfaceReport, hostActions, request) {
 }
 
 // A retired route is never updated or reset; its row says how to leave it.
-function retiredRowOutcome(surface, request, surfaceReport) {
+function retiredRowOutcome(surface, request, surfaceReport, env) {
   const packages = retiredPackageOutcome(surfaceReport);
   if (!PROJECT_SYNC_HOSTS[surface]) return nativeAgyOutcome(surfaceReport) || packages;
   const refusal = retiredRoute(surface, 'update');
@@ -1154,19 +1150,19 @@ function retiredRowOutcome(surface, request, surfaceReport) {
     reasonCode: refusal.reasonCode,
     reason: refusal.message,
     remediation: planBoundary.uniqueRemediation([
-      ...retirementRemediation(surface, { projectRoot, installed: true }),
+      ...retirementRemediation(surface, { projectRoot, installed: true, env }),
       ...(packages?.remediation || []),
     ]),
   };
 }
 
 // The reset of a retired surface removes nothing, not even a cache.
-function retiredResetRow(request, surface, surfaceReport) {
+function retiredResetRow(request, surface, surfaceReport, env) {
   if (!retiredRoute(surface, 'update')) return null;
   const base = { surface, kept: [], refused: [], invalid: [], hostActions: [] };
   const stop = PROJECT_SYNC_HOSTS[surface] ? null : stopOutcome(surfaceReport);
   const retired = stop || (surfaceHasInstall(surface, surfaceReport)
-    ? retiredRowOutcome(surface, request, surfaceReport)
+    ? retiredRowOutcome(surface, request, surfaceReport, env)
     : retiredPackageOutcome(surfaceReport));
   if (!retired) {
     return resetRow(base, {
@@ -1217,7 +1213,7 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
       outcome = { result: 'BLOCKED', reasonCode: stop.code, reason: stop.message || stop.code };
     } else {
       outcome = hostOwnedOutcome(surface, surfaceReport, hostActions, request)
-        || retiredRowOutcome(surface, request, surfaceReport);
+        || retiredRowOutcome(surface, request, surfaceReport, env);
       if (!outcome) {
         if (!request.dryRun) hostQueryCache.clear();
         if (surface === 'claude') outcome = updateClaudeSurface(request, env, { sourceVersion: selectionConfig.sourceVersion, report: surfaceReport });
@@ -1494,7 +1490,7 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
   if (protectHostCache && removable.length > 0) {
     hostActions.push({
       surface: 'cursor',
-      action: cursorCacheAction(request.projectRoot),
+      action: CURSOR_CACHE_ACTION,
     });
   }
   const wouldRemove = protectHostCache ? [] : removable.map((entry) => entry.path);
@@ -1604,7 +1600,7 @@ function resetResult(request, inventory, selectionConfig = {}) {
   };
   for (const surface of surfaces) {
     const report = reportFor(before, surface);
-    const row = retiredResetRow(request, surface, report)
+    const row = retiredResetRow(request, surface, report, env)
       || resetSurface(request, surface, report, cfg, env, targetVersion, run);
     rows.push(row);
     removed.push(...row.removed);
@@ -1673,9 +1669,9 @@ function retiredResult(request, refusal) {
 
 function executeAction(request, inventory, selectionConfig = {}) {
   // Before any project copy, Host CLI or write.
-  const refusal = retiredPackageSurface(request)
+  const refusal = retiredPackageSurface(request, selectionConfig.env || process.env)
     || (PROJECT_SYNC_HOSTS[request.surface] && retiredProjectSync(request.surface, request.action,
-      request.projectRoot ? path.resolve(request.projectRoot) : null));
+      request.projectRoot ? path.resolve(request.projectRoot) : null, selectionConfig.env || process.env));
   if (refusal) return retiredResult(request, refusal);
   const host = request.scope === 'project' && PROJECT_SYNC_HOSTS[request.surface];
   if (request.action === 'recover') return request.recover || host ? recoveryResult(request, selectionConfig) : unsupportedWriteResult(request, selectionConfig);

@@ -283,6 +283,22 @@ function headStatus({ repoRoot, surface, projectDir, sandboxEnv, probeRunner }) 
   return { run, codes: diagnostics.map((item) => item.code) };
 }
 
+// The head refuses the install of a retired surface in a clean project and
+// writes nothing there, also when the prior release left no install.
+function headRefusesInstall({ repoRoot, surface, projectDir, sandboxEnv, probeRunner }, state) {
+  if (state.status === 'FAIL') return;
+  const cleanDir = fs.mkdtempSync(path.join(path.dirname(projectDir), 'refusal-'));
+  fs.mkdirSync(path.join(cleanDir, '.git'));
+  // A named input: the inferred parameter type of invokeCli omits cwd.
+  const options = { cwd: cleanDir, env: { ...sandboxEnv, DHPK_INSTALLER_ROOT: repoRoot }, probeRunner };
+  const args = [path.join(repoRoot, STATUS_CLI), surface, 'install', '--yes', '--project-root', cleanDir];
+  const run = invokeCli(process.execPath, args, options);
+  const written = fs.readdirSync(cleanDir, { recursive: true }).join() !== '.git';
+  if (run.exitCode === 2 && `${run.stdout}${run.stderr}`.includes('RETIRED_ROUTE') && !written) return;
+  state.status = 'FAIL';
+  state.error = `${surface} head CLI did not refuse the install with RETIRED_ROUTE and no write (exit=${run.exitCode} timedOut=${run.timedOut} written=${written})`;
+}
+
 // The upgrade and rerun of a retired surface: the head reports the old install.
 function retiredStatusPhase(options, state, phase, readReceipt) {
   if (state.status !== 'PASS') return false;
@@ -366,7 +382,10 @@ function runProjectSyncPhase({
       return ok;
     },
     upgradeToHead() {
-      if (retired) return retiredStatusPhase(statusOptions, state, 'upgrade', readReceipt);
+      if (retired) {
+        headRefusesInstall(statusOptions, state);
+        return retiredStatusPhase(statusOptions, state, 'upgrade', readReceipt);
+      }
       if (state.status !== 'PASS') return false;
       const firstRun = runInstaller(repoRoot, ['--update', '--force']);
       const migrationRequired = needsExplicitMigration(firstRun);

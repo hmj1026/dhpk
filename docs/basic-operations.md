@@ -34,9 +34,9 @@ The behavior owners are [`rules/execution-policy.md`](../rules/execution-policy.
 [`docs/skill-platform-migration.md`](./skill-platform-migration.md),
 [`docs/distribution-surfaces.md`](./distribution-surfaces.md), the
 [`distribution-inventory.json`](../manifests/distribution-inventory.json)
-manifest, [`scripts/install.sh`](../scripts/install.sh), the supported
-[`install-codex-skills.sh`](../scripts/hooks/install-codex-skills.sh), and the
-supported [`install-cursor-harness.sh`](../scripts/hooks/install-cursor-harness.sh). OpenSpec
+manifest, [`scripts/install.sh`](../scripts/install.sh), the retired
+[`install-codex-skills.sh`](../scripts/hooks/install-codex-skills.sh) and
+[`install-cursor-harness.sh`](../scripts/hooks/install-cursor-harness.sh) (uninstall and recovery only). OpenSpec
 change proposals, specifications, and task evidence live under
 `openspec/changes/`; a passing validator is not version-control delivery.
 
@@ -933,7 +933,8 @@ The root `package.json` is private and has zero dependencies. It offers two kind
 | Command | Purpose |
 |---------|---------|
 | `dhpk-install claude <plan\|status\|verify>` | Plan, check, or verify the Claude install |
-| `dhpk-install <cursor\|codex-sync\|agent-plugin\|agy-plugin> status` | Check a retired install route (ADR-0045) |
+| `dhpk-install <cursor\|codex-sync> <status\|uninstall>` | Check or remove a retired project sync |
+| `dhpk-install <agent-plugin\|agy-plugin> status` | Check a retired install route (ADR-0045) |
 | `dhpk harness ...` | Harness facade |
 | `dhpk distribution <surface> <generate\|preview\|validate\|verify>` | Distribution package operations |
 
