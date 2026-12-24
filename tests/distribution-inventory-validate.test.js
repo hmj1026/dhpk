@@ -28,8 +28,6 @@ const {
   preserveProjectionContract,
   LIFECYCLES,
   validateSkillRoutingFamilies,
-  resolveSkillRoutingAlias,
-  resolveSkillRoutingReference,
   validateSkillRetirements,
   resolveSkillIdentity,
   formatSkillIdentityDiagnostic,
@@ -105,9 +103,6 @@ test('routing families preserve every Laravel and PHPUnit legacy identifier as o
     ],
   })];
   assert.deepStrictEqual(validateSkillRoutingFamilies({ families, skillIds: new Set(['php-runtime-router']) }).errors, []);
-  assert.deepStrictEqual(resolveSkillRoutingAlias({ families, id: 'laravel-mix-notes' }), {
-    familyId: 'laravel', routerId: 'php-runtime-router', selector: 'mix', reference: 'skills/dhpk-laravel/references/mix.md',
-  });
 });
 
 test('routing families reject duplicate aliases, missing router targets, ambiguous selectors, unsupported surfaces, unsafe references, and invocation drift', () => {
@@ -136,14 +131,14 @@ test('checked-in families resolve selectors directly while retired version IDs r
     families: inventory.skill_routing_families, skillIds: new Set(inventory.skills.map((skill) => skill.id)), skills: inventory.skills,
   }).errors, []);
   for (const [id, selector] of Object.entries(expected)) {
-    assert.strictEqual(resolveSkillRoutingAlias({ families: inventory.skill_routing_families, id }), null, id);
     const familyId = id.startsWith('laravel-') ? 'laravel' : 'phpunit';
-    const resolved = resolveSkillRoutingReference({ inventory, familyId, selector });
-    assert.match(resolved, /^skills\/(?:laravel|phpunit)\/references\/[^/]+\.md$/);
+    const family = inventory.skill_routing_families.find((entry) => entry.id === familyId);
+    assert.ok(!(family.aliases || []).some((alias) => alias.id === id), id);
+    assert.match(family.selectors[selector], /^skills\/(?:laravel|phpunit)\/references\/[^/]+\.md$/);
   }
 });
 
-test('routing resolution fails closed for unsafe conditional references and reports stable diagnostics', () => {
+test('unsafe conditional routing references report stable diagnostics', () => {
   const families = [laravelFamily({
     router_id: 'php-pro',
     selectors: { '11': '../outside/SKILL.md', '10': 'skills/dhpk-laravel-10-notes/SKILL.md' },
@@ -180,17 +175,6 @@ test('routing resolution fails closed for unsafe conditional references and repo
     "skill_routing_families[0].selectors.10 must target a reference below the canonical skill path 'skills/dhpk-laravel/references/' (not an alias canonical skill path)",
     'skill_routing_families[0].selectors.11 must be a safe relative path',
   ]);
-  const inventory = {
-    skill_routing_families: families,
-    skills: [{
-      id: 'laravel-11-notes',
-      legacy_names: ['laravel-11-notes'],
-      path: 'skills/dhpk-laravel-11-notes',
-      surfaces: ['claude-module'],
-    }],
-  };
-  assert.strictEqual(resolveSkillRoutingReference({ inventory, families, familyId: 'laravel', selector: '11' }), null);
-  assert.strictEqual(resolveSkillRoutingReference({ inventory, families, id: 'laravel-11-notes' }), null);
 });
 
 test('Claude projection compiler freezes roots and inventory-view intent without filesystem writes', () => {

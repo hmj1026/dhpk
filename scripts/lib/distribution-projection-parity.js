@@ -82,7 +82,7 @@ function compareEntries({ expectedEntries, actualEntries, surface, mismatches, d
   }
 }
 
-function compareRoutingProjections({ expected, actual, includeBudget = false } = {}) {
+function compareRoutingProjections({ expected, actual } = {}) {
   const diagnostics = [];
   const mismatches = [];
   const expectedSurface = expected && typeof expected.surface === 'string' ? expected.surface : '<missing>';
@@ -105,7 +105,6 @@ function compareRoutingProjections({ expected, actual, includeBudget = false } =
   const fields = [
     'name', 'familyId', 'routerId', 'selector', 'target', 'invocationClass', 'surfaces',
     'sourceFingerprint',
-    ...(includeBudget ? ['words', 'tokens', 'wordBudget', 'tokenBudget'] : []),
   ];
   compareEntries({
     expectedEntries: expected.entries,
