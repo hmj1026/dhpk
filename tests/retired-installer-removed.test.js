@@ -16,7 +16,7 @@ const { loadAgyPathContract } = require('../scripts/lib/agy-path-contract');
 const ROOT = path.join(__dirname, '..');
 const RECEIPTS = [
   { host: 'Codex', surface: 'codex-native', receipt: path.join('.codex', '.dhpk-installed.json'), native: /codex plugin add dhpk@dhpk/ },
-  { host: 'Cursor', surface: 'cursor', receipt: path.join('.cursor', '.dhpk-installed.json'), native: /cp -R / },
+  { host: 'Cursor', surface: 'cursor', receipt: path.join('.cursor', '.dhpk-installed.json'), native: /^This release has no supported native route for Cursor: / },
 ];
 const SECRET = 'leftover-receipt-content-marker';
 
@@ -77,7 +77,8 @@ for (const { host, surface, receipt, native } of RECEIPTS) {
     const [first, ...steps] = found[0].remediation;
     assert.match(first.summary, /this release cannot uninstall it/i);
     assert.ok(first.summary.includes(release), first.summary);
-    assert.match(steps.map((entry) => entry.command || '').join('\n'), native);
+    // A Host without a supported native route has a step without a command.
+    assert.match(steps.map((entry) => entry.command || entry.summary).join('\n'), native);
     assert.ok(!found[0].remediation.some((entry) => /dhpk-install \S+ uninstall|--uninstall/.test(entry.command || '')));
   });
 }

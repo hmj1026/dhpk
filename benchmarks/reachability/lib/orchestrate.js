@@ -6,7 +6,6 @@ const os = require('node:os');
 const path = require('node:path');
 const hosts = {
   claude: require('./hosts/claude'),
-  cursor: require('./hosts/cursor'),
   agy: require('./hosts/agy'),
   codex: require('./hosts/codex'),
   'grok-build': require('./hosts/grok-build'),

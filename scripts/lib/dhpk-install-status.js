@@ -1071,7 +1071,7 @@ function inspectClaudeSurface({
 }
 
 // The receipt that a retired project sync left: its presence only, never its content.
-function leftoverReceiptDiagnostic(surface, projectRoot, hostDir, env, { nativeActive = false } = {}) {
+function leftoverReceiptDiagnostic(surface, projectRoot, hostDir, { nativeActive = false } = {}) {
   const receiptPath = path.join(projectRoot, hostDir, '.dhpk-installed.json');
   if (!lstatOrNull(receiptPath)) return null;
   return {
@@ -1081,7 +1081,7 @@ function leftoverReceiptDiagnostic(surface, projectRoot, hostDir, env, { nativeA
     severity: 'drift',
     message: `A retired project sync left ${receiptPath} (ADR-0045).`,
     affectedPaths: [receiptPath],
-    remediation: leftoverReceiptRemediation(surface === 'cursor' ? 'cursor' : 'codex-sync', receiptPath, { env, nativeActive }),
+    remediation: leftoverReceiptRemediation(surface === 'cursor' ? 'cursor' : 'codex-sync', receiptPath, { nativeActive }),
   };
 }
 
@@ -1143,7 +1143,7 @@ function inspectCursorSurface({ projectRoot, home, sourceVersion, sourceCommitSh
       affectedPaths: [warning.path],
     });
   }
-  const leftover = leftoverReceiptDiagnostic(surface, projectRoot, '.cursor', env);
+  const leftover = leftoverReceiptDiagnostic(surface, projectRoot, '.cursor');
   if (leftover) diagnostics.push(leftover);
 
   let userInstalled = false;
@@ -1491,7 +1491,7 @@ function inspectCodexNativeSurface({
   });
   diagnostics.push(...project.diagnostics);
   effectivePaths.push(...project.effectivePaths);
-  const leftover = leftoverReceiptDiagnostic('codex-native', projectRoot, '.codex', env, { nativeActive: cliStatus === 'ENABLED' });
+  const leftover = leftoverReceiptDiagnostic('codex-native', projectRoot, '.codex', { nativeActive: cliStatus === 'ENABLED' });
   if (leftover) {
     diagnostics.push(leftover);
     remediation.push(...leftover.remediation);
@@ -1729,7 +1729,7 @@ function retiredPackageDiagnostic(surface, directories) {
     code: 'RETIRED_ROUTE',
     severity: 'drift',
     message: `Retired Cursor packages are installed (ADR-0045): ${directories.join(', ')}. `
-      + 'Cursor takes dhpk through its native route.',
+      + 'This release has no supported native route for Cursor.',
     affectedPaths: directories,
     retiredPackages: true,
   };
@@ -1862,7 +1862,7 @@ function inspectStatus({
       continue;
     }
     // Every drift or blocked diagnostic leaves its surface with a next step (#1620).
-    surfaces[surface] = completeSurfaceRemediation(surfaces[surface], { projectRoot, root, env });
+    surfaces[surface] = completeSurfaceRemediation(surfaces[surface], { projectRoot, root });
   }
 
   const diagnostics = [];

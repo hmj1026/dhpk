@@ -171,9 +171,9 @@ Later releases do not build or attach them. The assets of earlier releases do
 not change. An installed copy keeps working at its version. It gets no update.
 The local installs are retired (ADR-0045): only status and removal remain. Use
 the native route of your Host:
-[Codex](platform-installation.md#native-codex),
-[Cursor](platform-installation.md#native-cursor) or
-[AGY](platform-installation.md#native-agy).
+[Codex](platform-installation.md#native-codex) or
+[AGY](platform-installation.md#native-agy). Cursor has no supported native route:
+see [the unverified local package](platform-installation.md#native-cursor).
 
 ### Portable Core package (maintainers)
 

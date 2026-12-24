@@ -377,7 +377,6 @@ test('one command that differs in a guide is reported', () => {
     const markdown = readDoc(rel);
     for (const [from, to, field] of [
       ['codex plugin marketplace remove dhpk\n', 'codex plugin marketplace remove other\n', 'codex remove'],
-      ['rm -rf ~/.cursor/plugins/local/dhpk\n', 'rm -r ~/.cursor/plugins/local/dhpk\n', 'cursor update'],
       ['```bash\nagy plugin install dist/plugin\n', '```bash\nagy plugin add dist/plugin\n', 'agy install'],
     ]) {
       assert.ok(markdown.includes(from), `${rel}: ${from}`);
@@ -391,10 +390,30 @@ test('a supported native route without a PASS record is reported by Host', () =>
   const evidence = passingEvidence();
   assert.deepStrictEqual(validateEvidence(evidence), []);
   assert.deepStrictEqual(nativeClaimProblems(guideDocs(), evidence), []);
-  evidence.hosts.cursor = { ...evidence.hosts.cursor, result: 'FAIL', reason: 'CHECK_FAILED' };
+  evidence.hosts.agy = { ...evidence.hosts.agy, result: 'FAIL', reason: 'CHECK_FAILED' };
   const problems = nativeClaimProblems(guideDocs(), evidence);
   assert.strictEqual(problems.length, GUIDE_DOCS.length, problems.join('\n'));
-  assert.ok(problems.every((problem) => problem.includes('cursor native route')), problems.join('\n'));
+  assert.ok(problems.every((problem) => problem.includes('agy native route')), problems.join('\n'));
+});
+
+// #2542: Cursor has no record, so no guide line may claim it.
+test('a claim of a supported Cursor route is reported', () => {
+  const docs = { 'guide.md': '**Supported native route** for Codex, Cursor and AGY.' };
+  assert.deepStrictEqual(nativeClaimProblems(docs, passingEvidence()),
+    ['guide.md: calls the cursor native route supported, but its record is undefined']);
+});
+
+test('the native-cursor section keeps its commands and says that no release gate verifies them', () => {
+  for (const [rel, unverified, desktop] of [
+    ['docs/platform-installation.md', /not verified by a release gate/, /Cursor desktop app only/],
+    ['docs/platform-installation.zh-TW.md', /未經 release gate 驗證/, /僅適用於 Cursor desktop app/],
+  ]) {
+    const markdown = readDoc(rel);
+    const section = markdown.split('<a id="native-cursor"></a>')[1].split('<a id=')[0];
+    assert.match(section, unverified, rel);
+    assert.match(section, desktop, rel);
+    assert.deepStrictEqual(commandBlocks(markdown, 'native-cursor').map((lines) => lines.length), [2, 2], rel);
+  }
 });
 
 test('an evidence record with an unknown Host or result is invalid', () => {

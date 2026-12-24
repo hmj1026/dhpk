@@ -13,7 +13,7 @@ const { compileDistribution } = require('./distribution-compiler');
 const { createEvidenceResult, VERDICTS } = require('./distribution-projection-contract');
 const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
-const { retiredRoute, removedCommandMessage, retirementRemediation, lastUninstallRemediation } = require('./retired-install-routes');
+const { retiredRoute, removedCommandMessage, nativeRemediation, lastUninstallRemediation } =require('./retired-install-routes');
 const planBoundary = require('./plan-boundary-envelope');
 const { installedAgyRoots, agyRemovalRemediation, agyNativeSteps } = require('./agy-plugin-install');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
@@ -39,13 +39,15 @@ const INSTALL_OPTIONS_HELP = [
   'options: --scope <project|user|local> --mode <auto|copy|symlink|client-managed> --project-root <dir> --source <source>',
   '         --skill <id> --standalone <id> --agent-profile <core|extended|full> --agent <id> --offline --strict --dry-run --yes --reset --purge --json --help',
 ].join('\n');
-// A retired surface lists only its kept actions and the native route (ADR-0045).
+// A retired surface lists only its kept actions and the steps of its Host (ADR-0045).
 function retiredHelp(surface) {
   const { hostName, steps } = retiredRoute(surface, 'install');
+  // Steps without a command mean that the Host has no supported native route.
+  const route = steps.some((item) => item.command) ? ` Use the native route of ${hostName}:` : '';
   return [
     `usage: dhpk install ${surface} status [--project-root <dir>] [--offline] [--strict] [--json]`,
     'actions: status',
-    `This surface is retired (ADR-0045). Use the native route of ${hostName}:`,
+    `This surface is retired (ADR-0045).${route}`,
     ...steps.map((item) => `  ${item.command || item.summary}`),
     ...(surface === 'agy-plugin'
       ? ['This command replaces an existing directory. Back up its files first: see docs/platform-installation.md#native-agy.'] : []),
@@ -643,7 +645,7 @@ function retiredPackageSurface(request, env) {
     ? agyNativeSteps(installedAgyRoots(env.HOME || os.homedir()))
     : [
       ...(request.action === 'uninstall' ? [lastUninstallRemediation('This release cannot uninstall a project sync.')] : []),
-      ...retirementRemediation(request.surface, { env }),
+      ...nativeRemediation(request.surface),
     ];
   const blocker = planBoundary.blocker({ reasonCode: refusal.reasonCode, message: refusal.message, remediation });
   return { ...refusal, remediation, envelope: planBoundary.blockedEnvelope([blocker]) };

@@ -112,13 +112,13 @@ test('result errors and streams without a result keep the grader-facing terminal
   assert.strictEqual(incomplete.result, null);
 });
 
-test('preflight refuses a legacy CLI and names the legacy Cursor option', () => {
+test('preflight refuses a legacy CLI and names what it reported', () => {
   withTemp((dir) => {
     const home = path.join(dir, 'home'); fs.mkdirSync(home);
     const bin = putFile(path.join(dir, 'grok')); const auth = writeAuth(home);
     const fake = fakeExec({ version: '2026.12.15-legacy\n' });
     assert.throws(() => grokBuild.preflight({ homeDir: home, grokBin: bin, grokAuth: auth }, preflightDeps(fake.execFileSync, dir)),
-      /"2026\.12\.15-legacy".*not the Grok Build CLI.*--host cursor/);
+      /"2026\.12\.15-legacy".*not the Grok Build CLI$/);
   });
 });
 
@@ -237,15 +237,13 @@ test('exported arm omits the Grok Build release fragment', () => {
   } finally { fx.rmrf(root); fx.rmrf(dest); }
 });
 
-test('Cursor and Grok Build install the rules from an arm tree without cursor/', () => {
+test('Grok Build installs the rules from an arm tree without cursor/', () => {
   withTemp((dir) => {
     const armTree = path.join(dir, 'arm');
     putFile(path.join(armTree, 'dist', 'plugin', 'com.cursor', 'rules', 'kernel.mdc'), 'arm rule\n');
-    for (const [name, host] of [['cursor', require('../benchmarks/reachability/lib/hosts/cursor')], ['grok-build', grokBuild]]) {
-      const work = path.join(dir, name);
-      host.installRules(armTree, work);
-      assert.strictEqual(fs.readFileSync(path.join(work, '.cursor', 'rules', 'kernel.mdc'), 'utf8'), 'arm rule\n', name);
-    }
+    const work = path.join(dir, 'grok-build');
+    grokBuild.installRules(armTree, work);
+    assert.strictEqual(fs.readFileSync(path.join(work, '.cursor', 'rules', 'kernel.mdc'), 'utf8'), 'arm rule\n');
   });
 });
 

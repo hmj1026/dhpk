@@ -110,8 +110,7 @@ function report(host, outcome) {
   const lines = [`${host}: ${outcome.result}${outcome.reason ? `: ${outcome.reason}` : ''}`];
   if (outcome.clientVersion) lines.push(`client version: ${outcome.clientVersion}`);
   for (const item of outcome.checks) {
-    const added = item.added === undefined ? '' : ` (${item.added} added)`;
-    lines.push(`  ${item.name}: ${item.result}${item.missing ? ` (${item.missing.join(', ')})` : ''}${added}`);
+    lines.push(`  ${item.name}: ${item.result}${item.missing ? ` (${item.missing.join(', ')})` : ''}`);
   }
   return `${lines.join('\n')}\n`;
 }

@@ -54,9 +54,8 @@ function docAnchors(file) {
 }
 
 // The native steps of the retired surfaces, as status prints them.
-const NATIVE_COMMANDS = ['agy-plugin', 'cursor'].flatMap((surface) => [
-  ...nativeRemediation(surface), nativeUpdateRemediation(surface),
-].map((entry) => entry.command));
+const NATIVE_COMMANDS = [...nativeRemediation('agy-plugin'), nativeUpdateRemediation('agy-plugin')]
+  .map((entry) => entry.command);
 
 function assertSupportedCommand(command) {
   const tokens = command.split(' ');
@@ -301,6 +300,16 @@ test('a native Cursor package manifest without a version string is drift with an
     assert.match(drift[0].message, /version unknown/);
     assert.strictEqual(cursor.scopes.user.installedVersion, null, JSON.stringify(manifest));
   }
+});
+
+// #2542: no release gate verifies a Cursor command, so the drift names the guide.
+test('a drifted native Cursor package points to the native-cursor section without a command', () => {
+  const item = diag('VERSION_DRIFT', 'cursor', { packageName: 'dhpk' });
+  assertRemediationJson(completed('cursor', [item]).remediation, [{
+    summary: 'Replace the local `dhpk` package by hand; no release gate verifies its commands. See docs/platform-installation.md#native-cursor.',
+    command: null,
+    kind: 'manual-inspection',
+  }, statusVerify('cursor')]);
 });
 
 test('CANONICAL_CHECKOUT_OVERLAP is in WARNING_ONLY_CODES', () => {
