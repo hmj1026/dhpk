@@ -30,15 +30,15 @@ callable only after the named consumer probe discovers the projected content.
 | Claude Code Directory Plugin (`dhpk-lite`, instruction-only) | Not listed in the official Claude Plugin Directory (`NOT_PUBLISHED`); install the Full Plugin with `/plugin marketplace add hmj1026/dhpk` then `/plugin install dhpk@dhpk` (package source: `dist/claude-directory/package`); mutually exclusive with Full Plugin `dhpk` | Disable/uninstall `dhpk-lite` via `/plugin uninstall dhpk-lite` before installing `dhpk@dhpk` | Fresh-session `/dhpk-lite:flow-drive` | Instruction-only (`/dhpk-lite:<skill>`); ships every catalog skill in the package (6 via Manual Procedures in `mode: manual`) and its agents; omits hooks, scripts, `userConfig`, `agents/INDEX.md`, and external CLI agents |
 | Codex Public Plugin (native) | From a checkout: `codex plugin marketplace add <checkout>`, then `codex plugin add dhpk@dhpk`, then `$dhpk-setup` in a session for the subagents | [Update and remove](#native-codex) | `node scripts/maintainer/native-route-probe.js --host codex` | **Supported native route** for Codex when recorded `PASS`; do not activate it beside `codex-sync` |
 | Cursor native plugin (Portable Core) | From a checkout or release source: `cp -R dist/plugin ~/.cursor/plugins/local/dhpk` (the target must not exist) | [Update and remove](#native-cursor) | `node scripts/maintainer/native-route-probe.js --host cursor` | **Supported native route** for Cursor when recorded `PASS` |
-| AGY `agy plugin install` (Portable Core) | From a checkout or release source: `agy plugin install dist/plugin` | [Update and remove](#native-agy) | `node scripts/maintainer/native-route-probe.js --host agy` | **Supported native route** for AGY when recorded `PASS`; do not combine it with the receipt-owned AGY package below |
+| AGY `agy plugin install` (Portable Core) | From a checkout or release source: `agy plugin install dist/plugin` | [Update and remove](#native-agy) | `node scripts/maintainer/native-route-probe.js --host agy` | **Supported native route** for AGY when recorded `PASS`; do not combine it with a retired receipt-owned AGY install |
 | Codex project-local sync | Retired: no new install or update | `dhpk-install codex-sync uninstall --project-root <dir>`; `dhpk-install --recover` | `dhpk-install codex-sync status` | Retired by ADR-0045; use [the native route](#native-codex) |
 | OpenAI Public Plugin Directory (Codex and ChatGPT Work) | Search for DHPK in the product's Plugins Directory after the public listing appears | Use that product's plugin manager | Approved public listing and a fresh-session workflow probe per Host | Candidate only; currently `NOT_PUBLISHED`; local/repository marketplaces are development sources |
-| Standard Agent Plugin | Download `dhpk-agent-<version>.tar.gz` from the GitHub Release, or run `bin/dhpk distribution build agent-plugin`; install `dist/on-demand/dhpk-agent/` through a verified client route | Client-owned update/remove; for a Cursor local link to the checkout package, first run `bin/dhpk distribution build agent-plugin --json`, then let the client reload the generated package; replace only the generated package | Root `plugin.json`, Agent Plugins schema, fixed `skills/`, optional `mcp.json`, provenance, `dhpk-install agent-plugin status` | Structural conformance is not Codex runtime proof |
-| Cursor standard Agent Plugin | Cursor Customize/Plugins, or local `~/.cursor/plugins/local/dhpk-agent` | Cursor reload/update/remove or replace that local package | Root `plugin.json`, discovered portable skills/MCP, client version | Portable skills/MCP only; no Cursor-native parity claim |
-| Cursor Plugin | Download `dhpk-cursor-<version>.tar.gz` from the GitHub Release, or run `bin/dhpk distribution build cursor-plugin`; copy to `~/.cursor/plugins/local/dhpk-cursor` and install `dhpk-agent` alongside it for shared portable skills | Cursor refresh/update/remove; rollback Cursor-owned files only; update the shared Agent package separately | `.cursor-plugin/plugin.json`, rules, agents, commands, hooks, variables, shared-skill IDs | Native components require Cursor evidence; shared portable skills are owned by `dhpk-agent`; gaps are `SKIP_INCOMPATIBLE` |
+| Standard Agent Plugin | Retired: no new local install or update; each release still attaches `dhpk-agent-<version>.tar.gz` during the window | [Remove a local directory by hand](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | Retired by ADR-0045; use the native route of [Cursor](#native-cursor) or [AGY](#native-agy) |
+| Cursor standard Agent Plugin (`dhpk-agent`) | Retired: no new local install or update | [Remove the directory by hand](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | Retired by ADR-0045; use [the native route](#native-cursor) |
+| Cursor Plugin (`dhpk-cursor`) | Retired: no new local install or update | [Remove the directory by hand](#cursor-local-package-upgrade) | `dhpk-install cursor status` | Retired by ADR-0045; use [the native route](#native-cursor) |
 | Cursor project-local sync | Retired: no new install or update | `dhpk-install cursor uninstall --project-root <dir>`; `dhpk-install --recover` | `dhpk-install cursor status` | Retired by ADR-0045; use [the native route](#native-cursor) |
 | Cursor CLI launch-scoped probe | `cursor-agent --plugin-dir <agent-package> --plugin-dir <cursor-package>` after login | No persistent CLI install; update the source package or local symlink, then start a new session | `cursor-agent --version`, `cursor-agent status`, and a read-only `--mode ask` probe | Experimental/conditional: CLI help exposes the flag, but official CLI docs do not establish plugin component discovery; release probes use an isolated shared-network bubblewrap namespace, never unrestricted execution |
-| AGY native plugin | Download `dhpk-agy-<version>.tar.gz` from the GitHub Release, or run `bin/dhpk distribution build agy-plugin`, then receipt-owned install to the inventory-owned canonical path `~/.gemini/config/plugins/dhpk/` | On the canonical path, `install-agy-plugin.js update`; for a legacy receipt-owned install, use `migrate` instead of `update`. Also `uninstall` or `rollback`. If `--source` is omitted, the installer falls back to `dist/on-demand/dhpk-agy`; if that directory is absent, run `bin/dhpk distribution build agy-plugin` first. A stale local build can install an older version. Foreign files are preserved and collisions fail closed | AGY package validator; `agy plugins list` is import-only; isolated `agy agents` is native load; `dhpk-install agy-plugin status`; optional bounded Subagent probe | Older route that ADR-0045 retires. Package tier `supported`; runtime evidence is Experimental because package/discovery evidence is separate from runtime; absent `agy` is `UNAVAILABLE` |
+| AGY native plugin | Retired: the receipt-owned installer makes no new install or update | `node scripts/ci/install-agy-plugin.js uninstall --target <root>`; `rollback` does the same | `dhpk-install agy-plugin status`; `node scripts/ci/install-agy-plugin.js status` | Retired by ADR-0045; use [the native route](#native-agy) |
 
 <a id="cross-host-installation-matrix"></a>
 
@@ -55,8 +55,8 @@ Use this matrix as the single linkable entry index for Host entrypoints, explici
 | AGY `agy plugin install` | `agy plugin install dist/plugin` | Committed Portable Core `dist/plugin/` | **Supported native route** for AGY ([steps](#native-agy)) | `node scripts/maintainer/native-route-probe.js --host agy` |
 | Codex project-local sync (`codex-sync`) | `dhpk-install codex-sync <status\|uninstall> --project-root <dir>`, `dhpk-install --recover`, `bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh <--uninstall\|--recover>` | `DHPK_INSTALLER_ROOT` | Retired (ADR-0045); only uninstall, status and recovery remain | `dhpk-install codex-sync status --project-root <dir> --strict` |
 | Cursor project-local sync (`cursor`) | `dhpk-install cursor <status\|uninstall> --project-root <dir>`, `dhpk-install --recover`, `bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh <--uninstall\|--recover>` | `DHPK_INSTALLER_ROOT` | Retired (ADR-0045); only uninstall, status and recovery remain | `dhpk-install cursor status --project-root <dir> --strict` |
-| Cursor / Standard Agent Plugin (`agent-plugin`, `cursor-plugin`) | `bin/dhpk distribution build agent-plugin` / `cursor-plugin` -> `~/.cursor/plugins/local/dhpk-{agent,cursor}` | Built on-demand archive or `dist/on-demand/dhpk-{agent,cursor}` | Portable skills owned by `dhpk-agent`; Cursor UI marketplace hash cache (`~/.cursor/plugins/cache/dhpk/`) is not SSOT (`CACHE_DRIFT`) | `bin/dhpk distribution agent-plugin validate --json`, `bin/dhpk distribution cursor-plugin validate --json`, `dhpk-install agent-plugin status --strict` |
-| AGY native plugin (`agy-plugin`) | `bin/dhpk distribution build agy-plugin` + `node scripts/ci/install-agy-plugin.js install --source dist/on-demand/dhpk-agy --json` | `--source <package>` (built archive or staging dir); canonical target `~/.gemini/config/plugins/dhpk/` (observed on AGY 1.5.32) | Legacy `$HOME/.gemini/antigravity-cli/plugins/dhpk/` (observed on AGY 1.4.12) requires explicit `install-agy-plugin.js migrate`; `FOREIGN_CHECKOUT` and `AMBIGUOUS_TARGETS` fail closed | `bin/dhpk distribution agy-plugin validate --json`, `node scripts/ci/install-agy-plugin.js status --json`, `dhpk-install agy-plugin status --strict` |
+| Cursor / Standard Agent Plugin (`agent-plugin`, retired local packages) | `dhpk-install agent-plugin status`, then remove `~/.cursor/plugins/local/dhpk-{agent,cursor}` by hand | None; the release still builds the archives | Retired (ADR-0045); only status and removal remain. Cursor UI marketplace hash cache (`~/.cursor/plugins/cache/dhpk/`) is not SSOT (`CACHE_DRIFT`) | `dhpk-install agent-plugin status --strict` |
+| AGY native plugin (`agy-plugin`, retired installer) | `node scripts/ci/install-agy-plugin.js <status\|uninstall\|rollback> --target <root>` | Canonical target `~/.gemini/config/plugins/dhpk/`; legacy `$HOME/.gemini/antigravity-cli/plugins/dhpk/` | Retired (ADR-0045); only status, uninstall and rollback remain. `FOREIGN_CHECKOUT` and `AMBIGUOUS_TARGETS` fail closed | `node scripts/ci/install-agy-plugin.js status --json`, `dhpk-install agy-plugin status --strict` |
 | Cross-Host diagnostics & recovery | `dhpk-install status --all`, `dhpk-install --recover`, `node scripts/ci/check-duplicate-discovery.js`, `node scripts/release/release-rehearsal.js` | Owning checkout/package root (`scripts/lib/package-root.js`); Install History uses `DHPK_INSTALL_HISTORY_FILE` / `XDG_STATE_HOME` | Never pass bare `codex` to `dhpk-install` (exit 64); use `codex-sync` or `codex-native` | `dhpk-install status --all --project-root <dir> --strict --json`, `node scripts/ci/check-duplicate-discovery.js --project-root <dir>` |
 
 <a id="dhpk-installer-root-contract"></a>
@@ -91,7 +91,7 @@ result; do not infer a runtime `PASS` from a package check.
 | OpenAI Public Plugin Directory | Codex or ChatGPT Work with the public plugin manager; minimum client version not established | Product-supported client or web surface | Published DHPK listing and account access | `NOT_PUBLISHED` until the approved listing is visible; record client version and fresh-session discovery separately |
 | Standard Agent Plugin | Agent Plugins 1.0.0 schema consumer; minimum client version not established | Client-supported OS; package validation is performed from a POSIX shell | A verified Agent Plugin loader; Node.js for structural validation | Run both package commands, then record client discovery evidence |
 | Cursor standard Agent Plugin | Cursor desktop/plugin loader that accepts the portable package; record Cursor version; minimum version not established | A Cursor-supported desktop OS; local path is `~/.cursor/plugins/local/` | Cursor Customize → Plugins or its local loader; Node.js for validation only | Observe discovered skills/MCP after reload; no loader is `UNAVAILABLE` or `BLOCKED` |
-| Cursor Plugin (native) | Cursor plugin loader supporting `.cursor-plugin/plugin.json`; record Cursor version; install the standard `dhpk-agent` package for shared portable skills; minimum version not established | A Cursor-supported desktop OS; local path is `~/.cursor/plugins/local/` | Cursor reload/UI, local filesystem, and secret-free variable configuration; compare shared IDs with Agent provenance | Observe each selected native component and hook behavior after reload; an explicit matrix overlay is the only reason for a Cursor `skills/` directory |
+| Cursor Plugin (native) | Cursor plugin loader supporting `.cursor-plugin/plugin.json`; record Cursor version; minimum version not established | A Cursor-supported desktop OS; local path is `~/.cursor/plugins/local/` | Cursor reload/UI, local filesystem, and secret-free variable configuration; compare shared IDs with Agent provenance | Observe each selected native component and hook behavior after reload; an explicit matrix overlay is the only reason for a Cursor `skills/` directory |
 | Cursor project-local sync | Cursor project-local loader; schema-v3 receipt; minimum Cursor version not established | Linux, macOS, or WSL with a POSIX shell, run from the project root | `bash`, `git`, Node.js (the Cursor installer runs on Node.js) | Run the installer, inspect `.cursor/.dhpk-installed.json`, and run the listed installer test; do not treat a missing live Cursor client as a runtime `PASS` |
 | Cursor CLI launch-scoped probe | `cursor-agent` available on `PATH`; record `cursor-agent --version`; authenticate with `cursor-agent login`; minimum version not established | Linux, macOS, or WSL POSIX shell | `cursor-agent`, `--plugin-dir`, a logged-in Cursor session, and verified bubblewrap on Linux; Node.js only for package validation | Experimental/conditional: run `cursor-agent status`, then a read-only probe; unauthenticated output is `BLOCKED`, missing CLI/sandbox is `UNAVAILABLE`/`BLOCKED`, and discovery must be recorded separately; API-key-only auth is not accepted |
 | AGY native plugin | `agy` version and supported AGY model/tool enum are not pinned; record `agy --version` when available; AGY 1.5.32 has been observed loading the canonical path `~/.gemini/config/plugins/dhpk/`, and AGY 1.4.12 loaded the legacy path `~/.gemini/antigravity-cli/plugins/dhpk/` | Linux, macOS, or WSL POSIX shell; install root is user-scoped | Node.js, `git`, generated package, and optional `agy` CLI | Run structural validation first; `agy plugins list` is import-only and isolated `agy agents` is native load; runtime remains `NOT_RUN` without an applicable explicitly requested native probe |
@@ -335,7 +335,9 @@ and is not part of this route. A `cursor-agent` binary of another product is
 
 ### AGY native install
 
-This is the **Supported native route** for AGY:
+This is the **Supported native route** for AGY. `agy plugin install` replaces an
+existing `~/.gemini/config/plugins/dhpk/` without a question. Uninstall a retired
+install first, and back up and move away a directory that holds your own files:
 
 ```bash
 agy plugin install dist/plugin
@@ -434,15 +436,15 @@ The command never forces ownership of a foreign target and never passes
 `--force`. A host-owned step, including the Cursor marketplace cache, is
 printed as an action for the operator. `--force` keeps its installer meaning
 of bypassing the project-root heuristic; it is not an alias of `--purge`.
-The AGY step rebuilds
-`dist/on-demand/dhpk-agy` when its version differs from the checkout, then
-runs `plan` and `update` or `migrate` according to the plan state.
+A receipt-owned AGY install and the `dhpk-agent` and `dhpk-cursor` packages get
+the row `RETIRED` with the steps that remove them: nothing is built, run or
+removed. The native AGY package is `CURRENT`, or `HOST_OWNED` when it is older.
 
 `dhpk-install <surface> update --reset [--dry-run] [--yes] [--json]` and
 `dhpk-install update --all --reset [--dry-run] [--yes] [--json]` preview
 the reset and list stale cache paths when you omit `--yes` or use `--dry-run`.
-With `--yes`, `claude` and `agy-plugin` update in place, then clean up stale
-dhpk caches. Neither uninstalls. A failed update leaves caches in place.
+With `--yes`, `claude` updates in place, then cleans up stale dhpk caches. It
+does not uninstall. A failed update leaves caches in place.
 If the Claude plugin is absent, reset only cleans its cache.
 Reset deletes only directories whose path and manifest identify them as
 dhpk and whose version differs from the target. It then runs
@@ -450,15 +452,15 @@ dhpk and whose version differs from the target. It then runs
 cache directory whose manifest does not identify dhpk is kept and reported.
 A cache path that is a symlink, or that resolves outside the host cache
 root, is refused. Any surface with no install and no cache reports `ABSENT`.
-An installed `claude` or `agy-plugin` with nothing to change reports `CURRENT`.
+An installed `claude` with nothing to change reports `CURRENT`.
 The Claude plugin cache is shared by all projects. A version that
 another installation still uses is kept and listed under `kept`. If the Claude
 plugin registry is invalid, or Claude still loads an old copy after the update,
 no Claude cache is removed.
 
-The reset of `codex-sync` and `cursor` is retired (ADR-0045): it removes
-nothing, the single form ends with `RETIRED_ROUTE` and `--all` reports the row
-as `RETIRED`.
+The reset of `codex-sync`, `cursor`, `agent-plugin` and `agy-plugin` is retired
+(ADR-0045): it removes nothing, the single form ends with `RETIRED_ROUTE` and
+`--all` reports the row as `RETIRED`.
 
 `--purge` was the opt-in of the `cursor` reset for the Cursor marketplace cache
 (`~/.cursor/plugins/cache/dhpk/`). That reset is retired, so no dhpk command
@@ -488,9 +490,9 @@ report `NOT_RUN`. The report includes `consumerProbe` and per-surface results in
 `consumerProbeSurfaces` with redacted commands and bounded, redacted stdout tails.
 
 The accepted canonical surfaces are `claude`, `codex-sync`,
-`codex-native`, `agent-plugin`, `cursor`, and `agy-plugin`. For `agent-plugin`
-and `agy-plugin`, the wrapper supports `plan`, `verify`, and `status`. Their
-update routes are in the surface matrix. Passing
+`codex-native`, `agent-plugin`, `cursor`, and `agy-plugin`. `agent-plugin` and
+`agy-plugin` are retired: only `status` remains; `plan`, `verify`, `install`,
+`update` and `update --reset` end with `RETIRED_ROUTE` (exit 2). Passing
 the ambiguous bare surface `codex` fails with exit `64` (`INVALID_ARGUMENT`)
 and directs the caller to `codex-sync`, `codex-native`, or `dhpk-install status --all`.
 For example:
@@ -683,12 +685,14 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | --- | --- |
 | `VERSION_DRIFT`, `CACHE_DRIFT` (`claude`) | For `NEWER_THAN_SOURCE`, update the dhpk source checkout. Otherwise, in Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`. Then re-run status. `dhpk-install claude update` is not enabled |
 | `CACHE_DRIFT` (`cursor`) | dhpk cannot refresh or remove Cursor's marketplace cache (`~/.cursor/plugins/cache/dhpk/`). Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins/Marketplace UI, then reload or restart Cursor. See the [Cross-Host installation and verification matrix](#cross-host-installation-matrix) and [Unified lifecycle CLI](#unified-lifecycle-cli). Then re-run `dhpk-install cursor status --project-root <dir> --json` |
-| `VERSION_DRIFT` (`cursor`, user scope) | dhpk does not replace `dhpk-cursor` or `dhpk-agent`. Follow the [local package upgrade steps](#cursor-local-package-upgrade). For the native `dhpk` package, run the replacement command of the [native route](#native-cursor). |
+| `VERSION_DRIFT` (`cursor`, user scope) | Replace the native `dhpk` package ([steps](#native-cursor)) |
+| `VERSION_DRIFT` (`agy-plugin`, native package) | Replace the native package ([steps](#native-agy)) |
+| `RETIRED_ROUTE` (`agy-plugin`, `agent-plugin`, `cursor` user scope) | AGY: the uninstall command of the entry, then the [native step](#native-agy). Cursor: [remove the retired packages by hand](#cursor-local-package-upgrade), then the [native step](#native-cursor) |
 | `VERSION_DRIFT` (other surfaces, and `cursor` project scope), `CACHE_DRIFT` (surfaces other than `claude` and `cursor`) | The update route for the surface in the "Update / remove" column of the [Cross-Host installation and verification matrix](#cross-host-installation-matrix), then re-run status |
 | `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH` | Compare the raw evidence in the report (see [status](#dhpk-install-status)), then re-run status |
 | `LEFTOVER_ENTRIES` | The project sync is `ABSENT`. If `.codex` or `.cursor` contains a dhpk backup directory or receipt, this notice counts files and links that no dhpk install manages. Status leaves them untouched. |
 | `UNKNOWN_RECEIPT_PROFILE` | Not reported for the retired `codex-sync` and `cursor`, which report `RETIRED_ROUTE` with their uninstall command. |
-| `SURFACE_STALE` | Not reported for `codex-sync` and `cursor`. `agy-plugin`: on the canonical path, `install-agy-plugin.js update` from a built package; for a legacy receipt-owned install, use `migrate` instead of `update`. If `--source` is omitted, the installer falls back to `dist/on-demand/dhpk-agy`. Check `scopes.user.onDemandPackage` for the path, state and version. Compare the installed, package and source versions. For `CURRENT`, update only. For `STALE`, `ABSENT` or `UNAVAILABLE`, run `bin/dhpk distribution build agy-plugin` first. If the build refuses to replace the package directory, inspect it and move it away first. Other surfaces: the matrix above |
+| `SURFACE_STALE` | Not reported: every route that had it is retired |
 | `UNMET_SKILL_DEPENDENCY` (Cursor) | No longer reported: the Cursor project sync is retired |
 | `COLLISION` | No longer reported for the retired project syncs; status never overwrites |
 | `RETIRED_ROUTE` (`codex-sync`, `cursor`) | Run the uninstall command of the entry, then the native steps of the Host |
@@ -700,7 +704,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | `BROKEN_LINK`, `LEGACY_MIGRATED_LINK` | Inspect the link named in the diagnostic; status never repairs links |
 | `INVALID_VERSION_PIN`, `VERSION_PIN_MISMATCH` | Inspect `.claude/dhpk-versions.json` ([Install troubleshooting](basic-operations.md#install-troubleshooting)) |
 | `INVALID_ASSET_RECEIPT`, `ASSET_RECEIPT_STALE` | Inspect the receipt; for a stale receipt preview `install-assets.sh ... --plan --json` ([Asset Receipt](#claude-project-asset-installer-and-standalone-asset-receipt)) |
-| `AMBIGUOUS_TARGETS`, `FOREIGN_CHECKOUT`, `INVALID_RECEIPT`, `MODIFIED_MANAGED`, `UNOWNED_TARGET`, `UNSAFE_TARGET`, `LEGACY_UNBOUND` (`agy-plugin`) | Inspect the target yourself; the read-only `install-agy-plugin.js plan` shows the evidence ([AGY install-path contract](#agy-install-path-contract)) |
+| `AMBIGUOUS_TARGETS`, `FOREIGN_CHECKOUT`, `INVALID_RECEIPT`, `MODIFIED_MANAGED`, `UNOWNED_TARGET`, `UNSAFE_TARGET`, `LEGACY_UNBOUND` (`agy-plugin`) | Inspect the target yourself. The entry gives `install-agy-plugin.js uninstall --target <root>` only for a root with an unchanged install of that installer; it removes no other target ([AGY install-path contract](#agy-install-path-contract)) |
 | Plan-boundary blockers (`MISSING_FINGERPRINT_ALGORITHM`, `HELD_PROJECTION_JOURNAL`, and others) | The entries the blocker already carries ([boundary remediation](#plan-json-boundary-remediation)) |
 
 <a id="claude-plugin-cache-orphaned"></a>
@@ -737,8 +741,9 @@ then `/reload-plugins` (see the [Surface matrix](#surface-matrix)).
 
 ### Structured `--plan --json` boundary remediation
 
-`install-agy-plugin.js plan --json` and the `RETIRED_ROUTE` refusal of a retired
-project sync plan share one fail-closed boundary envelope
+<!-- retired-command: names the refusal that uses this envelope -->
+The `RETIRED_ROUTE` refusals of `install-agy-plugin.js plan --json` and of a
+retired project sync plan share one fail-closed boundary envelope
 (`scripts/lib/plan-boundary-envelope.js`):
 
 - **Verdicts and exit codes**: `READY` (exit `0`), `CHANGES_PENDING` (exit `1`),
@@ -871,7 +876,8 @@ Agent, Cursor and AGY packages are built on demand.
 `dist/on-demand/<name>/` directory, validates it, and writes
 `dist/on-demand/<name>-<version>.tar.gz` next to it. The release workflow runs
 the same command for the three surfaces and attaches the archives to the GitHub
-Release, so consumers can download them instead of building:
+Release. The local installs of these packages are retired (ADR-0045), so the
+archives are for maintainer checks during the retirement window:
 
 ```bash
 bin/dhpk distribution build agent-plugin --json
@@ -881,8 +887,7 @@ bin/dhpk distribution agy-plugin validate --json
 ```
 
 `build` requires a clean source checkout, like `generate`, and is accepted only
-for `agent-plugin`, `cursor-plugin` and `agy-plugin`. Extract a downloaded
-archive into one directory so that `dhpk-cursor` sits beside `dhpk-agent`.
+for `agent-plugin`, `cursor-plugin` and `agy-plugin`.
 
 For dirty-source inspection, `preview` snapshots the tracked `HEAD` plus
 nonignored worktree changes into a disposable external output. It records
@@ -1064,17 +1069,17 @@ whole `.codex/` directory.
 
 ## Standard Agent Plugin
 
-Prerequisites: a client implementing the Agent Plugins 1.0.0 schema and a
-verified loader route; no minimum client version has been verified.
+The local install of `dhpk-agent` is retired (ADR-0045). Do not install it; use
+the native route of [Cursor](#native-cursor) or [AGY](#native-agy). During the
+retirement window the package is still built and attached to each GitHub Release
+as `dhpk-agent-<version>.tar.gz`, so maintainers still check its shape.
 
-Obtain the package from the GitHub Release archive
-`dhpk-agent-<version>.tar.gz` or build it with
-`bin/dhpk distribution build agent-plugin`. `dist/on-demand/dhpk-agent/` has one root `plugin.json` with the Agent Plugins 1.0.0
+`dist/on-demand/dhpk-agent/` has one root `plugin.json` with the Agent Plugins 1.0.0
 schema, immediate-child `skills/` directories, and optional schema-versioned
 `mcp.json`. Claude/Codex invocation policy remains in client-owned metadata;
 portable skill frontmatter contains only standard fields and nested metadata.
 
-Install only through a route verified for the target client. Structural checks:
+Structural checks:
 
 ```bash
 bin/dhpk distribution agent-plugin validate --json
@@ -1389,21 +1394,12 @@ Removing the symlink alone does not restore receipt integrity.
    validation fails. Never delete receipt entries or use `--force` to work around
    ownership or fingerprint validation.
 
-## Cursor standard Agent Plugin
+## Cursor standard Agent Plugin (Retired)
 
-Prerequisites: a Cursor desktop client with the local plugin loader and a
-recorded Cursor version; no minimum version has been verified.
+The local package `dhpk-agent` is retired (ADR-0045). Do not install it again;
+use the [native route](#native-cursor). Only `dhpk-install agent-plugin status`
+and [removal by hand](#cursor-local-package-upgrade) remain.
 
-Cursor can consume `dist/on-demand/dhpk-agent/` for portable skills and optional MCP:
-
-1. Open Cursor **Customize → Plugins** and choose the reviewed local package,
-   or copy it to `~/.cursor/plugins/local/dhpk-agent`.
-2. Reload the window.
-3. Verify the discovered skill names and MCP entries in Cursor's plugin view.
-
-Record the Cursor version and probe output. Without a supported local loader or
-CLI, keep the result `UNAVAILABLE`/`BLOCKED`; never claim native rules,
-commands, agents, or hooks from this package.
 Cursor desktop GUI, **Customize → Plugins**, the desktop `cursor` binary, and
 project-local `.cursor/` files are separate installation paths and are not
 `cursor-agent` runtime proof.
@@ -1437,8 +1433,8 @@ timeout and output cap:
 
 ```bash
 node scripts/release/cursor-agent-probe.js \
-  --agent-package "$HOME/.cursor/plugins/local/dhpk-agent" \
-  --cursor-package "$HOME/.cursor/plugins/local/dhpk-cursor" \
+  --agent-package dist/on-demand/dhpk-agent \
+  --cursor-package dist/on-demand/dhpk-cursor \
   --timeout-ms 60000 \
   --max-output-bytes 262144
 ```
@@ -1447,8 +1443,8 @@ The wrapper's launch command is equivalent to:
 
 ```bash
 cursor-agent \
-  --plugin-dir "$HOME/.cursor/plugins/local/dhpk-agent" \
-  --plugin-dir "$HOME/.cursor/plugins/local/dhpk-cursor" \
+  --plugin-dir dist/on-demand/dhpk-agent \
+  --plugin-dir dist/on-demand/dhpk-cursor \
   --mode ask \
   --trust \
   -p 'Read only. Return exactly: dhpk skills commands agents rules loaded. CURSOR_SMOKE_OK. Do not call tools or edit files.' \
@@ -1519,91 +1515,40 @@ desktop GUI, Customize → Plugins, the desktop `cursor` binary, and
 project-local `.cursor/` installation remain setup or installer evidence only;
 they do not substitute for logged-in `cursor-agent` runtime proof.
 
-For a persistent local setup for Cursor desktop, use symlinks or copies under
-`~/.cursor/plugins/local/`. The CLI probe still passes these paths explicitly;
-restart the Cursor desktop/session after updates:
+Do not keep a persistent local copy or link of `dhpk-agent` or `dhpk-cursor`
+under `~/.cursor/plugins/local/`: those local packages are retired.
 
-```bash
-mkdir -p ~/.cursor/plugins/local
-ln -s /absolute/path/to/dhpk/dist/on-demand/dhpk-agent ~/.cursor/plugins/local/dhpk-agent
-ln -s /absolute/path/to/dhpk/dist/on-demand/dhpk-cursor ~/.cursor/plugins/local/dhpk-cursor
-```
+## Cursor Plugin (Retired local package)
 
-Check that each target is absent before creating a link; do not overwrite an
-existing user-owned plugin. Rollback removes only the two dhpk links.
+The local package `dhpk-cursor` is retired (ADR-0045). Do not install it again;
+use the [native route](#native-cursor). Only `dhpk-install cursor status` and
+[removal by hand](#cursor-local-package-upgrade) remain. The release still
+builds the archive for the length of the retirement window.
 
-## Cursor Plugin (native components)
-
-Prerequisites: a Cursor desktop client whose loader supports the native
-manifest/components and a recorded Cursor version; no minimum version has been
-verified.
-
-The native projection is `dist/on-demand/dhpk-cursor/` with
-`.cursor-plugin/plugin.json`. Download `dhpk-cursor-<version>.tar.gz` from the
-GitHub Release (extract it beside `dhpk-agent`), or build it with
-`bin/dhpk distribution build cursor-plugin`. For the first install, the target
-of `cp -R` must not exist. If it exists, follow the [local package upgrade steps](#cursor-local-package-upgrade).
-
-```bash
-mkdir -p ~/.cursor/plugins/local
-cp -R dist/on-demand/dhpk-cursor ~/.cursor/plugins/local/dhpk-cursor
-```
-
-Alternatively use a reviewed `.cursor-plugin/marketplace.json` source. Reload
-Cursor, configure variables without committing credentials, then verify the
-selected `rules/`, `agents/`, and `hooks/hooks.json`. Native
-agents locate prompt-defense, trap sheets, and execution policy inside this
-package with `${CURSOR_PLUGIN_ROOT}`. They do not read a project-local
+The built projection `dist/on-demand/dhpk-cursor/` has
+`.cursor-plugin/plugin.json`. Its agents locate prompt-defense, trap sheets, and
+execution policy inside the package with `${CURSOR_PLUGIN_ROOT}`. They do not read a project-local
 `.cursor/dhpk/` tree. External worker adapters resolve through the
-co-installed sibling `dhpk-agent` skill store
+sibling `dhpk-agent` skill store
 (`${CURSOR_PLUGIN_ROOT}/../dhpk-agent/skills/...`). Portable
-skills are deliberately not copied into this native package: install
-`dist/on-demand/dhpk-agent/` as the single physical skill store and compare its
+skills are deliberately not copied into this package:
+`dist/on-demand/dhpk-agent/` is the single physical skill store; compare its
 `provenance.json` stable IDs with the Cursor receipt. Do not hand-create a
 second `skills/` directory. Only an explicit environment-specific matrix
 overlay may add Cursor `skills/`, and that overlay records its transform and
 independent fingerprint. Unsupported component types are `SKIP_INCOMPATIBLE`
 with the matrix fallback; missing Cursor tooling is `UNAVAILABLE`.
 
-Rollback removes or restores only `~/.cursor/plugins/local/dhpk-cursor` and its
-Cursor-owned receipt. It must not remove Codex, Claude, project-owned Cursor
-files, or the portable `dhpk-agent` package.
-
 <a id="cursor-local-package-upgrade"></a>
 
-### Upgrade local copies of Cursor packages
+### Remove the retired Cursor packages
 
-Run this block once for each outdated copy listed by status. Set `name` to
-`dhpk-cursor` or `dhpk-agent`. For a missing package, follow the first-install steps.
-Symlinked packages only need a rebuild. The block stops at a symlink without
-changing it. For a mixed install, run the block only for the copy.
-
-Run `bin/dhpk distribution build cursor-plugin` for `dhpk-cursor` or
-`bin/dhpk distribution build agent-plugin` for `dhpk-agent`. You can also download
-the archive from the GitHub Release into `dist/on-demand/`.
-Replace `X.Y.Z` with the archive version.
-
-```bash
-name=dhpk-cursor &&
-version=X.Y.Z &&
-plugins="$HOME/.cursor/plugins/local" &&
-backup="$HOME/.cursor/dhpk-backup/before-$version" &&
-tar -tzf "dist/on-demand/$name-$version.tar.gz" >/dev/null &&
-test -d "$plugins/$name" &&
-test ! -L "$plugins/$name" &&
-test ! -e "$backup/$name" &&
-mkdir -p "$backup" &&
-mv "$plugins/$name" "$backup/" &&
-tar -xzf "dist/on-demand/$name-$version.tar.gz" -C "$plugins"
-```
-
-The block stops at the first failure. Nothing in the install changes before `mv`.
-If the last step fails, restore before retrying. To restore, move
-`~/.cursor/plugins/local/<name>` outside `~/.cursor/plugins/local` if it exists.
-Then move `~/.cursor/dhpk-backup/before-<version>/<name>` back to `~/.cursor/plugins/local/`.
-
-After upgrading or restoring, reload Cursor
-and run `bin/dhpk-install status --all` again.
+Status names each retired directory it finds: `~/.cursor/plugins/local/dhpk-agent`,
+`~/.cursor/plugins/local/dhpk-cursor` and `~/.agents/plugins/dhpk-agent`. dhpk
+offers no command that deletes them. Remove each one by hand; for a symbolic
+link, remove the link only, not its target. Then follow the
+[native Cursor step](#native-cursor), reload Cursor and run
+`dhpk-install status --all` again.
 
 ## Cursor project-local sync (Retired)
 
@@ -1632,10 +1577,28 @@ keeps edited, unowned and third-party files. dhpk removes none of the files that
 remain, so clear `.cursor/` by hand before you use the native route. Do not
 delete files that the project owns.
 
-## AGY / Antigravity CLI plugin (Experimental)
+## AGY / Antigravity CLI plugin (Retired installer)
 
-This receipt-owned package is the older route that ADR-0045 retires. Use the
-[native route](#native-agy) for a new install.
+<!-- retired-command: explains the refusal of these actions -->
+The receipt-owned package and its installer are retired (ADR-0045). Use the
+[native route](#native-agy). `install-agy-plugin.js plan`, `install`, `update`
+and `migrate`, and `dhpk-install agy-plugin <plan|verify|install|update>`
+(`update --reset` included), end with `RETIRED_ROUTE` (exit 2), write nothing
+and print the native step. `update --all` reports a receipt-owned install as
+`RETIRED` and leaves it in place. Only status, uninstall and rollback remain:
+
+```bash
+dhpk-install agy-plugin status
+node scripts/ci/install-agy-plugin.js status --json
+node scripts/ci/install-agy-plugin.js uninstall --target <root>
+node scripts/ci/install-agy-plugin.js rollback --target <root>
+```
+
+Status reports a receipt-owned install, on the canonical or the legacy path, as
+`STALE` with `RETIRED_ROUTE` and prints the `uninstall` command for the root it
+found. The native package is `CURRENT`, or `DRIFT` with `VERSION_DRIFT` when it
+is older. `uninstall` and `rollback` refuse a target without the owner receipt
+of this installer, so they never remove a native install.
 
 The package tier is `supported` in `manifests/distribution-inventory.json`; "Experimental" in this heading refers to runtime evidence, which stays separate from package and discovery evidence.
 
@@ -1643,19 +1606,9 @@ The AGY projection is a separate owner-scoped package. It adapts canonical
 agent frontmatter into the package and does not edit the canonical `agents/`
 tree. Generated agents locate prompt-defense and trap sheets at
 plugin-relative `agent-traps/` paths inside this package. Those paths do not
-use `${CLAUDE_PLUGIN_ROOT}`. The package is not committed: download
-`dhpk-agy-<version>.tar.gz` from the GitHub Release and extract it, or build it
-from a clean clone with `bin/dhpk distribution build agy-plugin`, which writes
-the ignored `dist/on-demand/dhpk-agy/` directory. If `--source` is omitted,
-`install-agy-plugin.js` falls back to that directory. When it is absent, run
-`bin/dhpk distribution build agy-plugin` first; a stale local build can install
-an older version. Install that built package directly:
-
-```bash
-node scripts/ci/install-agy-plugin.js install \
-  --source dist/on-demand/dhpk-agy \
-  --json
-```
+use `${CLAUDE_PLUGIN_ROOT}`. The package is not committed. The release still
+builds and attaches `dhpk-agy-<version>.tar.gz` for the length of the
+retirement window.
 
 ### AGY install-path contract
 
@@ -1663,10 +1616,8 @@ The path contract is versioned in `manifests/distribution-inventory.json`.
 The canonical path, observed on AGY 1.5.32, is
 `$HOME/.gemini/config/plugins/dhpk/`; the earlier
 `$HOME/.gemini/antigravity-cli/plugins/dhpk/` path, observed on AGY 1.4.12,
-is retained as a legacy candidate for read-only detection and explicit
-migration. New default installations always use the canonical path. A
-receipt-owned install that remains on the legacy path is `DRIFT`
-(`LEGACY_MIGRATED_LINK`).
+is retained as a legacy candidate for read-only detection. A receipt-owned
+install on either path is `STALE` with `RETIRED_ROUTE`.
 
 Evidence (agy 1.5.32): `agy plugin list` reports the receipt-owned install at
 `~/.gemini/config/plugins/dhpk/`, and a new session loads dhpk skills from
@@ -1683,29 +1634,11 @@ the vendor subagent page lists only `inherit`, `flash`, and `pro`. Agents that
 declare MCP tools whose server is not registered in agy fail to start, so the
 generated package drops every MCP tool whose server it does not declare.
 
-Default `plan` and `status` are read-only. A receipt-owned legacy installation
-is reported as `LEGACY_OWNED`; if both canonical and legacy candidates exist,
-the result is `BLOCKED` with `AMBIGUOUS_TARGETS`. No read-only command adopts,
-deletes, or overwrites a target:
-
-```bash
-node scripts/ci/install-agy-plugin.js plan --source dist/on-demand/dhpk-agy --json
-node scripts/ci/install-agy-plugin.js status --source dist/on-demand/dhpk-agy --json
-```
-
-To move a receipt-owned legacy installation, use the explicit transactional
-migration action. It stages and verifies the canonical package before removing
-the legacy receipt-owned files; a promotion or removal failure rolls back the
-canonical target and preserves the legacy target:
-
-```bash
-node scripts/ci/install-agy-plugin.js migrate \
-  --source dist/on-demand/dhpk-agy --json
-```
-
-Use `--target <dir>` only when an owner intentionally operates on a specific
-target. Explicit targets are never inferred as canonical and still undergo the
-same receipt, collision, physical-path, and rollback checks.
+`status` is read-only. A receipt-owned legacy installation is reported as
+`LEGACY_OWNED`; if both canonical and legacy candidates exist, the result is
+`BLOCKED` with `AMBIGUOUS_TARGETS`. Uninstall each root with `--target`.
+Explicit targets are never inferred as canonical and still undergo the same
+receipt, collision, physical-path, and rollback checks.
 
 Maintainers may build and validate the package from a clean checkout (the build
 also writes the release archive beside it):
@@ -1716,41 +1649,19 @@ bin/dhpk distribution agy-plugin validate --json
 ```
 
 For local generation that must not change the checkout, use an external staging
-path and validate/install that same package:
+path and validate that same package:
 
 ```bash
 bin/dhpk distribution agy-plugin generate \
   --output /tmp/dhpk-agy-staging --version=<version> --json
 bin/dhpk distribution agy-plugin validate \
   --output /tmp/dhpk-agy-staging --json
-node scripts/ci/install-agy-plugin.js install \
-  --source /tmp/dhpk-agy-staging \
-  --json
 ```
 
-Install, update, and remove only the receipt-owned package at the documented
-user path. A target containing a foreign file or a changed owned file is a
-collision and is left untouched:
-
-```bash
-node scripts/ci/install-agy-plugin.js install \
-  --source dist/on-demand/dhpk-agy --json
-node scripts/ci/install-agy-plugin.js update \
-  --source dist/on-demand/dhpk-agy --json
-node scripts/ci/install-agy-plugin.js plan \
-  --source dist/on-demand/dhpk-agy --json
-node scripts/ci/install-agy-plugin.js status \
-  --source dist/on-demand/dhpk-agy --json
-node scripts/ci/install-agy-plugin.js rollback \
-  --json
-```
-
-`plan` and `status` are read-only. They report source/target versions, receipt
-ownership, a physical `.git` marker, and bounded same/changed/missing file
-evidence. A physical Git checkout without a matching AGY receipt is classified
-`FOREIGN_CHECKOUT` and returns `BLOCKED`; the owner must independently back up,
-move, or retire that checkout before a clean install. The diagnostic never
-migrates, adopts, overwrites, or removes a foreign target.
+A target containing a foreign file or a changed owned file is a collision and
+is left untouched. A physical Git checkout without a matching AGY receipt is
+classified `FOREIGN_CHECKOUT` and returns `BLOCKED`. `status` never migrates,
+adopts, overwrites, or removes a foreign target.
 
 Use the existing [consumer-gate](../scripts/release/consumer-gate.js) and AGY adapter for installation and required-resource evidence. Validate the generated AGY native plugin package structure with:
 
@@ -1792,7 +1703,8 @@ The rehearsal automatically resolves the prior release tag `v(N-1)` from full
 Git history (or accepts `--prior-tag <vX.Y.Z>`), materializes a clean baseline
 checkout, and exercises `v(N-1)` -> `HEAD` upgrade, idempotent rerun, rollback,
 `generated/` -> `dist/` marketplace path migration, Cursor local plugin link
-validation, AGY Package Receipt update/rollback, and dual-layer Duplicate
+validation, the retired AGY install (prior-release install, head `status`
+`RETIRED_ROUTE`, head `uninstall --target`), and dual-layer Duplicate
 Discovery. `--offline` honestly preserves live probe outcomes as `NOT_RUN` /
 `UNAVAILABLE` rather than synthesizing `PASS`; pass `--execute-live` only when
 live CLI probes are explicitly authorized. Pass `--out-file <path>` to write

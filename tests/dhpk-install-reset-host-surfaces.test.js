@@ -8,7 +8,6 @@ const { ROOT, SOURCE_VERSION, setup, runLifecycle } = require('./_lib/dhpk-insta
 const { writeFile, writeJson } = require('./_lib/claude-status-fixtures');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const { installAgyPlugin } = require('../scripts/lib/agy-plugin-install');
-const { execute, parseRequest } = require('../scripts/lib/dhpk-install-lifecycle');
 
 function fixture() {
   const env = setup('host-reset');
@@ -159,11 +158,11 @@ test('an invalid registry prevents Claude writes and cleanup', () => {
 test('Claude and AGY stay absent without an install or cache', () => {
   const { env, cache } = claudeFixture();
   fs.rmSync(cache, { recursive: true });
-  for (const surface of ['claude', 'agy-plugin']) {
-    for (const mode of ['--dry-run', '--yes']) {
-      const row = runLifecycle(env, [surface, 'update', '--reset', '--scope', 'user', mode]).rows[0];
-      assert.strictEqual(row.result, 'ABSENT', surface + mode);
-    }
+  for (const mode of ['--dry-run', '--yes']) {
+    const row = runLifecycle(env, ['claude', 'update', '--reset', '--scope', 'user', mode]).rows[0];
+    assert.strictEqual(row.result, 'ABSENT', mode);
+    const all = runLifecycle(env, ['update', '--all', '--reset', mode]).rows;
+    assert.strictEqual(all.find((item) => item.surface === 'agy-plugin').result, 'ABSENT', mode);
   }
 });
 
@@ -182,31 +181,21 @@ test('Claude keeps a newer user version and reports a missing CLI without cleanu
 
 const sourceRoot = path.join(ROOT, 'dist/on-demand/dhpk-agy');
 
-test('AGY keeps its install when the missing package cannot be rebuilt', () => {
+test('a reset of agy-plugin is refused and keeps the install', () => {
   const env = fixture();
   const targetRoot = path.join(env.home, '.gemini/config/plugins/dhpk');
   installAgyPlugin({ sourceRoot, targetRoot });
-  // Give the real installer a checkout with neither a package nor a build script.
-  fs.mkdirSync(path.join(env.root, 'scripts/ci'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'scripts/ci/install-agy-plugin.js'), path.join(env.root, 'scripts/ci/install-agy-plugin.js'));
-  fs.symlinkSync(path.join(ROOT, 'scripts/lib'), path.join(env.root, 'scripts/lib'), 'dir');
-  fs.symlinkSync(path.join(ROOT, 'manifests'), path.join(env.root, 'manifests'), 'dir');
-  const request = parseRequest(['agy-plugin', 'update', '--reset', '--yes', '--project-root', env.project, '--json']);
-  const report = execute(request, require('../manifests/distribution-inventory.json'), {
-    root: env.root, sourceVersion: SOURCE_VERSION,
-    env: { ...env.extraEnv, HOME: env.home, CODEX_HOME: env.codexHome, XDG_STATE_HOME: env.xdgState, PATH: env.path },
-  });
-  assert.ok(fs.existsSync(targetRoot), JSON.stringify(report.rows));
-  assert.strictEqual(report.rows[0].reasonCode, 'PACKAGE_REBUILD_FAILED');
-  assert.strictEqual(report.rows[0].restoreCommand, undefined);
+  const report = runLifecycle(env, ['agy-plugin', 'update', '--reset', '--yes']);
+  assert.deepStrictEqual(report.reasonCodes, ['RETIRED_ROUTE']);
+  assert.ok(fs.existsSync(path.join(targetRoot, 'provenance.json')));
 });
 
-test('AGY blocks ambiguous targets before preview and apply', () => {
+test('a reset of every surface keeps ambiguous AGY targets BLOCKED in preview and apply', () => {
   const env = fixture();
   const targets = ['config', 'antigravity-cli'].map((dir) => path.join(env.home, '.gemini', dir, 'plugins/dhpk'));
   for (const targetRoot of targets) installAgyPlugin({ sourceRoot, targetRoot });
   for (const mode of ['--dry-run', '--yes']) {
-    const row = runLifecycle(env, ['agy-plugin', 'update', '--reset', mode]).rows[0];
+    const row = runLifecycle(env, ['update', '--all', '--reset', mode]).rows.find((item) => item.surface === 'agy-plugin');
     assert.deepStrictEqual([row.result, row.reasonCode], ['BLOCKED', 'AMBIGUOUS_TARGETS']);
     assert.ok(targets.every((dir) => fs.existsSync(dir)));
   }

@@ -14,8 +14,8 @@ const {
 } = require('./_lib/dhpk-install-update-fixtures');
 
 function installCursorUser(env) {
-  writeJson(path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk-cursor', '.cursor-plugin', 'plugin.json'), {
-    name: 'dhpk-cursor',
+  writeJson(path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk', '.cursor-plugin', 'plugin.json'), {
+    name: 'dhpk',
     version: SOURCE_VERSION,
   });
 }
@@ -54,7 +54,7 @@ test('update --all --yes keeps the stale Cursor cache host-owned', () => {
   assert.ok(fs.existsSync(stale), stale);
 });
 
-// #2395: stale user-level Cursor packages are host-owned actions.
+// The retired user-level Cursor packages (ADR-0045).
 function installStaleCursorPackages(env) {
   const local = path.join(env.home, '.cursor', 'plugins', 'local');
   writeJson(path.join(local, 'dhpk-cursor', '.cursor-plugin', 'plugin.json'), { name: 'dhpk-cursor', version: '0.0.1' });
@@ -65,25 +65,25 @@ function cursorActions(report) {
   return report.hostActions.filter((item) => item.surface === 'cursor').map((item) => item.action).join('\n');
 }
 
-test('update --all lists each stale Cursor package and keeps a package-only surface host-owned', () => {
+test('update --all retires a package-only surface and keeps the cache action', () => {
   const env = setup('cursor-packages');
   installStaleCursorPackages(env);
 
   const report = updateAll(env, { mode: '--yes' });
   const row = report.rows.find((item) => item.surface === 'cursor');
 
-  assert.deepStrictEqual([row.result, row.reasonCode], ['HOST_OWNED', 'VERSION_DRIFT'], JSON.stringify(row));
-  assert.strictEqual(report.hostActions.filter((item) => item.surface === 'cursor').length, 2, JSON.stringify(report.hostActions));
-  assert.match(cursorActions(report), /`dhpk-cursor`/);
-  assert.match(cursorActions(report), /`dhpk-agent`/);
+  assert.deepStrictEqual([row.result, row.reasonCode], ['RETIRED', 'RETIRED_ROUTE'], JSON.stringify(row));
+  assert.match(row.remediation[0].summary, /dhpk-cursor.*dhpk-agent/);
+  assert.strictEqual(cursorActions(report), '');
   assert.notStrictEqual(report.exitCode, 0);
 
   // A cache copy that matches a local package version is not CACHE_DRIFT.
   writeJson(path.join(env.home, '.cursor', 'plugins', 'cache', 'dhpk', 'dhpk', 'hash', '.claude-plugin', 'plugin.json'), {
     name: 'dhpk', version: '0.0.2',
   });
-  const withCache = updateAll(env).rows.find((item) => item.surface === 'cursor');
-  assert.strictEqual(withCache.reasonCode, 'CACHE_DRIFT', JSON.stringify(withCache));
+  const withCache = updateAll(env);
+  assert.strictEqual(withCache.rows.find((item) => item.surface === 'cursor').result, 'RETIRED');
+  assert.match(cursorActions(withCache), /Plugins\/Marketplace UI/);
 });
 
 run('dhpk-install-update-all-cursor');

@@ -233,7 +233,7 @@ function codexSyncSection(markdown, heading) {
   return section;
 }
 
-test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate/source fallback, and Codex retirement', () => {
+test('EN and zh-TW platform-installation document Claude CLI update, the AGY and Codex retirements', () => {
   const cases = [
     {
       rel: 'docs/platform-installation.md',
@@ -242,8 +242,6 @@ test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate
       restart: /restart/i,
       requiresClaude: /requires the `claude` binary/,
       reloadInSession: /`\/reload-plugins` applies to the in-session route/,
-      migrateReplacesUpdate: /legacy[\s\S]*`migrate`[\s\S]*instead of[\s\S]*`update`|`migrate` replaces `update`[\s\S]*legacy/i,
-      buildFirst: /build[\s\S]*first|first[\s\S]*build/i,
       codexHeading: 'Codex project-local sync (Retired)',
     },
     {
@@ -253,8 +251,6 @@ test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate
       restart: /重新啟動/,
       requiresClaude: /需要 `claude`/,
       reloadInSession: /`\/reload-plugins` 適用於 session 內途徑/,
-      migrateReplacesUpdate: /legacy[\s\S]*`migrate`[\s\S]*取代[\s\S]*`update`|`migrate` 取代 `update`[\s\S]*legacy/i,
-      buildFirst: /先[\s\S]*建置|建置[\s\S]*先/,
       codexHeading: 'Codex project-local sync（Retired）',
     },
   ];
@@ -269,16 +265,12 @@ test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate
     assert.match(claudeRow, spec.requiresClaude, `${spec.rel} Claude row missing claude binary requirement`);
 
     const agyRow = surfaceMatrixRow(markdown, spec.agyNeedle);
-    assert.match(agyRow, spec.migrateReplacesUpdate, `${spec.rel} AGY row must say migrate replaces update for a legacy install`);
-    assert.match(agyRow, /dist\/on-demand\/dhpk-agy/, `${spec.rel} AGY row missing default --source fallback`);
-    assert.match(agyRow, /bin\/dhpk distribution build agy-plugin/, `${spec.rel} AGY row missing rebuild command`);
-    assert.match(agyRow, spec.buildFirst, `${spec.rel} AGY row must tell a reader without the package to build it first`);
+    assert.match(agyRow, /install-agy-plugin\.js uninstall --target/, `${spec.rel} AGY row missing the removal`);
+    assert.match(agyRow, /dhpk-install agy-plugin status/, `${spec.rel} AGY row missing status`);
+    assert.doesNotMatch(agyRow, /distribution build|install-agy-plugin\.js (install|update|migrate|plan)/, `${spec.rel} AGY row names a retired write`);
 
     const staleRow = surfaceStaleRow(markdown);
-    assert.match(staleRow, /agy-plugin/, `${spec.rel} SURFACE_STALE row missing agy-plugin`);
-    assert.match(staleRow, spec.migrateReplacesUpdate, `${spec.rel} SURFACE_STALE row must say migrate replaces update for a legacy install`);
-    assert.match(staleRow, /dist\/on-demand\/dhpk-agy/, `${spec.rel} SURFACE_STALE row missing default --source fallback`);
-    assert.match(staleRow, /bin\/dhpk distribution build agy-plugin/, `${spec.rel} SURFACE_STALE row missing rebuild command`);
+    assert.doesNotMatch(staleRow, /agy-plugin|dhpk-agy/, `${spec.rel} SURFACE_STALE row still offers an AGY update`);
 
     const codex = codexSyncSection(markdown, spec.codexHeading);
     assert.match(codex, /RETIRED_ROUTE/, `${spec.rel} Codex section must state the retirement`);
@@ -353,11 +345,18 @@ const USER_DOCS = [
 // A passage that explains the refusal says so with this comment on the line
 // above it; the comment needs a reason and covers only that passage.
 const REFUSAL_MARKER = /^<!-- retired-command: \S.* -->$/;
-// Options, each with or without a value, may stand before the action.
-const DHPK_INSTALL = /dhpk[- ]install +(<[^>]+>|[a-z-]+)(?: +--[a-z-]+(?:[ =](?:<[^>]+>|[^\s`<-][^\s`]*))?)* +(<[^>]+>|[a-z][a-z-]*)/g;
+// Options, each with or without a value, may stand before the action. A value
+// is never a known action: `--yes uninstall` leaves `uninstall` as the action.
+const DHPK_INSTALL = /dhpk[- ]install +(<[^>]+>|[a-z-]+)(?: +--[a-z-]+(?:[ =](?:<[^>]+>|(?!(?:plan|status|verify|install|update|uninstall)(?![\w/-]))[^\s`<-][^\s`]*))?)* +(<[^>]+>|[a-z][a-z-]*)/g;
 // A retired write that a code span gives without the installer name.
 const BARE_WRITE = /(?<=`)(?:update --migrate|--migrate --update|cursor update)\b[^`]*(?=`)/g;
 const SYNC_SCRIPT = /install-(?:codex-skills|cursor-harness)\.sh/g;
+// The AGY installer needs an action, so only a name with a retired one is a call.
+const AGY_ACTION = '(?:plan|status|install|update|migrate|uninstall|rollback)';
+const AGY_SCRIPT = new RegExp(
+  `install-agy-plugin\\.js["'\`]?\\s+(?:的\\s*)?(?:--[a-z-]+(?:[= ]\\S+)?\\s+)*["'\`]?<?(${AGY_ACTION}(?:\\|${AGY_ACTION})*)`,
+  'g',
+);
 // What may follow a script name that no `bash` precedes, to make it a call.
 const FLAG_AFTER = /^["'`]?\s*(?:(?:or|或)\s*)?["'`]?--/;
 const KEPT_FORM = /--(?:uninstall|recover|help)\b/;
@@ -374,6 +373,9 @@ function refusedCommands(line, passage) {
   for (const [command, surface, action] of line.matchAll(DHPK_INSTALL)) {
     const actions = action.replace(/[<>]/g, '').split('|').filter((name) => name !== 'action');
     if (surfacesOf(surface, passage).some((name) => actions.some((item) => retiredRoute(name, item)))) found.push(command);
+  }
+  for (const [command, actions] of line.matchAll(AGY_SCRIPT)) {
+    if (actions.split('|').some((action) => retiredRoute('agy-plugin', action))) found.push(command);
   }
   return found;
 }
@@ -432,6 +434,13 @@ test('the retired command scan reads each form and honours only its marker', () 
     'After `install-cursor-harness.sh` or `--update`, choose it.',
     '<!-- retired-command: -->\ndhpk-install cursor update',
     '<!-- retired-command: refusal -->\n\ndhpk-install cursor update',
+    'Run `dhpk-install agy-plugin plan`.',
+    '`dhpk-install <agent-plugin\\|agy-plugin> verify`',
+    '`agent-plugin`: `dhpk-install <surface> update`.',
+    'node scripts/ci/install-agy-plugin.js --source /x install',
+    'Use `install-agy-plugin.js migrate` instead.',
+    '`install-agy-plugin.js <status\\|update> --target <root>`',
+    'Then run dhpk-install cursor --yes update to refresh.',
     'Then run `update --migrate`.',
     'Then run `--migrate --update`.',
     'Then run `cursor update`.',
@@ -442,8 +451,11 @@ test('the retired command scan reads each form and honours only its marker', () 
     '| `bash /x/install-cursor-harness.sh` | then `--uninstall` it |',
   ]) assert.strictEqual(problems(text), 1, text);
   for (const text of [
+    'Run dhpk-install cursor --yes uninstall to clean up.',
     'Run `dhpk-install cursor <status|uninstall>` or `dhpk-install claude update`.',
-    'The `agy-plugin` row: `dhpk-install <surface> plan`.',
+    'The `claude` row: `dhpk-install <surface> plan`.',
+    'node scripts/ci/install-agy-plugin.js <status|uninstall|rollback> --target <root>',
+    'The installer `install-agy-plugin.js` is retired; `dhpk-install agy-plugin status` stays.',
     'The installer of `install-codex-skills.sh` and `install-cursor-harness.sh`.',
     'bash /x/install-codex-skills.sh <--uninstall|--recover>',
     'Run `bash "$ROOT/install-codex-skills.sh" --project-root <dir> --uninstall`.',

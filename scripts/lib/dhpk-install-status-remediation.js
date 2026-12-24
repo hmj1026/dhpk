@@ -17,9 +17,11 @@
 //   Plugins/Marketplace UI action. It is not the `VERSION_DRIFT` update route.
 // - Status never offers a command that deletes user-owned content.
 
-const path = require('node:path');
 const planBoundary = require('./plan-boundary-envelope');
-const { nativeUpdateRemediation } = require('./retired-install-routes');
+const {
+  RETIRED_PACKAGES, nativeUpdateRemediation, packageRemediation,
+} = require('./retired-install-routes');
+const { ownedAgyRemovals, agyNativeSteps } = require('./agy-plugin-install');
 const { projectSyncCommand, skillOmissionNote } = require('./project-sync-command');
 const { CODEX_PLUGIN_LIST_COMMAND } = require('./host-observation');
 
@@ -29,7 +31,6 @@ const BASIC_OPS_DOC = 'docs/basic-operations.md';
 // Documentation sections the entries point to. The dedicated test checks that
 // each one exists, so a renamed heading cannot leave a dead pointer.
 const DOC_SECTIONS = Object.freeze({
-  cursorUpgrade: { file: PLATFORM_DOC, anchor: 'cursor-local-package-upgrade' },
   nativeCursor: { file: PLATFORM_DOC, anchor: 'native-cursor' },
   status: { file: PLATFORM_DOC, anchor: 'dhpk-install-status' },
   map: { file: PLATFORM_DOC, anchor: 'dhpk-install-status-remediation' },
@@ -70,29 +71,23 @@ const CACHE_OWNER_BY_SURFACE = Object.freeze({
   'agy-plugin': 'update-route',
 });
 
-// The user-level Cursor packages that status compares with the source version.
-// Each lives at `~/.cursor/plugins/local/<name>`.
-// `dhpk` is the native package, a copy of `dist/plugin`; nothing builds it.
+// The user-level Cursor packages that status reads at
+// `~/.cursor/plugins/local/<name>`. `dhpk` is the native package, a copy of
+// `dist/plugin`, and status compares its version; the others are retired.
 const CURSOR_LOCAL_PACKAGES = Object.freeze([
-  Object.freeze({ name: 'dhpk', manifest: Object.freeze(['.cursor-plugin', 'plugin.json']), buildSurface: null }),
-  Object.freeze({ name: 'dhpk-cursor', manifest: Object.freeze(['.cursor-plugin', 'plugin.json']), buildSurface: 'cursor-plugin' }),
-  Object.freeze({ name: 'dhpk-agent', manifest: Object.freeze(['plugin.json']), buildSurface: 'agent-plugin' }),
-]);
+  Object.freeze({ name: 'dhpk', manifest: Object.freeze(['.cursor-plugin', 'plugin.json']) }),
+  Object.freeze({ name: 'dhpk-cursor', manifest: Object.freeze(['.cursor-plugin', 'plugin.json']) }),
+  Object.freeze({ name: 'dhpk-agent', manifest: Object.freeze(['plugin.json']) }),
+].map((item) => Object.freeze({ ...item, retired: Object.hasOwn(RETIRED_PACKAGES, item.name) })));
 
 function docRef(section) {
   return `${section.file}#${section.anchor}`;
 }
 
-function cursorPackageAction(packageName) {
-  const { name, buildSurface } = CURSOR_LOCAL_PACKAGES.find((item) => item.name === packageName);
-  if (!buildSurface) {
-    const { summary, command } = nativeUpdateRemediation('cursor');
-    return `${summary} \`${command}\`. See ${docRef(DOC_SECTIONS.nativeCursor)}.`;
-  }
-  return `dhpk does not replace the user-level package \`${name}\`. `
-    + `Build it with \`bin/dhpk distribution build ${buildSurface}\` or download the release archive, `
-    + `replace the \`~/.cursor/plugins/local/${name}\` directory, then reload Cursor. `
-    + `See ${docRef(DOC_SECTIONS.cursorUpgrade)}.`;
+// The replacement of the native Cursor package.
+function cursorPackageAction() {
+  const { summary, command } = nativeUpdateRemediation('cursor');
+  return `${summary} \`${command}\`. See ${docRef(DOC_SECTIONS.nativeCursor)}.`;
 }
 
 function inspect(summary, command = null) {
@@ -123,30 +118,10 @@ function inspectFile(section) {
   ];
 }
 
-// Repo-relative AGY installer commands. Status names `plan` first so the
-// operator can review a receipt-owned legacy install before `migrate`.
-function agyRepoCommand(action) {
-  return `node scripts/ci/install-agy-plugin.js ${action}`;
-}
-
-function agyLegacyMigrate(diag, ctx) {
-  return [
-    inspect(
-      `Preview the receipt-owned legacy AGY install with plan first. See ${docRef(DOC_SECTIONS.agy)}.`,
-      agyRepoCommand('plan'),
-    ),
-    planBoundary.remediation(
-      'update',
-      `Migrate the receipt-owned legacy AGY install to the canonical path. See ${docRef(DOC_SECTIONS.agy)}.`,
-      { command: agyRepoCommand('migrate') },
-    ),
-    verifyAgain(ctx),
-  ];
-}
-
-function legacyMigratedLink(diag, ctx) {
-  if (ctx.surfaceName === 'agy-plugin') return agyLegacyMigrate(diag, ctx);
-  return inspectFile(DOC_SECTIONS.status)(diag, ctx);
+// A retired AGY install or retired Cursor packages (ADR-0045).
+function retiredInstall(diag, ctx) {
+  if (ctx.surfaceName === 'agy-plugin') return agyNativeSteps(diag.affectedPaths || []);
+  return packageRemediation(diag.affectedPaths, ctx.env);
 }
 
 function docAndVerify(lead, section) {
@@ -189,23 +164,12 @@ function versionDrift(diag, ctx) {
   if (ctx.surfaceName === 'cursor' && diag.packageName === 'dhpk') {
     return [nativeUpdateRemediation('cursor'), verifyAgain(ctx)];
   }
-  if (ctx.surfaceName === 'cursor' && diag.scope === 'user' && diag.packageName) {
-    return [inspect(cursorPackageAction(diag.packageName)), verifyAgain(ctx)];
-  }
+  if (ctx.surfaceName === 'agy-plugin') return [nativeUpdateRemediation('agy-plugin'), verifyAgain(ctx)];
   return surfaceUpdateOrDoc(diag, ctx);
 }
 
 function surfaceUpdateOrDoc(diag, ctx) {
   if (ctx.surfaceName === 'claude') return claudeHostUpdate(diag, ctx);
-  if (ctx.surfaceName === 'agy-plugin') {
-    if (diag.code === 'VERSION_DRIFT' && ctx.surface?.scopes?.user?.onDemandPackage) return agyStaleSurface(diag, ctx);
-    return [
-      planBoundary.remediation('update',
-        `Preview the built AGY package, then run its direct installer update route. See ${docRef(DOC_SECTIONS.agy)}.`,
-        { command: agyCommand('plan', ctx) }),
-      verifyAgain(ctx),
-    ];
-  }
   if (ctx.surfaceName === 'agent-plugin') {
     return [pointToDoc('Use the client-owned update route for a managed package, or follow the linked-checkout rebuild step in the matrix.', DOC_SECTIONS.matrix), verifyAgain(ctx)];
   }
@@ -231,42 +195,15 @@ function staleSurface(diag, ctx) {
       `Apply the project update for this host; preview it first with \`plan\`. Status never writes.${skillOmissionNote(ctx.skillIds)}`,
       { command })];
   }
-  if (ctx.surfaceName === 'agy-plugin') {
-    return agyStaleSurface(diag, ctx);
-  }
   return surfaceUpdateOrDoc(diag, ctx);
 }
 
-function agyStaleSurface(diag, ctx) {
-  const packageState = ctx.surface?.scopes?.user?.onDemandPackage?.state;
-  const update = planBoundary.remediation('update',
-    `Update the receipt-owned AGY package from the on-demand package. See ${docRef(DOC_SECTIONS.agy)}.`,
-    { command: agyCommand('update', ctx) });
-  if (packageState === 'CURRENT') return [update];
-
-  const reason = packageState === 'STALE'
-    ? 'The on-demand AGY package version differs from the source version.'
-    : (packageState === 'ABSENT'
-      ? 'The on-demand AGY package is missing.'
-      : 'The on-demand AGY package version is unavailable. Inspect the package directory and move it away first if the build refuses to replace it.');
-  return [
-    planBoundary.remediation('build',
-      `${reason} Build the AGY package before updating it. See ${docRef(DOC_SECTIONS.agy)}.`,
-      { command: `${planBoundary.shellWord(path.resolve(ctx.root, 'bin/dhpk'))} distribution build agy-plugin --json` }),
-    update,
-  ];
-}
-
-function agyCommand(action, ctx) {
-  const script = `${ctx.root}/scripts/ci/install-agy-plugin.js`;
-  const source = `${ctx.root}/dist/on-demand/dhpk-agy`;
-  return ['node', script, action, '--source', source, '--json'].map(planBoundary.shellWord).join(' ');
-}
-
 function agyTarget(diag, ctx) {
+  // Other surfaces emit the same codes; only an AGY target has an installer.
+  if (ctx.surfaceName !== 'agy-plugin') return docAndVerify('Inspect the reported target yourself.', DOC_SECTIONS.map)(diag, ctx);
   return [
-    inspect(`Inspect ${seePath(diag)} yourself; status never adopts, overwrites or removes an AGY target. Read-only plan shows the evidence. See ${docRef(DOC_SECTIONS.agy)}.`,
-      agyCommand('plan', ctx)),
+    inspect(`Inspect ${seePath(diag)} yourself; status never adopts, overwrites or removes an AGY target. See ${docRef(DOC_SECTIONS.agy)}.`),
+    ...ownedAgyRemovals(diag.affectedPaths || []),
   ];
 }
 
@@ -338,7 +275,8 @@ const REMEDIATION_BY_CODE = Object.freeze({
   COLLISION: collision,
   DUPLICATE_DISCOVERY: duplicateDiscovery,
   BROKEN_LINK: inspectFile(DOC_SECTIONS.status),
-  LEGACY_MIGRATED_LINK: legacyMigratedLink,
+  LEGACY_MIGRATED_LINK: inspectFile(DOC_SECTIONS.status),
+  RETIRED_ROUTE: retiredInstall,
   INVALID_VERSION_PIN: inspectFile(DOC_SECTIONS.troubleshooting),
   VERSION_PIN_MISMATCH: inspectFile(DOC_SECTIONS.troubleshooting),
   INVALID_ASSET_RECEIPT: inspectFile(DOC_SECTIONS.assetReceipt),
@@ -360,10 +298,10 @@ function needsRemediation(diag) {
 
 /**
  * @param {object} report
- * @param {{ projectRoot: string, root: string, plan?: object|null, skillIds?: string[] }} options
+ * @param {{ projectRoot: string, root: string, plan?: object|null, skillIds?: string[], env?: NodeJS.ProcessEnv }} options
  */
-function completeSurfaceRemediation(report, { projectRoot, root, plan = null, skillIds }) {
-  const ctx = { surface: report, surfaceName: report.surface, projectRoot, root, plan, skillIds };
+function completeSurfaceRemediation(report, { projectRoot, root, plan = null, skillIds, env }) {
+  const ctx = { surface: report, surfaceName: report.surface, projectRoot, root, plan, skillIds, env };
   const generated = [];
   const diagnostics = (report.diagnostics || []).map((diag) => {
     if (!needsRemediation(diag) || (diag.remediation || []).length > 0) return diag;
@@ -388,5 +326,4 @@ module.exports = {
   WARNING_ONLY_CODES,
   completeSurfaceRemediation,
   docRef,
-  surfaceUpdateOrDoc,
 };

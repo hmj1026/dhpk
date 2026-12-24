@@ -106,7 +106,7 @@ test('a skill selection cannot uninstall an entire project sync', () => {
 });
 
 test('surface help lists reset after the read-only actions', () => {
-  for (const surface of ['claude', 'codex-native', 'agy-plugin']) {
+  for (const surface of ['claude', 'codex-native']) {
     const lines = lifecycle.helpFor({ surface }).split('\n');
     assert.strictEqual(lines[lines.findIndex((line) => line.startsWith('actions:')) + 1],
       `reset: dhpk install ${surface} update --reset [--purge] [--dry-run] [--yes]`);

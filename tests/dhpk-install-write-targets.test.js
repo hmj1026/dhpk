@@ -35,8 +35,7 @@ test('a cursor install does not install agent-plugin', () => {
   const status = runLifecycle(cursor, ['agent-plugin', 'status']);
   assert.strictEqual(status.surfaceReport.state, 'ABSENT');
   const reset = runLifecycle(cursor, ['agent-plugin', 'update', '--scope', 'user', '--reset', '--yes']);
-  assert.strictEqual(reset.rows[0].result, 'ABSENT');
-  assert.strictEqual(reset.mutation.performed, false);
+  assert.deepStrictEqual(reset.reasonCodes, ['RETIRED_ROUTE']);
 });
 
 run('dhpk-install-write-targets');

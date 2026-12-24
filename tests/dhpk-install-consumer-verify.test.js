@@ -144,12 +144,17 @@ test('testConsumerVerify_AllCurrent_PassesWithNotRunProbe', () => {
   assert.match(humanRes.stdout, /CURRENT/);
 });
 
-test('testConsumerVerify_UserScopeCursorOnly_FailsOnlyWhenProjectSurfaceExpected', () => {
-  const { project, home, codexHome } = setupCleanEnv('user-cursor-only');
-  writeJson(path.join(home, '.cursor', 'plugins', 'local', 'dhpk-agent', 'plugin.json'), {
-    name: 'dhpk-agent',
+// The user-level install that stays current: the native Cursor package.
+function writeNativeCursor(home) {
+  writeJson(path.join(home, '.cursor', 'plugins', 'local', 'dhpk', '.cursor-plugin', 'plugin.json'), {
+    name: 'dhpk',
     version: SOURCE_VERSION,
   });
+}
+
+test('testConsumerVerify_UserScopeCursorOnly_FailsOnlyWhenProjectSurfaceExpected', () => {
+  const { project, home, codexHome } = setupCleanEnv('user-cursor-only');
+  writeNativeCursor(home);
 
   const defaultRes = runInstallCli([
     'verify', '--project-root', project, '--offline', '--json',
@@ -224,10 +229,7 @@ test('testConsumerVerify_ExpectProjectSurfacesInvalidArgs_Exits64', () => {
 
 test('testConsumerVerify_ReadOnly_FixtureTreeByteIdentical', () => {
   const { root, project, home, codexHome } = setupCleanEnv('readonly');
-  writeJson(path.join(home, '.cursor', 'plugins', 'local', 'dhpk-agent', 'plugin.json'), {
-    name: 'dhpk-agent',
-    version: SOURCE_VERSION,
-  });
+  writeNativeCursor(home);
   const treeHash = () => createHash('sha256').update(snapshotTree(root)).digest('hex');
   const before = treeHash();
 
@@ -423,10 +425,7 @@ test('testUpgradePlan_BlockedAndStaleSurfaces_ListsBlockerAndKeepsStaleSteps', (
 
 test('testUpgradePlan_CurrentInstallation_ReturnsReadyAndExitsZero', () => {
   const fixture = setupCleanEnv('plan-current');
-  writeJson(path.join(fixture.home, '.cursor', 'plugins', 'local', 'dhpk-agent', 'plugin.json'), {
-    name: 'dhpk-agent',
-    version: SOURCE_VERSION,
-  });
+  writeNativeCursor(fixture.home);
   const result = runUpgradePlan(fixture, '--json');
   assert.strictEqual(result.status, 0, result.stderr);
   const report = parseJson(result, 'current upgrade plan');
@@ -485,14 +484,14 @@ test('testBuildUpgradePlan_StatusRemediationCommands_AllClassified', () => {
   const cases = [
     ['codex-sync', 'SURFACE_STALE', 0],
     ['cursor', 'SURFACE_STALE', 0],
-    ['agy-plugin', 'SURFACE_STALE', 0],
-    ['agy-plugin', 'VERSION_DRIFT', 1],
+    ['agy-plugin', 'RETIRED_ROUTE', 0],
+    ['agy-plugin', 'VERSION_DRIFT', null],
     ['claude', 'VERSION_DRIFT', 0],
   ];
   for (const [surface, code, expectedExit] of cases) {
     const { diagnostics, remediation: entries } = completeSurfaceRemediation({
       surface,
-      diagnostics: [statusDiagnostic(surface, code, [])],
+      diagnostics: [{ ...statusDiagnostic(surface, code, []), affectedPaths: ['/tmp/dhpk agy/plugins/dhpk'] }],
     }, {
       root: '/tmp/dhpk checkout',
       projectRoot: '/tmp/project with spaces',
@@ -509,7 +508,9 @@ test('testBuildUpgradePlan_StatusRemediationCommands_AllClassified', () => {
         assert.strictEqual(step, undefined, `status recheck must be omitted: ${command}`);
       } else {
         assert.ok(step, `expected an upgrade step for: ${command}`);
-        assert.strictEqual(step.expectedExit, expectedExit, `${command}: expected exit ${expectedExit}, got ${step.expectedExit}`);
+        // dhpk does not know the exit status of a client command.
+        const expected = executable === 'agy' ? null : expectedExit;
+        assert.strictEqual(step.expectedExit, expected, `${command}: expected exit ${expected}, got ${step.expectedExit}`);
       }
     }
   }
@@ -543,9 +544,7 @@ test('testUpgradePlan_ReadOnly_PreservesFixtureBytesAndLegacyJson', () => {
   assert.strictEqual(snapshotTree(stale.root), before, 'the project and home trees must be byte-identical');
 
   const current = setupCleanEnv('plan-legacy-json');
-  writeJson(path.join(current.home, '.cursor', 'plugins', 'local', 'dhpk-agent', 'plugin.json'), {
-    name: 'dhpk-agent', version: SOURCE_VERSION,
-  });
+  writeNativeCursor(current.home);
   const legacy = runInstallCli(['verify', '--project-root', current.project, '--offline', '--json'], current);
   assert.strictEqual(legacy.status, 0, legacy.stderr);
   const git = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, HOME: current.home } });
@@ -564,7 +563,7 @@ test('testUpgradePlan_ReadOnly_PreservesFixtureBytesAndLegacyJson', () => {
       verdict: 'CURRENT',
       pass: true,
       surfaces: {
-        claude: absent, 'codex-sync': absent, 'codex-native': absent, 'agent-plugin': installed, cursor: installed, 'agy-plugin': absent,
+        claude: absent, 'codex-sync': absent, 'codex-native': absent, 'agent-plugin': absent, cursor: installed, 'agy-plugin': absent,
       },
       reasonCodes: [],
       blockedReasons: [],
@@ -573,7 +572,7 @@ test('testUpgradePlan_ReadOnly_PreservesFixtureBytesAndLegacyJson', () => {
     classified: {
       upgradeRequired: [],
       policyViolations: [],
-      optionalSurfacesAbsent: ['claude', 'codex-sync', 'codex-native', 'agy-plugin'].map((surface) => ({ surface, state: 'ABSENT' })),
+      optionalSurfacesAbsent: ['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'agy-plugin'].map((surface) => ({ surface, state: 'ABSENT' })),
       expectedNotices: [{
         surface: 'codex-native',
         scope: 'user',

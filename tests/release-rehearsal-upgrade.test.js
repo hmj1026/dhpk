@@ -69,6 +69,7 @@ function seedFixtureRepo({
   headMarketplaceBase = 'dist',
   unmergedTag = 'v9.9.9',
   nonSemverTag = 'release-candidate-1',
+  priorAgyRefuses = false,
 } = {}) {
   const tmp = makeTempDir('dhpk-rehearsal-e2e-');
   const repo = path.join(tmp, 'repo');
@@ -325,6 +326,12 @@ fs.writeFileSync(receiptPath, JSON.stringify({
 }, null, 2) + '\\n');
 `;
 
+  // A prior release installs AGY, so its fixture copy of the decision point lets
+  // the installer through; the head commit restores the real one.
+  const routesFile = path.join('scripts', 'lib', 'retired-install-routes.js');
+  const routes = fs.readFileSync(path.join(ROOT, routesFile), 'utf8');
+  const priorRoutes = priorAgyRefuses ? routes : `${routes}\nmodule.exports.retiredAgyInstaller = () => null;\n`;
+
   // The head `status` of a retired surface: it reports an install it finds.
   writeFile(path.join(repo, 'scripts', 'dhpk-install.js'), `'use strict';
 const fs = require('node:fs');
@@ -339,7 +346,9 @@ if (args[1] === 'install' && !process.env.DHPK_TEST_HEAD_ACCEPTS) {
 }
 if (args[1] === 'install') process.exit(0);
 const hostDir = surface === 'cursor' ? '.cursor' : '.codex';
-const installed = fs.existsSync(path.join(project, hostDir, '.dhpk-installed.json'));
+const installed = surface === 'agy-plugin'
+  ? fs.existsSync(path.join(process.env.HOME, '.gemini', 'config', 'plugins', 'dhpk', 'provenance.json'))
+  : fs.existsSync(path.join(project, hostDir, '.dhpk-installed.json'));
 console.log(JSON.stringify({ surfaces: { [surface]: { diagnostics: installed ? [{ code: 'RETIRED_ROUTE' }] : [] } } }));
 `, 0o755);
 
@@ -357,6 +366,7 @@ console.log(JSON.stringify({ surfaces: { [surface]: { diagnostics: installed ? [
     // Clean old generated/dist marketplace dir in fixture so each commit accurately reflects its path layout.
     fs.rmSync(path.join(repo, 'generated'), { recursive: true, force: true });
     fs.rmSync(path.join(repo, 'dist'), { recursive: true, force: true });
+    writeFile(path.join(repo, routesFile), version === headVersion ? routes : priorRoutes);
     writeJson(path.join(repo, 'package.json'), { name: 'dhpk', version });
     writeJson(path.join(repo, '.claude-plugin', 'plugin.json'), { name: 'dhpk', version });
     writeJson(path.join(repo, '.claude-plugin', 'marketplace.json'), {
@@ -536,7 +546,8 @@ test('cross-version rehearsal resolves v(N-1), upgrades, reruns, rolls back, mig
 
   assert.strictEqual(report.stages.agyPlugin.status, 'PASS');
   assert.strictEqual(report.stages.agyPlugin.baseline.receiptVersion, '1.1.0');
-  assert.strictEqual(report.stages.agyPlugin.upgrade.receiptVersion, '1.2.0');
+  assert.strictEqual(report.stages.agyPlugin.upgrade.receiptVersion, '1.1.0');
+  assert.strictEqual(report.stages.agyPlugin.upgrade.reason, 'RETIRED_ROUTE');
   assert.strictEqual(report.stages.agyPlugin.upgrade.userFilePreserved, true);
   assert.strictEqual(report.stages.agyPlugin.rollback.receiptRemoved, true);
   assert.strictEqual(report.stages.agyPlugin.rollback.userFilePreserved, true);
@@ -571,7 +582,8 @@ test('stubbed Host CLIs verify generated/ -> dist/ marketplace migration, live d
   };
   const probeRunner = (command, args, options) => {
     const script = path.basename(args[0] || '');
-    if (script === 'dhpk-install.js' && args[2] === 'status') {
+    // Project sync statuses only: the AGY status and the refused installs are other steps.
+    if (script === 'dhpk-install.js' && ['codex-sync', 'cursor'].includes(args[1]) && args[2] === 'status') {
       projectSteps.push(`${args[1] === 'cursor' ? 'cursor' : 'codex'}:status`);
     }
     if (script === 'check-duplicate-discovery.js') {
@@ -649,6 +661,33 @@ test('a prior release that already refuses the install leaves the phase NOT_RUN,
     assert.strictEqual(report.stages[stage].status, 'NOT_RUN');
     assert.strictEqual(report.stages[stage].reason, 'RETIRED_ROUTE');
     assert.strictEqual(report.stages[stage].rollback, null);
+  }
+});
+
+test('a prior release that already refuses the AGY install leaves that phase NOT_RUN, not failed', () => {
+  const { rehearseReleaseUpgrade } = require(REHEARSAL_LIB);
+  const { repo, stubs } = seedFixtureRepo({ versions: ['1.0.0'], headVersion: '1.1.0', priorAgyRefuses: true });
+  const report = rehearseReleaseUpgrade({
+    repoRoot: repo, offline: true, env: { ...process.env, PATH: minimalPathWithoutHosts(stubs) },
+  });
+  assert.strictEqual(report.verdict, 'PASS', JSON.stringify(report.diagnostics));
+  assert.strictEqual(report.stages.agyPlugin.status, 'NOT_RUN');
+  assert.strictEqual(report.stages.agyPlugin.reason, 'RETIRED_ROUTE');
+  assert.strictEqual(report.stages.agyPlugin.rollback, null);
+});
+
+test('a head AGY installer that accepts the install fails the AGY phase', () => {
+  const { rehearseReleaseUpgrade } = require(REHEARSAL_LIB);
+  for (const priorAgyRefuses of [false, true]) {
+    const { repo, stubs } = seedFixtureRepo({ versions: ['1.0.0'], headVersion: '1.1.0', priorAgyRefuses });
+    fs.appendFileSync(path.join(repo, 'scripts', 'lib', 'retired-install-routes.js'),
+      '\nmodule.exports.retiredAgyInstaller = () => null;\n');
+    const report = rehearseReleaseUpgrade({
+      repoRoot: repo, offline: true, env: { ...process.env, PATH: minimalPathWithoutHosts(stubs) },
+    });
+    assert.strictEqual(report.stages.agyPlugin.status, 'FAIL', `prior refuses: ${priorAgyRefuses}`);
+    assert.match(report.stages.agyPlugin.error, /did not refuse install with RETIRED_ROUTE and no write/);
+    assert.strictEqual(report.verdict, 'FAIL');
   }
 });
 

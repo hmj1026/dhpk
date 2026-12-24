@@ -114,9 +114,10 @@ skill，每個已移除的 command 對應哪個 skill 見 BREAKING changelog 條
 `dist/`。執行 `/plugin marketplace update dhpk`，再 `/reload-plugins` 或以
 `/plugin install dhpk@dhpk` 重新安裝。
 
-Cursor、AGY 與 `dhpk-agent` package 不再提交。請從 GitHub Release 下載
-`dhpk-agent`、`dhpk-cursor`、`dhpk-agy` 壓縮檔，或執行
-`bin/dhpk distribution build <agent-plugin|cursor-plugin|agy-plugin>` 建置。
+`dhpk-agent`、`dhpk-cursor` 與 `dhpk-agy` 的本機安裝已退役（ADR-0045）。請改用
+[Cursor](./docs/platform-installation.zh-TW.md#native-cursor) 或
+[AGY](./docs/platform-installation.zh-TW.md#native-agy) 的 native 途徑。這些套件不提交進 repo；
+退役期間每個 GitHub Release 仍會附上其壓縮檔。
 
 Claude 的詳細安裝路徑、更新、migration 與 receipt 管理請見[平台安裝指南](./docs/platform-installation.zh-TW.md)。
 

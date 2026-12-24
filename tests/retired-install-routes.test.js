@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 
-// ADR-0045: the project sync of codex-sync and cursor is retired. One table
-// decides it, and every write, plan and reset ends with RETIRED_ROUTE.
+// ADR-0045: the project sync of codex-sync and cursor, the custom AGY installer
+// and the agent-plugin surface are retired. One table decides it, and every
+// write, plan and reset ends with RETIRED_ROUTE.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -12,25 +13,23 @@ const { makeTempDir } = require('./_lib/temp-dir');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const { setup, runCli, parseJson,writeFile, SOURCE_VERSION } = require('./_lib/dhpk-install-update-fixtures');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
-const { ungatedEnv } = require('./_lib/ungated-preload');
-const { markHolderDead } = require('./_lib/adapter-journal-sweep');
-const { SimulatedCrash } = require('../scripts/lib/projection-journal');
-const { applyProjectSync } = require('../scripts/lib/install-adapters/project-sync');
-const { parseRequest } = require('../scripts/lib/dhpk-install-lifecycle');
+const { HOST_DIRS, installed, assertNoRetiredCommand } = require('./_lib/retired-sync-installs');
 const { readEvidence } = require('../scripts/maintainer/native-route/evidence');
-const { ROUTES, KEPT_ACTIONS, retiredRoute } = require('../scripts/lib/retired-install-routes');
+const { ROUTES, KEPT_ACTIONS, RETIRED_PACKAGES, retiredRoute } = require('../scripts/lib/retired-install-routes');
 
 const ROOT = path.join(__dirname, '..');
 const SURFACES = ['codex-sync', 'cursor'];
+const PACKAGE_SURFACES = ['agy-plugin', 'agent-plugin'];
+const TABLE_ROWS = () => [...Object.values(ROUTES), ...Object.values(RETIRED_PACKAGES)];
 const OPERATIONS = require('../manifests/distribution-inventory.json').installation_contract.operations;
 const GUIDE = fs.readFileSync(path.join(ROOT, 'docs', 'platform-installation.md'), 'utf8');
 const EVIDENCE = path.join('manifests', 'native-route-evidence.json');
 
 function evidenceProblems(root) {
   const { hosts } = readEvidence(root);
-  return Object.values(ROUTES)
-    .filter(({ host }) => hosts[host]?.result !== 'PASS')
-    .map(({ host }) => `${host}: no PASS record of the native route`);
+  return [...new Set(TABLE_ROWS().map(({ host }) => host))]
+    .filter((host) => hosts[host]?.result !== 'PASS')
+    .map((host) => `${host}: no PASS record of the native route`);
 }
 
 function evidenceCopy(change) {
@@ -50,10 +49,29 @@ function guideLines(host) {
   return GUIDE.slice(start, end).split('\n').map((line) => line.replace(/\s+#.*$/, '').trim());
 }
 
-test('the table holds the two project sync surfaces and three kept actions', () => {
-  assert.deepStrictEqual(Object.keys(ROUTES), SURFACES);
+test('the table holds the retired surfaces, their kept actions and the Cursor packages', () => {
+  assert.deepStrictEqual(Object.keys(ROUTES), [...SURFACES, ...PACKAGE_SURFACES]);
   assert.deepStrictEqual([...KEPT_ACTIONS], ['uninstall', 'status', 'recover']);
-  assert.ok(Object.isFrozen(ROUTES) && Object.isFrozen(KEPT_ACTIONS));
+  assert.deepStrictEqual(Object.values(ROUTES).map((route) => [...route.keptActions]),
+    [[...KEPT_ACTIONS], [...KEPT_ACTIONS], ['uninstall', 'rollback', 'status'], ['status']]);
+  assert.deepStrictEqual(Object.values(ROUTES).map((route) => route.host), ['codex', 'cursor', 'agy', 'cursor']);
+  assert.deepStrictEqual(Object.entries(RETIRED_PACKAGES).map(([name, row]) => [name, row.host]),
+    [['dhpk-agent', 'cursor'], ['dhpk-cursor', 'cursor']]);
+  assert.ok([ROUTES, KEPT_ACTIONS, RETIRED_PACKAGES].every(Object.isFrozen));
+});
+
+test('the AGY and Agent Plugin rows refuse every action but their kept ones', () => {
+  for (const surface of PACKAGE_SURFACES) {
+    for (const action of ['plan', 'verify', 'install', 'update', 'migrate']) {
+      const refusal = retiredRoute(surface, action);
+      assert.strictEqual(refusal.reasonCode, 'RETIRED_ROUTE', `${surface} ${action}`);
+      assert.doesNotMatch(refusal.message, /project sync/);
+    }
+    for (const action of ROUTES[surface].keptActions) assert.strictEqual(retiredRoute(surface, action), null, action);
+  }
+  assert.deepStrictEqual(retiredRoute('agy-plugin', 'install').steps.map((step) => step.command),
+    [`agy plugin install ${path.join(ROOT, 'dist', 'plugin')}`]);
+  assert.deepStrictEqual(retiredRoute('agent-plugin', 'install').steps, retiredRoute('cursor', 'install').steps);
 });
 
 test('every action but a kept one is refused with the native steps of the Host', () => {
@@ -82,21 +100,21 @@ test('the Codex and Cursor steps are the native ones', () => {
 });
 
 test('a surface outside the table is not retired', () => {
-  for (const surface of ['claude', 'codex-native', 'agent-plugin', 'agy-plugin', 'toString', null]) {
+  for (const surface of ['claude', 'codex-native', 'dhpk-agent', 'toString', null]) {
     assert.strictEqual(retiredRoute(surface, 'install'), null, String(surface));
   }
 });
 
 test('every Host of the table has a PASS record, and the check names a Host without one', () => {
   assert.deepStrictEqual(evidenceProblems(ROOT), []);
-  for (const { host } of Object.values(ROUTES)) {
+  for (const { host } of TABLE_ROWS()) {
     const failed = evidenceCopy((evidence) => { evidence.hosts[host].result = 'FAIL'; });
     const absent = evidenceCopy((evidence) => { delete evidence.hosts[host]; });
     for (const root of [failed, absent]) {
       assert.deepStrictEqual(evidenceProblems(root), [`${host}: no PASS record of the native route`]);
     }
   }
-  assert.strictEqual(evidenceProblems(makeTempDir('dhpk-no-evidence-')).length, SURFACES.length);
+  assert.strictEqual(evidenceProblems(makeTempDir('dhpk-no-evidence-')).length, 3);
 });
 
 test('every native command of the table is a line of the native section of the guide', () => {
@@ -112,7 +130,6 @@ test('every native command of the table is a line of the native section of the g
 });
 
 const HOOKS = { 'codex-sync': 'install-codex-skills.sh', cursor: 'install-cursor-harness.sh' };
-const HOST_DIRS = { 'codex-sync': '.codex', cursor: '.cursor' };
 const RETIRED_COMMANDS = [
   ['plan'], ['verify'], ['install'], ['update'], ['install', '--dry-run'], ['update', '--migrate'],
   ['update', '--reset'], ['update', '--reset', '--yes'], ['install', '--source', '/nonexistent'],
@@ -171,6 +188,20 @@ test('the Cursor refusal replaces a native package that is already there', () =>
   const replace = /^rm -rf ~\/\.cursor\/plugins\/local\/dhpk && cp -R /;
   assert.match(commands().join('\n'), replace);
   assert.match(runShell(env, 'cursor', []).stderr, /rm -rf ~\/\.cursor\/plugins\/local\/dhpk && cp -R /);
+
+  // The package rows print the same form: `cp -R` onto the directory would nest.
+  fs.mkdirSync(path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk-agent'));
+  const printed = (args) => parseJson(runCli([...args, '--project-root', env.project, '--json'], env), args.join(' '));
+  const reports = [
+    printed(['agent-plugin', 'install', '--scope', 'user']),
+    printed(['agent-plugin', 'status', '--offline']).surfaces['agent-plugin'],
+    printed(['cursor', 'status', '--offline']).surfaces.cursor,
+  ];
+  for (const report of reports) {
+    const native = report.remediation.map((entry) => entry.command).filter((command) => /cp -R/.test(command || ''));
+    assert.strictEqual(native.length, 1, JSON.stringify(report.remediation));
+    assert.match(native[0], replace);
+  }
 });
 
 test('a usage error still ends with exit status 64', () => {
@@ -255,123 +286,6 @@ test('the Codex adapter of the setup skill passes the refusal on as RETIRED_ROUT
   assert.match(usage.stderr, /--uninstall\|--recover/);
   assert.doesNotMatch(usage.stderr, /--copy|--update|--migrate|--plan|--skill|--adopt/);
 });
-
-// One install per surface, copied into each state: an install is the slow part.
-const templates = new Map();
-function installed(env, surface) {
-  if (!templates.has(surface)) {
-    const template = setup('retired-template');
-    const result = spawnSync(process.execPath, [
-      path.join(ROOT, 'scripts', 'dhpk-install.js'), surface, 'install', '--mode', 'copy', '--yes', '--project-root', template.project,
-    ], {
-      encoding: 'utf8',
-      timeout: 60000,
-      env: ungatedEnv({
-        ...process.env, HOME: template.home, CODEX_HOME: template.codexHome, PATH: NODE_BASH_ONLY_PATH,
-        XDG_STATE_HOME: template.xdgState, DHPK_NO_INSTALL_HISTORY: '1',
-      }),
-    });
-    assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
-    templates.set(surface, template.project);
-  }
-  fs.cpSync(templates.get(surface), env.project, { recursive: true, verbatimSymlinks: true });
-}
-
-const receiptFile = (env, surface) => path.join(env.project, HOST_DIRS[surface], '.dhpk-installed.json');
-
-const STATES = {
-  current: installed,
-  noAlgorithm(env, surface) {
-    installed(env, surface);
-    const receipt = JSON.parse(fs.readFileSync(receiptFile(env, surface), 'utf8'));
-    delete receipt.fingerprint_algorithm;
-    fs.writeFileSync(receiptFile(env, surface), JSON.stringify(receipt));
-  },
-  interrupted(env, surface) {
-    assert.throws(() => applyProjectSync({
-      host: ROUTES[surface].host,pluginRoot: ROOT, projectRoot: env.project, mode: 'copy', modeExplicit: true,
-      baseEnv: { ...process.env, HOME: env.home, CODEX_HOME: env.codexHome, PATH: '', DHPK_NO_INSTALL_HISTORY: '1' },
-    }, { afterStep: (step) => { if (step === 30) throw new SimulatedCrash(step); }, rethrow: () => true }), SimulatedCrash);
-    markHolderDead(env.project);
-  },
-  unreadable(env, surface) {
-    installed(env, surface);
-    fs.writeFileSync(receiptFile(env, surface), '{');
-  },
-  arrayReceipt(env, surface) {
-    installed(env, surface);
-    fs.writeFileSync(receiptFile(env, surface), '[]');
-  },
-  unreadableLedger(env, surface) {
-    installed(env, surface);
-    fs.writeFileSync(path.join(env.project, '.agents', '.dhpk-installed.json'), '{');
-  },
-  hostLink(env, surface) {
-    fs.mkdirSync(path.join(env.root, 'elsewhere'));
-    fs.symlinkSync(path.join(env.root, 'elsewhere'), path.join(env.project, HOST_DIRS[surface]));
-  },
-  absent() {},
-};
-
-const WRITE_HINTS = /install-(codex-skills|cursor-harness)(\.sh)? --|Then install again|--transition|install or update|through 0\.69/;
-
-// Every printed dhpk-install command must parse and must not be refused.
-function assertNoRetiredCommand(output, label) {
-  assert.doesNotMatch(output, WRITE_HINTS, label);
-  for (const [command] of output.matchAll(/dhpk-install (?:[a-z-]+ [a-z]+|--recover)[^\n`"\\)]*/g)) {
-    const argv = command.replace(/[.,;:]\s.*$/, '').trim().split(' ').slice(1);
-    let request;
-    assert.doesNotThrow(() => { request = parseRequest(argv); }, `${label}: ${command}`);
-    assert.strictEqual(retiredRoute(request.surface, request.action), null, `${label}: ${command}`);
-    assert.ok(!(request.reset && ROUTES[request.surface]), `${label}: ${command}`);
-  }
-}
-
-// The kept actions run through the CLI in a child process. This process loaded
-// the ungated preload for its builders, so nothing in it may answer for an entry.
-function keptRun(env, args, label) {
-  const result = runCli([...args, '--project-root', env.project, '--json'], env);
-  const report = parseJson(result, label);
-  const output = JSON.stringify(report, null, 2);
-  assert.doesNotMatch(output, /"code": "(SURFACE_STALE|COLLISION|UNKNOWN_RECEIPT_PROFILE|UNMET_SKILL_DEPENDENCY)"/, label);
-  assertNoRetiredCommand(`${output}\n${result.stderr}`, `${label} ${args.join(' ')}`);
-  return { report, output, status: result.status };
-}
-
-for (const surface of SURFACES) {
-  for (const [state, prepare] of Object.entries(STATES)) {
-    test(`${surface} ${state}: status, uninstall and recover stay usable`, () => {
-      const env = setup('retired-state');
-      prepare(env, surface);
-      const before = snapshotTree(env.project);
-      const status = keptRun(env, [surface, 'status', '--offline'], state);
-      assert.strictEqual(snapshotTree(env.project), before, 'status writes nothing');
-      const report = status.report.surfaces[surface];
-      const codes = report.diagnostics.map((item) => item.code);
-      // Uninstall accepts an unreadable Host receipt, so status says the same.
-      if (['current', 'noAlgorithm', 'unreadable'].includes(state)) {
-        assert.strictEqual(status.status, 0, status.output);
-        assert.strictEqual(report.state, 'STALE', status.output);
-        assert.deepStrictEqual(report.diagnostics.filter((item) => item.severity === 'drift').map((item) => item.code),
-          ['RETIRED_ROUTE']);
-        assert.strictEqual(report.remediation[0].command, `dhpk-install ${surface} uninstall --project-root ${env.project}`);
-      }
-      if (state === 'absent') assert.strictEqual(report.state, 'ABSENT', status.output);
-      if (state === 'unreadableLedger') assert.ok(codes.includes('INVALID_RECEIPT'), codes.join());
-      if (['interrupted', 'arrayReceipt', 'unreadableLedger', 'hostLink'].includes(state)) {
-        assert.strictEqual(report.state, 'BLOCKED', status.output);
-        assert.ok(!codes.includes('RETIRED_ROUTE'), codes.join());
-      }
-      const uninstalled = keptRun(env, [surface, 'uninstall'], state);
-      if (state === 'current' || state === 'noAlgorithm' || state === 'absent') {
-        assert.strictEqual(uninstalled.status, 0, uninstalled.output);
-      }
-      keptRun(env, ['--recover'], state);
-      const after = keptRun(env, [surface, 'status', '--offline'], state);
-      if (state === 'noAlgorithm') assert.match(after.output, /clear [^\n]+ by hand before you use the native route/);
-    });
-  }
-}
 
 test('update --all updates the other surface and leaves each old project sync in place', () => {
   const env = setup('retired-update-all');
