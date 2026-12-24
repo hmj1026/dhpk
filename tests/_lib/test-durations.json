@@ -304,7 +304,6 @@
   "post-edit-advisory.test.js": 0.6,
   "post-obs.test.js": 0.3,
   "postcompact-restore.test.js": 0.5,
-  "posttool-agent-writer-advisory.test.js": 1.8,
   "pre-agent-warmstart.test.js": 0.8,
   "pre-bash-guard-core.test.js": 30.5,
   "pre-bash-guard-dispatch.test.js": 2.6,
