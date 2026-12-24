@@ -2949,7 +2949,7 @@ function directoryAliasBindingScope(bindingPath) {
 
 function directoryAliasReceipt(roots) {
   if (readTransactionJournal(roots)) {
-    throw fail('PENDING_PROJECTION_JOURNAL', 'project projection has a pending journal; run `dhpk-install --recover` before Claude duplicate remediation');
+    throw fail('PENDING_PROJECTION_JOURNAL', 'project projection has a pending journal; run `node scripts/ci/install-native-shared-skills.js recover --project-root <dir>` from a dhpk checkout before Claude duplicate remediation');
   }
   if (!lstatOrNull(roots.receiptPath)) throw fail('MISSING_RECEIPT', 'project projection receipt is missing');
   let receiptBytes;
@@ -3123,7 +3123,7 @@ function planClaudePluginBindings({ projectRoot, stableIds = [] } = {}) {
   }
   const requested = new Set(stableIds);
   if (readTransactionJournal(roots)) {
-    throw fail('PENDING_PROJECTION_JOURNAL', 'project projection has a pending journal; run `dhpk-install --recover` before Claude duplicate remediation');
+    throw fail('PENDING_PROJECTION_JOURNAL', 'project projection has a pending journal; run `node scripts/ci/install-native-shared-skills.js recover --project-root <dir>` from a dhpk checkout before Claude duplicate remediation');
   }
   const receiptBytes = readPhysicalFile(roots.receiptPath, 'project projection receipt');
   let receipt;
