@@ -1016,16 +1016,6 @@ const invokeReportForSource = (action, source, target) => {
 };
 const scratchPackage = (root, name, version, body) => build(root, `${name}-canonical`, `${name}-package`, { body, version }).output;
 
-function statusPackage(root) {
-  const onDemand = path.join(ROOT, 'dist', 'on-demand', 'dhpk-agy');
-  const provenancePath = path.join(onDemand, 'provenance.json');
-  if (fs.existsSync(provenancePath)) {
-    const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'));
-    if (provenance.sourceVersion === SOURCE_VERSION) return onDemand;
-  }
-  return scratchPackage(root, 'status-source', SOURCE_VERSION, '# Status\n');
-}
-
 function agyPluginStatus(home, project) {
   return spawnSync(process.execPath, [
     STATUS_CLI, 'agy-plugin', 'status', '--project-root', project, '--offline', '--strict', '--json',
@@ -1044,28 +1034,21 @@ function agyPluginStatus(home, project) {
   });
 }
 
-rt('dhpk-install agy-plugin status is CURRENT on the canonical path and DRIFT on the legacy path', (root) => {
-  const source = statusPackage(root);
+rt('dhpk-install agy-plugin status is retired on the canonical and the legacy path', (root) => {
+  const source = scratchPackage(root, 'status-source', SOURCE_VERSION, '# Status\n');
   const project = path.join(root, 'project');
   fs.mkdirSync(path.join(project, '.git'), { recursive: true });
 
-  const currentHome = path.join(root, 'home-current');
-  fs.mkdirSync(currentHome, { recursive: true });
-  install(source, path.join(currentHome, CANONICAL));
-  const current = agyPluginStatus(currentHome, project);
-  assert.strictEqual(current.status, 0, `${current.stdout}\n${current.stderr}`);
-  const currentReport = JSON.parse(current.stdout).surfaces['agy-plugin'];
-  assert.strictEqual(currentReport.state, 'CURRENT', JSON.stringify(currentReport.diagnostics));
-  assert.ok(!currentReport.diagnostics.some((entry) => entry.code === 'LEGACY_MIGRATED_LINK'));
-
-  const legacyHome = path.join(root, 'home-legacy');
-  fs.mkdirSync(legacyHome, { recursive: true });
-  install(source, path.join(legacyHome, LEGACY));
-  const legacy = agyPluginStatus(legacyHome, project);
-  assert.strictEqual(legacy.status, 1, `${legacy.stdout}\n${legacy.stderr}`);
-  const legacyReport = JSON.parse(legacy.stdout).surfaces['agy-plugin'];
-  assert.strictEqual(legacyReport.state, 'DRIFT', JSON.stringify(legacyReport.diagnostics));
-  assert.ok(legacyReport.diagnostics.some((entry) => entry.code === 'LEGACY_MIGRATED_LINK'), JSON.stringify(legacyReport.diagnostics));
+  for (const relative of [CANONICAL, LEGACY]) {
+    const home = path.join(root, `home-${path.basename(path.dirname(path.dirname(relative)))}`);
+    fs.mkdirSync(home, { recursive: true });
+    install(source, path.join(home, relative));
+    const result = agyPluginStatus(home, project);
+    assert.strictEqual(result.status, 1, `${result.stdout}\n${result.stderr}`);
+    const report = JSON.parse(result.stdout).surfaces['agy-plugin'];
+    assert.strictEqual(report.state, 'STALE', JSON.stringify(report.diagnostics));
+    assert.deepStrictEqual(report.diagnostics.map((entry) => entry.code), ['RETIRED_ROUTE']);
+  }
 });
 const expectStatus = (result, status) => assert.strictEqual(result.status, status, `${result.stdout}\n${result.stderr}`);
 const cli = (name, fn) => rt(name, (temp) => fn(temp, path.join(temp, 'target')));

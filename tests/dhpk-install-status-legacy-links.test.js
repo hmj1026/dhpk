@@ -123,7 +123,7 @@ for (const [label, segments, legacy] of [
   });
 }
 
-test('agent-plugin status is CURRENT for the documented ~/.cursor/plugins/local link into a marketplace checkout', () => {
+test('agent-plugin status reads the documented ~/.cursor/plugins/local link into a marketplace checkout as retired', () => {
   const env = setup('agent-plugin-link');
   const onDemand = path.join(env.home, '.claude', 'plugins', 'marketplaces', 'dhpk', 'dist', 'on-demand', 'dhpk-agent');
   fs.mkdirSync(onDemand, { recursive: true });
@@ -133,8 +133,8 @@ test('agent-plugin status is CURRENT for the documented ~/.cursor/plugins/local 
   fs.symlinkSync(onDemand, path.join(localDir, 'dhpk-agent'));
 
   const { report } = statusReport('agent-plugin', env);
-  assert.deepStrictEqual(report.diagnostics, []);
-  assert.strictEqual(report.state, 'CURRENT');
+  assert.deepStrictEqual(report.diagnostics.map((d) => d.code), ['RETIRED_ROUTE']);
+  assert.strictEqual(report.state, 'DRIFT');
 });
 
 test('cursor status agrees with the installer plan for a source checkout under a plugins/ directory', () => {

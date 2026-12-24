@@ -114,20 +114,15 @@ function installCursor(env) {
   assert.strictEqual(res.status, 0, `cursor install: ${res.stdout}\n${res.stderr}`);
 }
 
-test('legacy receipt-owned AGY status remediation names migrate after plan', () => {
+test('legacy receipt-owned AGY status remediation names the uninstall, not a migration', () => {
   const env = setup('agy-legacy');
-  installLegacyAgy(env);
+  const { target } = installLegacyAgy(env);
   const report = statusReport('agy-plugin', env);
-  assert.strictEqual(report.state, 'DRIFT', JSON.stringify(report.diagnostics));
-  const legacy = report.diagnostics.find((entry) => entry.code === 'LEGACY_MIGRATED_LINK');
-  assert.ok(legacy, JSON.stringify(report.diagnostics));
+  assert.strictEqual(report.state, 'STALE', JSON.stringify(report.diagnostics));
+  assert.ok(report.diagnostics.some((entry) => entry.code === 'RETIRED_ROUTE'), JSON.stringify(report.diagnostics));
   const commands = remediationCommands(report);
-  assert.ok(commands.includes(MIGRATE_COMMAND), JSON.stringify(report.remediation));
-  const planIndex = commands.findIndex((command) => command.includes('install-agy-plugin.js plan'));
-  const migrateIndex = commands.findIndex((command) => command === MIGRATE_COMMAND);
-  assert.ok(planIndex >= 0, `expected a plan pointer before migrate: ${JSON.stringify(report.remediation)}`);
-  assert.ok(planIndex < migrateIndex, `plan must be named before migrate: ${JSON.stringify(commands)}`);
-  assert.match(remediationText(report), /plan/i);
+  assert.ok(commands[0].endsWith(`uninstall --target ${target}`), JSON.stringify(commands));
+  assert.ok(!commands.some((command) => /install-agy-plugin\.js'? (plan|migrate)/.test(command)), JSON.stringify(commands));
 });
 
 test('absent AGY install suggests no migrate command', () => {

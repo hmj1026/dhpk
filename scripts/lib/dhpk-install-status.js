@@ -34,7 +34,7 @@ const { agyPathMatchers, loadAgyPathContract, resolveAgyInstallPaths } = require
 const {
   resolveAgyInstallCandidates,
   observeAgyInstallCandidate,
-  inspectAgyInstallTargets,
+  readNativeAgyPackage,
 } = require('./agy-plugin-install');
 
 const STATUS_SCHEMA = 'dhpk.install-status.v1';
@@ -1269,16 +1269,18 @@ function inspectProjectHostSyncSurface({
     userInstalled = userCodexReceipt.present || userAgentsReceipt.present;
     userVersion = (userCodexReceipt.valid && userCodexReceipt.data && userCodexReceipt.data.plugin_version) || null;
   } else {
-    for (const { name, manifest } of CURSOR_LOCAL_PACKAGES) {
+    const retiredDirectories = [];
+    for (const { name, manifest, retired: retiredPackage } of CURSOR_LOCAL_PACKAGES) {
       const packageDir = path.join(home, '.cursor', 'plugins', 'local', name);
       const manifestPath = path.join(packageDir, ...manifest);
       const read = readBoundedJsonFollow(manifestPath);
+      if (retiredPackage) retiredDirectories.push(...presentDirectories([packageDir]));
       if (!read.present) continue;
       userInstalled = true;
       const declared = read.valid && read.data && read.data.version;
       const version = typeof declared === 'string' && declared ? declared : null;
       userVersion = userVersion || version;
-      if (!sourceVersion || version === sourceVersion) continue;
+      if (retiredPackage || !sourceVersion || version === sourceVersion) continue;
       diagnostics.push({
         surface,
         scope: 'user',
@@ -1288,6 +1290,10 @@ function inspectProjectHostSyncSurface({
         affectedPaths: [packageDir],
         packageName: name,
       });
+    }
+    if (retiredDirectories.length > 0) {
+      userInstalled = true;
+      diagnostics.push(retiredPackageDiagnostic(surface, retiredDirectories));
     }
   }
 
@@ -1347,11 +1353,12 @@ function inspectProjectHostSyncSurface({
   // or a user-level package) is not a stale project sync: `update` cannot
   // refresh either. Package drift needs no project install; cache drift alone does.
   const projectCurrent = Boolean(projectInstalled && project.receipt && project.receipt.valid && project.receipt.state === 'current');
-  const packageDrift = driftDiagnostics.some((d) => 'packageName' in d);
+  const isPackage = (d) => 'packageName' in d || 'retiredPackages' in d;
+  const packageDrift = driftDiagnostics.some(isPackage);
   const onlyHostOwnedDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
     && (projectCurrent || (!projectInstalled && packageDrift))
     && hasDrift
-    && driftDiagnostics.every((d) => d.scope === 'user' && (d.code === 'CACHE_DRIFT' || 'packageName' in d));
+    && driftDiagnostics.every((d) => d.scope === 'user' && (d.code === 'CACHE_DRIFT' || isPackage(d)));
   const state = hasBlocked
     ? 'BLOCKED'
     : (onlyHostOwnedDrift ? 'DRIFT' : (hasDrift ? 'STALE' : (anyInstalled ? 'CURRENT' : 'ABSENT')));
@@ -1660,7 +1667,10 @@ function inspectAgentPluginSurface({ home, root, sourceVersion, sourceCommitSha 
   );
   diagnostics.push(...collectLinkDiagnostics(effectivePaths, 'agent-plugin'));
 
-  const installed = localManifest.present || homeManifest.present;
+  const retiredDirectories = presentDirectories([
+    localAgentDir, path.join(home, '.cursor', 'plugins', 'local', 'dhpk-cursor'), homeAgentsPluginDir,
+  ]);
+  const installed = retiredDirectories.length > 0;
   const localVersion = localManifest.valid && localManifest.data && localManifest.data.version;
   const homeVersion = homeManifest.valid && homeManifest.data && homeManifest.data.version;
   const userVersion = localVersion || homeVersion || null;
@@ -1668,15 +1678,7 @@ function inspectAgentPluginSurface({ home, root, sourceVersion, sourceCommitSha 
     manifestPath: normalizePathSafe(localVersion ? localManifestPath : homeManifestPath),
     fallback: !localVersion,
   } : null;
-  if (installed && userVersion && sourceVersion && userVersion !== sourceVersion) {
-    diagnostics.push({
-      surface: 'agent-plugin',
-      scope: 'user',
-      code: 'VERSION_DRIFT',
-      severity: 'drift',
-      message: `agent-plugin user version ${userVersion} differs from source version ${sourceVersion}`,
-    });
-  }
+  if (installed) diagnostics.push(retiredPackageDiagnostic('agent-plugin', retiredDirectories));
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
   const hasDrift = diagnostics.some((d) => d.severity === 'drift');
   const state = hasBlocked ? 'BLOCKED' : (hasDrift ? 'DRIFT' : (installed ? 'CURRENT' : 'ABSENT'));
@@ -1702,7 +1704,7 @@ function inspectAgentPluginSurface({ home, root, sourceVersion, sourceCommitSha 
         installed,
         installedVersion: userVersion,
         versionSource,
-        resolvedPath: localManifest.present ? normalizePathSafe(localAgentDir) : (homeManifest.present ? normalizePathSafe(homeAgentsPluginDir) : null),
+        resolvedPath: installed ? normalizePathSafe(retiredDirectories[0]) : null,
       },
     },
     effectivePaths: effectivePaths.filter((item) => item && item.exists),
@@ -1724,7 +1726,7 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
     { role: 'canonical', root: candidates.canonical },
     ...candidates.legacy.map((legacyRoot, index) => ({ role: `legacy-${index + 1}`, root: legacyRoot })),
   ].map((candidate) => ({
-    ...observeAgyInstallCandidate(candidate),
+    ...observeAgyTarget(candidate),
     linkHealth: inspectLink(candidate.root, { label: `agy:${candidate.role}`, scope: 'user' }),
   }));
 
@@ -1734,84 +1736,15 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
   diagnostics.push(...collectLinkDiagnostics(effectivePaths, 'agy-plugin'));
 
   const existing = observations.filter((candidate) => candidate.installed);
-  const onDemandAgy = path.join(root, 'dist', 'on-demand', 'dhpk-agy');
-  const onDemandPackage = inspectOnDemandAgyPackage(onDemandAgy, sourceVersion);
-  let targetInspection = null;
-  if (fs.existsSync(path.join(onDemandAgy, 'provenance.json'))) {
-    try {
-      targetInspection = inspectAgyInstallTargets({ sourceRoot: onDemandAgy, homeDirectory: home, contract });
-    } catch (_) {
-      targetInspection = null;
-    }
-  }
-
-  let installedVersion = null;
-  let classification = 'ABSENT';
-  if (existing.length > 1) {
-    classification = 'AMBIGUOUS_TARGETS';
-    diagnostics.push({
-      surface: 'agy-plugin',
-      scope: 'user',
-      code: 'AMBIGUOUS_TARGETS',
-      severity: 'blocked',
-      message: `AGY has multiple competing targets: ${existing.map((c) => c.root).join(', ')}`,
-      affectedPaths: existing.map((c) => c.root),
-    });
-  } else if (existing.length === 1) {
-    const selected = existing[0];
-    classification = selected.classification;
-    const prov = readBoundedJsonFollow(path.join(selected.root, 'provenance.json'));
-    const manifest = readBoundedJsonFollow(path.join(selected.root, 'plugin.json'));
-    installedVersion = (prov.valid && prov.data && prov.data.sourceVersion)
-      || (manifest.valid && manifest.data && manifest.data.version)
-      || null;
-    if (AGY_BLOCKED_CLASSIFICATIONS.includes(classification)) {
-      diagnostics.push({
-        surface: 'agy-plugin',
-        scope: 'user',
-        code: classification,
-        severity: 'blocked',
-        message: selected.reason || `AGY target at ${selected.root} is blocked (${classification})`,
-        affectedPaths: [selected.root],
-      });
-    } else if (selected.role !== 'canonical') {
-      diagnostics.push({
-        surface: 'agy-plugin',
-        scope: 'user',
-        code: 'LEGACY_MIGRATED_LINK',
-        severity: 'drift',
-        message: `AGY installation is at legacy path ${selected.root} instead of ${paths.canonical}`,
-        affectedPaths: [selected.root],
-      });
-    } else if (targetInspection && targetInspection.state === 'STALE') {
-      diagnostics.push({
-        surface: 'agy-plugin',
-        scope: 'user',
-        code: 'SURFACE_STALE',
-        severity: 'drift',
-        message: `AGY installation at ${selected.root} is stale compared to ${onDemandAgy} (installed ${installedVersion || 'unknown'}, on-demand ${onDemandPackage.version || 'unknown'}, source ${sourceVersion || 'unknown'})`,
-        affectedPaths: [selected.root],
-      });
-    } else if (installedVersion && sourceVersion && installedVersion !== sourceVersion) {
-      diagnostics.push({
-        surface: 'agy-plugin',
-        scope: 'user',
-        code: 'VERSION_DRIFT',
-        severity: 'drift',
-        message: `AGY installed version ${installedVersion} differs from source version ${sourceVersion} (on-demand ${onDemandPackage.version || 'unknown'})`,
-        affectedPaths: [selected.root],
-      });
-    }
-  }
-
-  const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
-  const hasDrift = diagnostics.some((d) => d.severity === 'drift');
+  const found = agyTargetDiagnostic(existing, sourceVersion);
+  if (found) diagnostics.push(found);
   const installed = existing.length > 0;
-  const state = hasBlocked ? 'BLOCKED' : (hasDrift ? 'DRIFT' : (installed ? 'CURRENT' : 'ABSENT'));
+  const installedVersion = existing.length === 1 ? agyInstalledVersion(existing[0]) : null;
+  const classification = existing.length > 1 ? 'AMBIGUOUS_TARGETS' : (existing[0]?.classification || 'ABSENT');
 
   return {
     surface: 'agy-plugin',
-    state,
+    state: surfaceState(diagnostics, installed),
     classification,
     installed,
     enabled: installed ? true : null,
@@ -1824,7 +1757,6 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
         resolvedPath: existing[0] ? normalizePathSafe(existing[0].root) : null,
         canonicalPath: paths.canonical,
         legacyPaths: paths.legacy,
-        onDemandPackage,
       },
     },
     candidates: observations,
@@ -1837,30 +1769,89 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
   };
 }
 
-function inspectOnDemandAgyPackage(packagePath, sourceVersion) {
-  let packageStat;
-  try {
-    packageStat = fs.statSync(packagePath);
-  } catch (error) {
-    const state = error && ['ENOENT', 'ENOTDIR'].includes(error.code) ? 'ABSENT' : 'UNAVAILABLE';
-    return { path: normalizePathSafe(packagePath), state, version: null };
-  }
-  if (!packageStat.isDirectory()) return { path: normalizePathSafe(packagePath), state: 'UNAVAILABLE', version: null };
+// The native package is a candidate of its own, not a broken custom install.
+function observeAgyTarget(candidate) {
+  const observation = observeAgyInstallCandidate(candidate);
+  const native = observation.installed && readNativeAgyPackage(observation.root);
+  if (!native) return observation;
+  const { role, root, exists, installed } = observation;
+  return { role, root, exists, installed, classification: 'NATIVE_PACKAGE', native };
+}
 
-  const manifest = readBoundedJsonFollow(path.join(packagePath, 'plugin.json'));
-  const version = manifest.valid
-    && manifest.data
-    && typeof manifest.data.version === 'string'
-    && manifest.data.version.length > 0
-    ? manifest.data.version
-    : null;
-  if (!version) return { path: normalizePathSafe(packagePath), state: 'UNAVAILABLE', version: null };
+function agyDiagnostic(affectedPaths, finding) {
+  return { surface: 'agy-plugin', scope: 'user', ...finding, affectedPaths };
+}
+
+// The finding for the installed targets, or null when nothing needs one.
+function agyTargetDiagnostic(existing, sourceVersion) {
+  if (existing.length === 0) return null;
+  const roots = existing.map((candidate) => candidate.root);
+  if (existing.length > 1) {
+    return agyDiagnostic(roots, {
+      code: 'AMBIGUOUS_TARGETS',
+      severity: 'blocked',
+      message: `AGY has multiple competing targets: ${roots.join(', ')}`,
+    });
+  }
+  const [{ classification, native, reason, root }] = existing;
+  if (native) {
+    if (!sourceVersion || native.version === sourceVersion) return null;
+    return agyDiagnostic(roots, {
+      code: 'VERSION_DRIFT',
+      severity: 'drift',
+      message: `AGY native package version ${native.version || 'unknown'} differs from source version ${sourceVersion}`,
+    });
+  }
+  if (AGY_BLOCKED_CLASSIFICATIONS.includes(classification)) {
+    const message = reason || `AGY target at ${root} is blocked (${classification})`;
+    return agyDiagnostic(roots, { code: classification, severity: 'blocked', message });
+  }
+  return agyDiagnostic(roots, {
+    code: 'RETIRED_ROUTE',
+    severity: 'drift',
+    message: retiredRoute('agy-plugin', 'update').message,
+  });
+}
+
+function agyInstalledVersion(selected) {
+  if (!selected) return null;
+  if (selected.native) return selected.native.version;
+  const prov = readBoundedJsonFollow(path.join(selected.root, 'provenance.json'));
+  const manifest = readBoundedJsonFollow(path.join(selected.root, 'plugin.json'));
+  return (prov.valid && prov.data && prov.data.sourceVersion)
+    || (manifest.valid && manifest.data && manifest.data.version)
+    || null;
+}
+
+function surfaceState(diagnostics, installed) {
+  if (diagnostics.some((d) => d.severity === 'blocked')) return 'BLOCKED';
+  if (diagnostics.some((d) => d.code === 'RETIRED_ROUTE' && d.surface === 'agy-plugin')) return 'STALE';
+  if (diagnostics.some((d) => d.severity === 'drift')) return 'DRIFT';
+  return installed ? 'CURRENT' : 'ABSENT';
+}
+
+// The retired Cursor package directories that are present, links included.
+function presentDirectories(directories) {
+  return directories.filter((directory) => {
+    try {
+      fs.lstatSync(directory);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  });
+}
+
+function retiredPackageDiagnostic(surface, directories) {
   return {
-    path: normalizePathSafe(packagePath),
-    state: typeof sourceVersion === 'string' && sourceVersion
-      ? (version === sourceVersion ? 'CURRENT' : 'STALE')
-      : 'UNAVAILABLE',
-    version,
+    surface,
+    scope: 'user',
+    code: 'RETIRED_ROUTE',
+    severity: 'drift',
+    message: `Retired Cursor packages are installed (ADR-0045): ${directories.join(', ')}. `
+      + 'Cursor takes dhpk through its native route.',
+    affectedPaths: directories,
+    retiredPackages: true,
   };
 }
 

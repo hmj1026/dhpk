@@ -672,7 +672,7 @@ test('agent-plugin status records the selected version manifest in JSON and text
   const single = ['agent-plugin', 'status', ...flags];
   writeJson(fallback, { version: '0.82.0' });
   for (const scenario of [
-    { local: JSON.stringify({ version: SOURCE_VERSION }), version: SOURCE_VERSION, path: preferred, fallback: false, state: 'CURRENT', exit: 0 },
+    { local: JSON.stringify({ version: SOURCE_VERSION }), version: SOURCE_VERSION, path: preferred, fallback: false, state: 'DRIFT', exit: 1 },
     { local: '{}', version: '0.82.0', path: fallback, fallback: true, state: 'DRIFT', exit: 1 },
     { local: '{', version: '0.82.0', path: fallback, fallback: true, state: 'DRIFT', exit: 1 },
   ]) {
@@ -695,7 +695,7 @@ test('agent-plugin status records the selected version manifest in JSON and text
   writeJson(fallback, {});
   const result = runInstallCli([...single, '--json'], options);
   const { user } = parseJson(result, 'no version source').surfaces['agent-plugin'].scopes;
-  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.status, 1, result.stderr);
   assert.equal(user.installedVersion, null);
   assert.equal(user.versionSource, null);
 });

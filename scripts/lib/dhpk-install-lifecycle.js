@@ -121,7 +121,7 @@ function helpFor({ surface = null, action = null, recover = false, all = false }
   if (!action) {
     return `usage: dhpk install ${surface} <action> [options]\n`
       + `actions: ${actions.join(' | ')}\n`
-      + (['claude', 'codex-native', 'agy-plugin'].includes(surface)
+      + (['claude', 'codex-native'].includes(surface)
         ? `reset: dhpk install ${surface} update --reset [--purge] [--dry-run] [--yes]\n` : '')
       + `${INSTALL_OPTIONS_HELP}\n`;
   }

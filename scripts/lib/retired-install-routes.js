@@ -131,7 +131,8 @@ function nativeUpdateRemediation(surface) {
 function packageRemediation(directories) {
   return [
     planBoundary.remediation('manual-inspection',
-      `Remove these retired Cursor packages by hand: ${directories.join(', ')}.`),
+      `Remove these retired Cursor packages by hand: ${directories.join(', ')}. `
+      + 'See docs/platform-installation.md#cursor-local-package-upgrade.'),
     ...nativeRemediation('cursor'),
   ];
 }

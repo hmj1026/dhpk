@@ -16,6 +16,7 @@ const {
 } = require('../scripts/lib/dhpk-install-status-remediation');
 const { pluginFixture, generate, writeSkill } = require('./_lib/claude-plugin-fixture');
 const { ALL_SURFACES } = require('../scripts/lib/dhpk-install-status');
+const { nativeRemediation, nativeUpdateRemediation } = require('../scripts/lib/retired-install-routes');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
@@ -53,16 +54,14 @@ function docAnchors(file) {
   return new Set([...ids, ...headings]);
 }
 
+// The native steps of the retired surfaces, as status prints them.
+const NATIVE_COMMANDS = ['agy-plugin', 'cursor'].flatMap((surface) => [
+  ...nativeRemediation(surface), nativeUpdateRemediation(surface),
+].map((entry) => entry.command));
+
 function assertSupportedCommand(command) {
   const tokens = command.split(' ');
-  if (tokens[0] === 'bin/dhpk' || tokens[0] === path.join(ROOT, 'bin/dhpk')) {
-    assert.strictEqual(tokens[1], 'distribution', command);
-    assert.strictEqual(tokens[2], 'build', command);
-    assert.strictEqual(tokens[3], tokens[0] === 'bin/dhpk' ? 'agent-plugin' : 'agy-plugin', command);
-    assert.strictEqual(tokens[4], '--json', command);
-    assert.ok(fs.existsSync(path.join(ROOT, 'bin', 'dhpk')), command);
-    return;
-  }
+  if (NATIVE_COMMANDS.includes(command)) return;
   if (tokens[0] === 'dhpk-install') {
     const [, surface, action] = tokens;
     assert.ok(ALL_SURFACES.includes(surface), command);
@@ -214,7 +213,7 @@ test('claude probe failure and invalid Asset Receipt carry remediation', () => {
   assertContract(report);
 });
 
-test('an AGY target that dhpk does not own carries remediation with a read-only plan command', () => {
+test('an AGY target that dhpk does not own carries remediation with the installer uninstall', () => {
   const env = setup('agy');
   const target = path.join(env.home, '.gemini', 'antigravity-cli', 'plugins', 'dhpk', 'agents');
   fs.mkdirSync(target, { recursive: true });
@@ -222,7 +221,7 @@ test('an AGY target that dhpk does not own carries remediation with a read-only 
   const report = status(env, ['status', '--all', '--offline']);
   const agy = report.surfaces['agy-plugin'];
   assert.strictEqual(agy.state, 'BLOCKED');
-  assert.ok(agy.remediation.some((e) => / plan /.test(e.command || '')), JSON.stringify(agy.remediation));
+  assert.ok(agy.remediation.some((e) => / uninstall --target /.test(e.command || '')), JSON.stringify(agy.remediation));
   assertContract(report);
 });
 
@@ -241,10 +240,8 @@ test('a stale Claude plugin version gets the host update entry and the surface s
 
 test('surfaces that are CURRENT or ABSENT keep an empty remediation', () => {
   const env = setup('current');
-  fs.mkdirSync(path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk-agent'), { recursive: true });
-  fs.writeFileSync(path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk-agent', 'plugin.json'), JSON.stringify({ name: 'dhpk-agent', version: SOURCE_VERSION }));
   const report = status(env, ['status', '--all', '--offline']);
-  assert.strictEqual(report.surfaces['agent-plugin'].state, 'CURRENT');
+  assert.strictEqual(report.surfaces['agent-plugin'].state, 'ABSENT');
   assert.deepStrictEqual(report.surfaces['agent-plugin'].remediation, []);
   assert.strictEqual(report.surfaces['codex-sync'].state, 'ABSENT');
   assert.deepStrictEqual(report.surfaces['codex-sync'].remediation, []);
@@ -253,8 +250,8 @@ test('surfaces that are CURRENT or ABSENT keep an empty remediation', () => {
 
 // #2395: each user-level Cursor package is compared with the source version.
 const CURSOR_PACKAGES = {
+  dhpk: ['.cursor-plugin', 'plugin.json'],
   'dhpk-cursor': ['.cursor-plugin', 'plugin.json'],
-  'dhpk-agent': ['plugin.json'],
 };
 
 function cursorPackageDir(env, name) {
@@ -275,22 +272,17 @@ function packageDrift(cursor) {
   return cursor.diagnostics.filter((d) => d.code === 'VERSION_DRIFT');
 }
 
-test('a stale dhpk-cursor package is VERSION_DRIFT with remediation and fails --strict', () => {
+test('a retired dhpk-cursor package is RETIRED_ROUTE with removal by hand and fails --strict', () => {
   const env = setup('cursor-package-stale');
   writeCursorPackage(env, 'dhpk-cursor', { version: '0.0.1' });
   const report = status(env, ['status', '--all', '--offline']);
   const cursor = report.surfaces.cursor;
   assert.strictEqual(cursor.state, 'DRIFT', JSON.stringify(cursor.diagnostics));
-  const [drift] = packageDrift(cursor);
-  assert.strictEqual(drift.scope, 'user');
-  assert.deepStrictEqual(drift.affectedPaths, [cursorPackageDir(env, 'dhpk-cursor')]);
-  for (const text of ['dhpk-cursor', '0.0.1', SOURCE_VERSION, cursorPackageDir(env, 'dhpk-cursor')]) {
-    assert.ok(drift.message.includes(text), drift.message);
-  }
+  assert.deepStrictEqual(cursor.diagnostics.map((d) => [d.code, d.scope]), [['RETIRED_ROUTE', 'user']]);
+  assert.deepStrictEqual(cursor.diagnostics[0].affectedPaths, [cursorPackageDir(env, 'dhpk-cursor')]);
   const summary = cursor.remediation.map((entry) => entry.summary).join('\n');
-  assert.match(summary, /dhpk does not replace the user-level package `dhpk-cursor`/);
-  assert.match(summary, /bin\/dhpk distribution build cursor-plugin/);
-  assert.doesNotMatch(summary, /\brm\b|delete|0\.0\.1/i);
+  assert.match(summary, /Remove these retired Cursor packages by hand/);
+  assert.doesNotMatch(summary, /\brm\b|delete|distribution build|0\.0\.1/i);
   assertContract(report);
   const strict = spawnSync(process.execPath, [CLI, 'status', '--all', '--offline', '--strict', '--project-root', env.project], {
     cwd: ROOT, encoding: 'utf8', timeout: 60000,
@@ -299,24 +291,10 @@ test('a stale dhpk-cursor package is VERSION_DRIFT with remediation and fails --
   assert.notStrictEqual(strict.status, 0, strict.stdout);
 });
 
-test('one current and one stale Cursor package give one diagnostic naming the stale one', () => {
-  for (const [stale, current] of [['dhpk-cursor', 'dhpk-agent'], ['dhpk-agent', 'dhpk-cursor']]) {
-    const env = setup(`cursor-package-${stale}`);
-    writeCursorPackage(env, stale, { version: '0.0.1' });
-    writeCursorPackage(env, current, { version: SOURCE_VERSION });
-    const cursor = cursorStatus(env);
-    const drift = packageDrift(cursor);
-    assert.ok(cursor.remediation.some(({ summary }) =>
-      summary.includes(stale) && summary.includes('docs/platform-installation.md#cursor-local-package-upgrade')
-    ), stale);
-    assert.deepStrictEqual(drift.map((d) => d.packageName), [stale]);
-  }
-});
-
-test('a Cursor package manifest without a version string is drift with an unknown version', () => {
+test('a native Cursor package manifest without a version string is drift with an unknown version', () => {
   for (const manifest of [{}, { version: '' }, { version: 7 }, { version: { text: 'x' } }]) {
     const env = setup('cursor-package-no-version');
-    writeCursorPackage(env, 'dhpk-agent', manifest);
+    writeCursorPackage(env, 'dhpk', manifest);
     const cursor = cursorStatus(env);
     const drift = packageDrift(cursor);
     assert.strictEqual(drift.length, 1, JSON.stringify(manifest));
@@ -496,10 +474,10 @@ const CURSOR_CACHE_DRIFT_ENTRY = {
   command: null,
   kind: 'manual-inspection',
 };
-const AGY_UPDATE_ENTRY = {
-  summary: 'Preview the built AGY package, then run its direct installer update route. See docs/platform-installation.md#agy-install-path-contract.',
-  command: `node ${ROOT}/scripts/ci/install-agy-plugin.js plan --source ${ROOT}/dist/on-demand/dhpk-agy --json`,
-  kind: 'update',
+const AGY_NATIVE_UPDATE_ENTRY = {
+  summary: 'Replace the native package.',
+  command: `agy plugin uninstall dhpk && agy plugin install ${ROOT}/dist/plugin`,
+  kind: 'native-route',
 };
 
 // Captured from completeSurfaceRemediation before the cache-owner table (#2087).
@@ -525,8 +503,8 @@ const PRECHANGE_DRIFT_REMEDIATION = Object.freeze({
     VERSION_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('cursor')],
   },
   'agy-plugin': {
-    CACHE_DRIFT: [AGY_UPDATE_ENTRY, statusVerify('agy-plugin')],
-    VERSION_DRIFT: [AGY_UPDATE_ENTRY, statusVerify('agy-plugin')],
+    CACHE_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('agy-plugin')],
+    VERSION_DRIFT: [AGY_NATIVE_UPDATE_ENTRY, statusVerify('agy-plugin')],
   },
 });
 
