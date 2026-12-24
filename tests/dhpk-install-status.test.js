@@ -1052,6 +1052,16 @@ test('a projection with no installed package is a notice that changes no state',
   }
 });
 
+test('a stale marketplace cache does not make Cursor an installed package beside a projection', () => {
+  const env = setupCleanEnv('projection-stale-cache');
+  cursorCacheFile(env.home, 'stalehash', { name: 'dhpk', version: '0.0.1' });
+  writeProjectionReceipt(env.project, ['cursor']);
+  const { exit, report } = projectionStatus(env);
+  assert.strictEqual(exit, 0, JSON.stringify(report.diagnostics));
+  assert.deepStrictEqual(projectionFindings(report, 'cursor').map((d) => [d.code, d.severity]), [['PROJECTION_PRESENT', 'notice']]);
+  assert.strictEqual(report.surfaces.cursor.state, 'ABSENT');
+});
+
 test('no receipt, or no binding for the Host, gives no projection diagnostic', () => {
   for (const hosts of [null, ['claude']]) {
     const env = setupCleanEnv('projection-none');
