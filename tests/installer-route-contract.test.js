@@ -75,13 +75,19 @@ test('agent-plugin version drift remediation names the linked checkout rebuild',
   assert.ok(report.remediation.some((entry) => /matrix/.test(entry.summary)));
 });
 
-test('AGY and Agent Plugin plans are refused with the native step', () => {
+// Cursor has no supported native route, so its step has no command (#2542).
+test('AGY and Agent Plugin plans are refused with the step of their Host', () => {
   for (const surface of ['agy-plugin', 'agent-plugin']) {
     const result = invoke([surface, 'plan', ...(surface === 'agent-plugin' ? ['--scope', 'user'] : []), '--json']);
     assert.strictEqual(result.status, 2, `${surface}: ${result.stderr}`);
     const report = JSON.parse(result.stdout);
     assert.deepStrictEqual(report.reasonCodes, ['RETIRED_ROUTE']);
-    assert.ok(report.remediation.some((entry) => /dist\/plugin/.test(entry.command || '')), result.stdout);
+    if (surface === 'agy-plugin') {
+      assert.ok(report.remediation.some((entry) => /dist\/plugin/.test(entry.command || '')), result.stdout);
+      continue;
+    }
+    assert.deepStrictEqual(report.remediation.map((entry) => entry.command), [null], result.stdout);
+    assert.match(report.remediation[0].summary, /^This release has no supported native route for Cursor: /);
   }
 });
 
