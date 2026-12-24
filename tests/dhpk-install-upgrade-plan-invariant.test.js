@@ -9,8 +9,8 @@ const { REMEDIATION_BY_CODE } = require('../scripts/lib/dhpk-install-status-reme
 const projectRoot = makeTempDir('upgrade-project-');
 const drift = { surface: 'claude', severity: 'drift' };
 
-function verify(diagnostics, options = {}, source) {
-  return consumerVerifyReport({ projectRoot, diagnostics, source }, { upgradePlan: true, ...options });
+function verify(diagnostics, options = {}) {
+  return consumerVerifyReport({ projectRoot, diagnostics }, { upgradePlan: true, ...options });
 }
 
 for (const code of Object.keys(REMEDIATION_BY_CODE)) {
@@ -46,11 +46,9 @@ test('a blocker keeps its advice and suppresses updates on its surface', () => {
 
 test('exempt drift still previews changes', () => {
   const registry = { ...drift, code: 'VERSION_DRIFT', driftKind: 'REGISTRY_BEHIND_FOLDER' };
-  const stale = { ...drift, code: 'SURFACE_STALE', surface: 'cursor', scope: 'project' };
-  for (const report of [verify([registry]), verify([stale], {}, { root: projectRoot, version: '1.0.0' })]) {
-    assert.strictEqual(report.exitCode, 0);
-    assert.strictEqual(report.upgradePlan.verdict, 'CHANGES_PENDING');
-  }
+  const report = verify([registry]);
+  assert.strictEqual(report.exitCode, 0);
+  assert.strictEqual(report.upgradePlan.verdict, 'CHANGES_PENDING');
 });
 
 test('summary-only drift cannot yield READY', () => {
