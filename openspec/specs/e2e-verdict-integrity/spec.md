@@ -35,7 +35,7 @@ Before the `e2e-runner` agent reports a RED/GREEN (or PASS/FAIL) verdict on a Pl
 
 ### Requirement: Playwright trap sheet loads unconditionally
 
-The `e2e-runner` agent SHALL load `agent-traps/e2e-runner/playwright.md` on every dispatch (unconditional — not gated behind stack detection, since Playwright is the agent's sole testing stack) and apply its documented traps before authoring assertions or diagnosing anomalous measurements. The trap sheet SHALL document at minimum: (1) `boundingBox()` returns `{x, y, width, height}` with no `.top` property — `boundingBox()?.top` is always `undefined` and any `?? 0` fallback silently masks this; (2) coordinates of an element inside an iframe already include the frame's offset — adding the frame offset again double-counts it; (3) Playwright's click-actionability auto-scroll can move the page before a click executes, so a "before click" `scrollY` measurement taken without accounting for this auto-scroll is polluted.
+The `e2e-runner` agent SHALL load `agent-traps/e2e-runner/playwright.md` on every dispatch (unconditional — not gated behind stack detection, since Playwright is the agent's sole testing stack) and apply its documented traps before authoring assertions or diagnosing anomalous measurements. The trap sheet SHALL document at minimum: (1) `boundingBox()` returns `{x, y, width, height}` with no `.top` property — `boundingBox()?.top` is always `undefined` and any `?? 0` fallback silently masks this; (2) coordinates of an element inside an iframe already include the frame's offset — adding the frame offset again double-counts it; (3) `click()` scrolls the element into view before it clicks, so a `scrollY` read before the click differs from one read after it, although the page's handler scrolls nothing.
 
 #### Scenario: Trap sheet loads regardless of project stack
 
@@ -55,7 +55,7 @@ The `e2e-runner` agent SHALL load `agent-traps/e2e-runner/playwright.md` on ever
 #### Scenario: Click auto-scroll pollution pitfall is documented
 
 - **WHEN** `e2e-runner` measures `scrollY` immediately before a click action
-- **THEN** the trap sheet's guidance flags that Playwright's own actionability auto-scroll may have already moved the page, and that this must be accounted for before treating the measurement as pre-click
+- **THEN** the trap sheet's guidance flags that `click()` scrolls the element into view after this reading and before it clicks, and that `scrollIntoViewIfNeeded()` must run and settle before the first reading
 
 ### Requirement: Diagnostic ordering rules out test-harness self-effects first
 
