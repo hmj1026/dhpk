@@ -309,4 +309,91 @@ test('read-only history path emits warning to stderr only and never fails or alt
   }
 });
 
+// A private copy of the CLI, so that a case can break one of its manifests.
+let cliCopy = null;
+function copiedCli() {
+  if (cliCopy) return cliCopy;
+  const root = makeTempDir('dhpk-hist-copy-');
+  // The consumer probe of the CLI loads a script of the flow-guide Skill.
+  for (const name of ['scripts', 'manifests', 'package.json', path.join('skills', 'flow-guide', 'scripts')]) {
+    fs.cpSync(path.join(ROOT, name), path.join(root, name), { recursive: true });
+  }
+  const manifest = (name) => path.join(root, 'manifests', name);
+  const originals = new Map(['distribution-inventory.json', 'install-profiles.json']
+    .map((name) => [name, fs.readFileSync(manifest(name), 'utf8')]));
+  const project = path.join(root, 'project');
+  fs.mkdirSync(path.join(project, '.git'), { recursive: true });
+  let runs = 0;
+  cliCopy = {
+    // `broken` maps a manifest to its new content; null removes the file.
+    run(args, broken = {}) {
+      for (const [name, content] of originals) fs.writeFileSync(manifest(name), content);
+      for (const [name, content] of Object.entries(broken)) {
+        if (content === null) fs.rmSync(manifest(name));
+        else fs.writeFileSync(manifest(name), content);
+      }
+      runs += 1;
+      const historyFile = path.join(root, `history-${runs}.jsonl`);
+      const env = { ...process.env, HOME: root, DHPK_INSTALL_HISTORY_FILE: historyFile };
+      delete env.DHPK_NO_INSTALL_HISTORY;
+      const result = spawnSync(process.execPath, [path.join(root, 'scripts', 'dhpk-install.js'), ...args], {
+        cwd: project, encoding: 'utf8', env, timeout: 90_000,
+      });
+      return { ...result, records: readJsonl(historyFile) };
+    },
+  };
+  return cliCopy;
+}
+
+for (const [scenario, content, errorText, reasonCode] of [
+  ['unreadable', '{', /JSON/, 'UNEXPECTED_FAILURE'],
+  ['missing', null, /ENOENT/, 'ENOENT'],
+]) {
+  test(`dhpk-install exits 2 on an ${scenario} inventory and does not record invalid arguments`, () => {
+    const result = copiedCli().run(['status', '--all'], { 'distribution-inventory.json': content });
+
+    assert.strictEqual(result.status, 2, result.stderr);
+    assert.match(result.stderr, /^dhpk-install: /);
+    assert.match(result.stderr, errorText);
+    assert.strictEqual(result.records.length, 1, JSON.stringify(result.records));
+    const [record] = result.records;
+    assert.deepStrictEqual(
+      [record.surface, record.action, record.scope, record.exitCode, record.verdict, record.reasonCodes],
+      ['dhpk-install', 'load', null, 2, 'BLOCKED', [reasonCode]],
+    );
+  });
+}
+
+test('dhpk-install still exits 64 and records invalid-args for wrong arguments', () => {
+  const result = copiedCli().run(['no-such-surface', 'plan']);
+
+  assert.strictEqual(result.status, 64, result.stderr);
+  assert.deepStrictEqual(result.records.map((record) => [record.action, record.exitCode]), [['invalid-args', 64]]);
+});
+
+for (const [scenario, args, label] of [
+  ['verify without a surface', ['verify'], 'dhpk-install verify'],
+  ['an update --all preview', ['update', '--all'], 'dhpk-install update'],
+  ['a reset preview', ['update', '--all', '--reset'], 'dhpk-install update'],
+]) {
+  test(`dhpk-install writes no history record when ${scenario} throws`, () => {
+    // The profiles are read after the arguments, and a parse error has no code.
+    const result = copiedCli().run(args, { 'install-profiles.json': '{' });
+
+    assert.strictEqual(result.status, 2, result.stderr);
+    assert.strictEqual(result.stdout, `BLOCKED: ${label} (UNEXPECTED_FAILURE)\n`);
+    assert.deepStrictEqual(result.records, []);
+  });
+}
+
+test('dhpk-install records a run that records on success when it throws', () => {
+  const result = copiedCli().run(['codex-native', 'plan', '--scope', 'project'],{ 'install-profiles.json': '{' });
+
+  assert.strictEqual(result.status, 2, result.stderr);
+  assert.deepStrictEqual(
+    result.records.map((record) => [record.surface, record.action, record.exitCode, record.reasonCodes]),
+    [['codex-native', 'plan', 2, ['UNEXPECTED_FAILURE']]],
+  );
+});
+
 run('install-history');

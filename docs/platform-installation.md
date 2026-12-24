@@ -674,7 +674,8 @@ native route.
   drift diagnostic `RETIRED_ROUTE`. Status does not read the receipt, runs no
   installer and copies no project.
 - **Exit codes**: default runs exit `0` (`64` on invalid arguments such as bare
-  `codex`). With `--strict`, exit `0` means `CURRENT`/`ABSENT` with no
+  `codex`). A default run also exits `2` when the command itself fails. With
+  `--strict`, exit `0` means `CURRENT`/`ABSENT` with no
   diagnostics, exit `1` means drift diagnostics exist (`VERSION_DRIFT`,
   `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH`, `CACHE_DRIFT`,
   `DUPLICATE_DISCOVERY`, `BROKEN_LINK`, `LEGACY_MIGRATED_LINK`,
