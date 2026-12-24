@@ -1,7 +1,6 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-require('./_lib/ungated-installer');
 
 // Remediation contract for `dhpk-install status` (#1620): every drift or
 // blocked diagnostic leaves its surface with at least one entry that names a
@@ -37,10 +36,7 @@ function diag(code, surface, extra = {}) {
 }
 
 function completed(surface, diagnostics, remediation = []) {
-  const options = ['codex-sync', 'cursor'].includes(surface)
-    ? { projectRoot: PROJECT, root: ROOT, skillIds: [] }
-    : { projectRoot: PROJECT, root: ROOT };
-  return completeSurfaceRemediation({ surface, state: 'DRIFT', diagnostics, remediation }, options);
+  return completeSurfaceRemediation({ surface, state: 'DRIFT', diagnostics, remediation }, { projectRoot: PROJECT, root: ROOT });
 }
 
 function githubSlug(heading) {
@@ -65,8 +61,7 @@ function assertSupportedCommand(command) {
   if (tokens[0] === 'dhpk-install') {
     const [, surface, action] = tokens;
     assert.ok(ALL_SURFACES.includes(surface), command);
-    const projectWrite = ['codex-sync', 'cursor'].includes(surface) && ['update', 'install', 'uninstall'].includes(action);
-    assert.ok(['status', 'plan'].includes(action) || projectWrite, `not an enabled action: ${command}`);
+    assert.ok(['status', 'plan'].includes(action), `not an enabled action: ${command}`);
     assert.ok(!/\bclaude (update|install|uninstall|rollback)\b/.test(command), command);
     return;
   }
@@ -120,7 +115,7 @@ test('an unmapped code still gets a documented fallback entry', () => {
 test('warning diagnostics and a blocker that carries its own remediation add nothing', () => {
   assert.deepStrictEqual(completed('codex-native', [diag('CODEX_PROBE_TIMEOUT', 'codex-native', { severity: 'warning' })]).remediation, []);
   const own = [{ kind: 'recover', summary: 'own', command: null, transitionVersion: null, releasesEntries: false }];
-  const result = completed('codex-sync', [diag('LEGACY_HOST_JOURNAL', 'codex-sync', { severity: 'blocked', remediation: own })], own);
+  const result = completed('codex-native', [diag('LEGACY_HOST_JOURNAL', 'codex-native', { severity: 'blocked', remediation: own })], own);
   assert.deepStrictEqual(result.remediation, own);
 });
 
@@ -188,14 +183,14 @@ function assertContract(report) {
   assert.deepStrictEqual(new Set(report.remediation.map((e) => JSON.stringify(e))), keys);
 }
 
-test('codex-sync CODEX_PROBE_FAILED carries remediation naming the probe command', () => {
+test('codex-native CODEX_PROBE_FAILED carries remediation naming the probe command', () => {
   const env = setup('codex-probe');
   stub(env.binDir, 'codex', 'exit 7');
   const report = status(env, ['status', '--all']);
-  const sync = report.surfaces['codex-sync'];
-  assert.strictEqual(sync.state, 'BLOCKED');
-  assert.ok(sync.diagnostics.some((d) => d.code === 'CODEX_PROBE_FAILED'));
-  assert.ok(sync.remediation.some((e) => e.command === 'codex debug prompt-input'), JSON.stringify(sync.remediation));
+  const native = report.surfaces['codex-native'];
+  assert.strictEqual(native.state, 'BLOCKED');
+  assert.ok(native.diagnostics.some((d) => d.code === 'CODEX_PROBE_FAILED'));
+  assert.ok(native.remediation.some((e) => e.command === 'codex plugin list --json --marketplace dhpk'), JSON.stringify(native.remediation));
   assertContract(report);
 });
 
@@ -245,8 +240,8 @@ test('surfaces that are CURRENT or ABSENT keep an empty remediation', () => {
   const report = status(env, ['status', '--all', '--offline']);
   assert.strictEqual(report.surfaces['agent-plugin'].state, 'ABSENT');
   assert.deepStrictEqual(report.surfaces['agent-plugin'].remediation, []);
-  assert.strictEqual(report.surfaces['codex-sync'].state, 'ABSENT');
-  assert.deepStrictEqual(report.surfaces['codex-sync'].remediation, []);
+  assert.strictEqual(report.surfaces['codex-native'].state, 'ABSENT');
+  assert.deepStrictEqual(report.surfaces['codex-native'].remediation, []);
   assert.deepStrictEqual(report.remediation, []);
 });
 
@@ -335,7 +330,7 @@ test('claude CACHE_DRIFT and VERSION_DRIFT stay on the Claude host update', () =
   const claudeCache = remediationFor('claude', 'CACHE_DRIFT');
   const claudeVersion = remediationFor('claude', 'VERSION_DRIFT');
   const cursorVersion = remediationFor('cursor', 'VERSION_DRIFT');
-  const codexVersion = remediationFor('codex-sync', 'VERSION_DRIFT');
+  const codexVersion = remediationFor('codex-native', 'VERSION_DRIFT');
   assert.deepStrictEqual(claudeCache, claudeVersion);
   const claudeText = claudeCache.map((entry) => entry.summary).join('\n');
   assert.match(claudeText, /dhpk cannot update Claude Code plugin state/);
@@ -489,10 +484,6 @@ const PRECHANGE_DRIFT_REMEDIATION = Object.freeze({
     CACHE_DRIFT: [CLAUDE_HOST_UPDATE_ENTRY, statusVerify('claude')],
     VERSION_DRIFT: [CLAUDE_HOST_UPDATE_ENTRY, statusVerify('claude')],
   },
-  'codex-sync': {
-    CACHE_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('codex-sync')],
-    VERSION_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('codex-sync')],
-  },
   'codex-native': {
     CACHE_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('codex-native')],
     VERSION_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('codex-native')],
@@ -542,7 +533,7 @@ test('the cache-owner table names every status surface', () => {
 });
 
 test('CACHE_DRIFT with absent or empty affectedPaths keeps the pre-change output', () => {
-  for (const surface of ['cursor', 'codex-sync']) {
+  for (const surface of ['cursor', 'codex-native']) {
     for (const paths of [undefined, []]) {
       const item = diag('CACHE_DRIFT', surface);
       if (paths === undefined) delete item.affectedPaths;
@@ -560,57 +551,18 @@ test('CACHE_DRIFT with absent or empty affectedPaths keeps the pre-change output
 test('an unknown surface or a surface that never emits CACHE_DRIFT takes the update route', () => {
   const unknown = completed('future-host', [diag('CACHE_DRIFT', 'future-host')]);
   assertRemediationJson(unknown.diagnostics[0].remediation, UNKNOWN_SURFACE_CACHE_DRIFT);
-  const neverEmits = completed('codex-sync', [diag('CACHE_DRIFT', 'codex-sync')]);
+  const neverEmits = completed('codex-native', [diag('CACHE_DRIFT', 'codex-native')]);
   assertRemediationJson(
     neverEmits.diagnostics[0].remediation,
-    PRECHANGE_DRIFT_REMEDIATION['codex-sync'].CACHE_DRIFT,
+    PRECHANGE_DRIFT_REMEDIATION['codex-native'].CACHE_DRIFT,
   );
 });
 
-test('completeSurfaceRemediation uses projectSyncCommand for stale surface and codex-native duplicate discovery', () => {
-  const stale = completeSurfaceRemediation({
-    surface: 'cursor',
-    state: 'STALE',
-    scopes: { project: { mode: 'copy' } },
-    diagnostics: [diag('SURFACE_STALE', 'cursor')],
-    remediation: [],
-  }, { projectRoot: PROJECT, root: ROOT, plan: { requires_structural_migration: true }, skillIds: ['merge-prep'] });
-  const staleUpdate = stale.remediation.find((entry) => entry.kind === 'update');
-  assert.strictEqual(
-    staleUpdate.command,
-    `dhpk-install cursor update --migrate --mode copy --skill merge-prep --project-root ${PROJECT}`,
-  );
-
-  const env = setup('codex-native-dup-remediation');
-  fs.mkdirSync(path.join(env.project, '.codex'), { recursive: true });
-  fs.writeFileSync(path.join(env.project, '.codex', '.dhpk-installed.json'), JSON.stringify({
-    mode: 'copy',
-    selectedStableIds: ['merge-prep'],
-  }));
-  const dup = completeSurfaceRemediation({
-    surface: 'codex-native',
-    state: 'DRIFT',
-    diagnostics: [diag('DUPLICATE_DISCOVERY', 'codex-native')],
-    remediation: [],
-  }, { projectRoot: env.project, root: ROOT });
-  assert.deepStrictEqual(dup.remediation.filter((entry) => entry.command).map((entry) => entry.command),
-    [`dhpk-install codex-sync uninstall --project-root ${env.project}`]);
-});
-
-test('completeSurfaceRemediation throws TypeError when skillIds is missing on a project-sync stale surface', () => {
-  for (const surface of ['codex-sync', 'cursor']) {
-    assert.throws(
-      () => completeSurfaceRemediation({
-        surface,
-        state: 'STALE',
-        scopes: { project: { mode: 'copy' } },
-        diagnostics: [diag('SURFACE_STALE', surface)],
-        remediation: [],
-      }, { projectRoot: PROJECT, root: ROOT }),
-      (e) => e instanceof TypeError && /\bskillIds\b/.test(e.message),
-      surface,
-    );
-  }
+test('codex-native duplicate discovery lists the duplicates and names no project sync command', () => {
+  const { remediation } = completed('codex-native', [diag('DUPLICATE_DISCOVERY', 'codex-native')]);
+  const commands = remediation.map((entry) => entry.command).filter(Boolean);
+  assert.strictEqual(commands.length, 1, JSON.stringify(remediation));
+  assert.match(commands[0], /check-duplicate-discovery\.js .*--host codex$/);
 });
 
 run('dhpk-install-status-remediation');
