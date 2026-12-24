@@ -327,7 +327,7 @@ probe 未執行：更新與移除指令。AGY 不會把 explicit-only skill 列�
 
 ## 最後可解除安裝的版本
 
-最後能解除安裝 project sync 或自訂 AGY 安裝的版本是 **0.104.1**。本版不能。本版沒有
+最後能解除安裝 project sync 或自訂 AGY 安裝的版本是 **0.105.0**。本版不能。本版沒有
 project sync、沒有 shell installer、沒有自訂的 AGY installer、沒有
 `dhpk-install --recover`，也沒有它們的解除安裝。
 
@@ -335,7 +335,7 @@ project sync、沒有 shell installer、沒有自訂的 AGY installer、沒有
 
 <!-- retired-command: commands of the old release, run from its own checkout -->
 ```bash
-git clone --branch v0.104.1 https://github.com/hmj1026/dhpk.git dhpk-last-uninstall
+git clone --branch v0.105.0 https://github.com/hmj1026/dhpk.git dhpk-last-uninstall
 bash dhpk-last-uninstall/bin/dhpk-install --recover --project-root <dir>   # 僅在執行中斷後
 bash dhpk-last-uninstall/bin/dhpk-install codex-sync uninstall --project-root <dir>
 bash dhpk-last-uninstall/bin/dhpk-install cursor uninstall --project-root <dir>
@@ -358,7 +358,7 @@ node dhpk-last-uninstall/scripts/ci/install-agy-plugin.js uninstall --target <ro
 ## 最後附有三個封存檔的版本
 
 最後附有 `dhpk-agent-<version>.tar.gz`、`dhpk-cursor-<version>.tar.gz` 與
-`dhpk-agy-<version>.tar.gz` 封存檔的版本是 **0.104.1**。之後的版本不建置也不附上它們。
+`dhpk-agy-<version>.tar.gz` 封存檔的版本是 **0.105.0**。之後的版本不建置也不附上它們。
 較早版本的資產不變。已安裝的複本在它的版本上照常運作，但不會再收到更新。
 請使用你的 Host 的 native 途徑：[Codex](#native-codex)、[Cursor](#native-cursor) 或
 [AGY](#native-agy)。

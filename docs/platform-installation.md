@@ -353,7 +353,7 @@ remove commands. AGY does not list explicit-only skills to the model.
 ## Last release with the uninstall
 
 The last release that can uninstall a project sync or a custom AGY install is
-**0.104.1**. This release cannot. It has no project sync, no shell installer, no
+**0.105.0**. This release cannot. It has no project sync, no shell installer, no
 custom AGY installer, no `dhpk-install --recover` and no uninstall for them.
 
 If you still have one of these installs, run the old release from its own
@@ -361,7 +361,7 @@ checkout:
 
 <!-- retired-command: commands of the old release, run from its own checkout -->
 ```bash
-git clone --branch v0.104.1 https://github.com/hmj1026/dhpk.git dhpk-last-uninstall
+git clone --branch v0.105.0 https://github.com/hmj1026/dhpk.git dhpk-last-uninstall
 bash dhpk-last-uninstall/bin/dhpk-install --recover --project-root <dir>   # only after an interrupted run
 bash dhpk-last-uninstall/bin/dhpk-install codex-sync uninstall --project-root <dir>
 bash dhpk-last-uninstall/bin/dhpk-install cursor uninstall --project-root <dir>
@@ -387,7 +387,7 @@ exit status 64. `cursor` keeps only `status`; its other actions end with
 ## Last release with the three archives
 
 The last release with the archives `dhpk-agent-<version>.tar.gz`,
-`dhpk-cursor-<version>.tar.gz` and `dhpk-agy-<version>.tar.gz` is **0.104.1**.
+`dhpk-cursor-<version>.tar.gz` and `dhpk-agy-<version>.tar.gz` is **0.105.0**.
 Later releases do not build or attach them. The assets of earlier releases do
 not change. An installed copy keeps working at its version. It gets no update.
 Use the native route of your Host: [Codex](#native-codex),

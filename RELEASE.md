@@ -357,7 +357,7 @@ post-publish consumer job reads the committed package of the tagged commit.
 CI validates that package with the real `claude` and `agy` clients.
 
 The last release with the archives `dhpk-agent-<version>.tar.gz`,
-`dhpk-cursor-<version>.tar.gz` and `dhpk-agy-<version>.tar.gz` is **0.104.1**.
+`dhpk-cursor-<version>.tar.gz` and `dhpk-agy-<version>.tar.gz` is **0.105.0**.
 Do not change the assets of earlier releases.
 
 If the runner reports that the run's result is unknown, the tag is already

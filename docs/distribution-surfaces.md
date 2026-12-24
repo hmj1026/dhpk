@@ -168,7 +168,7 @@ session because their skills and subagents overlap.
 ### Last release with the three archives
 
 The last release with the archives `dhpk-agent-<version>.tar.gz`,
-`dhpk-cursor-<version>.tar.gz` and `dhpk-agy-<version>.tar.gz` is **0.104.1**.
+`dhpk-cursor-<version>.tar.gz` and `dhpk-agy-<version>.tar.gz` is **0.105.0**.
 Later releases do not build or attach them. The assets of earlier releases do
 not change. An installed copy keeps working at its version. It gets no update.
 The local installs are retired (ADR-0045): only status and removal remain. Use
