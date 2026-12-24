@@ -58,15 +58,15 @@ function commandArgs(fixture, { delay = 120, exitCode = 0, capture = '', extra =
 
 function runStart(fixture, {
   task = 'task-a', attempt = 'attempt-a', key = 'phpunit-fast', args = commandArgs(fixture),
-  retry = false, env = {}, expectSuccess = true, timeout = 5000,
+  retry = false, env = {}, expectSuccess = true, nodeArgs = [],
 } = {}) {
   const cliArgs = [CLI, 'start', '--root', fixture.repo, '--task', task, '--attempt', attempt, '--key', key];
   if (retry) cliArgs.push('--retry');
   cliArgs.push('--', ...args);
-  const result = spawnSync(process.execPath, cliArgs, {
+  const result = spawnSync(process.execPath, [...nodeArgs, ...cliArgs], {
     cwd: ROOT,
     encoding: 'utf8',
-    timeout,
+    timeout: 5000,
     env: { ...process.env, ...env },
   });
   if (expectSuccess) assert.strictEqual(result.status, 0, result.stderr || result.stdout);
@@ -243,8 +243,15 @@ childTest('a claim that never gets a record stays unknown and does not launch th
     const first = runStart(fixture, { args });
     fs.rmSync(first.response.recordPath);
     fs.rmSync(fixture.counter);
-    // This start waits for the full deadline, which is longer than the default helper timeout.
-    const orphaned = runStart(fixture, { args, expectSuccess: false, timeout: 30000 });
+    // Each clock read moves 4 s ahead, so the deadline passes without a real wait.
+    const preload = path.join(fixture.tmp, 'fast-clock.js');
+    fs.writeFileSync(preload, `
+'use strict';
+const now = Date.now;
+let skew = 0;
+Date.now = () => now() + (skew += 4000);
+`);
+    const orphaned = runStart(fixture, { args, expectSuccess: false, nodeArgs: ['-r', preload] });
     assert.strictEqual(orphaned.status, 2, orphaned.stderr || String(orphaned.error));
     assert.strictEqual(orphaned.response.status, 'unknown');
     assert.strictEqual(orphaned.response.recordPath, first.response.recordPath);
