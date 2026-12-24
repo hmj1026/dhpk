@@ -2,9 +2,10 @@
   {
     "id": "install-lifecycle",
     "contract": "Installers preserve user changes and recover interrupted projection updates.",
-    "command": "node tests/run-all.js tests/dhpk-install-lifecycle.test.js tests/project-agent-projection-journal-crash.test.js",
+    "command": "node tests/run-all.js tests/dhpk-install-lifecycle.test.js tests/native-shared-skill-install.test.js tests/project-agent-projection-journal-crash.test.js",
     "suites": [
       "tests/dhpk-install-lifecycle.test.js",
+      "tests/native-shared-skill-install.test.js",
       "tests/project-agent-projection-journal-crash.test.js"
     ],
     "does_not_prove": "Compatibility with every local configuration."
