@@ -9,6 +9,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { setup, runCli, parseJson, writeFile } = require('./_lib/dhpk-install-update-fixtures');
 const routes = require('../scripts/lib/retired-install-routes');
+const { agyNativeSteps } = require('../scripts/lib/agy-plugin-install');
+const { loadAgyPathContract } = require('../scripts/lib/agy-path-contract');
 
 const ROOT = path.join(__dirname, '..');
 const RECEIPTS = [
@@ -94,6 +96,26 @@ test('the last release with the uninstall follows package.json until the release
   if (!fs.existsSync(path.join(ROOT, 'changelog.d', 'feat.delete-retired-installers.md'))) return;
   const { version } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.strictEqual(lastRelease(), version);
+});
+
+test('the AGY help says that the native install replaces the directory', () => {
+  const env = setup('removed-agy-help');
+  const { stdout } = runCli(['agy-plugin', '--help'], env);
+  assert.match(stdout, /replaces an existing directory[\s\S]*docs\/platform-installation\.md#native-agy/);
+});
+
+test('only an install at the canonical path is one that the native AGY install replaces', () => {
+  const contract = loadAgyPathContract(ROOT);
+  const summaryOf = (relative) => {
+    const env = setup('removed-agy-path');
+    const root = path.join(env.home, relative);
+    writeFile(path.join(root, 'note.md'), 'mine\n');
+    return agyNativeSteps([root]).map((entry) => entry.summary).join('\n');
+  };
+  assert.match(summaryOf(contract.canonical_relative), /native install replaces the directory at /);
+  const legacy = summaryOf(contract.legacy_relatives[0]);
+  assert.match(legacy, /Back up /);
+  assert.doesNotMatch(legacy, /replaces the directory/);
 });
 
 run('retired-installer-removed');

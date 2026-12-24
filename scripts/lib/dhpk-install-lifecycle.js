@@ -64,6 +64,8 @@ function retiredPackageHelp(surface, hostName, steps) {
     'actions: status',
     `This surface is retired (ADR-0045). Use the native route of ${hostName}:`,
     ...steps.map((item) => `  ${item.command || item.summary}`),
+    ...(surface === 'agy-plugin'
+      ? ['This command replaces an existing directory. Back up its files first: see docs/platform-installation.md#native-agy.'] : []),
     'options: --project-root <dir> --offline --strict --json --help',
     '',
   ].join('\n');

@@ -661,8 +661,12 @@ function agyNativeSteps(roots) {
   const removals = ownedAgyRemovals(custom);
   const kept = custom.filter((root) => !isRemovedByUninstall(root));
   if (kept.length) {
+    // The native install replaces the canonical directory only.
+    const canonical = path.join(path.sep, loadAgyPathContract().canonical_relative);
+    const replaced = kept.filter((root) => path.resolve(root).endsWith(canonical));
     return [...removals, planBoundary.remediation('manual-inspection',
-      `Back up ${kept.join(', ')} and move it away: it holds files that the AGY installer does not remove, and the native install replaces the directory. `
+      `Back up ${kept.join(', ')} and move it away: it holds files that the AGY installer does not remove`
+      + `${replaced.length ? `, and the native install replaces the directory at ${replaced.join(', ')}` : ''}. `
       + 'Then follow docs/platform-installation.md#native-agy.')];
   }
   return [...removals, ...(custom.length < present.length
