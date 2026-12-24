@@ -67,15 +67,6 @@ test('PostToolUse wires context reset advice and validation diagnostics', () => 
   const parsed = JSON.parse(raw);
   assert.deepStrictEqual(parsed.hooks.PostToolUse, [
     {
-      matcher: 'Agent|Task',
-      hooks: [{
-        type: 'command',
-        command: 'bash',
-        args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/posttool-agent-writer-advisory.sh'],
-        timeout: 5,
-      }],
-    },
-    {
       hooks: [{
         type: 'command',
         command: 'node',
@@ -121,7 +112,7 @@ test('Edit|Write|MultiEdit wires the protected-path guard and the diagnostics ga
   }]);
 });
 
-test('Bash safety, writer advisory, and all SubagentStop handlers are wired', () => {
+test('Bash safety and all SubagentStop handlers are wired', () => {
   const parsed = JSON.parse(raw);
   const bash = parsed.hooks.PreToolUse.find((entry) => entry.matcher === 'Bash');
   assert.ok(bash, 'missing Bash PreToolUse entry');

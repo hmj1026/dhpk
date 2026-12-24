@@ -408,7 +408,7 @@
     },
     {
       "path": "com.anthropic.claude-code/hooks.json",
-      "sha256": "1a4de3240a6b1e14b2adaf2beca6115c140e776472bae289242fc01f1d25a083"
+      "sha256": "3614041e167b3033fe3e473ae421899d55f72491561795942aa830c1173e2518"
     },
     {
       "path": "com.anthropic.claude-code/hooks/default-events.json",
@@ -713,10 +713,6 @@
     {
       "path": "com.anthropic.claude-code/scripts/hooks/postcompact-restore.sh",
       "sha256": "553ba496b7330d6c61854b09b58ba6c112582c930e91f1846cc8cece0fbcb9dd"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/hooks/posttool-agent-writer-advisory.sh",
-      "sha256": "481aac4ab04d3ed0b3ff219bee2cc3dd33647f1594c6b20062cea2cf0e7df2fc"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-agent-warmstart.sh",

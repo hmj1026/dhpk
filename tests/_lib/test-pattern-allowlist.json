@@ -236,13 +236,6 @@
     },
     "short-time-limit": { "count": 11, "reason": "answer case, #2540: 3; expects a kill: 5; data: 3" }
   },
-  "posttool-agent-writer-advisory.test.js": {
-    "wall-clock-bound": {
-      "count": 1,
-      "reason": "asserts the hook stays inside its declared five-second PostToolUse budget; replace with an injected timeout; #2107"
-    },
-    "short-time-limit": { "count": 1, "reason": "answer case, #2540: 1" }
-  },
   "pre-bash-guard-dispatch.test.js": {
     "fixed-wait": {
       "count": 1,
