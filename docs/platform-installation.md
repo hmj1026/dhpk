@@ -399,8 +399,9 @@ the Claude Code copy that Grok Build loads and no finding remains, the row is
 For a copy that Grok Build installed, two findings have another step:
 
 - `PLUGIN_DISABLED`: run `grok plugin enable dhpk`.
-- `PLUGIN_UNTRUSTED`: `grok plugin` has no trust command. Review and trust the
-  plugin in the `/plugins` interface of Grok Build.
+- `PLUGIN_UNTRUSTED`: `grok plugin` has no trust command. Check the plugin in the
+  `/plugins` interface of Grok Build. The user guide of the client grants trust by
+  installing the plugin again with `--trust`.
 
 When `grok plugin list --json` fails, the state stays as `inspect` shows it, the
 next step is that command, and its summary names the failure.

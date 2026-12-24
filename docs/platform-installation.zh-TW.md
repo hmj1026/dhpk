@@ -370,7 +370,7 @@ drift 的下一步取決於 `grok plugin list --json`。清單列有 `dhpk` 時�
 Grok Build 自行安裝的副本，有兩種問題的步驟不同：
 
 - `PLUGIN_DISABLED`：執行 `grok plugin enable dhpk`。
-- `PLUGIN_UNTRUSTED`：`grok plugin` 沒有信任指令。請在 Grok Build 的 `/plugins` 介面檢視並信任該 plugin。
+- `PLUGIN_UNTRUSTED`：`grok plugin` 沒有信任指令。請在 Grok Build 的 `/plugins` 介面檢視該 plugin。client 的使用者指南以加上 `--trust` 重新安裝來授予信任。
 
 `grok plugin list --json` 失敗時，狀態維持 `inspect` 的結果，下一步是該指令，摘要會指出失敗原因。
 

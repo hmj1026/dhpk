@@ -137,8 +137,8 @@ const GROK_OWNED_STEPS = Object.freeze({
   PLUGIN_DISABLED: planBoundary.remediation('native-route', 'Enable the dhpk plugin of Grok Build.',
     { command: GROK_COMMANDS.enable }),
   PLUGIN_UNTRUSTED: planBoundary.remediation('manual-inspection',
-    'Review and trust the dhpk plugin in the `/plugins` interface of Grok Build. '
-    + 'See docs/platform-installation.md#grok-build.'),
+    'Check the dhpk plugin in the `/plugins` interface of Grok Build. The user guide of the client grants trust '
+    + 'by installing the plugin again with `--trust`. See docs/platform-installation.md#grok-build.'),
 });
 
 // Who updates the loaded copy: Grok Build when it lists the plugin as its own.
