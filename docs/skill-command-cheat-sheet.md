@@ -35,10 +35,8 @@ documented in the [platform installation SSOT](./platform-installation.md).
 
 ## Find and add optional capabilities
 
-- Codex: `$flow-guide help` lists installed Codex-invokable skills. A
-  project-local projection can preview an additive skill with
-  `install-codex-skills.sh --plan --json --skill <stable-id>` and apply it with
-  the same `--skill` plus the appropriate install/update action.
+- Codex: `$flow-guide help` lists installed Codex-invokable skills. Install
+  through the [native route](./platform-installation.md#native-codex).
 - Claude: use `/dhpk:flow-guide help` to discover available entries. Current
   installation and selection routes are in the [platform installation SSOT](./platform-installation.md).
 - Cursor and AGY: use the inventory-selected package for that surface. Dynamic

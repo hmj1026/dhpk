@@ -52,7 +52,7 @@ caller 並終止；Public Workflow 保留既有 progression。
 | Module projection | `modules/*/skills/` 下由 inventory 選取的相對 symlink |
 | Codex 專案 projection | 直接從 `.agents/skills/` 探索（[ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md)）加上實體 `.codex/agents/*.toml` 與 supporting assets；`--update` 會退役未變更的 `.codex/skills/<name>` 連結 |
 | Codex Public Plugin | checkout 外建置的 Portable Core `dist/plugin/` |
-| Codex 專案 receipt | `.codex/.dhpk-installed.json` schema v3（依 [ADR-0038](adr/0038-resolve-runtime-resources-from-the-owning-package.md) 使用 `DHPK_INSTALLER_ROOT` 指定資料來源，絕不用 `CLAUDE_PLUGIN_ROOT`） |
+| Codex project sync receipt | 僅剩殘留的 `.codex/.dhpk-installed.json`：project sync 與其 `DHPK_INSTALLER_ROOT` 選擇器已移除 |
 | Claude 專案資產 | 透過 `scripts/setup/install-assets.sh` 維護獨立 Asset Receipt `.claude/dhpk/.dhpk-asset-receipt.json`（`dhpk.asset-receipt.v1`；未修改快照自動更新、`--force` 先時間戳記備份） |
 | 預設 hooks | `PreToolUse`、`PostToolUse`、`PostToolUseFailure`、`SessionStart`、`SubagentStop` |
 | 主要安裝預設 | `manifests/install-profiles.json` 的 `common` collection；舊選擇只保留為歷史 receipt metadata |
@@ -87,7 +87,7 @@ metadata 檔案推論可用。
 |---|---|---|
 | Claude plugin skill（沒有 `commands/` 目錄） | `/dhpk:<public-skill-name>` | `/dhpk:change-verdict`（顯示名稱：`DHPK Change Verdict`） |
 | Codex skill | discovery 後使用 `$<public-skill-name>` | 選取 discovery 顯示的 `DHPK Change Verdict` 列，再使用 `$change-verdict --mode code` |
-| Cursor synced skill | `install-cursor-harness.sh` 之後的 `.cursor/skills/<public-skill-name>/` | 在 Cursor skill chooser 選取 `change-verdict`；保留 public name，不任意改名 |
+| Cursor plugin skill | [native Cursor plugin](platform-installation.md#native-cursor) 的 skill | 在 Cursor skill chooser 選取 `change-verdict`；保留 public name，不任意改名 |
 | Codex guidance entry | discovery 後使用 `$flow-guide <help\|route\|rules\|next\|close> [--go] [query]` | `$flow-guide help flow-drive` |
 | Codex implementation entry | discovery 後使用 `$flow-drive <task-text\|task-file\|confirmed-spec-or-change-id> [--help]` | `$flow-drive "修正收據總額並驗證。"` |
 
@@ -344,20 +344,16 @@ TTY 的環境（例如 CI）執行更新時，請加上 `-y`／`--yes`。
 
 ## 升級專案本地 Codex projection
 
-project sync 已退役（ADR-0045）：project-local Codex projection 不再升級、遷移或重新安裝。
-請移除後改用 [native 途徑](platform-installation.md#native-codex)。在專案根目錄執行（依
-[ADR-0038](adr/0038-resolve-runtime-resources-from-the-owning-package.md) 以
-`DHPK_INSTALLER_ROOT=/path/to/dhpk` 明確指定資料來源；`CLAUDE_PLUGIN_ROOT` 絕不
-用於選擇 Codex/Cursor 安裝資料）：
+project sync 已移除（ADR-0045）：project-local Codex projection 不再升級、遷移或重新安裝。
+請以[最後可解除安裝的版本](platform-installation.md#last-release-with-uninstall)移除後，改用
+[native 途徑](platform-installation.md#native-codex)。下列指令會回報殘留的 receipt：
 
 ```bash
-dhpk-install codex-sync status --project-root "$PWD"
-dhpk-install codex-sync uninstall --project-root "$PWD"
+dhpk-install status --all --project-root "$PWD"
 ```
 
 依 [ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md)，Codex 直接由
-`.agents/skills/` 探索專案技能，解除安裝後請檢查該目錄。被拒絕的寫入會印出
-`RETIRED_ROUTE` 拒絕訊息；`--plan --json` 則印出 blocked plan envelope。
+`.agents/skills/` 探索專案技能，解除安裝後請檢查該目錄。
 
 針對 Claude 專案資產（`.claude/dhpk`），`scripts/setup/install-assets.sh` 維護獨立的
 Asset Receipt（`.claude/dhpk/.dhpk-asset-receipt.json`，`dhpk.asset-receipt.v1`）並支援
@@ -365,13 +361,6 @@ Asset Receipt（`.claude/dhpk/.dhpk-asset-receipt.json`，`dhpk.asset-receipt.v1
 `.claude/dhpk/.dhpk-asset-backups/<UTC timestamp>/`。所有生命週期入口皆會將去識別化診斷
 紀錄附加至 Install History（`DHPK_INSTALL_HISTORY_FILE`，可用
 `DHPK_NO_INSTALL_HISTORY=1` 停用）。
-
-可用操作：
-
-| Flag | 契約 |
-|---|---|
-| `--uninstall` | 只移除未變更且 receipt-owned 的 entry；保留已編輯、orphan 與無關檔案。 |
-| `--recover` | 撤銷中斷的 installer transaction。 |
 
 不要刪除整個 `.codex/`，其中可能有專案自有的 agent、skill、MCP 設定與 hook。
 
@@ -410,8 +399,9 @@ capability identity 只存在 ledger，不屬於 active publication。
 
 ## Rollback
 
-解除安裝前先 commit 或 snapshot `.codex/` 與 receipt。若要停止 dhpk 專案同步，執行
-`--uninstall`；它會保留已修改與無關的 entry。請勿強制刪除它保留的內容。
+解除安裝前先 commit 或 snapshot `.codex/` 與 receipt。若要停止 dhpk 專案同步，見
+[最後可解除安裝的版本](platform-installation.md#last-release-with-uninstall)；其解除安裝會保留
+已修改與無關的 entry。請勿強制刪除它保留的內容。
 
 若遷移後 Codex capability regression，請 pin 仍帶有 MCP grant 的最後相容 `0.51.0`
 release。不要在目前 release 重新引入 hidden MCP fallback，也不要重建已退休 identity。
