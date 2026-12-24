@@ -237,4 +237,16 @@ test('exported arm omits the Grok Build release fragment', () => {
   } finally { fx.rmrf(root); fx.rmrf(dest); }
 });
 
+test('Cursor and Grok Build install the rules from an arm tree without cursor/', () => {
+  withTemp((dir) => {
+    const armTree = path.join(dir, 'arm');
+    putFile(path.join(armTree, 'dist', 'plugin', 'com.cursor', 'rules', 'kernel.mdc'), 'arm rule\n');
+    for (const [name, host] of [['cursor', require('../benchmarks/reachability/lib/hosts/cursor')], ['grok-build', grokBuild]]) {
+      const work = path.join(dir, name);
+      host.installRules(armTree, work);
+      assert.strictEqual(fs.readFileSync(path.join(work, '.cursor', 'rules', 'kernel.mdc'), 'utf8'), 'arm rule\n', name);
+    }
+  });
+});
+
 run('reachability-grok-build');

@@ -1442,7 +1442,7 @@ const legacyOf = (hostProfile, overrides) => translateLegacyRequest({
   });
 
   test('projection parity keeps the same dispatch contract across every configured surface', () => {
-    const expectedSurfaces = ['agent-plugin', 'agy-plugin', 'claude-core', 'codex-native', 'codex-sync', 'cursor-plugin', 'cursor-sync'];
+    const expectedSurfaces = ['agent-plugin', 'agy-plugin', 'claude-core', 'codex-native', 'codex-sync', 'cursor-plugin'];
     const result = validateDispatchProjectionSet(expectedSurfaces.map(build));
     assert.strictEqual(result.ok, true, result.errors.join('; '));
     assert.deepStrictEqual(result.surfaces, [...expectedSurfaces].sort());
@@ -1693,10 +1693,10 @@ const legacyOf = (hostProfile, overrides) => translateLegacyRequest({
     assert.strictEqual(result.status, 0, result.stderr);
     const document = JSON.parse(result.stdout);
     assert.strictEqual(document.schema, 'dhpk.dispatch.projections.v1');
-    const expectedSurfaces = ['claude-core', 'agent-plugin', 'cursor-plugin', 'cursor-sync', 'codex-native', 'codex-sync', 'agy-plugin'];
+    const expectedSurfaces = ['claude-core', 'agent-plugin', 'cursor-plugin', 'codex-native', 'codex-sync', 'agy-plugin'];
     const actualSurfaces = document.projections.map((entry) => entry.surface);
     assert.deepStrictEqual(actualSurfaces, expectedSurfaces);
-    assert.strictEqual(new Set(actualSurfaces).size, 7);
+    assert.strictEqual(new Set(actualSurfaces).size, 6);
     assert.strictEqual(nativeModelOf(document.projections.find((entry) => entry.surface === 'agy-plugin'), 'agy'), 'gemini-3.8-flash-high');
   });
 }

@@ -171,7 +171,6 @@
   "gen-claude-marketplace-package.test.js": 6.5,
   "gen-codex-agents.test.js": 1.3,
   "gen-cursor-plugin-package.test.js": 2.9,
-  "gen-cursor-sync.test.js": 0.6,
   "gen-distribution-inventory.test.js": 0.3,
   "gen-fixpoint.test.js": 0.1,
   "gen-host-manifests.test.js": 0.1,

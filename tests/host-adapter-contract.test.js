@@ -10,7 +10,6 @@ const ROOT = path.resolve(__dirname, '..');
 const HOST_ADAPTERS = [
   { id: 'cursor-plugin (compile)', module: 'scripts/lib/cursor-plugin-package.js', compile: 'compileCursorPackage' },
   { id: 'agy-plugin (compile, verify)', module: 'scripts/lib/agy-plugin-package.js', compile: 'compileAgyPluginPackage', verify: 'validateAgyPluginPackage' },
-  { id: 'cursor-sync', module: 'scripts/lib/cursor-sync-package.js', compile: 'compileCursorSyncProjection', materialize: 'materializeCursorSyncTree', verify: 'validateCursorSyncTree' },
   { id: 'claude-marketplace', module: 'scripts/ci/gen-claude-marketplace-package.js', compile: 'compileClaudeMarketplacePackage', materialize: 'materialize', verify: 'verifyClaudeMarketplacePackage' },
   { id: 'claude-capability-bundle', module: 'scripts/lib/claude-capability-bundle.js', compile: 'compileClaudeCapabilityBundle', materialize: 'materializeClaudeCapabilityBundle' },
   // The Claude Host Adapter is a pair: claude-projection-adapter.js is pure

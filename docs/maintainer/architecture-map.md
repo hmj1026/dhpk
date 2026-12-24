@@ -28,7 +28,7 @@ flowchart LR
   Canonical --> G --> Surfaces
 ```
 
-- Edit **canonical** sources only. Do not hand-edit generated files under `dist/`, `cursor/`, or generated `codex/agents/*.toml` role files.
+- Edit **canonical** sources only. Do not hand-edit generated files under `dist/` or generated `codex/agents/*.toml` role files.
 - Regenerate all projections with:
 
   ```bash
@@ -47,7 +47,7 @@ flowchart LR
 | --- | --- | --- |
 | Skill byte-size ratchet | `scripts/ci/skill-size-allowlist.json` | `node scripts/ci/validate-skills.js --strict` fails if a grandfathered `SKILL.md` grows (or shrinks without lowering its recorded value). |
 | Reachability section anchors | `benchmarks/reachability/section-coverage.json` | `node tests/reachability-sections.test.js` fails if a tracked heading or anchor sentence is removed or reworded. |
-| Projection parity | `npm run check:generated` | Fails on stale `dist/`, `cursor/`, `codex/`, or provenance digests; requires a clean checkout. |
+| Projection parity | `npm run check:generated` | Fails on stale `dist/`, `codex/`, or provenance digests; requires a clean checkout. |
 | Reference & guidance links | `npm run validate:references`, `npm run validate:agent-guidance` | Fails on broken paths, invalid links, or tracking gitignored directories. |
 | Markdown lint | `npm run validate:markdown` | Runs `markdownlint-cli2` over tracked Markdown files. |
 | Changelog marker | `changelog.d/` | `node scripts/ci/validate-changelog-fragments.js` requires a fragment or `.none` marker for non-test-only PRs. |

@@ -114,7 +114,7 @@ test('no delivered file, mdc copy or payload entry keeps a removed unit of the r
     const units = listSections(tree).filter((s) => ROW_FILE_KEYS.includes(s.fileKey));
     assert.strictEqual(units.length, 18);
     const changed = units.flatMap((unit) => removeSection(tree, unit));
-    for (const rel of ['cursor/rules/anti-rationalization.mdc', 'skills/dhpk-setup/data/codex-agents.json']) {
+    for (const rel of ['dist/plugin/com.cursor/rules/anti-rationalization.mdc','skills/dhpk-setup/data/codex-agents.json']) {
       assert.ok(changed.includes(rel), rel);
     }
     const kept = deliveredTexts(tree).flatMap(({ name, text }) => {

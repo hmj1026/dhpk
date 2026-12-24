@@ -15,7 +15,7 @@ CLAUDE.local.md
 .claude/skills/
 
 # Platform sync & projections (runtime installations)
-# Shipped source templates live in codex/, cursor/, plugins/ without the dot
+# Shipped source templates live in codex/, plugins/ without the dot
 .codex/
 .cursor/
 

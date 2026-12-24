@@ -101,7 +101,7 @@ test('portable-core is not inferred from minimal or the Agent Plugin membership'
 
 test('host evidence filters emissions while preserving selected profile identity', () => {
   const source = fixture();
-  source.project_agent_projection.hosts.cursor.surface = 'cursor-sync';
+  delete source.surface_membership['cursor-plugin'];
   const compiled = compile(source);
 
   assert.strictEqual(compiled.ok, true, compiled.error && compiled.error.message);
@@ -123,7 +123,7 @@ test('runtime support remains selected in dependency closure rather than becomin
 
 test('declared selectedStableIds emit even when Host surface evidence would skip them', () => {
   const source = fixture();
-  source.project_agent_projection.hosts.cursor.surface = 'cursor-sync';
+  delete source.surface_membership['cursor-plugin'];
   const compiled = compile(source, {
     requestedHosts: ['cursor'],
     selectedStableIds: ['portable-b'],
@@ -310,7 +310,7 @@ test('inventory regeneration preserves the project projection contract', () => {
           name: 'dhpk-portable',
           path: 'skills/dhpk-portable',
           lifecycle: 'promoted',
-          surfaces: ['claude-core', 'codex-sync', 'cursor-sync', 'agent-plugin', 'agy-plugin'],
+          surfaces: ['claude-core', 'codex-sync', 'cursor-plugin', 'agent-plugin', 'agy-plugin'],
         },
         {
           id: 'codex-only',
@@ -338,7 +338,7 @@ test('inventory regeneration preserves the project projection contract', () => {
         },
       },
       platform_matrix: {
-        required_surfaces: ['claude-core', 'codex-sync', 'cursor-sync', 'agy-plugin'],
+        required_surfaces: ['claude-core', 'codex-sync', 'cursor-plugin', 'agy-plugin'],
         entries: [],
       },
     };

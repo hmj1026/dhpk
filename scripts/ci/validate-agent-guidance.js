@@ -6,8 +6,8 @@
 // and docs/README.md.
 //
 // Checks:
-//   1. Root guidance entrypoint symlinks (CLAUDE.md, codex/AGENTS.md,
-//      cursor/AGENTS.md) and AGENTS.md non-GitNexus line budget (<= 50 lines).
+//   1. Root guidance entrypoint symlinks (CLAUDE.md, codex/AGENTS.md)
+//      and AGENTS.md non-GitNexus line budget (<= 50 lines).
 //   2. Relative Markdown links and #anchors in active guidance/rules/contracts
 //      resolve on disk, and versioned docs do not link into gitignored local
 //      directories (docs/design/, docs/evidence/, openspec/changes/).
@@ -34,7 +34,6 @@ const MAX_ROOT_GUIDANCE_LINES = 50;
 const EXPECTED_SYMLINKS = Object.freeze([
   Object.freeze({ link: 'CLAUDE.md', target: 'AGENTS.md' }),
   Object.freeze({ link: 'codex/AGENTS.md', target: '../AGENTS.md' }),
-  Object.freeze({ link: 'cursor/AGENTS.md', target: '../AGENTS.md' }),
 ]);
 
 const IGNORED_LOCAL_DOC_PREFIXES = Object.freeze([

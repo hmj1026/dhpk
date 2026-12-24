@@ -15,7 +15,7 @@ trap sheet; the rest of `openspec/` stays.
 - Arms come from `git archive <ref>` exports (no `.git`, no history, no stash). `--arm-base` is the baseline (default `HEAD`).
 - Leave-one-out arms each remove exactly one line from: the `## Where to look` list in `AGENTS.md`, a rule line of
   `rules/execution-policy-kernel.md`, or a `[dhpk dispatch]` line of the SessionStart delta in `scripts/hooks/session-start.sh`.
-  Kernel and dispatch removals also hit every generated copy carrying the identical line (`dist/**`, `cursor/rules/*.mdc`,
+  Kernel and dispatch removals also hit every generated copy carrying the identical line (`dist/**`, including `dist/plugin/com.cursor/rules/*.mdc`,
   agent copies), so each host sees the removal. Cursor and Claude therefore use the already generated, edited copies
   (no generator re-run, which would need a `.git` checkout). Codex and AGY install the committed `dist/plugin` of each
   arm with their native routes; see below.

@@ -455,10 +455,6 @@ dhpk/
 │   ├── hook-extension.md、hook-extension.zh-TW.md
 │   ├── recommended-permissions.md
 │   ├── docker-setup.md、docker-setup.zh-TW.md、subagent-prompt-template.md
-├── cursor/                       # Cursor project-local 雙軌（Cursor 不會自動載入）
-│   ├── AGENTS.md                 # Cursor 雙路徑指引
-│   ├── skills/                   # 指向 canonical skills/ 的相對 symlink
-│   ├── agents/、rules/*.mdc
 ├── codex/                        # Codex CLI 雙軌（Claude Code 不會自動載入）
 │   ├── AGENTS.md                 # Codex 專屬指引
 │   ├── README.md、README.zh-TW.md # 如何安裝 Codex plugin

@@ -112,7 +112,7 @@ test('a script without a dedicated test does not block --check', () => {
 const PROJECTION_SETS_REL = path.join('manifests', 'profile-projection-sets.json');
 // Kept independent of HOST_SURFACES in the library on purpose: the test is the
 // oracle for which Hosts and surfaces the manifest must cover.
-const PROJECTION_HOSTS = ['codex-sync', 'cursor'];
+const PROJECTION_HOSTS = ['codex-sync'];
 const COMMON_PROJECTION_SKILLS = Object.freeze([
   'change-verdict',
   'code-trace',
@@ -150,7 +150,7 @@ function withProjectionSets(mutate, body) {
   }
 }
 
-test('every install profile declares a projection set for the cursor and codex-sync Hosts', () => {
+test('every install profile declares a projection set for the codex-sync Host', () => {
   const profiles = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'install-profiles.json'), 'utf8')).profiles;
   const declared = readProjectionSets(ROOT).profiles;
   assert.deepStrictEqual(Object.keys(declared).sort(), Object.keys(profiles).sort());
@@ -163,7 +163,7 @@ test('every install profile declares a projection set for the cursor and codex-s
   }
 });
 
-test('the common profile projects the exact 17 core skills into Cursor and Codex-sync', () => {
+test('the common profile projects the exact 17 core skills into Codex-sync', () => {
   const declared = readProjectionSets(ROOT).profiles.common;
   for (const host of PROJECTION_HOSTS) {
     assert.deepStrictEqual(declared[host], COMMON_PROJECTION_SKILLS,
@@ -180,7 +180,7 @@ test('the common profile projects the exact 17 core skills into Cursor and Codex
 
 test('a projection set only lists skills whose inventory entry names that Host surface', () => {
   const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
-  const surfaceOf = { cursor: 'cursor-sync', 'codex-sync': 'codex-sync' };
+  const surfaceOf = { 'codex-sync': 'codex-sync' };
   const byId = new Map(inventory.skills.map((entry) => [entry.id, entry]));
   for (const [profileId, sets] of Object.entries(readProjectionSets(ROOT).profiles)) {
     for (const host of PROJECTION_HOSTS) {
@@ -194,11 +194,11 @@ test('a projection set only lists skills whose inventory entry names that Host s
 
 test('a stale projection set fails --check and names the profile and surface', () => {
   withProjectionSets((manifest) => {
-    manifest.profiles.common.cursor = manifest.profiles.common.cursor.filter((id) => id !== 'code-trace');
+    manifest.profiles.common['codex-sync'] = manifest.profiles.common['codex-sync'].filter((id) => id !== 'code-trace');
   }, () => {
     const { status, out } = runCheck(repo);
     assert.strictEqual(status, 1, `drifted projection set must fail --check, got:\n${out}`);
-    assert.match(out, /profile 'common' Host 'cursor' \(surface 'cursor-sync'\).*missing: code-trace/);
+    assert.match(out, /profile 'common' Host 'codex-sync' \(surface 'codex-sync'\).*missing: code-trace/);
   });
 });
 
@@ -219,17 +219,16 @@ test('a profile without a declared projection set fails --check', () => {
     const { status, out } = runCheck(repo);
     assert.strictEqual(status, 1, `missing profile must fail --check, got:\n${out}`);
     assert.match(out, /profile 'js-only' Host 'codex-sync'.*no declared projection set/);
-    assert.match(out, /profile 'js-only' Host 'cursor'.*no declared projection set/);
   });
 });
 
 test('a projection set declared for an unknown profile fails --check', () => {
   withProjectionSets((manifest) => {
-    manifest.profiles['zz-ghost'] = { cursor: [], 'codex-sync': [] };
+    manifest.profiles['zz-ghost'] = { 'codex-sync': [] };
   }, () => {
     const { status, out } = runCheck(repo);
     assert.strictEqual(status, 1, `unknown profile must fail --check, got:\n${out}`);
-    assert.match(out, /profile 'zz-ghost' Host 'cursor'.*not generated/);
+    assert.match(out, /profile 'zz-ghost' Host 'codex-sync'.*not generated/);
   });
 });
 

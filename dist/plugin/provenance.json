@@ -420,7 +420,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "ffb05f3431f2f012c355f8d500b2152da1fbbbab959e06c7a11f3ae7692c2691"
+      "sha256": "1a0fcac60d4ae458877347894cd1ce42ce21b55579e58511777adf9a39931a91"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -436,7 +436,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/profile-projection-sets.json",
-      "sha256": "e3f52ee7697ea866ef632bce272d7d74c26b8437b723d85da1b233e68e6fb9f2"
+      "sha256": "5d8cea10de97274c92dd544294443e0aa4644811267df1e1158203561ddf5045"
     },
     {
       "path": "com.anthropic.claude-code/manifests/provider-model-catalog.json",
@@ -828,7 +828,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/distribution-inventory.js",
-      "sha256": "116675b2c4add78668350ff2295cffb29b9df3141d617c2e8495212eecb12ce9"
+      "sha256": "fcd2d257e8aae605d3fab9ca54cc12e42f05ce07732b1798eb2cbeadc5fcfea8"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/distribution-projection-contract.js",
@@ -888,7 +888,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/project-agent-projection-plan.js",
-      "sha256": "be56bc3226ad301a87e4b5a92086086560a17b7141234634bda5bee31fa229e4"
+      "sha256": "f0905e4b24c5461bfdb30a2855c0b572863a63bc304bddb1769997879fe9d17b"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/project-agent-projection-publisher.js",
@@ -908,7 +908,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/release-evidence.js",
-      "sha256": "6de2e5309fb89708011dcd468bec7228100bb44c23575c7bfb0189eca2e604c5"
+      "sha256": "746334bd8123544a830682bb8694bad52ca17bade9ed5ddbdf3c4e16435317da"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/resolve-invocation-class.js",
@@ -1616,7 +1616,7 @@
     },
     {
       "path": "skills/flow-guide/references/codex-usage-catalog.json",
-      "sha256": "44c39075edd993083e9ec42753cce7d01d911ac71352c8ae9b8e85986183043a"
+      "sha256": "55be329a8950efdec7a6023dfcdf58b66d402770afda8a394a24621a69fa624a"
     },
     {
       "path": "skills/flow-guide/references/component-addition-policy.md",

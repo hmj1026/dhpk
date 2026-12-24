@@ -1,6 +1,6 @@
 # dhpk
 
-Node.js (`>=24`) CommonJS repository whose root `package.json` declares no dependencies or devDependencies; dev tooling lives in `tools/*` workspaces. `CLAUDE.md`, `codex/AGENTS.md`, and `cursor/AGENTS.md` are relative symlinks to this file.
+Node.js (`>=24`) CommonJS repository whose root `package.json` declares no dependencies or devDependencies; dev tooling lives in `tools/*` workspaces. `CLAUDE.md` and `codex/AGENTS.md` are relative symlinks to this file.
 
 In a fresh worktree, run `npm ci --workspace=tools/typecheck --workspace=tools/markdown-lint --ignore-scripts` once before verification.
 

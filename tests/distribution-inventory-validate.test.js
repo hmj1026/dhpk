@@ -312,7 +312,7 @@ test('accepts explicit portable and Cursor surface membership with capability ev
   const inv = {
     schema: V2,
     skills: [oneSkill()],
-    surface_membership: { 'agent-plugin': ['one'], 'cursor-plugin': ['one'], 'cursor-sync': ['one'] },
+    surface_membership: { 'agent-plugin': ['one'], 'cursor-plugin': ['one'] },
     portable_frontmatter: {
       allowlist: ['name', 'description', 'metadata'],
       client_owned: ['agents/openai.yaml', 'hooks'],
@@ -334,6 +334,8 @@ test('accepts explicit portable and Cursor surface membership with capability ev
     },
   };
   assert.deepStrictEqual(validateDistributionInventory({ inventory: inv }).errors, []);
+  inv.surface_membership['cursor-sync'] = ['one'];
+  assert.match(validateDistributionInventory({ inventory: inv }).errors.join('\n'), /cursor-sync/);
 });
 
 test('accepts only reviewed portable-family public names and keeps prefixed names for unmarked entries', () => {
@@ -611,7 +613,7 @@ test('projection contract rejects missing, unknown, conflicting, and broadened s
     symlink_policies: ['forbid'],
     surfaces: {},
   };
-  for (const surface of ['claude-core', 'claude-module', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor-plugin', 'cursor-sync', 'agy-plugin']) {
+  for (const surface of ['claude-core', 'claude-module', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor-plugin', 'agy-plugin']) {
     base.surfaces[surface] = {
       adapter: surface,
       owner: surface,
@@ -733,8 +735,8 @@ test('checked-in installation contract has no project sync surface and names no 
 test('checked-in inventory owns the two canonical required surfaces and projection contracts', () => {
   assert.deepStrictEqual(REQUIRED_SURFACES, REQUIRED);
   const inventory = readJson(MANIFEST_PATH);
-  assert.deepStrictEqual(inventory.surfaces.slice(-4), ['agent-plugin', 'cursor-plugin', 'cursor-sync', 'agy-plugin']);
-  for (const surface of ['agent-plugin', 'cursor-plugin', 'cursor-sync', 'agy-plugin']) {
+  assert.deepStrictEqual(inventory.surfaces.slice(-3), ['agent-plugin', 'cursor-plugin', 'agy-plugin']);
+  for (const surface of ['agent-plugin', 'cursor-plugin', 'agy-plugin']) {
     assert.ok(Array.isArray(inventory.surface_membership[surface]));
   }
   const platform = (id) => inventory.platform_matrix.entries.find((entry) => entry.id === id);

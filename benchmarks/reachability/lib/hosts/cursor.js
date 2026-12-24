@@ -133,7 +133,7 @@ function prepareHome(home) {
 // Consumer install: the arm's generated Cursor rules (kernel is alwaysApply) become the project rules.
 function installRules(armTree, work) {
   fs.mkdirSync(path.join(work, '.cursor'), { recursive: true });
-  fs.cpSync(path.join(armTree, 'cursor', 'rules'), path.join(work, '.cursor', 'rules'), { recursive: true });
+  fs.cpSync(path.join(armTree, 'dist', 'plugin', 'com.cursor', 'rules'), path.join(work, '.cursor', 'rules'), { recursive: true });
 }
 
 function buildInvocation(cell, env) {

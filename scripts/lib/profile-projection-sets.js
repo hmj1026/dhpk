@@ -15,7 +15,6 @@ const MANIFEST_REL = 'manifests/profile-projection-sets.json';
 // Host (installer surface name) -> inventory surface its skills must list.
 const HOST_SURFACES = Object.freeze({
   'codex-sync': 'codex-sync',
-  cursor: 'cursor-sync',
 });
 
 // Resolved IDs already exclude deprecated and non-invokable entries, so this

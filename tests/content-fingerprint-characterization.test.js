@@ -342,14 +342,11 @@ test('row 15: the frozen marker-less receipt and journal are internally consiste
 });
 
 // ---------------------------------------------------------------------------
-// Rows 18-19 (MIGRATE call sites) cursor-sync and codex-sync trees
+// Rows 18-19 (MIGRATE call sites) codex-sync tree
 // ---------------------------------------------------------------------------
 
-test('rows 18-19 (JS side only): no cursor-sync or codex-sync script computes a tree fingerprint', () => {
+test('rows 18-19 (JS side only): no codex-sync script computes a tree fingerprint', () => {
   const files = [
-    'scripts/lib/cursor-sync-package.js',
-    'scripts/ci/gen-cursor-sync.js',
-    'scripts/ci/validate-cursor-sync.js',
     'scripts/ci/validate-distribution.js',
     'scripts/ci/check-codex-discovery.js',
   ];
@@ -359,7 +356,7 @@ test('rows 18-19 (JS side only): no cursor-sync or codex-sync script computes a 
   }
 });
 
-test('rows 18-19: the sync trees hold only skill and AGENTS.md links', () => {
+test('rows 18-19: the sync tree holds only skill and AGENTS.md links', () => {
   let links = 0;
   const visit = (directory) => {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -372,9 +369,8 @@ test('rows 18-19: the sync trees hold only skill and AGENTS.md links', () => {
       }
     }
   };
-  visit(path.join(ROOT, 'cursor'));
   visit(path.join(ROOT, 'codex'));
-  assert.ok(links > 0, 'the sync trees legitimately hold links');
+  assert.ok(links > 0, 'the sync tree legitimately holds links');
 });
 
 // ---------------------------------------------------------------------------

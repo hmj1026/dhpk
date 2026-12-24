@@ -70,9 +70,6 @@ if (moduleCatalog && Array.isArray(moduleCatalog.stacks)) {
   }
 }
 
-const cursorSkillsDir = path.join(ROOT, 'cursor', 'skills');
-const cursorMirrorNames = fs.existsSync(cursorSkillsDir) ? fs.readdirSync(cursorSkillsDir) : [];
-
 const mainPackageDir = path.join(ROOT, 'dist', 'claude-marketplace', 'package');
 const dirPackageDir = path.join(ROOT, 'dist', 'claude-directory', 'package');
 
@@ -97,7 +94,6 @@ function listAgentNames(pkgDir) {
 const reconcile = reconcileDistribution({
   inventory,
   codexMirrorNames,
-  cursorMirrorNames,
   moduleCatalogIds,
   hasOpenaiMetadata: (skill) => fs.existsSync(path.join(ROOT, skill.path, 'agents', 'openai.yaml')),
   directoryPluginSkillNames: fs.existsSync(dirPackageDir) ? listSkillDirs(dirPackageDir) : [],

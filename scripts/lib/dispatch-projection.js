@@ -11,7 +11,7 @@ const {
 const { sha256Hex } = require('./content-fingerprint');
 
 const PROJECTION_SCHEMA = 'dhpk.dispatch.projection.v1';
-const SURFACES = Object.freeze(['claude-core', 'agent-plugin', 'cursor-plugin', 'cursor-sync', 'codex-native', 'codex-sync', 'agy-plugin']);
+const SURFACES = Object.freeze(['claude-core', 'agent-plugin', 'cursor-plugin', 'codex-native', 'codex-sync', 'agy-plugin']);
 const LEGACY_ALIASES = Object.freeze([]);
 
 function clone(value) {

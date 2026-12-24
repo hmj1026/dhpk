@@ -60,7 +60,7 @@ function makeRepo({ missingSectionCopy = false } = {}) {
   fs.symlinkSync('AGENTS.md', path.join(root, 'CLAUDE.md'));
   put(root, 'rules/execution-policy-kernel.md', KERNEL_MD);
   put(root, 'dist/claude-marketplace/package/rules/execution-policy-kernel.md', KERNEL_MD);
-  put(root, 'cursor/rules/execution-policy-kernel.mdc', KERNEL_MD);
+  put(root, 'dist/plugin/com.cursor/rules/execution-policy-kernel.mdc', KERNEL_MD);
   put(root, 'scripts/hooks/session-start.sh', SESSION_SH);
   put(root, 'dist/claude-marketplace/package/scripts/hooks/session-start.sh', SESSION_SH);
   put(root, IMPLEMENTATION_DISPATCH_PATH, IMPLEMENTATION_DISPATCH_MD);
