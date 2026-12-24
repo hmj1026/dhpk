@@ -9,6 +9,7 @@ const { readBoundedJson } = boundedFilesystem;
 const skillsAlias = require('../claude-skills-alias');
 const { resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain } = require('../host-registry-state');
 const planBoundary = require('../plan-boundary-envelope');
+const { retiredRoute, retirementRemediation } = require('../retired-install-routes');
 const { inspectProjectSyncReceipts } = require('./project-sync-receipts');
 const { isDict, isDirFollow, pyJsonLoads, pySorted } = require('./python-compat');
 
@@ -211,7 +212,19 @@ function refusalBlockers(detailBlockers, run, projectRoot) {
 
 // Status takes its outcome from `previewUpdate`, the update on a project copy.
 // The plan gives details only, without running a Host CLI or recording history.
-function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoot, profiles, env, previewUpdate }) {
+// A retired surface takes its blockers and next steps from the uninstall run,
+// which names files without their directory; the plan adds only those paths.
+function retiredRefusalBlockers(plan, run, projectRoot) {
+  return refusalBlockers(run.blockers, run, projectRoot).map((item) => {
+    const planned = (plan?.blockers || []).find((entry) => entry.reasonCode === item.reasonCode);
+    return planned?.affectedPaths?.length ? { ...item, affectedPaths: planned.affectedPaths } : item;
+  });
+}
+
+// Status takes its outcome from `previewUpdate`, the run on a project copy: the
+// update, or the uninstall of a retired surface. The plan gives details only,
+// without running a Host CLI or recording history.
+function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoot, profiles, env, previewUpdate, retired = false }) {
   const evidence = inspectProjectSyncReceipts({ projectRoot, host, hostDir, profiles, sourceRoot });
   const skillIds = evidence.skillIds;
   const present = evidence.installed || evidence.interrupted;
@@ -225,15 +238,16 @@ function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoo
     skillIds,
     baseEnv: { ...env, PATH: '' },
   }) : { plan: null };
-  const collisions = Array.isArray(plan?.collisions) ? plan.collisions : [];
+  const collisions = !retired && Array.isArray(plan?.collisions) ? plan.collisions : [];
   // An interrupted first install is not one that an update brings up to date:
   // it is not run on a copy, and the plan details say why it is blocked.
   const run = evidence.installed ? previewUpdate({ mode: evidence.mode, skillIds }) : null;
   let blockers = [];
-  if (run?.exitCode === 2) blockers = refusalBlockers(plan?.blockers, run, projectRoot);
+  if (run?.exitCode === 2 && retired) blockers = retiredRefusalBlockers(plan, run, projectRoot);
+  else if (run?.exitCode === 2) blockers = refusalBlockers(plan?.blockers, run, projectRoot);
   else if (!run && plan?.verdict === 'BLOCKED') blockers = plan.blockers || [];
   return {
-    plan, collisions, blockers,
+    plan: retired ? null : plan, collisions, blockers,
     pending: Boolean(run && run.exitCode !== 2 && run.reasonCodes.includes('RECONCILIATION_PENDING')),
     skillIds,
     project: {
@@ -388,7 +402,28 @@ function recoverProjectSync(options, hooks) {
   return executeInstallerEnv(installerEnv({ ...options, recover: true }), hooks);
 }
 
+// Evidence that cannot be read names no uninstall: status reports that state.
+function projectSyncInstalled(projectRoot, host) {
+  try {
+    return inspectProjectSyncReceipts({ projectRoot, host, hostDir: `.${host}`, sourceRoot: null }).installed;
+  } catch (_) {
+    return false;
+  }
+}
+
+// The refusal of a retired action with the next steps for this project, or
+// null. The entry points ask this; the runs above stay ungated.
+function retiredProjectSync(surface, action, projectRoot) {
+  const refusal = retiredRoute(surface, action);
+  if (!refusal) return null;
+  const installed = Boolean(projectRoot) && projectSyncInstalled(projectRoot, refusal.host);
+  const remediation = retirementRemediation(surface, { projectRoot, installed });
+  const blocker = planBoundary.blocker({ reasonCode: refusal.reasonCode, message: refusal.message, remediation });
+  return { ...refusal, remediation, envelope: planBoundary.blockedEnvelope([blocker]) };
+}
+
 module.exports = {
+  retiredProjectSync,
   planProjectSync,
   inspectProjectSyncPlan,
   refusalBlockers,

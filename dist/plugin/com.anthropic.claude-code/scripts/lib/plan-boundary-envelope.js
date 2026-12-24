@@ -196,31 +196,17 @@ function managedContentBoundary(error, missingLedger = null) {
   })]);
 }
 
-// Preview-only three-step remediation when native Codex plugin dhpk@dhpk is
-// enabled alongside a project-local codex-sync install (#1868).
+// Native Codex plugin dhpk@dhpk enabled beside a project-local codex-sync
+// install: the retired project sync goes and the native plugin stays (ADR-0045).
 /**
- * @param {{ projectRoot: string, mode?: string, skillIds?: string[] }} options
+ * @param {{ projectRoot: string }} options
  */
-function codexNativeDuplicateRemediation({ projectRoot, mode, skillIds }) {
+function codexNativeDuplicateRemediation({ projectRoot }) {
   if (!projectRoot) throw new Error('projectRoot is required for codexNativeDuplicateRemediation');
-  const command = projectSyncCommand({
-    surface: 'codex-sync',
-    action: 'update',
-    projectRoot,
-    mode,
-    skillIds,
-    migrate: true,
-    yes: true,
-  });
   return [
-    remediation('manual-inspection',
-      'Remove the enabled native Codex plugin dhpk@dhpk; do not delete the whole .codex/ directory.',
-      { command: 'codex plugin remove dhpk@dhpk' }),
-    remediation('manual-inspection',
-      'Start a new Codex session so the host drops the removed native plugin from active session state. See docs/platform-installation.md#check-for-duplicate-codex-discovery.'),
-    remediation('update',
-      `Re-run project-local codex-sync migration for this project.${skillOmissionNote(skillIds)}`,
-      { command }),
+    remediation('uninstall',
+      'Uninstall the retired project sync of this project; keep the native plugin dhpk@dhpk. See docs/platform-installation.md#check-for-duplicate-codex-discovery.',
+      { command: `dhpk-install codex-sync uninstall --project-root ${shellWord(projectRoot)}` }),
   ];
 }
 

@@ -704,11 +704,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/install-codex-skills.sh",
-      "sha256": "2857169361178a2aad1a8536f46c54ec742a724ea78f5691403cc8f19eab2b94"
+      "sha256": "f3467ccaa823c61df705515937dc8c165ffc53cf276eca9b3197927e655a8cac"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/install-cursor-harness.sh",
-      "sha256": "1acfa5d65021083105d69679c871a7ac9df78da1717288c986898497b01edaee"
+      "sha256": "334069f9b69638ec9ea5a0256fb222bba09c786273562d9cc408c0776c9499cf"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/post-edit-advisory.sh",
@@ -888,7 +888,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/plan-boundary-envelope.js",
-      "sha256": "68f32ad43c398c90531b1b6ee134256835efef15a0b05e441b41928f13e42d19"
+      "sha256": "8c22be57d3bd1c01452111fafe3319e1ae75cb6f5cadff42a4c7faa4d1527c15"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/portable-skill-metadata.js",
@@ -1932,7 +1932,7 @@
     },
     {
       "path": "skills/harness-setup/SKILL.md",
-      "sha256": "d341f41ed30b3c5ec9dc40b4f5ce4c80c77b49b90277e8724ee0af638133d1de"
+      "sha256": "84b4678cdeb631126f45f482d6ab6228eb9003307d9249b4b23ec5975a6964ff"
     },
     {
       "path": "skills/harness-setup/data/module-catalog.json",
@@ -1944,7 +1944,7 @@
     },
     {
       "path": "skills/harness-setup/references/codex-setup.md",
-      "sha256": "9f8eb1ae37df9a58bb5ff33961e861676c32ad254926c29c48fa2647d1b6edb8"
+      "sha256": "916764239d3a1a8342dc0be14d60402748117396dc3dfce77adfb8023ce352a9"
     },
     {
       "path": "skills/harness-setup/references/harness-directory-contract.md",
@@ -1952,7 +1952,7 @@
     },
     {
       "path": "skills/harness-setup/references/manual-procedure.md",
-      "sha256": "5a29b099da3fd7c99e2b41cbd565d4a77a0a63a7f0b3305bdec580415fb2e2a1"
+      "sha256": "c8e710c1c7ce06c1c67bf3ab9b0e0c1d6a1b99b6251f9cf3d04d0dc7ce0b0480"
     },
     {
       "path": "skills/harness-setup/scripts/install-assets.sh",
@@ -2008,7 +2008,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex-cli.js",
-      "sha256": "46b7ca370fb399de2acd202d45e98472f5f33f38f7c40e6be89bce21853a8a72"
+      "sha256": "119c3512bc2fc5bad41596120cd7c443d96c83bc1bef674c1d580c5f414d30a0"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex-filesystem.js",
@@ -2028,7 +2028,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync.js",
-      "sha256": "6bd4ecc66974cda29a62254a9c507c1a07efeb0e9893fc7134c19565f0985b05"
+      "sha256": "f99b3d1599a6b98d1771bd8bc055ba180b06e77d78c50f11b7144bd3b9c95d88"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/python-compat.js",
@@ -2040,7 +2040,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-codex-skills.sh",
-      "sha256": "2857169361178a2aad1a8536f46c54ec742a724ea78f5691403cc8f19eab2b94"
+      "sha256": "f3467ccaa823c61df705515937dc8c165ffc53cf276eca9b3197927e655a8cac"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-history.js",
@@ -2048,7 +2048,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/plan-boundary-envelope.js",
-      "sha256": "68f32ad43c398c90531b1b6ee134256835efef15a0b05e441b41928f13e42d19"
+      "sha256": "8c22be57d3bd1c01452111fafe3319e1ae75cb6f5cadff42a4c7faa4d1527c15"
     },
     {
       "path": "skills/harness-setup/scripts/lib/portable-skill-metadata.js",
@@ -2081,6 +2081,10 @@
     {
       "path": "skills/harness-setup/scripts/lib/release-evidence.js",
       "sha256": "43c93a257f0a76243d89c1b00d9774109431ae136b4cf9ac5ac4fea1bc1c5086"
+    },
+    {
+      "path": "skills/harness-setup/scripts/lib/retired-install-routes.js",
+      "sha256": "f7a42f6e518f959fd824da8af710fa32d17fdc9c3cca8ef3efce59febe5b1541"
     },
     {
       "path": "skills/harness-setup/scripts/lib/secret-patterns.js",

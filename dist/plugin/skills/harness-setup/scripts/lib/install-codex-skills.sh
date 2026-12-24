@@ -1,18 +1,13 @@
 #!/usr/bin/env bash
-# install-codex-skills.sh — safely sync the plugin's codex/ tree into a
-# project's .codex/ directory.
+# install-codex-skills.sh — remove or recover a project's Codex project sync.
+#
+# The project sync is retired (ADR-0045). Every form but --uninstall and
+# --recover ends with RETIRED_ROUTE (exit 2) and names the native Codex steps;
+# `--plan --json` also prints the blocked plan envelope.
 #
 # Usage:
-#   install-codex-skills.sh                  symlink mode
-#   install-codex-skills.sh --copy           materialise regular files
-#   install-codex-skills.sh --update         reconcile an existing receipt
-#   install-codex-skills.sh --migrate        adopt exact legacy destinations
-#   install-codex-skills.sh --plan --json    report reconciliation evidence without writing
-#   install-codex-skills.sh --adopt <path>@<destination-fingerprint>@<source-fingerprint> explicitly adopt one reported collision
-#   install-codex-skills.sh --skill <stable-id> repeat an additive stable-ID overlay
 #   install-codex-skills.sh --uninstall       remove unchanged owned entries
 #   install-codex-skills.sh --recover         finish an interrupted or incomplete transaction, then stop
-#   install-codex-skills.sh --force          bypass project-root heuristic
 #
 # This script only parses options and execs the JS installer under node:
 # scripts/lib/install-adapters/codex-cli.js, found at ../lib/install-adapters/
