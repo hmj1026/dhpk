@@ -59,12 +59,12 @@ function copyRepositoryTree(destination, { listFiles = listRepositoryFiles } = {
 function makeRequirement({ id, reason, question, authorized }) {
   return {
     schema: 'dhpk.consumer-requirements.v1',
-    selectedSurfaces: ['codex-sync'],
+    selectedSurfaces: ['codex-native'],
     checks: [{
       id,
-      surface: 'codex-sync',
+      surface: 'codex-native',
       host: 'codex',
-      capability: 'named-role-security-reviewer',
+      capability: 'named-agent-dispatch',
       trigger: 'explicit-native',
       reason,
       question,
@@ -96,12 +96,12 @@ test('copyRepositoryTree copies a fixed file list and skips entries that vanishe
   const destination = physicalTempDir('dhpk-consumer-reuse-copy-');
   try {
     copyRepositoryTree(destination, {
-      listFiles: () => ['package.json', 'scripts/hooks/install-codex-skills.sh', '.agents-skills-validate-gone/x', '.dhpk-local/state.json'],
+      listFiles: () => ['package.json', 'scripts/release/release-verify.sh', '.agents-skills-validate-gone/x', '.dhpk-local/state.json'],
     });
     assert.deepStrictEqual(fs.readdirSync(destination).sort(), ['package.json', 'scripts']);
     assert.strictEqual(fs.readFileSync(path.join(destination, 'package.json'), 'utf8'), fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-    const hook = path.join(destination, 'scripts', 'hooks', 'install-codex-skills.sh');
-    assert.strictEqual(fs.statSync(hook).mode & 0o777, fs.statSync(path.join(ROOT, 'scripts', 'hooks', 'install-codex-skills.sh')).mode & 0o777, 'file modes must survive the copy');
+    const script = path.join(destination, 'scripts', 'release', 'release-verify.sh');
+    assert.strictEqual(fs.statSync(script).mode & 0o777, fs.statSync(path.join(ROOT, 'scripts', 'release', 'release-verify.sh')).mode & 0o777, 'file modes must survive the copy');
   } finally {
     fs.rmSync(destination, { recursive: true, force: true });
   }

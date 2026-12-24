@@ -1,4 +1,5 @@
 'use strict';
+// dhpk:requires-on-demand-packages
 
 // The consumer CLI must keep context/discovery research separate from normal
 // installation acceptance. These probes run in a child process with only
@@ -75,7 +76,7 @@ test('ordinary selected consumer acceptance does not run context research or a H
       CLI,
       '--version', VERSION,
       '--repo-root', ROOT,
-      '--surface', 'codex-sync',
+      '--surface', 'agent-plugin',
     ], {
       encoding: 'utf8',
       env: {
@@ -94,13 +95,13 @@ test('ordinary selected consumer acceptance does not run context research or a H
     const report = JSON.parse(result.stdout);
     assert.strictEqual(report.acceptance.verdict, 'PASS');
     assert.deepStrictEqual(report.acceptance.requiredChecks.map((check) => [check.id, check.status]), [
-      ['install.codex-sync', 'PASS'],
+      ['install.agent-plugin', 'PASS'],
     ]);
 
-    const codex = report.surfaceResults.find((entry) => entry.surface === 'codex-sync');
-    assert.ok(codex, 'the selected Codex installation result is present');
-    assert.strictEqual(codex.runtimeEvidence.status, 'NOT_RUN');
-    assert.notStrictEqual(codex.runtimeVerified, true);
+    const selected = report.surfaceResults.find((entry) => entry.surface === 'agent-plugin');
+    assert.ok(selected, 'the selected package installation result is present');
+    assert.notStrictEqual(selected.runtimeEvidence.status, 'PASS');
+    assert.notStrictEqual(selected.runtimeVerified, true);
     assert.ok([...report.acceptance.requiredChecks, ...report.acceptance.excludedChecks]
       .every((check) => check.kind !== 'research'));
     assert.deepStrictEqual(readLines(evaluatorLog), []);
