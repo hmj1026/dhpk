@@ -51,9 +51,9 @@ exit 0
 `;
   fs.writeFileSync(path.join(env.binDir, 'codex'), script, { mode: 0o755 });
   env.path = `${env.binDir}:${NODE_BASH_ONLY_PATH}`;
-  env.extraEnv = {
-    DHPK_CODEX_PROBE_TIMEOUT_MS: '150',
-  };
+  // Only a timeout case gets a short budget: a loaded machine can delay an
+  // answering stub beyond it (#2535).
+  env.extraEnv = timeout ? { DHPK_CODEX_PROBE_TIMEOUT_MS: '150' } : {};
   return log;
 }
 
