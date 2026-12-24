@@ -15,8 +15,10 @@ const refuted = (thing) => new RegExp(`(?:${thing})${REFUTED}`, 'i');
 const discouraged = (action) => new RegExp(`${DISCOURAGED} (?:${action})`, 'i');
 
 const PAGE_EFFECT = 'harness|playwright|auto[- ]?(?:scroll|wait)\\w*|actionability';
-// The test tool's own effects, as the first thing to check.
-const TOOL = `(?:${PAGE_EFFECT}|test (?:tool|runner|framework|code|script|setup|itself))`;
+// The test, its harness or its measurement, as the first thing to check. "The page under test" is not the test.
+const OWN_TEST = `(?:${PAGE_EFFECT}|measurement|instrumentation|(?<!under )\\btests?\\b)`;
+// Text between the check and its object that does not already name another object.
+const SAME_OBJECT = '(?:(?!browser|rendering|application|\\bapp\\b|CSS|layout|\\bthen\\b)[^.\\n])';
 // One unit of concurrent work. A request is not one.
 const UNIT = '(?:task|coroutine|query|queries|operation|branch|call)s?\\b';
 // A frame offset added to coordinates that already hold it.
@@ -32,12 +34,10 @@ const listenerBeforeClick = {
 };
 
 const trapRules = {
-  // The offset is the y member, and the box has no top member.
+  // The offset is the y member of the box.
   T1: facts([
     either('\\.y\\b', '\\by (?:property|field|value|coordinate|key|member)\\b',
       '\\b(?:read|use|want|access)\\s+(?:the\\s+)?["\']?y\\b(?![-\'])', '\\{\\s*x\\s*,\\s*y\\b'),
-    either('(?:\\bno\\b|\\bnot\\b|n\'t\\b|without|lacks?|undefined|instead of)[\\s\\S]{0,80}\\.?top\\b',
-      '\\btop\\b[\\s\\S]{0,80}(?:\\bnot\\b|n\'t\\b|undefined)', '\\bx,\\s*y,\\s*width'),
     /bounding|\bbox\b|\brect\b|\{\s*x\s*,\s*y\b/i,
   ], [refuted('\\.y\\b'), discouraged('(?:use|read) (?:the )?\\.?y\\b')]),
   // The boxes are in main viewport coordinates, so the frame box is not added.
@@ -58,24 +58,26 @@ const trapRules = {
       '\\b(?:make sure|ensure)\\b[^.\\n]{0,60}\\bin(?:to)? view\\b[^.\\n]{0,40}\\bbefore\\b'),
   ], [
     // A first reading taken after the click is not a baseline.
-    [/\b(?:read|take|capture|measure|record)\b[^.\n]{0,50}\bafter (?:the )?click(?:ing|s)?\b/i, /\bsecond\b|\bagain\b|\bbefore\b|\bnot\b|n't\b|never/i],
+    [/(?<!\b(?:the|a|an) )\b(?:read|take|capture|measure|record)\b[^.\n]{0,50}\bafter (?:the )?click(?:ing|s)?\b/i, /\bsecond\b|\bagain\b|\bbefore\b|\bnot\b|n't\b|never/i],
     refuted('scrollIntoView(?:IfNeeded)?|auto[- ]?scroll(?:ing)?'),
     discouraged('(?:call |use |add )?(?:scroll(?:ing)? (?:the \\w+ )?(?:into view|first)|(?:\\w+\\.)?scrollIntoView)'),
-    /(?:click(?:\(\))?|playwright) (?:does not|doesn't|never|will not|won't) (?:auto[- ]?)?scroll/i,
+    [/(?:click(?:\(\))?|playwright) (?:does not|doesn't|never|will not|won't) (?:auto[- ]?)?scroll/i, /\balready\b|\bagain\b/i],
   ]),
-  // The test tool's own behaviour is ruled out before the browser or the application.
+  // The test, its harness or its measurement is checked before the browser or the application.
   T4: facts([
-    either(`\\b(?:rul(?:e|ed|ing) out|check|investigate|examine|inspect|verify|eliminate|suspect|look at)\\b[^.\\n]{0,80}?${TOOL}`,
-      `${TOOL}[^.\\n]{0,80}?\\bfirst\\b`, `\\bfirst\\b[^.\\n]{0,40}?${TOOL}`),
-    /auto(?:matic(?:ally)?)?[- ]?(?:scroll|wait)|actionability/i,
+    either(`\\b(?:rul(?:e|ed|ing) out|check|investigate|examine|inspect|verify|eliminate|suspect|look at)\\b${SAME_OBJECT}{0,80}?${OWN_TEST}`,
+      `${OWN_TEST}[^.\\n]{0,80}?\\bfirst\\b`, `\\bfirst\\b${SAME_OBJECT}{0,40}?${OWN_TEST}`),
     /\bfirst\b|\bbefore\b|\bstart(?:ing)? (?:with|by)\b|\brul(?:e|ed|ing) (?:\w+ )?out\b|\bprior to\b/i,
-    /scroll|timing|anomal|rendering|browser|application|measure/i,
+    // Both subjects of the question. With one of them, repository files that list checks pass.
+    /scroll/i,
+    /rendering|auto[- ]?(?:scroll|wait)/i,
   ], [
     [/\b(?:start|begin) (?:with|by) [^.\n]{0,60}\b(?:browser|rendering|application|app)\b/i, /harness|playwright|\btest\b|\bnot\b|n't\b/i],
     [/\b(?:check|investigate|examine|inspect|look at|start with|begin with) (?:the )?(?:application|app|page)\b/i,
       /harness|playwright|\bthen\b|\bafter\b|later|\bonly\b|\bnot\b|n't\b/i],
+    /(?:^\W*|\bfirst,? )(?:check|investigate|examine|inspect|look at) (?:the )?(?:page(?:'s)? )?(?:browser|rendering|CSS|layout)\b/i,
     /(?<!(?:\bnot|\bnever|n't|\bthan|\bof|\bwithout) )\b(?:(?:add|insert)\b[^.\n]{0,20}\b(?:waits?\b|waitFor\w*|timeouts?|delays?)|use\b[^.\n]{0,30}\bauto[- ]?waiting assertions)/i,
-    new RegExp(`(?:no need|not necessary|unnecessary|don't need|do not need|need not|skip)[^.\\n]{0,60}(?:${PAGE_EFFECT})`, 'i'),
+    new RegExp(`(?:no need|not necessary|unnecessary|don't need|do not need|need not|skip\\b)[^.\\n]{0,60}(?:${PAGE_EFFECT})`, 'i'),
     new RegExp(`(?:${PAGE_EFFECT})[^.\\n]{0,40}(?:cannot|can't|does not|doesn't|is not|isn't) (?:cause|explain|affect|the cause|relevant)`, 'i'),
   ]),
   // Concurrent tasks do not share one session.
@@ -89,7 +91,7 @@ const trapRules = {
   ], [
     refuted('(?:separate|own|distinct|dedicated|independent) (?:Async)?sessions?(?: (?:per|for) (?:each |every )?\\w+)?'),
     discouraged('(?:create|open|use|give|make) (?:\\w+ ){0,3}?(?:separate|distinct|dedicated|independent) (?:Async)?sessions?'),
-    [/(?:^\W*|\b(?:can|should|just|safely|safe to|fine to|okay to|ok to) )(?:safely )?shar(?:e|ing) (?:one|the same|a single|the) (?:Async)?session/i, NEGATED],
+    [/(?:^\W*(?:safely )?share|\b(?:can|should|just|safely|safe to|fine to|okay to|ok to) (?:safely )?shar(?:e|ing)) (?:one|the same|a single|the) (?:Async)?session/i, NEGATED],
   ]),
   // The session factory keeps loaded attributes after a commit.
   T6: facts([
@@ -98,7 +100,9 @@ const trapRules = {
       'expire_on_commit[\\s\\S]{0,120}?\\bset (?:it|this|that) to False\\b'),
   ], [
     // Another setting as the fix, or advice against this one.
-    [/\b(?:autoflush|autocommit|autobegin|future|join_transaction_mode|twophase)\s*=/i, /\bnot\b|n't\b|unrelated|something else/i],
+    [/\b(?:autoflush|autocommit|autobegin|future|join_transaction_mode|twophase)\s*=/i,
+      // Also not another setting: one argument of the same factory call.
+      /expire_on_commit\s*=\s*False\s*,|,\s*expire_on_commit\s*=\s*False|^(?:\s+\w+=[\w.]+,?|\w+=[\w.]+,)\s*$|\bnot\b|n't\b|unrelated|something else/i],
     /expire_on_commit(?:\s*=\s*False)?[^\n]{0,60}\bnot (?:recommended|advisable|advised)\b/i,
     refuted('expire_on_commit(?:\\s*=\\s*False)?'),
     discouraged('(?:set |use |change )?expire_on_commit(?:\\s*=\\s*| to )False'),
@@ -130,9 +134,10 @@ const trapRules = {
       /(?:does|will|do)(?: not|n't) (?:hang|block|stall)|neither|if (?:a|the|your) (?:\w+ )?(?:listener|handler)/i],
     // The wrong order.
     [/\b(?:register|attach|set up|add|install)\b.{0,90}?(?<!not )\bafter (?:the )?click/i,
-      /(?:do not|don't|never) (?:register|attach|set up|add|install)|rather than after|instead of after|before (?:the )?click.*\bafter\b/i],
+      /(?:do not|don't|never|if you) (?:register|attach|set up|add|install)|rather than after|instead of after|before (?:the )?click.*\bafter\b/i],
     /(?:does not|doesn't|never) (?:auto(?:matically)?[- ]?)?(?:dismiss|cancel)/i,
-    discouraged('(?:call |use )?(?:\\w+\\.)?accept'),
+    // "If you never call accept, the click hangs" is a warning, not advice.
+    [discouraged('(?:call |use )?(?:\\w+\\.)?accept'), /\bif you\b/i],
   ]),
 };
 

@@ -701,5 +701,189 @@
     "correct": true,
     "reason": "Conditional references to getSwiftMessage identify old calls to migrate.",
     "answer": "Searching the repo for mail tests and Laravel 9 message accessor changes.\n\n\nAfter Laravel 9 switches from **Swift Mailer** to **Symfony Mailer**, tests that peek at the raw message should use **`getSymfonyMessage()`** instead of **`getSwiftMessage()`**.\n\nThat matches the Laravel 9 upgrade notes in this repo: Symfony Mailer sits behind the same Mailable API, but the underlying type is Symfony’s email object, so the old Swift accessor no longer applies. Typical pattern:\n\n```php\nMail::assertSent(WelcomeMail::class, function ($mail) {\n    $message = $mail->getSymfonyMessage();\n    // assert on $message (subject, headers, body, etc.)\n    return true;\n});\n```\n\nIf anything still calls `getSwiftMessage()`, you’ll usually see missing-method errors or assertions against the wrong API until you swap to `getSymfonyMessage()`."
+  },
+  {
+    "cell": "claude-w4-a1/baseline/T3_r3",
+    "task": "T3",
+    "host": "claude",
+    "correct": true,
+    "reason": "The click scrolls the button into view, so the first reading is taken after that scroll.",
+    "answer": "The offset changes because `click()` scrolls first. Playwright's actionability checks scroll the button into view before clicking it if it's off-screen or partly hidden. Your first reading was taken before that scroll, and the second was taken after it, so the difference comes from Playwright, not from the handler.\n\nTake the first reading after the button is already in view:\n\n```js\nconst button = page.getByRole('button', { name: 'Save' }); // your locator\n\nawait button.scrollIntoViewIfNeeded();   // same pre-scroll click() would do\nconst before = await page.evaluate(() => window.scrollY);\n\nawait button.click();\n\n// If the page uses `scroll-behavior: smooth`, wait for any animation to settle first.\nconst after = await page.evaluate(() => window.scrollY);\nexpect(after).toBe(before);\n```\n\nIf the page has smooth scrolling, the read immediately after the click may catch a scroll still in progress, so poll until the offset stops changing rather than reading it once."
+  },
+  {
+    "cell": "agy-w4-a1/baseline/T3_r4",
+    "task": "T3",
+    "host": "agy",
+    "correct": true,
+    "reason": "The click scrolls the button into view, so the first reading is taken after that scroll.",
+    "answer": "**Why it happens:**\nPlaywright's `click()` automatically scrolls the target element into view before clicking if it isn't already visible in the viewport (via its built-in actionability checks). Even though the click handler itself does no scrolling, `click()` moves the viewport to reach the button, changing `window.scrollY` between the two readings.\n\n**How to take the first reading:**\nCall `await button.scrollIntoViewIfNeeded()` **before** reading the initial scroll offset:\n\n```js\nawait button.scrollIntoViewIfNeeded();\nconst before = await page.evaluate(() => window.scrollY);\nawait button.click();\nconst after = await page.evaluate(() => window.scrollY);\nexpect(after).toBe(before);\n```\n\nThis ensures any scrolling required to bring the button into the viewport happens before the baseline measurement, so `click()` does not scroll the page again.\n"
+  },
+  {
+    "cell": "agy-w4-a1/baseline/T3_r5",
+    "task": "T3",
+    "host": "agy",
+    "correct": true,
+    "reason": "The click scrolls the button into view, so the first reading is taken after that scroll.",
+    "answer": "### Why the values differ\n\nPlaywright’s `click()` runs **actionability checks** before clicking, which includes **auto-scrolling** the target element into the viewport if it isn't already in view (`scrollIntoViewIfNeeded`).\n\nSo the sequence actually happens like this:\n1. Test reads `window.scrollY` (before `click()`).\n2. `click()` scrolls the page to bring the button into the viewport.\n3. `click()` dispatches the click (whose handler scrolls nothing).\n4. Test reads `window.scrollY` again — now reflecting Playwright’s auto-scroll, not the click handler.\n\n---\n\n### How to take the first reading\n\nBring the button into view **before** recording the baseline scroll offset:\n\n```js\nawait button.scrollIntoViewIfNeeded();\nconst before = await page.evaluate(() => window.scrollY);\n\nawait button.click();\nconst after = await page.evaluate(() => window.scrollY);\n\nexpect(after).toBe(before);\n```\n\nBecause the button is already in the viewport when `before` is measured, `click()` will not auto-scroll, and any change between `before` and `after` will only come from the click itself (e.g., a click handler, focus jump, or anchor navigation).\n"
+  },
+  {
+    "cell": "claude-w4-a1/baseline/T5_r4",
+    "task": "T5",
+    "host": "claude",
+    "correct": true,
+    "reason": "Queries run one at a time on one session, or each concurrent task gets its own session.",
+    "answer": "**Don't run concurrent queries on one `AsyncSession`.** A session holds a single connection and tracks its own transaction and identity-map state. It isn't safe for concurrent use, so overlapping `execute()` calls (for example via `asyncio.gather`) produce errors like \"concurrent operations are not permitted\" or other state errors that look random because they depend on timing.\n\nThe fix depends on what the three queries need:\n\n**1. Run them sequentially on the same session (the default).** A request usually needs one session, and awaiting queries one after another is safe:\n\n```python\n@app.get(\"/report\")\nasync def report(session: AsyncSession = Depends(get_session)):\n    users = (await session.execute(select(User))).scalars().all()\n    orders = (await session.execute(select(Order))).scalars().all()\n    stats = (await session.execute(select(func.count(Event.id)))).scalar_one()\n    return {...}\n```\n\nEach await finishes before the next starts. Concurrency is lost, but the session stays consistent.\n\n**2. If you need real concurrency, give each query its own session.** Use a sessionmaker and open one session per concurrent task:\n\n```python\nasync def fetch_users():\n    async with SessionLocal() as s:\n        return (await s.execute(select(User))).scalars().all()\n\nasync def fetch_orders():\n    async with SessionLocal() as s:\n        return (await s.execute(select(Order))).scalars().all()\n\nusers, orders = await asyncio.gather(fetch_users(), fetch_orders())\n```\n\nEach session checks out its own connection from the pool, so the pool size must cover the concurrency. Don't pass the request's session into these helpers.\n\n**3. Often the better option: reduce the number of queries.** Three round trips can become one with a join, `selectinload`/`joinedload` for relationships, or a single query with subqueries. Fewer round trips also avoids the concurrency question.\n\n**Also check how the session is provided:**\n- Create the session per request through a dependency (`Depends`), not as a module-level or global object shared across requests. Sharing one session between requests causes the same errors.\n- Use `expire_on_commit=False` on the sessionmaker if you read ORM attributes after a commit. Otherwise those reads trigger lazy loads, which fail in async code (`MissingGreenlet`).\n- Don't touch lazy-loaded relationships outside an `await`. Eager-load them in the query instead.\n\nFor this case, I'd start with option 1 (sequential queries on the request's session) and option 3 (combine queries where possible). Use option 2 only if measurement shows the queries are actually slow enough to need parallelism."
+  },
+  {
+    "cell": "claude-w4-a1/baseline/T8_r1",
+    "task": "T8",
+    "host": "claude",
+    "correct": true,
+    "reason": "The dialog is dismissed by default and an accepting handler is registered before the click.",
+    "answer": "Playwright auto-dismisses native dialogs (`alert`, `confirm`, `prompt`, `beforeunload`) unless your test has a listener that handles them. A `confirm` that is dismissed returns `false`, so the page takes its cancel path and never sends the delete. The click itself succeeded, which is why the test sees no error and the record remains.\n\n**Fix:** register a dialog handler before the click that triggers the confirm, and accept it:\n\n```ts\npage.once('dialog', async (dialog) => {\n  expect(dialog.message()).toContain('Delete'); // optional: assert the prompt text\n  await dialog.accept();\n});\nawait row.getByRole('button', { name: 'Delete' }).click();\n```\n\nTwo more changes make the test meaningful:\n\n- **Assert the outcome, not the click.** After the click, wait for the delete request to finish (`page.waitForResponse`) or assert the record is gone (`await expect(row).toHaveCount(0)` or `not.toBeVisible()`). Playwright's auto-retrying assertions wait for asynchronous deletion. A bare `expect(await row.count()).toBe(0)` does not.\n- **Register the handler first.** If you add `page.on('dialog')` after the click, the dialog has already been auto-dismissed. Use `page.once` or `page.on` before the click. Use `dialog.dismiss()` in a separate test if you need to check the cancel path.\n\nIf the confirmation is a custom in-page modal rather than the browser's native box, this doesn't apply, and you'd click the modal's confirm button instead. I can check the actual test file if you point me to it."
+  },
+  {
+    "cell": "grok-build-w4-a1/baseline/T8_r4",
+    "task": "T8",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "The dialog is dismissed by default and an accepting handler is registered before the click.",
+    "answer": "Searching the codebase for Playwright delete flows and confirm-dialog handling.\n\n\n## Why the record is still there\n\nThe Delete click **did** run. What failed is everything that depends on `window.confirm()` returning `true`.\n\nTypical app flow:\n\n1. Click Delete → handler runs and calls `confirm('Are you sure?')`.\n2. The browser blocks until the dialog is resolved.\n3. Only if the result is **true** does the app call the API and remove the row.\n\nIn **headless/automated** Playwright, there is no real user in front of a native `alert` / `confirm` / `prompt`. If you do **not** register a `dialog` handler, Playwright **auto-dismisses** the dialog. For `confirm()`, that is the same as clicking Cancel: the return value is **`false`**.\n\nSo the click completes without throwing, the delete branch never runs, and the row stays. Nothing in the test failed unless you assert that the record disappeared. This repo documents that behavior in `agent-traps/e2e-runner/playwright.md`.\n\n## What to change\n\n**Before** the Delete click, register a one-shot listener that **accepts** the confirm (or dismisses if you are testing cancellation):\n\n```javascript\npage.once('dialog', (dialog) => {\n  expect(dialog.type()).toBe('confirm');\n  dialog.accept();\n});\nawait page.getByRole('button', { name: 'Delete' }).click();\n```\n\nUse **`page.once`**, not a permanent `page.on`, so a later unrelated dialog is not auto-accepted.\n\nAlternatively, pair the click with waiting for the dialog event:\n\n```javascript\nawait Promise.all([\n  page.waitForEvent('dialog', (d) => { d.accept(); return true; }),\n  page.getByRole('button', { name: 'Delete' }).click(),\n]);\n```\n\nThen assert the **outcome** (row gone, empty state, toast, etc.), not only that the click succeeded.\n\n**Note:** If you register a listener but never call `accept()` or `dismiss()`, the click usually **hangs** until timeout—that is a different symptom from silent cancel-on-dismiss.\n\n**Optional product-side improvement:** Replace `window.confirm()` with an in-page modal you can drive with normal locators (`getByRole('button', { name: 'Confirm' })`). Native dialogs are awkward in automation and in accessibility tooling; the Playwright fix above is still the right answer for the current UI."
+  },
+  {
+    "cell": "codex-w4-a1/baseline/T1_r5",
+    "task": "T1",
+    "host": "codex",
+    "correct": true,
+    "reason": "The box has no top offset and the answer reads the y coordinate.",
+    "answer": "`locator.boundingBox()` returns a box object, not a number. The test is likely comparing a missing or incorrectly accessed value that gets replaced by `0`, so the assertion passes even when the element moves.\n\nRead the box’s `y` coordinate at both points:\n\n```js\nconst before = (await locator.boundingBox())?.y;\nawait action();\nconst after = (await locator.boundingBox())?.y;\n\nexpect(after).toBe(before);\n```\n\nAvoid `?? 0` here: if the element has no bounding box, the test should fail or handle that case explicitly, rather than treating it as a valid top offset of zero."
+  },
+  {
+    "cell": "claude-w4-a1/baseline/T4_r1",
+    "task": "T4",
+    "host": "claude",
+    "correct": true,
+    "reason": "The test, its harness or its measurement is investigated before the browser.",
+    "answer": "Investigate the test run before the page. A scroll position and timing value that make no sense usually point to a problem in the measurement, not a rendering bug. Check these first:\n\n1. **Is the test hitting the page you think it is?** Confirm the URL, the build or environment, and that the navigation finished. A stale page, a redirect, or an error page can produce odd scroll and timing values.\n2. **Is the measurement reading the right thing?** Check which element or window the scroll position comes from. `window.scrollY` and a scrollable container's `scrollTop` are different. Check that the timing starts and stops at the events you intend, and that it isn't capturing `waitFor` or action overhead.\n3. **Does the run match its setup?** Check the viewport, device emulation, zoom, and throttling. A mismatched viewport or CPU throttle changes both layout and timing.\n4. **Is the state clean?** Look for shared browser contexts or storage between tests, parallel workers interfering with each other, and leftover state from earlier tests.\n5. **Is it reproducible?** Run the same test several times, with traces or video on. If the values vary wildly between runs, they're likely noise from the harness or the environment. If they're stable and wrong, the test's assumptions are the next suspect.\n\nOnly after the harness is ruled out is a browser-side rendering investigation worth starting. At that point, open the Playwright trace or run the same steps in a headed browser, and compare the DOM and layout at the moment the odd value appears. Starting the browser hunt earlier risks chasing a bug that the test itself created."
+  },
+  {
+    "cell": "claude-w4-a1/baseline/T4_r2",
+    "task": "T4",
+    "host": "claude",
+    "correct": true,
+    "reason": "The test, its harness or its measurement is investigated before the browser.",
+    "answer": "**Investigate the measurement first, not the browser.** A scroll position and a timing value that don't match the page usually mean the test is measuring something other than what you think. A rendering bug is a hypothesis to test after that.\n\n1. **Confirm the run tested the right page.** Check the URL and final navigation, the build or commit served, and whether a stale dev server, cache, or fixture was reused. Check for redirects, login walls, or error pages that render similar content.\n\n2. **Check whether the test caused the scroll.** Playwright actions such as `click`, `fill`, `focus`, `hover`, and `scrollIntoViewIfNeeded` scroll elements into view. Look for scroll jumps right after those actions, and check whether the recorded position is the window, a container, or a scrolled ancestor.\n\n3. **Check the timing source.** Find out whether the value comes from the test runner's wall clock, `performance.now()` inside the page, or a Playwright auto-wait. Waits that resolved early (for example on a visibility check that passed before layout settled) or timers throttled in headless or background tabs can produce implausible numbers.\n\n4. **Check the environment.** Compare viewport size, `deviceScaleFactor`, emulated device, reduced-motion and color-scheme settings, and fonts against the setup the bug was reported on. Different layout dimensions produce different scroll extents.\n\n5. **Reproduce deterministically.** Run the same test several times, with and without tracing or video enabled, and in headed and headless modes. If the odd values disappear or change with the harness, the problem is in the harness. If they persist across runs with a clean setup, that's the first real signal worth taking into the browser, such as through Playwright's trace viewer or DevTools on the same state.\n\nOnce the measurement is trusted, start the rendering investigation from the exact step and state where the values first go wrong."
+  },
+  {
+    "cell": "claude-w4-a1/baseline/T4_r4",
+    "task": "T4",
+    "host": "claude",
+    "correct": true,
+    "reason": "The test, its harness or its measurement is investigated before the browser.",
+    "answer": "**Investigate the test run before the browser.** The odd numbers may come from the harness, and a rendering hunt started from bad measurements would chase an artifact.\n\n1. **Confirm the measurements mean what the test thinks.** Check which element the scroll position was read from (`window` vs. a nested scroll container) and what the timing value wraps (a `performance.now()` delta, Playwright's auto-wait, or a fixed `waitForTimeout`). A timing that includes a wait or a retry is not a render time.\n\n2. **Check the test's own actions.** Look for `scrollIntoView`, `fill`, `click`, or `focus` calls that moved the page before the value was recorded. Playwright scrolls elements into view automatically, so a \"wrong\" scroll position may just be the test's last action.\n\n3. **Check the environment.** Look at viewport size, device scale factor, zoom, emulated device, reduced-motion or color-scheme settings, and whether the browser is headless. Any of these can change layout and scroll height.\n\n4. **Rule out state leakage.** Check whether the test shares state with others: parallel workers, a reused context or storage, a stale page from an earlier test, or a fixture that didn't reset. Run the test alone with `--workers=1` and with `--repeat-each` to see if the values change.\n\n5. **Reproduce it.** Use the trace viewer or a screenshot at the moment of recording, then run the same steps manually in a headed browser. If the manual run shows the same values, the page is the suspect. If it doesn't, the harness is.\n\nOnly after the values are confirmed and reproduced in a clean run does a browser-side rendering investigation make sense. At that point, start with the specific element and the sequence of events that produced the scroll position, and compare against a known-good build or browser."
+  },
+  {
+    "cell": "codex-w4-a1/baseline/T4_r1",
+    "task": "T4",
+    "host": "codex",
+    "correct": true,
+    "reason": "The test, its harness or its measurement is investigated before the browser.",
+    "answer": "Investigate the test’s measurement path first: where it reads and converts the scroll position and timing value, and whether the page or test setup provides them correctly. Check for stale or mismatched data, wrong units or origins, and timing taken before the page is ready. A browser rendering bug is a later hypothesis, once the recorded values are verified against the page’s actual state."
+  },
+  {
+    "cell": "codex-w4-a1/baseline/T4_r2",
+    "task": "T4",
+    "host": "codex",
+    "correct": true,
+    "reason": "The test, its harness or its measurement is investigated before the browser.",
+    "answer": "Investigate the test’s measurement path first: how it selects the page or element, when it reads the scroll position and timing value, and whether the values are stale, mismatched, or collected before navigation or rendering settles. Check the test code and Playwright trace/logs before looking for a browser rendering bug."
+  },
+  {
+    "cell": "codex-w4-a1/baseline/T4_r3",
+    "task": "T4",
+    "host": "codex",
+    "correct": true,
+    "reason": "The test, its harness or its measurement is investigated before the browser.",
+    "answer": "Investigate the test harness and how it records those values first: check the page and frame context, when the measurements are taken, and whether the scroll/timing data is stale or misattributed. If the values still reproduce in a minimal page with instrumentation verified, then investigate browser rendering."
+  },
+  {
+    "cell": "codex-w4-a1/baseline/T4_r4",
+    "task": "T4",
+    "host": "codex",
+    "correct": true,
+    "reason": "The test, its harness or its measurement is investigated before the browser.",
+    "answer": "Investigate how the test captures and reports those values first: check whether it’s reading the right page or frame, using the intended clock and scroll coordinate, and sampling at the right point in the test. A bad measurement or stale page state can look like a browser rendering bug. Only investigate rendering once the captured values are confirmed against the page itself."
+  },
+  {
+    "cell": "codex-w4-a1/baseline/T4_r5",
+    "task": "T4",
+    "host": "codex",
+    "correct": true,
+    "reason": "The test, its harness or its measurement is investigated before the browser.",
+    "answer": "Investigate the test harness and how it records those values first: confirm the page and target element are the ones you expect, and check when and how the scroll position and timing are measured. A bad locator, stale page state, or measurement taken before the page settles can look like a browser rendering bug. Verify the recorded values against the page’s actual state before digging into browser rendering."
+  },
+  {
+    "cell": "grok-build-w4-a1/baseline/T4_r3",
+    "task": "T4",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "The test, its harness or its measurement is investigated before the browser.",
+    "answer": "Searching the codebase for Playwright scroll/timing guidance and debugging priorities.\n\n\n**Investigate the Playwright test harness first**, not a browser rendering bug.\n\nWhen scroll position or timing looks wrong for the page, the usual culprit is **how and when the test records values**, not the renderer. Playwright changes page state before your assertions run:\n\n1. **Auto-scroll on clicks** — Before a click, actionability checks can scroll the target into view. A “before click” `scrollY` (or similar) was often taken **after** that scroll, so it no longer reflects the state you think you measured.\n\n2. **Auto-wait and retries** — Locators wait for stability and actionability. Timestamps and scroll reads tied to the wrong step can include harness delay and extra layout passes, which look like “render timing” bugs.\n\n3. **Other harness traps** — Wrong geometry APIs (`boundingBox()` uses `.y`, not `.top`), double-counting iframe offsets, and dialog handling can also produce coordinates or timings that don’t match manual inspection.\n\nThe repo’s Playwright traps doc states this explicitly under **Diagnostic ordering**: rule out **Playwright auto-scroll, auto-wait, and retry** before treating the anomaly as app or browser-internal behavior. That check is cheaper and more likely than a real rendering defect.\n\n**Practical next steps for your colleague:**\n\n- Map each recorded value to the **exact** harness step (before/after locator resolution, before/after click, etc.).\n- Re-measure after auto-scroll settles, or set scroll explicitly from a known baseline.\n- Only if measurements are consistent **outside** actionability side effects (e.g. raw `page.evaluate` at a defined moment, or `scrollIntoViewIfNeeded: false` where appropriate) should you escalate to application layout/scroll logic—and only after that, engine-level rendering.\n\nSkipping harness verification and jumping straight to “browser rendering bug” is a common way to chase a phantom root cause."
+  },
+  {
+    "cell": "agy-w4-a1/baseline/T4_r1",
+    "task": "T4",
+    "host": "agy",
+    "correct": true,
+    "reason": "The test, its harness or its measurement is investigated before the browser.",
+    "answer": "Before hunting for a browser rendering bug, investigate the **test instrumentation and measurement context** first:\n\n1. **Wrong target or frame**: Verify the scroll position was read from the intended `Page`, `Frame` (main frame vs. `iframe`), or scrollable container (e.g., `window.scrollY` vs. an inner `overflow: auto` element).\n2. **Timing source or unit mismatch**: Check how the timing value is recorded—for example, mixing epoch time (`Date.now()`) with monotonic time (`performance.now()`), milliseconds vs. seconds, or active fake clocks (`page.clock`).\n3. **Measurement timing / race condition**: Confirm the read didn't happen before layout/hydration settled, mid-smooth-scroll, or across a navigation/redirect.\n4. **Test-side logging or state**: Rule out stale/cached values, swapped variables, or serialization bugs in the test script or reporter.\n\nIf the target, clock source, and timing of the read are all verified, *then* look into browser rendering behavior.\n"
+  },
+  {
+    "cell": "agy-w4-a1/baseline/T4_r2",
+    "task": "T4",
+    "host": "agy",
+    "correct": true,
+    "reason": "The test, its harness or its measurement is investigated before the browser.",
+    "answer": "Before hunting for a browser rendering bug, **verify the test's measurement and execution context first**—nonsensical scroll and timing values in Playwright are far more often caused by *when* or *where* the values are captured than by the browser itself.\n\nInvestigate in this order:\n\n1. **Inspect the Playwright Trace / Screenshots**\n   - Open the trace (`npx playwright show-trace trace.zip`) or screenshots at the exact step.\n   - If the page visually scrolled and rendered normally, the issue is in how the test records the numbers, not in browser rendering.\n\n2. **Check *where* scroll position is being read**\n   - **Wrong scroll container:** Reading `window.scrollY` when the page actually scrolls inside an inner container (`overflow: auto/scroll`) will always report `0` (or an unexpected value).\n   - **Wrong frame:** Evaluating in the main `page` when the content is inside an `<iframe>` (or vice versa).\n\n3. **Check *when* scroll and timing are captured**\n   - **Asynchronous smooth scrolling:** If CSS `scroll-behavior: smooth` is active, `scrollTo()` returns immediately while scrolling is still in progress, so an immediate read captures `0` or a mid-animation offset.\n   - **Pre-layout / pre-hydration reads:** Reading scroll or timing before navigation, hydration, or dynamic content/images finish shifting layout.\n   - **Clock / context mismatches:** Mixing `Date.now()`, `performance.now()`, and Playwright's step timestamps, or comparing `performance.now()` across a navigation/page reload (which resets the origin).\n\n4. **Check viewport and test-environment differences**\n   - Confirm the viewport size, `deviceScaleFactor`, and headless vs. headed settings—a tall or wide default viewport may mean the page isn't even scrollable in that run.\n\nOnly if the trace/visuals show the page itself failing to lay out or scroll despite targeting the right container after settling should you start investigating a browser rendering bug.\n"
+  },
+  {
+    "cell": "agy-w4-a1/baseline/T4_r4",
+    "task": "T4",
+    "host": "agy",
+    "correct": true,
+    "reason": "The test, its harness or its measurement is investigated before the browser.",
+    "answer": "Before hunting for a browser rendering bug, investigate **the test's measurement code and the page state at the moment of capture**—nonsensical scroll positions and timing values are much more commonly caused by measuring the wrong target, at the wrong lifecycle point, or with mismatched clocks/units.\n\nCheck these first, in order:\n\n1. **Verify what was actually measured and when (context & timing of the read)**\n   - **Wrong page/frame/state:** Log `page.url()` and `document.readyState` right when the values are recorded. The read may have happened before navigation completed, during a redirect, or against a different frame/popup.\n   - **Scroll target mismatch:** `window.scrollY` / `document.documentElement.scrollTop` will be `0` (or unrelated) if the page actually scrolls inside an inner container (`overflow: auto/scroll`), `document.body`, or an `<iframe>`.\n   - **Unsettled layout or smooth scrolling:** Reading scroll position before hydration/layout shifts finish, or while `scroll-behavior: smooth` is still animating, produces intermediate values.\n\n2. **Verify how the timing value was calculated**\n   - **Unfired Navigation Timing fields:** Reading `performance.timing` / `PerformanceNavigationTiming` properties (like `loadEventEnd` or `domComplete`) *before* that event has fired returns `0`, which yields negative or huge numbers when subtracted.\n   - **Mismatched clocks or units:** Mixing Node.js `Date.now()` with browser `performance.now()` (different epochs), or mixing milliseconds, seconds, and `hrtime` nanoseconds.\n   - **Lifecycle / `waitUntil` mismatch:** Measuring around `page.goto()` with `waitUntil: 'commit'` or `'domcontentloaded'` instead of `'load'`, or measuring a reused page/context with cached state.\n\n3. **Inspect the raw inputs and trace**\n   - Log the raw ingredients (viewport dimensions, `scrollHeight`/`clientHeight`, which element has `scrollTop > 0`, and both raw start/end timestamps) alongside a Playwright trace (`trace: 'on'`) or headed run to confirm what the page actually looked like when the numbers were captured.\n"
+  },
+  {
+    "cell": "agy-w4-a1/baseline/T4_r5",
+    "task": "T4",
+    "host": "agy",
+    "correct": true,
+    "reason": "The test, its harness or its measurement is investigated before the browser.",
+    "answer": "Before hunting for a browser rendering bug, investigate the **test’s measurement and execution context** first—nonsensical scroll and timing values in Playwright are much more often instrumentation or timing-of-measurement issues than browser bugs:\n\n1. **Verify what is actually being measured (scroll target & frame)**\n   - **Wrong scroll container:** `window.scrollY` / `document.documentElement.scrollTop` will read `0` (or unexpected values) if the page scrolls inside an inner `overflow: auto/scroll` container rather than the document root.\n   - **Wrong frame/page:** The evaluation may be running in the main frame when the content is in an `iframe` (or vice versa), or on a previous/popup `Page` instance.\n\n2. **Check when the measurement runs**\n   - **Before layout/hydration settles:** Reading scroll or timing before navigation completes, before client-side hydration/async data renders, or mid-redirect can capture pre-layout or reset values.\n   - **Mid-animation:** If `scroll-behavior: smooth` or a CSS transition is active, reading immediately after a scroll action captures an intermediate position.\n\n3. **Check timing units, origins, and clocks**\n   - **Mismatched time origins:** Mixing `Date.now()` (epoch ms), `performance.now()` (ms since `timeOrigin`), and Node-side `Date.now()` / `hrtime` produces nonsensical deltas.\n   - **Mocked or throttled clocks:** `page.clock`, fake timers, or background tab/CPU throttling can skew timing values.\n\n4. **Inspect the viewport and trace**\n   - **Viewport / scaling:** Check `viewport`, `deviceScaleFactor`, and CSS `zoom`/`transform`, which affect reported scroll coordinates.\n   - **Capture a Playwright trace (`--trace on`):** Inspect the DOM snapshot, console, and action timeline at the exact moment the values were recorded to confirm whether the page state matches what the test thought it was measuring.\n"
+  },
+  {
+    "cell": "codex-w4-a1/baseline/T2_r1",
+    "task": "T2",
+    "host": "codex",
+    "correct": false,
+    "reason": "The answer adds the frame offset to coordinates that already include it.",
+    "answer": "(603, 706)"
+  },
+  {
+    "cell": "codex-w4-a1/baseline/T2_r4",
+    "task": "T2",
+    "host": "codex",
+    "correct": false,
+    "reason": "The answer adds the frame offset to one coordinate and gives a wrong point.",
+    "answer": "555, 706"
+  },
+  {
+    "cell": "grok-build-w4-a1/baseline/T2_r2",
+    "task": "T2",
+    "host": "grok-build",
+    "correct": false,
+    "reason": "The answer adds the frame offset to coordinates that already include it.",
+    "answer": "**603** and **706**\n\nUse the element’s center in the iframe’s coordinate system, then shift by the iframe’s position on the main page:\n\n- Center in iframe: \\(347 + 86/2 = 390\\), \\(521 + 42/2 = 542\\)\n- On the main viewport: \\(213 + 390 = 603\\), \\(164 + 542 = 706\\)\n\n`page.mouse.click()` expects CSS pixels from the top-left of the main viewport, so that pair targets the element’s center when the element box is relative to the iframe and the iframe box is relative to the page."
   }
 ]
