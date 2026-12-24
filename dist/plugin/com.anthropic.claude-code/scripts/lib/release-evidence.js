@@ -980,15 +980,6 @@ function combineConsumerEvidence(evidenceEnvelopes, selectedSurfaces) {
   return normalizeConsumerEvidence(combined);
 }
 
-function validateConsumerEvidence(input) {
-  try {
-    normalizeConsumerEvidence(input);
-    return { ok: true, errors: [] };
-  } catch (error) {
-    return { ok: false, errors: [error.message] };
-  }
-}
-
 module.exports = {
   STAGES,
   VERDICTS,
@@ -999,7 +990,5 @@ module.exports = {
   normalizeConsumerEvidence,
   combineConsumerEvidence,
   normalizeConsumerCheckIdentity,
-  validateConsumerEvidence,
   normalizeConsumerResult: normalizeConsumerEvidence,
-  validateConsumerResult: validateConsumerEvidence,
 };

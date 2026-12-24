@@ -514,28 +514,6 @@ function recordTransientDirectory(journal, directory) {
   return directory;
 }
 
-// Records the missing ancestors of `target` inside `boundary` (the boundary
-// itself included, never the project root) as one mkdir, created with `mode`.
-function recordParents(journal, target, boundary, mode = null) {
-  const { projectRoot } = journal;
-  if (!isInside(boundary, target) || !isInside(projectRoot, boundary)) throw fail('PATH_ESCAPE', `transaction target escapes its root: ${target}`, { paths: [target] });
-  const missing = [];
-  let current = path.dirname(target);
-  while (current !== projectRoot && isInside(projectRoot, current) && !lstatOrNull(current)) {
-    missing.unshift(current);
-    current = path.dirname(current);
-  }
-  if (missing.length === 0) return;
-  const relatives = missing.map((directory) => effectRelative(projectRoot, directory));
-  journal.effect('mkdir', { paths: relatives, ...(Number.isInteger(mode) ? { mode } : {}) }, { kind: 'remove', args: { paths: relatives.slice().reverse(), mode: 'empty' } });
-}
-
-function recordRename(journal, source, target) {
-  const from = effectRelative(journal.projectRoot, source);
-  const to = effectRelative(journal.projectRoot, target);
-  journal.effect('rename', { from, to }, { kind: 'rename', args: { from: to, to: from } });
-}
-
 // Empty directories below `root` (never `root` itself), deepest first.
 function emptyDirectoriesBelow(root) {
   const found = [];
@@ -669,8 +647,6 @@ module.exports = {
   effectRelative,
   effectAbsolute,
   recordTransientDirectory,
-  recordParents,
-  recordRename,
   recordRemoveEmptyDirectories,
   validateJournalRecords,
   recoverJournal,

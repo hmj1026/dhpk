@@ -949,34 +949,6 @@ function classifyHostBinding(host, options = {}) {
   }
 }
 
-function isPassingCursorConsumerProbe(evidence) {
-  return isPassingHostConsumerProbe('cursor', evidence);
-}
-
-function classifyCursorConsumerEvidence(raw) {
-  return classifyHostConsumerEvidence('cursor', raw);
-}
-
-function loadCursorConsumerEvidence(options = {}) {
-  return loadHostConsumerEvidence('cursor', options);
-}
-
-function classifyCursorHostBinding(options = {}) {
-  return classifyHostBinding('cursor', options);
-}
-
-function classifyCodexConsumerEvidence(raw) {
-  return classifyHostConsumerEvidence('codex', raw);
-}
-
-function loadCodexConsumerEvidence(options = {}) {
-  return loadHostConsumerEvidence('codex', options);
-}
-
-function classifyCodexHostBinding(options = {}) {
-  return classifyHostBinding('codex', options);
-}
-
 const NATIVE_SHARED_SKILL_HOSTS = Object.freeze(['codex', 'cursor']);
 
 function readInventory(sourceRoot) {
@@ -1325,13 +1297,6 @@ module.exports = {
   createProjectAgentProviderAdapters,
   isPassingAgyConsumerProbe,
   renderAgyDirectFile,
-  isPassingCursorConsumerProbe,
-  classifyCursorConsumerEvidence,
-  classifyCursorHostBinding,
-  loadCursorConsumerEvidence,
-  classifyCodexConsumerEvidence,
-  classifyCodexHostBinding,
-  loadCodexConsumerEvidence,
   classifyHostBinding,
   recoverSharedProjection,
   NATIVE_SHARED_SKILL_HOSTS,

@@ -130,12 +130,6 @@ function resolveAgyInstallPaths(homeDirectory, contract = DEFAULT_PATH_CONTRACT)
   };
 }
 
-function resolveAgyConsumerPath(contract = DEFAULT_PATH_CONTRACT) {
-  const checked = validateAgyPathContract(contract);
-  if (!checked.ok) throw new Error(checked.errors.join('; '));
-  return path.join(contract.sandbox_home, contract.canonical_relative);
-}
-
 function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -201,6 +195,5 @@ module.exports = {
   validateAgyPathContract,
   loadAgyPathContract,
   resolveAgyInstallPaths,
-  resolveAgyConsumerPath,
   agyPathMatchers,
 };
