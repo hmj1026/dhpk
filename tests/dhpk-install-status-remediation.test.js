@@ -19,7 +19,10 @@ const { nativeRemediation, nativeUpdateRemediation } = require('../scripts/lib/r
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
-const STATUS_SOURCE = fs.readFileSync(path.join(ROOT, 'scripts', 'lib', 'dhpk-install-status.js'), 'utf8');
+// The status sources that emit diagnostic codes.
+const STATUS_SOURCE = ['dhpk-install-status.js', 'shared-projection-status.js']
+  .map((name) => fs.readFileSync(path.join(ROOT, 'scripts', 'lib', name), 'utf8'))
+  .join('\n');
 const SOURCE_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 const PROJECT = '/tmp/dhpk-remediation-project';
 
@@ -563,6 +566,15 @@ test('codex-native duplicate discovery lists the duplicates and names no project
   const commands = remediation.map((entry) => entry.command).filter(Boolean);
   assert.strictEqual(commands.length, 1, JSON.stringify(remediation));
   assert.match(commands[0], /check-duplicate-discovery\.js .*--host codex$/);
+});
+
+test('the projection removal command quotes a project path with a space', () => {
+  const { remediation } = completeSurfaceRemediation(
+    { surface: 'agy-plugin', state: 'DRIFT', diagnostics: [diag('PROJECTION_BESIDE_NATIVE', 'agy-plugin')], remediation: [] },
+    { projectRoot: '/tmp/dhpk project', root: ROOT },
+  );
+  const [command] = remediation.map((entry) => entry.command).filter((entry) => entry && entry.startsWith('node '));
+  assert.ok(command.endsWith("gen-agents-skills.js --project-root '/tmp/dhpk project' --uninstall"), command);
 });
 
 run('dhpk-install-status-remediation');
