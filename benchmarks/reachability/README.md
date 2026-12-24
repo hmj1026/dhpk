@@ -14,8 +14,8 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   `rules/execution-policy-kernel.md`, or a `[dhpk dispatch]` line of the SessionStart delta in `scripts/hooks/session-start.sh`.
   Kernel and dispatch removals also hit every generated copy carrying the identical line (`dist/**`, `cursor/rules/*.mdc`,
   agent copies), so each host sees the removal. Cursor and Claude therefore use the already generated, edited copies
-  (no generator re-run, which would need a `.git` checkout). AGY rebuilds its plugin per arm with the arm's own
-  `bin/dhpk distribution build agy-plugin` and installer, run in a throwaway copy that has a temporary `.git`.
+  (no generator re-run, which would need a `.git` checkout). Codex and AGY install the committed `dist/plugin` of each
+  arm with their native routes; see below.
 - Section arms remove one `## ` section, including its `###` subsections. The registry in `lib/arms.js` maps
   workflow and reviewer keys to their guidance files, and version keys `react-18`, `react-19`, `nextjs-15-5`,
   `nextjs-16`, `laravel-5-4`, `laravel-6` through `laravel-11`, and `laravel-mix` to framework references; a new
@@ -35,8 +35,22 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
 - Route-index arms run the maintainer tasks M1-M9 in the arm tree. Kernel and dispatch arms run the consumer tasks
   K1-K5 and K5' in a generated toy repo (`lib/fixtures.js`: one uncommitted edit, no committed nested `.git`) with the arm's
   package installed. K1 is skipped on Cursor and Grok Build.
-- Each Codex consumer toy repo gets the arm's skills through its `scripts/hooks/install-codex-skills.sh --copy` installer;
-  maintainer cells use the arm tree's root `AGENTS.md`.
+- Codex and AGY install each arm once, into a home template and before the first cell, with the steps of the native route
+  probe (`scripts/maintainer/native-route/hosts.js`): `codex plugin marketplace add <arm tree>` and
+  `codex plugin add dhpk@dhpk` with `CODEX_HOME` in the template, and `agy plugin install <arm tree>/dist/plugin` with the
+  template as home. No script of the arm tree is run. Each Codex consumer toy repo also gets the arm's subagents below
+  `.codex/`: the `dhpk-setup` script of the checkout that runs the benchmark installs them from a payload rendered from
+  the arm tree. Maintainer cells use the arm tree's root `AGENTS.md`.
+- An arm without the Host's manifest below `dist/plugin/`, or with a failed install step, is unbuildable. A step that does
+  not end in time is an infrastructure failure.
+- An arm with consumer tasks whose installed content equals that of the baseline is skipped: it starts no cell, and the
+  console and the report list it as `not delivered on <host>` with its section. The other arms run; the run ends with an
+  error only when every selected arm is skipped. A skill that `dist/plugin` does not ship (the `react`, `nextjs` and
+  `laravel` stack skills) is therefore not tested on Codex or AGY.
+- AGY compares `agent-traps/`, `agents/`, `rules/` and `skills/` of the installed plugin. Codex compares `agent-traps/`
+  and `skills/` of the installed plugin, and `.codex/agents/` and `.codex/dhpk/`. The extension directories of other Hosts
+  are not compared. The report lists the installed files that differ.
+- The `--max-cells` check runs before the arms are installed, so arms that are later skipped as not delivered still count.
 - Arm-kind reach by host:
 
   Cursor and Grok Build install only project rules. They skip consumer section tasks with any source

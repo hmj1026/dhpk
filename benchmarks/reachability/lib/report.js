@@ -54,6 +54,23 @@ function taskCell(t) {
   return `${t.pass}/${t.n}${t.cells < t.n ? ` (${t.cells} run)` : ''}`;
 }
 
+function installedDiffLines(arms) {
+  const listed = arms.filter((arm) => arm.installedDiff?.length);
+  if (!listed.length) return [];
+  return ['', '## Installed files that differ from the baseline', '',
+    ...listed.flatMap((arm) => [`### ${arm.id}`, '', ...arm.installedDiff.map((file) => `- ${file}`), ''])];
+}
+
+// One sentence for the console and the report.
+function notDeliveredNotice(host, { id, file, section, removed }) {
+  return `${id}: not delivered on ${host} (${section ? `${file}, section "${section}"` : removed})`;
+}
+
+function notDeliveredLines({ host, notDelivered = [] }) {
+  if (!notDelivered.length) return [];
+  return ['', `## Arms not delivered on ${host}`, '', ...notDelivered.map((arm) => `- ${notDeliveredNotice(host, arm)}`)];
+}
+
 function renderMarkdown(report, coverage = { files: {} }) {
   const rows = report.arms.map((arm) => {
     const covering = arm.section
@@ -85,6 +102,7 @@ function renderMarkdown(report, coverage = { files: {} }) {
     const shared = (sharedSections.get(arm.id) || []).join(', ') || '-';
     lines.push(`| ${arm.id} | ${removed} | **${arm.verdict}**${flag} | ${covering.join(', ') || '-'} | ${sectionCoverage} | ${shared} | ${cells} |`);
   }
+  lines.push(...notDeliveredLines(report), ...installedDiffLines(report.arms));
   lines.push('', '## Transcript hashes (sha256)', '');
   for (const arm of [report.baseline, ...report.arms]) {
     lines.push(`### ${arm.id}`, '');
@@ -99,4 +117,4 @@ function writeReport(outDir, report, coverage) {
   fs.writeFileSync(path.join(outDir, 'report.md'), renderMarkdown(report, coverage));
 }
 
-module.exports = { coveringTasks, verdictFor, collectArm, driftedTasks, renderMarkdown, writeReport };
+module.exports = { coveringTasks, verdictFor, collectArm, driftedTasks, notDeliveredNotice, renderMarkdown, writeReport };
