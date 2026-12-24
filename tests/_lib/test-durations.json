@@ -412,6 +412,7 @@
   "resolve-review-triggers.test.js": 0.3,
   "restricted-path.test.js": 0.1,
   "retired-install-routes.test.js": 25,
+  "retired-installer-removed.test.js": 1,
   "retired-package-entries.test.js": 4,
   "retired-package-status.test.js": 3,
   "retired-sync-states-codex.test.js": 9,

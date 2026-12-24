@@ -11,11 +11,8 @@ const TRANSITION_UPGRADE_SCRIPTS = Object.freeze({
   cursor: 'install-cursor-harness.sh',
 });
 
-// A POSIX-shell word for a path or option value in a remediation command.
-function shellWord(value) {
-  const text = String(value);
-  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`;
-}
+// Required at call time: the envelope module requires this one.
+const shellWord = (value) => require('./plan-boundary-envelope').shellWord(value);
 
 function skillFlags(skillIds) {
   return skillIds.map((id) => ` --skill ${shellWord(id)}`).join('');
@@ -105,5 +102,4 @@ module.exports = {
   transitionUpgradeCommand,
   installerUpdateCommand,
   skillOmissionNote,
-  shellWord,
 };
