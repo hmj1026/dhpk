@@ -55,7 +55,7 @@ function implicitSkillNames(plugin) {
 
 async function runCodex(ctx) {
   const codexHome = ctx.workspace.directory('codex-home');
-  const env = { ...ctx.env, CODEX_HOME: codexHome };
+  const env = { ...homeEnv(ctx.env, codexHome), CODEX_HOME: codexHome };
   const installed = await install(ctx, [['plugin', 'marketplace', 'add', ctx.root], ['plugin', 'add', 'dhpk@dhpk']], env);
   if (installed.result !== 'PASS') return [installed];
   ctx.workspace.linkLogin(ctx.login, path.join(codexHome, 'auth.json'));
@@ -108,7 +108,7 @@ function cursorChecks(expected, agents, runs) {
   const wrong = agents.filter((name) => dup.filter((item) => item === name).length !== 1);
   return [
     listed,
-    result('added-by-package', gained.length > 0),
+    { ...result('added-by-package', gained.length > 0), added: gained.length },
     result('listed-once', !wrong.length, wrong),
     invented([...base, ...pkg, ...dup]),
   ];

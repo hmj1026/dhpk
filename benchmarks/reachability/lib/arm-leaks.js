@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { SECTION_FILES, removeSection } = require('./arms');
+const { SECTION_FILES, removeSection, sectionCopyKind, isAgentPayload } = require('./arms');
 const { coveringTasksForSection } = require('./section-coverage');
 const { TASKS } = require('./tasks');
 const { grade } = require('./graders');
@@ -28,10 +28,7 @@ function listFiles(tree) {
 
 function sectionTargets(section, files) {
   const file = section.file || SECTION_FILES[section.fileKey];
-  const codexToml = file && file.startsWith('agents/') && file.endsWith('.md')
-    ? `codex/agents/${path.posix.basename(file, '.md')}.toml`
-    : null;
-  return files.filter((relative) => relative === file || relative.endsWith(`/${file}`) || relative === codexToml);
+  return file ? files.filter((relative) => sectionCopyKind(file, relative)) : [];
 }
 
 function snapshotFiles(tree, targets) {
@@ -43,6 +40,11 @@ function snapshotFiles(tree, targets) {
 
 function restoreFiles(snapshots) {
   for (const { full, content } of snapshots) fs.writeFileSync(full, content);
+}
+
+// The dhpk-setup payload holds one file per entry, so each entry is graded on its own.
+function documentTexts(relative, text) {
+  return isAgentPayload(relative) ? Object.values(JSON.parse(text).files) : [text];
 }
 
 function findArmLeaks(tree, sections, coverage) {
@@ -59,9 +61,9 @@ function findArmLeaks(tree, sections, coverage) {
       for (const relative of files) {
         const full = path.join(tree, relative);
         if (fs.statSync(full).size > MAX_FILE_BYTES) continue;
-        const text = fs.readFileSync(full, 'utf8');
+        const texts = documentTexts(relative, fs.readFileSync(full, 'utf8'));
         for (const task of tasks) {
-          if (grade(task, { calls: [], finalText: text, result: { isError: false } }).pass) {
+          if (texts.some((text) => grade(task, { calls: [], finalText: text, result: { isError: false } }).pass)) {
             const key = `${task}\0${section.heading}`;
             if (!leaks.has(key)) leaks.set(key, { task, section: section.heading, files: [] });
             leaks.get(key).files.push(relative);

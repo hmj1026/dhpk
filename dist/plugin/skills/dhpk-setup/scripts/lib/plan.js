@@ -122,7 +122,10 @@ function removeFiles(codexDir, record, names) {
 function writeFiles(codexDir, record, desired, names) {
   for (const name of names) {
     const digest = sha256(desired.get(name));
-    record.pending = { ...record.pending, [name]: digest };
+    // An earlier stopped run may have written this file and left it only in `pending`.
+    const earlier = record.pending[name];
+    if (earlier && inspect(codexDir, name).digest === earlier) record.files = { ...record.files, [name]: earlier };
+    record.pending ={ ...record.pending, [name]: digest };
     saveReceipt(codexDir, record);
     writeAtomic(path.join(codexDir, name), desired.get(name));
     record.files = { ...record.files, [name]: digest };

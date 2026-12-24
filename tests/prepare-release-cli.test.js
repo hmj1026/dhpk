@@ -320,12 +320,19 @@ testWithRepo('write mode rewrites the Codex agent payload before the packages, a
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(repo, AGENT_PAYLOAD), 'utf8')).version, '1.0.0');
 });
 
-testWithRepo('write mode that fails leaves the Codex agent payload unchanged', (repo) => {
+// A file where the package directory belongs stops the run while the payload is staged.
+testWithRepo('write mode that fails while the payload is staged leaves it unchanged', (repo) => {
   seedAgentPayload(repo);
-  fs.writeFileSync(path.join(repo, 'docs', 'platform-installation.md'), '# no generator command\n');
+  const blocker = path.join(repo, 'dist', 'claude-directory');
+  fs.rmSync(blocker, { recursive: true, force: true });
+  fs.mkdirSync(path.dirname(blocker), { recursive: true });
+  fs.writeFileSync(blocker, 'not a directory\n');
+  spawnSync('git', ['add', '-A', '-f'], { cwd: repo });
+  spawnSync('git', ['commit', '-q', '-m', 'blocker'], { cwd: repo });
   const before = fileFingerprint(path.join(repo, AGENT_PAYLOAD));
   const res = runCli(repo, ['write', '--version', '1.1.0', '--date', '2026-07-27', '--summary', 'Add widget']);
   assert.notStrictEqual(res.status, 0);
+  assert.match(res.stderr, /write FAIL .*claude-directory/);
   assert.strictEqual(fileFingerprint(path.join(repo, AGENT_PAYLOAD)), before);
 });
 

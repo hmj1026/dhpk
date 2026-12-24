@@ -20,7 +20,7 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   workflow and reviewer keys to their guidance files, and version keys `react-18`, `react-19`, `nextjs-15-5`,
   `nextjs-16`, `laravel-5-4`, `laravel-6` through `laravel-11`, and `laravel-mix` to framework references; a new
   candidate needs one registry entry. An `agents/` section is also removed from the matching `codex/agents/*.toml`
-  when that file has the heading. Other agent files are kept, so a rule that they repeat cannot be tested this way. Section boundaries ignore `## ` lines
+  when that file has the heading, and from the matching entry of each `dhpk-setup` `codex-agents.json` payload; the arm leak scan grades each payload entry as its own file. Other agent files are kept, so a rule that they repeat cannot be tested this way. Section boundaries ignore `## ` lines
   inside backtick or tilde fences, and introductory text before the first section is never removed. `--sections`
   accepts comma-separated file keys (all their sections) and section ids such as `implementation-dispatch-3`;
   it can be combined with `--lines`. With no `--lines`, only section arms run. Section arms run on every host.

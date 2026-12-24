@@ -361,7 +361,30 @@ test('unavailable: a write that fails or dies midway is completed by the next ru
   assert.deepStrictEqual(tree(env.codex), {});
 }));
 
-test('untrusted: unsafe names in the payload are refused', () => sandbox((env) => {
+test('unavailable: two interrupted installs of two versions leave the written file owned', () => sandbox((env) => {
+  const preload = path.join(env.base, 'die.js');
+  const dieAt = (condition, beforeExit) => fs.writeFileSync(preload, [
+    "const fs = require('node:fs'); const rename = fs.renameSync;",
+    'fs.renameSync = (from, to) => {',
+    `  if (to.endsWith('.dhpk-agents.json') || !(${condition})) return rename(from, to);`,
+    `  ${beforeExit} process.exit(9);`,
+    '};',
+  ].join('\n'));
+  // The first run stops after its first file; the second before it replaces that file.
+  dieAt('true', 'rename(from, to);');
+  assert.strictEqual(cli(env, ['install', '--yes'], { preload }).status, 9);
+  const script = skillCopy(env, (document) => {
+    document.version = `${document.version}-next`;
+    for (const name of Object.keys(document.files)) document.files[name] += '\n';
+  });
+  dieAt('fs.existsSync(to)', '');
+  assert.strictEqual(cli(env, ['install', '--yes'], { script, preload }).status, 9);
+  const result = cliJson(env, ['install', '--yes'], { script });
+  assert.strictEqual(result.status, 0, result.stdout);
+  assert.deepStrictEqual(result.report.kept, []);
+}));
+
+test('untrusted: unsafe names in the payload are refused',() => sandbox((env) => {
   for (const name of ['../escape.toml', '/tmp/escape.toml', 'agents/../../escape.toml', 'config.toml']) {
     const script = skillCopy(env, (document) => { document.files[name] = 'x\n'; });
     assertRefused(cliJson(env, ['install', '--yes'], { script }), 'PAYLOAD_INVALID');

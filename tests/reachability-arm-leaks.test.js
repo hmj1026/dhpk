@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { findArmLeaks } = require('../benchmarks/reachability/lib/arm-leaks');
+const { removeSection } = require('../benchmarks/reachability/lib/arms');
 const { cases } = require('./_lib/reachability-section-fixtures');
 
 const sectionFile = 'agents/reviewer.md';
@@ -76,6 +77,46 @@ test('oversized files and symlinks are skipped, while a missing section uses the
   } finally {
     fs.rmSync(outside, { recursive: true, force: true });
   }
+});
+
+test('the matching agent entry of the dhpk-setup payload loses the section, and the file is restored', () => {
+  withTree((tree) => {
+    const payloadFile = 'dist/plugin/skills/dhpk-setup/data/codex-agents.json';
+    const toml = `developer_instructions = """\nIntro\n\n## ${heading}\n\n${cases.C6.pass}\n"""\n`;
+    const document = { files: { 'agents/reviewer.toml': toml, 'agents/other.toml': 'name = "other"\n' } };
+    const original = `${JSON.stringify(document, null, 2)}\n`;
+    fs.mkdirSync(path.join(tree, 'agents'), { recursive: true });
+    fs.mkdirSync(path.join(tree, path.dirname(payloadFile)), { recursive: true });
+    fs.writeFileSync(path.join(tree, sectionFile), `## ${heading}\n\n${cases.C6.pass}\n`);
+    fs.writeFileSync(path.join(tree, payloadFile), original);
+
+    const leaks = findArmLeaks(tree, [section], coverage);
+    assert.deepStrictEqual(leaks, [], message(leaks));
+    assert.strictEqual(fs.readFileSync(path.join(tree, payloadFile), 'utf8'), original);
+
+    assert.ok(removeSection(tree, section).includes(payloadFile));
+    const edited = JSON.parse(fs.readFileSync(path.join(tree, payloadFile), 'utf8'));
+    assert.strictEqual(edited.files['agents/reviewer.toml'], 'developer_instructions = """\nIntro\n\n"""\n');
+    assert.strictEqual(edited.files['agents/other.toml'], 'name = "other"\n');
+  });
+});
+
+test('each payload entry is graded as the file that it installs', () => {
+  withTree((tree) => {
+    const payloadFile = 'skills/dhpk-setup/data/codex-agents.json';
+    const scan = (files) => {
+      fs.writeFileSync(path.join(tree, payloadFile), JSON.stringify({ files }));
+      return findArmLeaks(tree, [section], coverage);
+    };
+    fs.mkdirSync(path.join(tree, 'agents'), { recursive: true });
+    fs.mkdirSync(path.join(tree, path.dirname(payloadFile)), { recursive: true });
+    fs.writeFileSync(path.join(tree, sectionFile), `## ${heading}\n\nbody\n`);
+
+    assert.deepStrictEqual(scan({ 'agents/kept.toml': cases.C6.pass }).map((leak) => leak.files), [[payloadFile]]);
+    // Halves of an answer in two entries are two files, as they are under codex/agents/.
+    const half = Math.ceil(cases.C6.pass.length / 2);
+    assert.deepStrictEqual(scan({ 'agents/a.toml': cases.C6.pass.slice(0, half), 'agents/b.toml': cases.C6.pass.slice(half) }), []);
+  });
 });
 
 test('repository arm has no kept file that passes a removed section grader', () => {

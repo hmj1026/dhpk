@@ -893,7 +893,7 @@ codex plugin remove dhpk@dhpk
 codex plugin marketplace remove dhpk
 ```
 
-`codex plugin list` 只代表管理證據，不代表安裝 cache 內的檔案可運作。Production
+`codex plugin list` 只代表管理證據，不代表安裝 cache 內的檔案可運作。
 不要在同一個 host 上同時啟用 marketplace plugin 與 `install-codex-skills.sh` project sync。
 
 若 native plugin 已啟用而要採用 project-local sync，請手動執行
