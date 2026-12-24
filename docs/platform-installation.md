@@ -417,15 +417,16 @@ foreign/stale identity is `BLOCKED` with `IDENTITY_INVALID` or
 Provision the runner with a disposable workspace and an explicit session
 source (`DHPK_CURSOR_HOST_HOME` or `DHPK_AGY_HOST_HOME`). Refresh the session
 through the provider's login flow before the run; do not copy a developer HOME
-or place credentials in command arguments, logs, or receipts. Cursor and AGY
-probes keep the package read-only, use a disposable HOME, and require the
+or place credentials in command arguments, logs, or receipts. The release
+gate probes only `claude-core` and `codex-native`. A separate Cursor or AGY
+probe keeps the package read-only, uses a disposable HOME, and requires the
 controlled bubblewrap namespace. AGY runtime uses `--unshare-all` before
 `--share-net`; DNS/proxy failures are reported as `DNS_UNAVAILABLE` or
 `TRANSPORT_UNAVAILABLE`, and bounded timeout output remains non-PASS.
 
 The supervised sequence is: preflight the exact tree, deploy that same tree,
-run all five identity rows, verify the five required-runtime rows, and retain
-the receipt. On failure, preserve the receipt, remove only receipt-owned
+verify the rows of the two required surfaces, `claude-core` and `codex-native`,
+and retain the receipt. On failure, preserve the receipt, remove only receipt-owned
 temporary files, revoke/refresh the session through the provider, and roll
 back the deployment before retrying. Never reuse a dirty checkout or promote
 preflight `PASS` to `COMPLETE`.

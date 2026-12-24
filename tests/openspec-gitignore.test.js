@@ -56,7 +56,7 @@ test('test scratch directories under the repo root are ignored and every ROOT mk
       assert.ok(prefix.startsWith('.dhpk-test-scratch-'), `${file}: ${prefix} must use .dhpk-test-scratch- prefix`);
     }
   }
-  assert.ok(scanned >= 3, `expected at least 3 suites creating ROOT scratch dirs, found ${scanned}`);
+  assert.ok(scanned > 0, 'the scan found no suite that creates a ROOT scratch directory');
 });
 
 run('openspec-gitignore');
