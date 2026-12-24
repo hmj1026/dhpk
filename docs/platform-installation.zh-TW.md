@@ -759,7 +759,7 @@ archive 只供維護者在淘汰期間檢查：
 ```bash
 bin/dhpk distribution build agent-plugin --json
 bin/dhpk distribution build cursor-plugin --json
-bin/dhpk distribution build agy-plugin --version=0.104.1 --json
+bin/dhpk distribution build agy-plugin --version=0.105.0 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
@@ -1281,7 +1281,7 @@ canonical 與 legacy 同時存在時回報 `BLOCKED`／`AMBIGUOUS_TARGETS`，請
 Maintainer 可在 clean checkout 建置並驗證 package（build 也會在旁邊寫出 release archive）：
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.104.1 --json
+bin/dhpk distribution build agy-plugin --version=0.105.0 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
