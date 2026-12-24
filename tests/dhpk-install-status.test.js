@@ -963,7 +963,36 @@ test('a projection binding beside an installed native package is drift on that s
     assert.match(found[0].message, /agy, claude, codex, cursor/);
     assert.ok(found[0].remediation.some((e) => /gen-agents-skills\.js .*--uninstall$/.test(e.command || '')), surface);
     assert.ok(found[0].remediation.some((e) => /every Host in the receipt/.test(e.summary)), surface);
+    assert.strictEqual(report.surfaces[surface].state, 'DRIFT', surface);
   }
+});
+
+test('a projection beside a disabled Codex plugin is a notice, because it is the only active delivery', () => {
+  const env = setupCleanEnv('projection-disabled');
+  writeProjectionReceipt(env.project, ['codex']);
+  const bin = path.join(env.home, 'bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const listing = JSON.stringify({ installed: [{ pluginId: 'dhpk@dhpk', version: SOURCE_VERSION, installed: true, enabled: false }] });
+  const report = inspectStatus({
+    request: { surface: 'codex-native', action: 'status', projectRoot: env.project },
+    root: ROOT,
+    sourceVersion: SOURCE_VERSION,
+    env: { HOME: env.home, CODEX_HOME: env.codexHome, PATH: bin },
+    spawn: (_command, args) => ({ status: 0, stdout: args[0] === 'plugin' ? listing : '[]', stderr: '', pid: null }),
+  });
+  assert.strictEqual(report.surfaces['codex-native'].cli.status, 'DISABLED');
+  const found = projectionFindings(report, 'codex-native');
+  assert.deepStrictEqual(found.map((d) => [d.code, d.severity]), [['PROJECTION_PRESENT', 'notice']]);
+  assert.match(found[0].message, /no active dhpk package/);
+});
+
+test('an unreadable receipt with no installed package gives no projection diagnostic', () => {
+  const env = setupCleanEnv('projection-invalid-alone');
+  writeFile(projectionReceiptPath(env.project), '{not-json');
+  const { exit, report } = projectionStatus(env);
+  assert.strictEqual(exit, 0, JSON.stringify(report.diagnostics));
+  for (const surface of PROJECTION_SURFACES) assert.deepStrictEqual(projectionFindings(report, surface), [], surface);
 });
 
 test('only the surface of a bound Host reports the projection', () => {

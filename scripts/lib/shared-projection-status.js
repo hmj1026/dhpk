@@ -38,7 +38,7 @@ function projectionMessage({ receiptPath, hosts }, installed) {
     return `The Host bindings of the shared projection receipt ${receiptPath} are unreadable, `
       + 'and the dhpk package of this Host is installed.';
   }
-  const seen = installed ? 'the dhpk package of this Host is installed too' : 'no installed dhpk package is seen';
+  const seen = installed ? 'the dhpk package of this Host is installed too' : 'no active dhpk package is seen';
   return `The shared projection receipt ${receiptPath} delivers dhpk to this Host and ${seen} `
     + `(Host bindings: ${hosts.join(', ')}).`;
 }

@@ -687,7 +687,8 @@ native route.
   diagnostics, exit `1` means drift diagnostics exist (`VERSION_DRIFT`,
   `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH`, `CACHE_DRIFT`,
   `DUPLICATE_DISCOVERY`, `BROKEN_LINK`, `LEGACY_MIGRATED_LINK`,
-  `ASSET_RECEIPT_STALE`, `VERSION_PIN_MISMATCH`), and exit `2` means blocked
+  `ASSET_RECEIPT_STALE`, `VERSION_PIN_MISMATCH`,
+  `PROJECTION_BESIDE_NATIVE`), and exit `2` means blocked
   diagnostics exist (boundary blockers, failed probes, invalid registries or
   receipts, `AMBIGUOUS_TARGETS`).
 - **Claude duplicate remediation**: a Claude `DUPLICATE_DISCOVERY` names the

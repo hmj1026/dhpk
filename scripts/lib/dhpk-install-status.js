@@ -1175,8 +1175,10 @@ function inspectCursorSurface({ projectRoot, home, sourceVersion, sourceCommitSh
   diagnostics.push(...sharedProjectionDiagnostics(projection, surface, installed));
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
   const driftDiagnostics = diagnostics.filter((d) => d.severity === 'drift');
-  // Drift that the Cursor UI or the user's own packages own is not a stale install.
-  const isHostOwned = (d) => d.scope === 'user' && (d.code === 'CACHE_DRIFT' || 'packageName' in d || 'retiredPackages' in d);
+  // Drift that the Cursor UI or the user's own packages own is not a stale install,
+  // and neither is a shared projection beside a package.
+  const isHostOwned = (d) => d.code === 'PROJECTION_BESIDE_NATIVE'
+    || (d.scope === 'user' && (d.code === 'CACHE_DRIFT' || 'packageName' in d || 'retiredPackages' in d));
   const onlyHostOwnedDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
     && userInstalled && driftDiagnostics.length > 0 && driftDiagnostics.every(isHostOwned);
   let state = installed ? 'CURRENT' : 'ABSENT';
@@ -1471,7 +1473,8 @@ function inspectCodexNativeSurface({
     diagnostics.push(leftover);
     remediation.push(...leftover.remediation);
   }
-  diagnostics.push(...sharedProjectionDiagnostics(projection, 'codex-native', installed));
+  // A disabled plugin delivers nothing: the projection is then the only delivery.
+  diagnostics.push(...sharedProjectionDiagnostics(projection, 'codex-native', installed && cliStatus !== 'DISABLED'));
 
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
   const hasDrift = diagnostics.some((d) => d.severity === 'drift');
