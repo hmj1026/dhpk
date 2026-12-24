@@ -45,7 +45,7 @@ const DOC_SECTIONS = Object.freeze({
 
 // AGY target classifications that block status; shared with the AGY surface.
 const AGY_BLOCKED_CLASSIFICATIONS = Object.freeze([
-  'FOREIGN_CHECKOUT', 'INVALID_RECEIPT', 'MODIFIED_MANAGED', 'UNOWNED_TARGET', 'UNSAFE_TARGET', 'LEGACY_UNBOUND',
+  'FOREIGN_CHECKOUT', 'INVALID_RECEIPT', 'MODIFIED_MANAGED', 'LEGACY_UNBOUND',
 ]);
 
 // Codes status emits only as a warning or notice. They need no remediation entry.

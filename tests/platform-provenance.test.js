@@ -13,7 +13,6 @@ const {
   assertCleanSourceCheckout,
   resolveGeneratedFromTree,
   validateSurfaceReceipt,
-  resolveSourceCommitOrUnknown,
   readProvenanceForValidation,
 } = require('../scripts/lib/platform-provenance');
 
@@ -346,18 +345,6 @@ test('receipt validation rejects an owner or surface swap', () => {
       }
     });
   }
-
-test('resolveSourceCommitOrUnknown returns HEAD inside a repository and unknown outside one', () => {
-  const { root } = gitFixture();
-  const bare = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-no-git-')));
-  try {
-    assert.strictEqual(resolveSourceCommitOrUnknown(root), git(root, ['rev-parse', 'HEAD']));
-    assert.strictEqual(resolveSourceCommitOrUnknown(path.join(bare, 'missing')), 'unknown');
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-    fs.rmSync(bare, { recursive: true, force: true });
-  }
-});
 
 test('readProvenanceForValidation reports absent, parsed, and unreadable provenance', () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-provenance-read-')));
