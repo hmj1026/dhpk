@@ -1,2 +1,0 @@
-scope: dhpk-install
-note: The Codex and Cursor project sync is retired (ADR-0045): install, update, plan, verify and reset of `codex-sync` and `cursor` end with `RETIRED_ROUTE` (exit 2) and the native steps, `update --all` and reset report a `RETIRED` row, `status` reports `RETIRED_ROUTE` in place of `SURFACE_STALE`, project `VERSION_DRIFT`, `COLLISION`, `UNKNOWN_RECEIPT_PROFILE` and `UNMET_SKILL_DEPENDENCY` and lists the native Cursor package `dhpk`; uninstall, status and recover keep working, and the consumer gate and release rehearsal now check the refusal.
