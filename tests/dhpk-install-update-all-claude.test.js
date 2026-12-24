@@ -163,6 +163,48 @@ test('update --all updates every stale Claude installation of the project root a
   assert.strictEqual(stacks.find((record) => record.scope === 'local').version, OLD_VERSION);
 });
 
+// A Grok Build that loads the copy of Claude Code at the version of the registry.
+function installGrokOverClaude(env) {
+  const source = [
+    `#!${process.execPath}`,
+    "'use strict';",
+    "const fs = require('node:fs');",
+    "const path = require('node:path');",
+    "const command = process.argv.slice(2).join(' ');",
+    "if (command === '--version') process.stdout.write('grok 2.0.25 (stub)\\n');",
+    "if (command === 'plugin list --json') process.stdout.write('[]');",
+    "if (command === 'inspect --json') {",
+    `  const [{ version }] = JSON.parse(fs.readFileSync(${JSON.stringify(registryFile(env))}, 'utf8')).plugins['dhpk@dhpk'];`,
+    `  const copy = path.join(${JSON.stringify(path.join(env.root, 'grok-copy'))}, version);`,
+    "  fs.mkdirSync(path.join(copy, '.claude-plugin'), { recursive: true });",
+    "  fs.writeFileSync(path.join(copy, '.claude-plugin', 'plugin.json'), JSON.stringify({ version, agents: [] }));",
+    "  const plugin = { name: 'dhpk', scope: 'user', path: copy, enabled: true, trusted: true };",
+    '  process.stdout.write(JSON.stringify({ plugins: [plugin], agents: [] }));',
+    '}',
+    '',
+  ].join('\n');
+  fs.writeFileSync(path.join(env.binDir, 'grok'), source, { mode: 0o755 });
+}
+
+test('update --all judges the Grok row after the Claude update of the same run', () => {
+  for (const [label, flags] of [['update', []], ['reset', ['--reset']]]) {
+    const env = setup(`grok-after-claude-${label}`);
+    installClaude(env, [['dhpk@dhpk', 'user', OLD_VERSION]]);
+    installGrokOverClaude(env);
+
+    const result = runCli(['update', '--all', '--yes', ...flags, '--project-root', env.project, '--json'], env);
+
+    const report = JSON.parse(result.stdout);
+    const row = report.rows.find((item) => item.surface === 'grok');
+    assert.deepStrictEqual(
+      [row.result, row.reasonCode, row.oldVersion, row.newVersion],
+      ['CURRENT', null, OLD_VERSION, SOURCE_VERSION],
+      `${label}: ${result.stdout}`,
+    );
+    assert.deepStrictEqual(report.hostActions.filter((item) => item.surface === 'grok'), [], label);
+  }
+});
+
 test('update --all blocks a Claude installation that a successful host command left behind', () => {
   const env = setup('claude-unchanged');
   installClaude(env, [['dhpk@dhpk', 'user', OLD_VERSION]], { noop: ['dhpk@dhpk:user'] });

@@ -23,8 +23,9 @@ const {
   AGY_BLOCKED_CLASSIFICATIONS, cursorPackageAction,
 } = require('./dhpk-install-status-remediation');
 const { updateClaudeSurface, staleCopyBlocker } = require('./dhpk-install-claude-update');
+const { GROK_REFUSAL } = require('./dhpk-install-status-grok');
 
-const SURFACES = Object.freeze(['claude', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
+const SURFACES = Object.freeze(['claude', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin', 'grok']);
 const { installation_contract: contract } = JSON.parse(fs.readFileSync(
   path.join(__dirname, '..', '..', 'manifests', 'distribution-inventory.json'), 'utf8',
 ));
@@ -48,6 +49,15 @@ function retiredHelp(surface) {
     ...steps.map((item) => `  ${item.command || item.summary}`),
     ...(surface === 'agy-plugin'
       ? ['This command replaces an existing directory. Back up its files first: see docs/platform-installation.md#native-agy.'] : []),
+    'options: --project-root <dir> --offline --strict --json --help',
+    '',
+  ].join('\n');
+}
+function grokHelp() {
+  return [
+    'usage: dhpk install grok status [--project-root <dir>] [--offline] [--strict] [--json]',
+    'actions: status',
+    GROK_REFUSAL,
     'options: --project-root <dir> --offline --strict --json --help',
     '',
   ].join('\n');
@@ -89,6 +99,7 @@ function helpFor({ surface = null, action = null, all = false } = {}) {
       + 'options: --all --project-root <dir> --offline --strict --json --help\n';
   }
   if (!surface) return HELP;
+  if (surface === 'grok') return grokHelp();
   if (retiredRoute(surface, 'install')) return retiredHelp(surface);
   const { operations } = contract.surfaces[surface];
   const actions = Object.keys(operations).filter((name) => operations[name] === 'READ_ONLY');
@@ -326,6 +337,8 @@ function parseRequest(argv) {
   }
   if (!action) throw failure('usage: dhpk install <surface> <action> [options]');
   if (action.startsWith('-')) rejectLeadingOption(action, rest[0]);
+  // Before the action and option checks: no other command line of grok is valid.
+  if (surface === 'grok' && action !== 'status') throw failure(GROK_REFUSAL, 'UNSUPPORTED_ACTION');
   if (!Object.hasOwn(contract.surfaces[surface].operations, action)) {
     throw failure(`unknown action '${action}'`);
   }
@@ -664,7 +677,8 @@ function statusResult(request, inventory, selectionConfig = {}) {
     };
   }
   let plan = null;
-  if (!request.all && request.surface) {
+  // Grok Build has no dhpk plan: its plugins are not installed by dhpk.
+  if (!request.all && request.surface && request.surface !== 'grok') {
     const planRequest = request.scope ? request : { ...request, scope: defaultScope(request.surface) || 'project' };
     const compiled = compileLifecyclePlan(planRequest, inventory, selectionConfig);
     if (compiled.ok) plan = compiled.value;
@@ -809,6 +823,34 @@ function hostOwnedOutcome(surface, surfaceReport, hostActions) {
   return null;
 }
 
+// Grok Build manages its own plugins: dhpk changes nothing and names the step.
+// A client that could not be asked is not reported as absent. A copy of Claude
+// Code with no finding after its update in this run needs no step.
+function grokOutcome(surfaceReport, hostActions, { claudeChanged }) {
+  if (surfaceReport.state === 'ABSENT') return { result: 'ABSENT', reasonCode: 'ABSENT', reason: 'grok has no install' };
+  if (!surfaceReport.installed) {
+    return { result: 'HOST_OWNED', reasonCode: 'GROK_UNAVAILABLE', reason: surfaceReport.reason };
+  }
+  const found = surfaceReport.diagnostics.find((item) => item.severity === 'drift');
+  if (claudeChanged && !found && surfaceReport.loadsClaudeCopy) {
+    return { result: 'CURRENT', reasonCode: null, reason: null };
+  }
+  const { summary, command } = found?.remediation[0] || surfaceReport.nextStep;
+  const action = command ? `${summary} \`${command}\`` : summary;
+  hostActions.push({ surface: 'grok', action });
+  return { result: 'HOST_OWNED', reasonCode: found?.code || null, reason: action };
+}
+
+// The reset removes nothing for Grok Build.
+function grokResetRow(before, after, claudeChanged) {
+  const base = { surface: 'grok', kept: [], refused: [], invalid: [], hostActions: [] };
+  return resetRow(base, {
+    ...grokOutcome(after, base.hostActions, { claudeChanged }),
+    oldVersion: surfaceInstalledVersion(before),
+    newVersion: surfaceInstalledVersion(after),
+  });
+}
+
 // The reset of a retired surface removes nothing, not even a cache.
 function retiredResetRow(surface, surfaceReport) {
   if (!retiredRoute(surface, 'update')) return null;
@@ -864,6 +906,13 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
     let outcome;
     if (stop) {
       outcome = { result: 'BLOCKED', reasonCode: stop.code, reason: stop.message || stop.code };
+    } else if (surface === 'grok') {
+      // A Claude update of this run can change the copy that Grok Build loads.
+      const claudeChanged = Boolean(outcomes.get('claude')?.changed);
+      const current = claudeChanged
+        ? statusSnapshot(request, inventory, cachedSelection, { strict: false }).surfaces.grok
+        : surfaceReport;
+      outcome = grokOutcome(current, hostActions, { claudeChanged });
     } else if (surface === 'claude') {
       if (!request.dryRun) hostQueryCache.clear();
       outcome = updateClaudeSurface(request, env, { sourceVersion: selectionConfig.sourceVersion, report: surfaceReport });
@@ -1056,7 +1105,10 @@ function resetResult(request, inventory, selectionConfig = {}) {
   };
   for (const surface of surfaces) {
     const report = reportFor(before, surface);
-    let row = retiredResetRow(surface, report)
+    const claudeChanged = run.changedByHost.has('claude');
+    let row = (surface === 'grok'
+      ? grokResetRow(report, claudeChanged ? run.readReport(surface) : report, claudeChanged)
+      : retiredResetRow(surface, report))
       || resetSurface(request, surface, report, cfg, env, targetVersion, run);
     // A leftover receipt of a surface that stays is named when the reset has nothing to do.
     const leftover = ['ABSENT', 'CURRENT'].includes(row.result) && retiredPackageOutcome(report);

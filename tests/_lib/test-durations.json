@@ -124,6 +124,7 @@
   "dhpk-install-status-claude-duplicate-remediation.test.js": 20.7,
   "dhpk-install-status-claude-settings-symlink.test.js": 4.5,
   "dhpk-install-status-claude-text-attribution.test.js": 1.3,
+  "dhpk-install-status-grok.test.js": 6,
   "dhpk-install-status-legacy-links.test.js": 20.2,
   "dhpk-install-status-remediation.test.js": 2.5,
   "dhpk-install-status.test.js": 28.5,

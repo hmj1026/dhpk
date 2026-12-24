@@ -20,7 +20,7 @@ const { nativeRemediation, nativeUpdateRemediation } = require('../scripts/lib/r
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
 // The status sources that emit diagnostic codes.
-const STATUS_SOURCE = ['dhpk-install-status.js', 'shared-projection-status.js']
+const STATUS_SOURCE = ['dhpk-install-status.js', 'dhpk-install-status-grok.js', 'shared-projection-status.js']
   .map((name) => fs.readFileSync(path.join(ROOT, 'scripts', 'lib', name), 'utf8'))
   .join('\n');
 const SOURCE_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -504,6 +504,22 @@ const PRECHANGE_DRIFT_REMEDIATION = Object.freeze({
     CACHE_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('agy-plugin')],
     VERSION_DRIFT: [AGY_NATIVE_UPDATE_ENTRY, statusVerify('agy-plugin')],
   },
+  // Without the client's answer about the owner of the copy.
+  grok: {
+    CACHE_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('grok')],
+    VERSION_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('grok')],
+  },
+});
+
+test('a grok finding takes the step that its report names', () => {
+  const nextStep = { kind: 'native-route', summary: 'Update the plugin.', command: 'grok plugin update dhpk' };
+  for (const code of ['PLUGIN_DISABLED', 'PLUGIN_UNTRUSTED', 'VERSION_DRIFT', 'AGENTS_MISSING']) {
+    const { remediation } = completeSurfaceRemediation(
+      { surface: 'grok', state: 'DRIFT', nextStep, diagnostics: [diag(code, 'grok')], remediation: [] },
+      { projectRoot: PROJECT, root: ROOT },
+    );
+    assertRemediationJson(remediation, remediationShape([nextStep]).concat(statusVerify('grok')), code);
+  }
 });
 
 const UNKNOWN_SURFACE_CACHE_DRIFT = Object.freeze([
