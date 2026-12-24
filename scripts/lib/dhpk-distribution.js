@@ -162,6 +162,7 @@ function parseRequest(argv = []) {
   };
 }
 
+/** @returns {{ok: boolean, status?: number, error?: string, help?: any, payload?: any}} */
 function execute(argv, root) {
   const request = parseRequest(argv);
   if (!request.ok) return request;
