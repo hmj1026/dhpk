@@ -220,7 +220,7 @@ test('each public consumer surface round-trips through final evidence normalizat
   }
 });
 
-test('default installation acceptance passes configured contracts while runtime remains excluded', () => {
+test('default installation acceptance passes both configured contracts', () => {
   withCodexNativeRoot((root, bin) => {
     for (const relative of ['.claude-plugin', 'skills', 'agents', 'modules']) {
       fs.cpSync(path.join(ROOT, relative), path.join(root, relative), { recursive: true, verbatimSymlinks: true });
