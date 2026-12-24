@@ -183,8 +183,9 @@ test('both hosts installed report their retirement, and a half-removed host dir 
   fs.rmSync(path.join(env.project, '.cursor'), { recursive: true, force: true });
   const { report } = statusReport('cursor', env);
   assert.strictEqual(report.scopes.project.installed, true, 'shared binding keeps the half-removed install visible');
-  // Uninstall itself refuses a removed Host directory, and status reports that run.
-  assert.strictEqual(report.state, 'BLOCKED');
+  assert.strictEqual(report.state, 'STALE', JSON.stringify(report.diagnostics));
+  assert.deepStrictEqual(report.diagnostics.filter((d) => d.severity === 'drift').map((d) => d.code), ['RETIRED_ROUTE']);
+  assert.ok(report.remediation[0].command.startsWith('dhpk-install cursor uninstall'), JSON.stringify(report.remediation));
 });
 
 for (const [label, corrupt] of [
