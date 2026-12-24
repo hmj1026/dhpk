@@ -1108,8 +1108,6 @@ function createInstallerRemediation({
     : []);
   const codexNativeDuplicateRemediation = () => planBoundary.codexNativeDuplicateRemediation({
     projectRoot: PROJECT_ROOT,
-    mode: printedMode(),
-    skillIds: recordedSkillIds(),
   });
   return {
     RECOVER_COMMAND,

@@ -1674,12 +1674,14 @@ function resetResult(request, inventory, selectionConfig = {}) {
 }
 
 function retiredResult(request, refusal) {
+  // A named input: the inferred parameter type of createLifecycleResult omits lifecycleVerdict.
+  const blocked = {
+    lifecycleVerdict: 'BLOCKED', request,
+    diagnostics: [{ code: refusal.reasonCode, message: refusal.message }],
+    remediation: refusal.remediation,
+  };
   return {
-    ...createLifecycleResult({
-      lifecycleVerdict: 'BLOCKED', request,
-      diagnostics: [{ code: refusal.reasonCode, message: refusal.message }],
-      remediation: refusal.remediation,
-    }),
+    ...createLifecycleResult(blocked),
     ...refusal.envelope,
     ok: false,
     exitCode: 2,

@@ -267,19 +267,18 @@ const STATUS_MAX_BUFFER_BYTES = 16 * 1024 * 1024;
 
 // What the head reports for a retired project sync (ADR-0045): read-only.
 function headStatus({ repoRoot, surface, projectDir, sandboxEnv, probeRunner }) {
-  const run = invokeCli(
-    process.execPath,
-    [path.join(repoRoot, STATUS_CLI), surface, 'status', '--offline', '--json', '--project-root', projectDir],
-    {
-      cwd: projectDir,
-      env: { ...sandboxEnv, DHPK_INSTALLER_ROOT: repoRoot },
-      probeRunner,
-      maxBuffer: STATUS_MAX_BUFFER_BYTES,
-    },
-  );
+  // A named input: the inferred parameter type of invokeCli omits cwd.
+  const options = {
+    cwd: projectDir,
+    env: { ...sandboxEnv, DHPK_INSTALLER_ROOT: repoRoot },
+    probeRunner,
+    maxBuffer: STATUS_MAX_BUFFER_BYTES,
+  };
+  const args = [path.join(repoRoot, STATUS_CLI), surface, 'status', '--offline', '--json', '--project-root', projectDir];
+  const run = invokeCli(process.execPath, args, options);
   let diagnostics = [];
   try {
-    diagnostics = JSON.parse(run.stdout).surfaces[surface].diagnostics;
+    diagnostics = JSON.parse(String(run.stdout)).surfaces[surface].diagnostics;
   } catch (_) { /* no report: no code is found */ }
   return { run, codes: diagnostics.map((item) => item.code) };
 }
