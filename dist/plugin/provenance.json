@@ -2008,7 +2008,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex-cli.js",
-      "sha256": "119c3512bc2fc5bad41596120cd7c443d96c83bc1bef674c1d580c5f414d30a0"
+      "sha256": "c146188face3d18f115981db13be55d776163e82258454ea2f1cbd3e545aa70b"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex-filesystem.js",
@@ -2016,7 +2016,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex-reconciliation.js",
-      "sha256": "4e53ed650bd573af234aed6a9989701011f3a2f263b6f1c4fb491b4b50b596a5"
+      "sha256": "ae1275387d8c7efc19a8c4bec8e6adac6bab7ab2af6a315b778e3f78db43113f"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex.js",

@@ -34,6 +34,7 @@ function retiredRun(refusal, env) {
     exitCode: 2,
     verdict: 'BLOCKED',
     reasonCodes: [refusal.reasonCode],
+    plan: null,
   };
 }
 
