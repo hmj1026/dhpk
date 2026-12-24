@@ -117,22 +117,16 @@ produce.
 
 ## Stage: install-codex-project
 
-1. When operating on the Codex host, require an explicit `--source-artifact
-   <dir>`; if missing, stop `BLOCKED` `SOURCE_ARTIFACT_REQUIRED`. The artifact
-   must be an existing physical directory containing `codex/`; otherwise stop
-   `BLOCKED` `SOURCE_ARTIFACT_INVALID`.
-2. Reject any symlink anywhere inside the artifact tree (for example, search it
-   for symlinks) before touching `.codex/`; one symlink is
-   `SOURCE_ARTIFACT_INVALID` and nothing is written.
-3. Read `<source-artifact>/manifests/distribution-inventory.json` as data. Never
-   overwrite `.codex/config.toml`. Place the supporting assets the inventory
-   declares (including `config.toml.example` when declared) beside it, and never
-   replace an unowned same-name file.
-4. If the full CLI installer is absent, inspect `.codex/.dhpk-installed.json`
-   (schema v3) and record exact planned skill/agent/supporting-asset changes
-   with `--plan`-equivalent safety: preserve unowned files and edited targets,
-   never purge `.codex`, and record any missing installer capability as
-   `UNAVAILABLE` or `NOT_RUN` rather than guessing receipt hashes.
+1. The Codex project sync is retired (ADR-0045): this stage installs and updates
+   nothing and copies no files into `.codex/`. For an install or update, give the
+   native steps `codex plugin marketplace add hmj1026/dhpk` and
+   `codex plugin add dhpk@dhpk`, then start a new Codex session and run the skill
+   `$dhpk-setup`.
+2. For an existing project sync, offer only `--uninstall` and `--recover` through
+   the Codex adapter, with an explicit `--source-artifact <dir>`; if it is
+   missing, stop `BLOCKED` `SOURCE_ARTIFACT_REQUIRED`.
+3. If the adapter is absent, inspect `.codex/.dhpk-installed.json` read-only,
+   delete nothing, and record the removal as `NOT_RUN`.
 
 ## Stage: verify-setup-receipt
 

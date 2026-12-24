@@ -210,6 +210,13 @@
       "selection": "host-only"
     },
     {
+      "id": "dhpk-setup",
+      "authority": "workspace-write",
+      "kind": "entry",
+      "owner": "dhpk-setup",
+      "selection": "host-only"
+    },
+    {
       "id": "ui-ux-verify",
       "authority": "workspace-write",
       "kind": "entry",

@@ -257,4 +257,100 @@ test('entrypoint maps every payload and policy failure to exit 2 without a trace
   assert.strictEqual(allowed.stderr, '');
 });
 
+test('here-document unsupported-syntax verdicts append separation hint (#2422)', () => {
+  const hintSentence = 'if this text is here-document data, write the file in a separate command from the one that runs python, node or a shell.';
+  python(String.raw`
+import os, tempfile
+from credential_policy import analyze
+import credential_verdict as v
+
+EXPECTED_SENTENCE = 'if this text is here-document data, write the file in a separate command from the one that runs python, node or a shell.'
+assert v.HEREDOC_DATA_HINT == EXPECTED_SENTENCE
+
+with tempfile.TemporaryDirectory() as root:
+    os.chdir(root)
+
+    # Reproduction: backtick tar option list inside quoted heredoc followed by node x.js.
+    tar_msg = analyze('tar -xzf', [], root).message()
+    assert tar_msg == (
+        "unsupported reader syntax: tar option '-f' needs a value; "
+        'rewrite with supported options and explicit non-protected files; '
+        'for a recursive search, exclude every default and custom credential pattern with --exclude="pattern".'
+    ), tar_msg
+
+    heredoc_tar = "cat > notes.md <<'EOF'\n" + chr(96) + "tar -xzf" + chr(96) + "\nEOF\nnode x.js"
+    res_tar = analyze(heredoc_tar, [], root)
+    assert res_tar.kind == v.UNSUPPORTED, res_tar
+    assert res_tar.detail == "tar option '-f' needs a value", res_tar
+    assert res_tar.message() == tar_msg + ' ' + EXPECTED_SENTENCE, res_tar.message()
+    assert 'notes.md' not in res_tar.hint and 'EOF' not in res_tar.hint, res_tar.hint
+
+    # Unfinished $( inside quoted heredoc followed by python3/node.
+    heredoc_unfinished = "cat > notes.md <<'EOF'\n$(unfinished\nEOF\nnode x.js"
+    res_unfinished = analyze(heredoc_unfinished, [], root)
+    assert res_unfinished.kind == v.UNSUPPORTED, res_unfinished
+    assert res_unfinished.detail == 'shell syntax: unfinished substitution', res_unfinished
+    assert res_unfinished.message() == (
+        'unsupported reader syntax: shell syntax: unfinished substitution; '
+        'rewrite with supported options and explicit non-protected files. ' + EXPECTED_SENTENCE
+    ), res_unfinished.message()
+    assert 'unfinished' not in res_unfinished.hint, res_unfinished.hint
+
+    # Invalid/unreadable here-documents still block with the added sentence.
+    for invalid_cmd in (
+        "cat <<'EOF' |\ncat .env\nEOF\nbash\n",
+        "cat <<'EOF-1'\nhello\nEOF-1",
+        "cat <<EOF\nunterminated",
+    ):
+        res_invalid = analyze(invalid_cmd, [], root)
+        assert res_invalid.kind == v.UNSUPPORTED, (invalid_cmd, res_invalid)
+        assert res_invalid.message().endswith(' ' + EXPECTED_SENTENCE), (invalid_cmd, res_invalid.message())
+        assert 'hello' not in res_invalid.hint and 'unterminated' not in res_invalid.hint, res_invalid.hint
+
+    # Nested substitution holding a heredoc gets the sentence once, never duplicated.
+    nested_heredoc = "echo \"$(cat <<'EOF'\n" + chr(96) + "tar -xzf" + chr(96) + "\nEOF\n)\"\nnode x.js"
+    res_nested = analyze(nested_heredoc, [], root)
+    assert res_nested.kind == v.UNSUPPORTED, res_nested
+    assert res_nested.hint.count(EXPECTED_SENTENCE) == 1, res_nested.hint
+
+    # Commands without a here-document keep their exact previous messages.
+    assert analyze('node -e "$(tar -xzf)"', [], root).message() == tar_msg
+    no_heredoc_unfinished = 'echo "$(cat .env"'
+    res_no_heredoc = analyze(no_heredoc_unfinished, [], root)
+    assert res_no_heredoc.message() == (
+        'unsupported reader syntax: shell syntax: unfinished substitution; '
+        'rewrite with supported options and explicit non-protected files.'
+    ), res_no_heredoc.message()
+    for non_heredoc_cmd in (
+        'cat <<< word "$(unfinished"',
+        'echo "<<" "$(unfinished"',
+        '(( 1 << 2 )); echo "$(unfinished"',
+    ):
+        msg = analyze(non_heredoc_cmd, [], root).message()
+        assert EXPECTED_SENTENCE not in msg, (non_heredoc_cmd, msg)
+
+    # Protected-path and non-unsupported verdicts never get the sentence.
+    prot_cmd = "cat > notes.md <<'EOF'\n" + chr(96) + "cat .env" + chr(96) + "\nEOF\nnode x.js"
+    res_prot = analyze(prot_cmd, [], root)
+    assert res_prot.kind == v.PROTECTED, res_prot
+    assert res_prot.message() == v.protected().message(), res_prot.message()
+    assert EXPECTED_SENTENCE not in res_prot.message()
+
+    ambig_cmd = "cat > notes.md <<'EOF'\n" + chr(96) + "cat *.pem" + chr(96) + "\nEOF\nnode x.js"
+    res_ambig = analyze(ambig_cmd, [], root)
+    assert res_ambig.kind == v.AMBIGUOUS_TARGET, res_ambig
+    assert EXPECTED_SENTENCE not in res_ambig.message()
+`);
+
+  const entry = path.join(ROOT, 'scripts/hooks/_lib/command_gate.py');
+  const heredocCmd = "cat > notes.md <<'EOF'\n`tar -xzf`\nEOF\nnode x.js";
+  const blocked = spawnSync('python3', ['-B', entry], {
+    input: JSON.stringify({ tool_input: { command: heredocCmd } }),
+    encoding: 'utf8',
+  });
+  assert.strictEqual(blocked.status, 2, blocked.stderr);
+  assert.ok(blocked.stderr.startsWith("[bash-guard] blocked: unsupported reader syntax: tar option '-f' needs a value; "), blocked.stderr);
+  assert.ok(blocked.stderr.endsWith(` ${hintSentence}\n`), blocked.stderr);
+});
+
 run('credential-verdict');

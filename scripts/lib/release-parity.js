@@ -20,6 +20,8 @@ const {
   undeclaredManifests,
   versionBearingPaths,
 } = require('./host-manifests');
+// A generated file that embeds the version, so a release rewrites it.
+const { OUTPUT: CODEX_AGENTS_PAYLOAD_PATH } = require('../ci/gen-codex-agents-payload');
 
 const SEMVER_PATTERN = /^\d+\.\d+\.\d+$/;
 
@@ -50,7 +52,7 @@ const CHANGELOG_FRAGMENT_DIR = 'changelog.d/';
 // `dir` a prefix any change under which is permitted, and `deleted` a prefix
 // under which only deletions are permitted.
 function releaseScope() {
-  const files = ['CHANGELOG.md', ...MANIFEST_PATHS, ...AGY_GENERATOR_DOC_PATHS]
+  const files = ['CHANGELOG.md', ...MANIFEST_PATHS, ...AGY_GENERATOR_DOC_PATHS, CODEX_AGENTS_PAYLOAD_PATH]
     .filter((relPath) => !REGENERATED_RELEASE_DIRS.some((dir) => relPath.startsWith(dir)));
   return [
     ...files.map((relPath) => ({ kind: 'file', path: relPath })),
@@ -177,6 +179,7 @@ module.exports = {
   REGENERATED_RELEASE_DIRS,
   releaseScope,
   AGY_GENERATOR_DOC_PATHS,
+  CODEX_AGENTS_PAYLOAD_PATH,
   SEMVER_PATTERN,
   agyGeneratorCommand,
   checkParity,

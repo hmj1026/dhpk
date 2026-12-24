@@ -11,16 +11,28 @@ const {
   parseNumstat, simplificationPassRequired, verifySimplificationPassReport,
 } = require('../lib/simplification-pass');
 const { ciRunForHead, ghAdapter } = require('../lib/ci-evidence');
+const {
+  REPORT_PLACEHOLDER, FAILURE_MODE_TAGS, LOCAL_SCOPES,
+  requireGate, nonempty, verifyLocalLog, readReport,
+  buildReportTemplate, generateEvidence,
+} = require('../lib/delivery-evidence');
 const { ghSync } = require('../lib/gh');
 
 const HELP = `usage: node scripts/maintainer/delivery-gate.js --repo <owner/name> --pr <number> --print-metadata
        node scripts/maintainer/delivery-gate.js --repo <owner/name> --pr <number> --head <40-hex sha> --evidence <evidence.json> [--execute]
        node scripts/maintainer/delivery-gate.js --repo <owner/name> --check-report <file> --round <k> --issue <n> --branch <name> --head <40-hex sha>
+       node scripts/maintainer/delivery-gate.js --check-simplification <file> --branch <name> --head <40-hex sha> [--pr-body <file>]
+       node scripts/maintainer/delivery-gate.js --print-report-template --repo <owner/name> --round <k> --issue <n> --branch <name> --head <40-hex sha>
+       node scripts/maintainer/delivery-gate.js --write-evidence <dir> --repo <owner/name> --pr <number> --head <40-hex sha> --reviewers <a,b> [--scope full|related|validators]
 
 Verifies a PR against delivery evidence and hosted checks. Read-only unless --execute is given,
 which merges the exact head after a second validation.
 --check-report validates one review round report with the same parser as a full gate run.
 It performs no merge and no PR lookup. Round 1 also checks coverage against the issue's effective Agent Brief.
+--check-simplification validates a Simplification Pass report offline with no PR lookup.
+Without --pr-body, behavior change findings are checked against an empty PR body.
+--print-report-template prints a review report template with ${REPORT_PLACEHOLDER} placeholder text;
+a report that still contains the placeholder text is refused by --check-report and the gate, also when a finding quotes it.
 Read-only validation accepts draft PRs and reports their status; --execute requires a nondraft PR.
 Except for release, sync and Dependabot PRs, name at least one issue via <type>/<issue>-<slug> or a closing keyword.
 Require a trusted Agent Brief that passes check-agent-brief.js for the branch issue and every issue a closing keyword names.
@@ -28,7 +40,7 @@ An unexpired "Brief-exempt: <reason> (expires YYYY-MM-DD)" line in the PR body w
 Use --print-metadata to emit the PR title and body digest JSON for delivery evidence; bodySha256 is
 the SHA-256 of the PR body exactly as the REST API returns it, with no added newline.
 Validation first blocks when this script, scripts/lib/content-fingerprint.js, scripts/lib/bounded-filesystem.js,
-scripts/lib/ci-plan.js, scripts/lib/ci-evidence.js, scripts/lib/ci-runner-recovery.js, or scripts/lib/simplification-pass.js differs from the PR base branch on GitHub;
+scripts/lib/ci-plan.js, scripts/lib/ci-evidence.js, scripts/lib/ci-runner-recovery.js, scripts/lib/simplification-pass.js, or scripts/lib/delivery-evidence.js differs from the PR base branch on GitHub;
 run the gate from a checkout synced with the base branch (a PR that edits the gate or the planner is gated from such a checkout).
 
 Flags:
@@ -36,12 +48,20 @@ Flags:
   --pr        PR number
   --head      Expected PR head SHA (40 lowercase hex characters)
   --evidence  Path to the evidence JSON file
-  --execute   Merge with --match-head-commit after validation (default: read-only)
+  --execute   Merge with --match-head-commit after validation (default: read-only). After a confirmed merge,
+              delete the remote head branch unless it is in another repository, moved, the base of an open PR,
+              or named main, develop, release/*, hotfix/* or sync/*; a failure there only warns
   --print-metadata  Print {title, bodySha256} from the PR REST response (no --head or --evidence)
+  --print-report-template  Print a review report template for --round (1 or 2) to stdout
+  --write-evidence  Validate local.log, reports, and head, then write <dir>/evidence.json (v2 only)
+  --reviewers Comma-separated reviewer names for --write-evidence
+  --scope     Local run scope for --write-evidence: full, related, or validators
   --check-report  Path to one review round report to validate offline
-  --round     Review round number for --check-report (1 or 2)
-  --issue     Issue number for --check-report
-  --branch    PR head branch name for --check-report
+  --check-simplification  Path to one Simplification Pass report to validate offline
+  --pr-body   Path to the PR body text used for behavior change findings
+  --round     Review round number for --check-report or --print-report-template (1 or 2)
+  --issue     Issue number for --check-report or --print-report-template
+  --branch    PR head branch name for --check-report or --print-report-template
   --help      Print this help and exit 0
 
 Evidence schema "dhpk.delivery-evidence.v2" (JSON object), every headSha equals --head:
@@ -91,40 +111,77 @@ Exit codes:
   2  BLOCKED (bad arguments, invalid evidence, failed gate; message on stderr)
   3  operational failure (GitHub issue comment lookup failed; message on stderr)`;
 
-function requireGate(condition, message) {
-  if (!condition) throw new Error(message);
+function requireReportIdentity(result) {
+  requireGate(/^[1-9][0-9]*$/.test(result['--round']) && Number(result['--round']) <= REVIEW_ROUND_CAP, 'invalid round');
+  requireGate(/^[1-9][0-9]*$/.test(result['--issue']), 'invalid issue');
+  requireGate(nonempty(result['--branch']), 'invalid branch');
+  requireGate(/^[a-f0-9]{40}$/.test(result['--head']), 'invalid head SHA');
+}
+
+function parseWriteEvidenceOptions(result) {
+  requireGate(!result['--execute'] && !Object.hasOwn(result, '--evidence'),
+    '--write-evidence cannot be combined with --execute or --evidence');
+  requireGate(typeof result['--write-evidence'] === 'string' && result['--write-evidence'].length > 0, 'missing --write-evidence');
+  requireGate(typeof result['--reviewers'] === 'string', 'missing --reviewers');
+  const reviewers = result['--reviewers'].split(',').map((name) => name.trim());
+  requireGate(reviewers.length > 0 && reviewers.every(nonempty), 'invalid --reviewers');
+  requireGate(!Object.hasOwn(result, '--scope') || LOCAL_SCOPES.includes(result['--scope']),
+    `unknown local scope ${JSON.stringify(result['--scope'])}; expected "full", "related" or "validators"`);
+  result.reviewers = reviewers;
+  return result;
 }
 
 function options(argv) {
   const result = {};
+  const allowed = ['--repo', '--pr', '--head', '--evidence', '--execute', '--print-metadata',
+    '--check-report', '--check-simplification', '--pr-body', '--print-report-template', '--round', '--issue', '--branch',
+    '--write-evidence', '--reviewers', '--scope'];
+  const flags = ['--execute', '--print-metadata', '--print-report-template'];
   for (let i = 0; i < argv.length; i += 1) {
     const key = argv[i];
-    requireGate(['--repo', '--pr', '--head', '--evidence', '--execute', '--print-metadata',
-      '--check-report', '--round', '--issue', '--branch'].includes(key), 'unknown argument');
+    requireGate(allowed.includes(key), 'unknown argument');
     requireGate(!Object.hasOwn(result, key), 'duplicate argument');
-    result[key] = ['--execute', '--print-metadata'].includes(key) ? true : argv[++i];
+    result[key] = flags.includes(key) ? true : argv[++i];
+    if (argv.includes('--check-simplification')) {
+      requireGate(result[key] !== undefined && !allowed.includes(result[key]), `${key} requires a value`);
+    }
     requireGate(result[key] !== undefined, 'missing argument value');
   }
-  requireGate(/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(result['--repo']), 'invalid repo');
-  if (Object.hasOwn(result, '--check-report')) {
-    requireGate(!result['--execute'] && !result['--print-metadata'] &&
-      !Object.hasOwn(result, '--pr') && !Object.hasOwn(result, '--evidence'),
-      '--check-report cannot be combined with --pr, --evidence, --execute, or --print-metadata');
-    requireGate(typeof result['--check-report'] === 'string' && result['--check-report'].length > 0, 'missing --check-report');
-    requireGate(/^[1-9][0-9]*$/.test(result['--round']) && Number(result['--round']) <= REVIEW_ROUND_CAP, 'invalid round');
-    requireGate(/^[1-9][0-9]*$/.test(result['--issue']), 'invalid issue');
-    requireGate(nonempty(result['--branch']), 'invalid branch');
+  if (Object.hasOwn(result, '--check-simplification') || Object.hasOwn(result, '--pr-body')) {
+    requireGate(Object.hasOwn(result, '--check-simplification'), '--pr-body requires --check-simplification');
+    requireGate(!['--repo', '--pr', '--evidence', '--execute', '--print-metadata', '--check-report',
+      '--print-report-template', '--round', '--issue', '--write-evidence', '--reviewers', '--scope']
+      .some((key) => Object.hasOwn(result, key)),
+    '--check-simplification cannot be combined with PR or evidence options');
+    requireGate(nonempty(result['--check-simplification']), 'missing --check-simplification');
+    requireGate(nonempty(result['--branch']), 'missing --branch');
+    requireGate(nonempty(result['--head']), 'missing --head');
     requireGate(/^[a-f0-9]{40}$/.test(result['--head']), 'invalid head SHA');
+    requireGate(!Object.hasOwn(result, '--pr-body') || nonempty(result['--pr-body']), 'missing --pr-body');
+    return result;
+  }
+  requireGate(/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(result['--repo']), 'invalid repo');
+  if (Object.hasOwn(result, '--check-report') || result['--print-report-template']) {
+    requireGate(!(Object.hasOwn(result, '--check-report') && result['--print-report-template']) &&
+      !['--execute', '--print-metadata', '--pr', '--evidence', '--write-evidence', '--reviewers', '--scope'].some((key) => Object.hasOwn(result, key)),
+    `${result['--print-report-template'] ? '--print-report-template' : '--check-report'} cannot be combined with PR or evidence options`);
+    if (Object.hasOwn(result, '--check-report')) {
+      requireGate(typeof result['--check-report'] === 'string' && result['--check-report'].length > 0, 'missing --check-report');
+    }
+    requireReportIdentity(result);
     return result;
   }
   requireGate(!['--round', '--issue', '--branch'].some((key) => Object.hasOwn(result, key)), 'unknown argument');
   requireGate(/^[1-9][0-9]*$/.test(result['--pr']), 'invalid PR number');
   if (result['--print-metadata']) {
-    requireGate(!result['--execute'] && !Object.hasOwn(result, '--head') && !Object.hasOwn(result, '--evidence'),
-      '--print-metadata cannot be combined with --execute, --head, or --evidence');
+    requireGate(!result['--execute'] && !Object.hasOwn(result, '--head') && !Object.hasOwn(result, '--evidence') &&
+      !['--write-evidence', '--reviewers', '--scope'].some((key) => Object.hasOwn(result, key)),
+    '--print-metadata cannot be combined with --execute, --head, --evidence, or --write-evidence');
     return result;
   }
   requireGate(/^[a-f0-9]{40}$/.test(result['--head']), 'invalid head SHA');
+  if (Object.hasOwn(result, '--write-evidence')) return parseWriteEvidenceOptions(result);
+  requireGate(!['--reviewers', '--scope'].some((key) => Object.hasOwn(result, key)), 'unknown argument');
   requireGate(typeof result['--evidence'] === 'string' && result['--evidence'].length > 0, 'missing evidence');
   return result;
 }
@@ -159,72 +216,7 @@ function allPages(endpoint, collection) {
   throw new Error('required checks pagination limit exceeded');
 }
 
-function nonempty(value) {
-  return typeof value === 'string' && value.trim().length > 0;
-}
-
-const LOCAL_SCOPES = Object.freeze(['full', 'related', 'validators']);
-
-function verifyLocalLog(logPath, evidencePath, expectedHead, scope = 'full') {
-  const resolved = path.resolve(path.dirname(path.resolve(evidencePath)), logPath);
-  let contents;
-  try {
-    requireGate(fs.statSync(resolved).isFile(), 'local log is not a file');
-    contents = fs.readFileSync(resolved, 'utf8');
-  } catch {
-    throw new Error(`invalid local log pointer: ${resolved}`);
-  }
-
-  const lines = contents.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const failure = lines.find((line) => /^FAIL: \d+\/\d+ test file\(s\) failed(?:: .+)?$/.test(line) ||
-    line === 'VERDICT: FAIL' || line.startsWith('VERDICT: FAIL | '));
-  if (failure) throw new Error(`local log reports failure: ${resolved}: ${failure}`);
-
-  const summary = lines.at(-1) || '<empty>';
-  const fullSuitePass = /^PASS: ([1-9]\d*)\/\1 test file\(s\) passed$/.test(summary);
-  const verdictPass = /^VERDICT: PASS(?: \| .+)?$/.test(summary);
-  requireGate(fullSuitePass || verdictPass, `local log has no recognized success summary: ${resolved}: ${summary}`);
-  requireGate(scope !== 'related' || fullSuitePass,
-    `local scope "related" requires a "PASS: N/N test file(s) passed" summary, not "VERDICT: PASS": ${resolved}: ${summary}`);
-  requireGate(scope !== 'validators' || summary === 'VERDICT: PASS | npm run validate',
-    `local scope "validators" requires the summary "VERDICT: PASS | npm run validate": ${resolved}: ${summary}`);
-  requireLogHead(contents.split(/\r?\n/), expectedHead, resolved);
-}
-
-// Binds the log to the head commit (#1826): the runner (or the chaining command) prints
-// "HEAD: <sha>" or "HEAD: <sha> (dirty)"; any HEAD: line that is not exactly one of those blocks.
-// Only raw lines with HEAD: at column 0 count; an indented one (nested test output) is ignored.
-function requireLogHead(lines, expectedHead, resolved) {
-  const headLines = lines.filter((line) => line.startsWith('HEAD:'));
-  requireGate(headLines.length > 0,
-    `local log has no HEAD: line: ${resolved}; the log must print "HEAD: <sha>" from a clean tree (e.g. echo "HEAD: $(git rev-parse HEAD)")`);
-  for (const line of headLines) {
-    const match = /^HEAD: ([a-f0-9]{40})( \(dirty\))?$/.exec(line);
-    requireGate(match !== null, `local log has an unparsable HEAD: line: ${resolved}: ${line}`);
-    requireGate(match[1] === expectedHead,
-      `local log HEAD ${match[1]} does not match the expected head ${expectedHead}: ${resolved}; rerun the tests on the expected head`);
-    requireGate(match[2] === undefined, `local log was produced from a dirty tree: ${resolved}: ${line}; commit first, then rerun the tests`);
-  }
-}
-
 const REVIEW_ROUND_CAP = 2;
-
-function readReport(directory, file, label) {
-  requireGate(nonempty(file), `${label}: missing reportPath`);
-  let resolved;
-  try { resolved = fs.realpathSync(path.resolve(directory, file)); }
-  catch { throw new Error(`${label}: missing reportPath ${file}`); }
-  const relative = path.relative(directory, resolved);
-  requireGate(relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative),
-    `${label}: reportPath outside evidence directory`);
-  try {
-    if (fs.statSync(resolved).isFile()) {
-      const report = fs.readFileSync(resolved, 'utf8');
-      if (report.trim()) return report;
-    }
-  } catch { /* Report the same invalid pointer for unreadable and empty reports. */ }
-  throw new Error(`invalid evidence pointer: ${label} reportPath ${file}`);
-}
 
 function expectedRoundHeader(round, issue, branch, sha) {
   return `Round ${round} of ${REVIEW_ROUND_CAP} · #${issue} · ${branch} · ${sha}`;
@@ -247,6 +239,8 @@ function parseRoundReport(report, { round, last, requireHead, branch, issues, he
   if (last || requireHead) {
     requireGate(match[5] === head, `${label}: sha differs from head; write ${expected}`);
   }
+  const placeholderLine = lines.findIndex((line) => line.includes(REPORT_PLACEHOLDER));
+  requireGate(placeholderLine < 0, `${label}: line ${placeholderLine + 1} still contains placeholder ${REPORT_PLACEHOLDER}`);
   return lines;
 }
 
@@ -300,6 +294,16 @@ function checkReport(opts) {
   });
   if (round !== 1) return;
   requirePassingBriefs(opts['--repo'], [issue], criteriaFromRound1(lines));
+}
+
+function checkSimplification(opts) {
+  const report = readCheckReport(opts['--check-simplification']);
+  let prBody = '';
+  if (opts['--pr-body']) {
+    try { prBody = fs.readFileSync(opts['--pr-body'], 'utf8'); }
+    catch { throw new Error(`missing PR body file ${opts['--pr-body']}`); }
+  }
+  verifySimplificationPassReport(report, { branch: opts['--branch'], head: opts['--head'], prBody });
 }
 
 function gitInRoot(args) {
@@ -482,6 +486,7 @@ const GATE_SOURCES = Object.freeze([
   'scripts/lib/ci-plan.js',
   'scripts/lib/ci-evidence.js',
   'scripts/lib/ci-runner-recovery.js',
+  'scripts/lib/delivery-evidence.js',
   'scripts/lib/gh.js',
   'scripts/lib/simplification-pass.js',
   'tests/_lib/macos-installer-files.js',
@@ -617,34 +622,61 @@ function requireCoverage(lines, open, issue) {
     const marker = new RegExp(`^${item}\\b`, 'i');
     consume(item, (line) => marker.test(line) || (line.startsWith(text) && !/\w/.test(line.slice(text.length, text.length + 1))));
   });
-  for (const tag of ['absent', 'invalid', 'unavailable', 'untrusted']) {
+  for (const tag of FAILURE_MODE_TAGS) {
     consume(tag, (line) => new RegExp(`^${tag}\\b`).test(line));
   }
 }
 
-function requirePassingBriefs(repo, issues, lines) {
-  for (const issue of issues) {
-    let brief;
-    try {
-      brief = agentBrief.effectiveBrief(repo, issue);
-    } catch (error) {
-      if (error instanceof agentBrief.UsageError) throw error;
-      throw new agentBrief.OperationalError(`issue ${issue} Agent Brief lookup failed`);
-    }
-    const { messages, open } = agentBrief.checkEffectiveBrief(brief, path.resolve(__dirname, '..', '..'));
-    requireGate(messages.length === 0, `issue ${issue} Agent Brief failed lint: ${messages.join('; ')}`);
-    requireCoverage(lines, open, issue);
+function fetchPassingBrief(repo, issue) {
+  let brief;
+  try {
+    brief = agentBrief.effectiveBrief(repo, issue);
+  } catch (error) {
+    if (error instanceof agentBrief.UsageError) throw error;
+    throw new agentBrief.OperationalError(`issue ${issue} Agent Brief lookup failed`);
   }
+  const { messages, open, openText } = agentBrief.checkEffectiveBrief(brief, path.resolve(__dirname, '..', '..'));
+  requireGate(messages.length === 0, `issue ${issue} Agent Brief failed lint: ${messages.join('; ')}`);
+  return { open, openText };
+}
+
+function requirePassingBriefs(repo, issues, lines) {
+  for (const issue of issues) requireCoverage(lines, fetchPassingBrief(repo, issue).open, issue);
+}
+
+function printReportTemplate(opts) {
+  const round = Number(opts['--round']);
+  const openCriteria = round === 1 ? fetchPassingBrief(opts['--repo'], opts['--issue']).openText : [];
+  const roundHeader = expectedRoundHeader(round, opts['--issue'], opts['--branch'], opts['--head']);
+  process.stdout.write(buildReportTemplate({ round, roundHeader, openCriteria }));
+}
+
+function writeEvidence(opts) {
+  return generateEvidence({
+    dir: opts['--write-evidence'],
+    repo: opts['--repo'],
+    pr: opts['--pr'],
+    head: opts['--head'],
+    reviewers: opts.reviewers,
+    scope: opts['--scope'],
+    deps: {
+      pullFor, pullBriefStatus, closingIssues, reviewRounds, requirePassingBriefs,
+    },
+  });
+}
+
+function pullBriefStatus(pull) {
+  const branch = pull.head?.ref;
+  requireGate(nonempty(branch), 'PR head branch unavailable');
+  const exemptBranch = /^(?:release|sync|dependabot)\//.test(branch) || branch === 'sync-develop';
+  const exemptions = !exemptBranch && typeof pull.body === 'string' ? briefExemptions(pull.body) : [];
+  return { branch, exemptions, legacy: exemptBranch || exemptions.length > 0 };
 }
 
 function validate(opts) {
   const pull = pullFor(opts);
   requireCurrentGate(opts['--repo'], pull?.base?.ref);
-  const branch = pull.head?.ref;
-  requireGate(nonempty(branch), 'PR head branch unavailable');
-  const exemptBranch = /^(?:release|sync|dependabot)\//.test(branch) || branch === 'sync-develop';
-  const exemptions = !exemptBranch && typeof pull.body === 'string' ? briefExemptions(pull.body) : [];
-  const legacy = exemptBranch || exemptions.length > 0;
+  const { branch, exemptions, legacy } = pullBriefStatus(pull);
   const evidence = evidenceFor(opts, legacy);
   requireGate(pull?.number === Number(opts['--pr']) && pull.state === 'open' && pull.merged === false &&
     pull.base?.ref === 'develop', 'PR must be OPEN targeting develop');
@@ -683,6 +715,34 @@ function validate(opts) {
   return { pull, exemptions: exemptions.map((line) => `; ${line}`).join('') };
 }
 
+const KEPT_BRANCH = /^(?:main|develop|(?:release|hotfix|sync)\/.*)$/;
+
+// Best effort after a confirmed merge: every path returns one line to print and none throws into the merge result.
+function deleteMergedBranch(repo, pull, head, run = gh) {
+  const ref = pull.head?.ref;
+  try { execFileSync('git', ['check-ref-format', `refs/heads/${ref || ''}`], { stdio: 'ignore' }); }
+  catch { return `WARNING: remote branch kept: ${JSON.stringify(ref ?? null)} is not a valid branch name`; }
+  const kept = (reason) => `remote branch ${ref} kept: ${reason}`;
+  if (pull.head.repo?.full_name?.toLowerCase() !== repo.toLowerCase()) return kept('the head is in another repository');
+  if (KEPT_BRANCH.test(ref)) return kept('the name is protected');
+  // The branch name comes from the PR: encode each part, also the characters a shell would read in the printed command.
+  const encoded = ref.split('/').map((part) => encodeURIComponent(part)
+    .replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)).join('/');
+  const target = `repos/${repo}/git/refs/heads/${encoded}`;
+  try {
+    const found = run(['api', `repos/${repo}/git/ref/heads/${encoded}`], true);
+    if (found === null) return `remote branch ${ref} is already gone`;
+    const { sha } = JSON.parse(String(found)).object;
+    if (sha !== head) return kept(`its ref moved to ${sha}`);
+    const open = JSON.parse(String(run(['api', `repos/${repo}/pulls?state=open&base=${encoded}`])));
+    if (open.length !== 0) return kept(`an open pull request uses it as base (#${open[0].number})`);
+    run(['api', '-X', 'DELETE', target]);
+    return `deleted remote branch ${ref}`;
+  } catch {
+    return `WARNING: ${kept('the GitHub API call failed')}; to delete it, run: gh api -X DELETE ${target}`;
+  }
+}
+
 function main() {
   if (process.argv.length === 3 && process.argv[2] === '--help') {
     console.log(HELP);
@@ -693,6 +753,21 @@ function main() {
     agentBrief = require('./check-agent-brief');
     checkReport(opts);
     console.log(`PASS: review report ${opts['--check-report']}`);
+    return;
+  }
+  if (Object.hasOwn(opts, '--check-simplification')) {
+    checkSimplification(opts);
+    console.log(`PASS: simplification pass report ${opts['--check-simplification']}`);
+    return;
+  }
+  if (opts['--print-report-template']) {
+    agentBrief = require('./check-agent-brief');
+    printReportTemplate(opts);
+    return;
+  }
+  if (Object.hasOwn(opts, '--write-evidence')) {
+    agentBrief = require('./check-agent-brief');
+    console.log(`WROTE: ${writeEvidence(opts)}`);
     return;
   }
   if (!opts['--print-metadata']) loadGateShas();
@@ -715,6 +790,7 @@ function main() {
   requireGate(observed?.number === Number(opts['--pr']) && observed.merged === true && observed.state === 'closed' &&
     observed.head?.sha === opts['--head'] && /^[a-f0-9]{40}$/.test(observed.merge_commit_sha), 'merge readback pending or head mismatch; no confirmed merge');
   console.log(`PASS: merged head ${opts['--head']}; merge commit ${observed.merge_commit_sha}${exemptions}`);
+  console.log(deleteMergedBranch(opts['--repo'], observed, opts['--head']));
 }
 
 let journeys;
@@ -727,7 +803,7 @@ try {
   process.exit(2);
 }
 
-module.exports = { GATE_SOURCES, journeySuites };
+module.exports = { GATE_SOURCES, journeySuites, deleteMergedBranch };
 
 if (require.main === module) {
   try { main(); } catch (error) {

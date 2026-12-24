@@ -1,10 +1,12 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'bin', 'dhpk-install');
@@ -162,6 +164,60 @@ test('dhpk-install performs a Cursor install, update, and uninstall with the ins
   }
 });
 
+test('project sync keeps the recorded mode across update, migrate, and install unless --mode overrides it', () => {
+  const surfaces = [
+    { surface: 'codex-sync', dir: '.codex', modeKind: 'supporting_assets' },
+    { surface: 'cursor', dir: '.cursor', modeKind: 'agents' },
+  ];
+  const entryFile = (project, dir, receipt, kind) => {
+    const entries = receipt.managed_entries[kind];
+    const [key] = Object.keys(entries).sort();
+    assert.ok(key, `${dir}: expected at least one managed entry in ${kind}`);
+    return path.join(project, dir, entries[key].destination);
+  };
+  const assertProjectedMode = (project, row, expectedMode) => {
+    const receipt = JSON.parse(fs.readFileSync(path.join(project, row.dir, '.dhpk-installed.json'), 'utf8'));
+    assert.strictEqual(receipt.mode, expectedMode);
+    const agentStat = fs.lstatSync(entryFile(project, row.dir, receipt, 'agents'));
+    const modeStat = fs.lstatSync(entryFile(project, row.dir, receipt, row.modeKind));
+    if (expectedMode === 'copy') {
+      assert.ok(agentStat.isFile() && !agentStat.isSymbolicLink(), `${row.surface}: agent file must stay a regular file`);
+      assert.ok(modeStat.isFile() && !modeStat.isSymbolicLink(), `${row.surface}: mode-following entry must stay a regular file`);
+    } else {
+      assert.ok(modeStat.isSymbolicLink(), `${row.surface}: mode-following entry must be a symlink`);
+    }
+  };
+  for (const row of surfaces) {
+    const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `dhpk-keep-mode-${row.surface}-`)));
+    fs.mkdirSync(path.join(project, '.git'));
+    try {
+      const runSync = (args) => {
+        const res = invoke([row.surface, ...args, '--project-root', project, '--offline', '--yes', '--json']);
+        assert.strictEqual(res.status, 0, `${row.surface} ${args.join(' ')}: ${res.stderr}`);
+        return json(res);
+      };
+      runSync(['install']);
+      assertProjectedMode(project, row, 'symlink');
+      runSync(['update']);
+      assertProjectedMode(project, row, 'symlink');
+      runSync(['update', '--mode', 'copy']);
+      assertProjectedMode(project, row, 'copy');
+      const planned = invoke([row.surface, 'plan', '--project-root', project, '--offline', '--json']);
+      assert.strictEqual(planned.status, 0, `${row.surface} plan: ${planned.stderr}`);
+      assert.strictEqual(json(planned).plan.state, 'current');
+      assert.deepStrictEqual(json(planned).plan.updates, []);
+      for (const args of [['update'], ['update', '--migrate'], ['install']]) {
+        runSync(args);
+        assertProjectedMode(project, row, 'copy');
+      }
+      runSync(['update', '--mode', 'symlink']);
+      assertProjectedMode(project, row, 'symlink');
+    } finally {
+      fs.rmSync(project, { recursive: true, force: true });
+    }
+  }
+});
+
 test('cursor writes require an explicit project root and change nothing without one', () => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-install-cursor-no-root-'));
   try {
@@ -211,7 +267,7 @@ test('plans expose the shared installation identity and recovery contract', () =
 
 test('every lifecycle surface declares operation capability while generic writes stay blocked', () => {
   const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
-  const operations = ['plan', 'install', 'verify', 'update', 'uninstall', 'rollback', 'status'];
+  const operations = ['plan', 'install', 'verify', 'update', 'uninstall', 'status'];
   const surfaces = ['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin'];
   assert.deepStrictEqual(inventory.installation_contract.operations, operations);
   for (const surface of surfaces) {
@@ -282,7 +338,7 @@ test('help flags, zero args, and valid prefixes emit canonical usage on stdout w
         assert.match(result.stdout, /^usage: dhpk install <surface> <action> \[options\]/m, label);
         assert.match(result.stdout, /dhpk install --recover/, label);
         assert.match(result.stdout, /surfaces: claude \| codex-sync \| codex-native \| agent-plugin \| cursor \| agy-plugin/, label);
-        assert.match(result.stdout, /actions: plan \| install \| verify \| update \| uninstall \| rollback \| status/, label);
+        assert.match(result.stdout, /actions: plan \| install \| verify \| update \| uninstall \| status/, label);
       }
       const validPrefixes = [
         ['--recover', '--help'],
@@ -327,6 +383,25 @@ test('help flags, zero args, and valid prefixes emit canonical usage on stdout w
     assert.deepStrictEqual(fs.readdirSync(project), []);
   } finally {
     fs.rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('uninstall reports an invalid host directory without treating it as absent', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-host-file-'));
+  try {
+    for (const surface of ['codex-sync', 'cursor']) {
+      const file = path.join(root, surface === 'cursor' ? '.cursor' : '.codex');
+      fs.writeFileSync(file, 'owned');
+      const result = invoke([surface, 'uninstall', '--yes', '--json', '--project-root', root], {
+        env: { HOME: root, DHPK_NO_INSTALL_HISTORY: '1' },
+      });
+      assert.strictEqual(result.status, 2);
+      assert.deepStrictEqual(json(result).reasonCodes, ['ENOTDIR']);
+      assert.ok(json(result).remediation.length);
+      assert.strictEqual(fs.readFileSync(file, 'utf8'), 'owned');
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 

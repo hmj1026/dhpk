@@ -1,5 +1,7 @@
 'use strict';
+
 const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
 const { copyDereferenced } = require('./_lib/copy-dereferenced');
 
 // Behavioral coverage for install-codex-skills.sh (install-codex-skills-reconciliation).

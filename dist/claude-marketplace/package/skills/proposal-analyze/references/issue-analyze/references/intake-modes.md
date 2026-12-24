@@ -81,6 +81,7 @@ Steps:
    - **Desired behavior**: what must happen, stated as behavior and not as steps.
    - **Failure modes**: state an outcome for each tag (`absent`, `invalid`, `unavailable`, `untrusted`) or write `n/a - reason` for any that do not apply. A separate test is needed only when the outcome protects a safety decision, data, or a caller-visible contract.
    - **Key interfaces**: the types, commands, files, or contracts that change or must hold. Name them; carry no line numbers.
+   - **Existing tests**: the tests or fixtures that pin the behavior to change. Run the search before you write the brief. Each bullet names, in inline code before `Evidence:`, at least one existing test or fixture file, or a single bullet starts with `none`. At least one bullet has `Evidence:` with the search command. Do not defer the search to a stop condition such as "if an existing test requires it".
    - **Acceptance criteria**: testable checkboxes. Each is decidable by a command or an observation.
      - If a file in **Key interfaces** is listed as a `canonical_source` in `manifests/distribution-inventory.json`, Acceptance criteria must allow the resulting manifest and generated projection changes and must not require those diffs to be empty.
    - **Out of scope**: what must not change.

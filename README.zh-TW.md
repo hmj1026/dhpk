@@ -6,7 +6,8 @@
 >
 > 平台安裝 SSOT：[English](./docs/platform-installation.md) · [繁體中文](./docs/platform-installation.zh-TW.md)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE) [![Version](https://img.shields.io/github/v/tag/hmj1026/dhpk?label=version&sort=semver)](https://github.com/hmj1026/dhpk/tags) [![CI](https://img.shields.io/github/actions/workflow/status/hmj1026/dhpk/ci.yml?branch=main&label=CI)](https://github.com/hmj1026/dhpk/actions/workflows/ci.yml) [![Claude Code Plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.claude.com/en/docs/claude-code/plugins) [![Codex project sync](https://img.shields.io/badge/Codex%20project%20sync-supported-412991)](./docs/platform-installation.zh-TW.md#codex-project-local-syncsupported) [![Cursor project sync](https://img.shields.io/badge/Cursor%20project%20sync-supported-F2A900)](./docs/platform-installation.zh-TW.md#cursor-project-local-syncsupported) [![Native packages](https://img.shields.io/badge/native%20packages-experimental-orange)](./docs/platform-installation.zh-TW.md#surface-matrix)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE) [![Version](https://img.shields.io/github/v/tag/hmj1026/dhpk?label=version&sort=semver)](https://github.com/hmj1026/dhpk/tags) [![CI](https://img.shields.io/github/actions/workflow/status/hmj1026/dhpk/ci.yml?branch=main&label=CI)](https://github.com/hmj1026/dhpk/actions/workflows/ci.yml) [![Claude Code Plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.claude.com/en/docs/claude-code/plugins) [![Codex project sync](https://img.shields.io/badge/Codex%20project%20sync-retired-lightgrey)](./docs/platform-installation.zh-TW.md#codex-project-local-syncretired) [![Cursor project sync](https://img.shields.io/badge/Cursor%20project%20sync-retired-lightgrey)](./docs/platform-installation.zh-TW.md#cursor-project-local-syncretired)
+[![Codex、Cursor、AGY 支援的原生途徑](https://img.shields.io/badge/native%20routes-Codex%20%7C%20Cursor%20%7C%20AGY-brightgreen)](./docs/platform-installation.zh-TW.md#native-codex)
 
 通用、安裝即用的 Claude Code harness。內含**角色導向 agent 名冊**（root-level agent 加 1 個模組範圍 reviewer；見 [`agents/INDEX.md`](./agents/INDEX.md)）、以 `/dhpk:<skill-name>` 呼叫的 skill、task-shaped portable capability family、跨 session 學習 DB（預設關閉）、建議性的 reviewer 派工（code / db / sec / frontend / doc / polyfill / migration）、statusline、harness 腳本，以及 **31 個可選技術棧模組**，涵蓋 PHP、Yii、PHPUnit、Laravel、JavaScript、Vue、Laravel Mix、Next.js、React、Python 與 iOS/Swift。模組可透過 **wrapper-dispatch** 模型在 runtime 提供 hook（詳見 [`docs/hook-extension.zh-TW.md`](./docs/hook-extension.zh-TW.md)）。內附策展過的 Codex CLI projection，適用於雙助理（Claude + Codex）專案。
 
@@ -26,8 +27,8 @@ OpenSpec 是**可選的外部整合**——若需要 OpenSpec 工作流指令，
 | `python3` | Claude Bash gate 必要 | 檢查 credential 讀取，並為選用模組啟用與路由解析 `module.yaml` |
 | `jq` | 選用（有 python3 後援） | 較快的 JSON payload 擷取 |
 | `docker` | 選用 | 僅由 consumer 明確註冊的 Docker workflow 使用（見 `docs/docker-setup.md`） |
-| Codex CLI 執行檔 | 選用 | 只有使用 CLI-backed role/review、`codex exec` 第二意見，或執行 `install-codex-skills.sh` 且希望 Codex 載入同步內容時才需要 |
-| Cursor | 選用 | 僅在執行 `install-cursor-harness.sh` 且希望 Cursor 載入專案本地 `.cursor/` harness 時才需要 |
+| Codex CLI 執行檔 | 選用 | 只有使用 CLI-backed role/review、`codex exec` 第二意見，或 native Codex plugin 時才需要 |
+| Cursor | 選用 | 僅在希望 Cursor 載入 native dhpk 套件時才需要 |
 | `cx` CLI | 選用 | 語意化程式碼導覽。`rules/tool-routing.md` 將 `cx overview` / `cx definition` / `cx references` 列為首選工具；reviewer agent 與 `code-trace` family 會引用。未安裝時 → 降級為 `Grep` / `Read`。 |
 | `gitnexus` MCP server | 選用 | 透過 MCP 或 `.gitnexus/run.cjs` 直接做 impact、query、context、detect-changes；不再內附六份 wrapper skills。缺少或無法解析的 graph evidence 維持 unresolved，依專案規則用來源證據補足。 |
 | `claude-mem` | 選用 | 跨 session 記憶搜尋（`mem-search`）。`rules/tool-routing.md` 用於查找過往決策。未安裝時 → 直接略過。 |
@@ -45,9 +46,38 @@ OpenSpec 是**可選的外部整合**——若需要 OpenSpec 工作流指令，
 | Host | 推薦路徑 | 第一個驗證 | 證據邊界 |
 |---|---|---|---|
 | Claude Code | `/plugin marketplace add hmj1026/dhpk`，再 `/plugin install dhpk@dhpk`；需要技術棧模組時另執行 `/plugin install dhpk-stacks@dhpk` | 重開 session 後執行 `/dhpk:flow-guide help` | 預設選擇以 install-profile SSOT 為準；詳細路徑與 receipt 行為見[平台安裝指南](./docs/platform-installation.zh-TW.md) |
-| Codex CLI | `bash scripts/hooks/install-codex-skills.sh --plan --json`，再 install/update | `$flow-guide help` | 支援的 project-local route；CLI/runtime 缺少時維持 `NOT_RUN`、`BLOCKED` 或 `UNAVAILABLE` |
-| Cursor | `bash scripts/hooks/install-cursor-harness.sh --plan --json`，再 install/update | 檢查 `.cursor/.dhpk-installed.json` 並 reload Cursor | 支援的 project-local route；native plugin/runtime 證據分開 |
-| AGY | 從 GitHub Release 下載 `dhpk-agy-<version>.tar.gz`（或執行 `bin/dhpk distribution build agy-plugin`），再執行 `node scripts/ci/install-agy-plugin.js plan --source dist/on-demand/dhpk-agy --json` 並使用 receipt-owned adapter | CLI 可用時執行 `agy agents` | Experimental；結構安裝不等於 runtime `PASS` |
+| Codex CLI | `codex plugin marketplace add <checkout>`、`codex plugin add dhpk@dhpk`，再執行 `$dhpk-setup`（[指令](#codexcursoragy-的-native-途徑)） | `$flow-guide help` | Codex 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
+| Cursor | `cp -R dist/plugin ~/.cursor/plugins/local/dhpk`（[指令](#codexcursoragy-的-native-途徑)） | reload Cursor 並檢查 dhpk skills 與 agents | Cursor 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
+| AGY | `agy plugin install dist/plugin`（[指令](#codexcursoragy-的-native-途徑)） | 在新 session 詢問 dhpk agents | AGY 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
+
+### Codex、Cursor、AGY 的 native 途徑
+
+在 checkout 或 release 原始碼封存檔的根目錄執行。
+
+```bash
+# Codex：安裝，接著在 session 執行 $dhpk-setup
+codex plugin marketplace add <checkout>
+codex plugin add dhpk@dhpk
+# Codex：更新，接著再執行一次 $dhpk-setup
+codex plugin remove dhpk@dhpk && codex plugin add dhpk@dhpk
+# Codex：先執行 $dhpk-setup uninstall 再移除
+codex plugin remove dhpk@dhpk && codex plugin marketplace remove dhpk
+
+# Cursor：安裝（目標目錄必須不存在）、更新、移除
+mkdir -p ~/.cursor/plugins/local && cp -R dist/plugin ~/.cursor/plugins/local/dhpk
+rm -rf ~/.cursor/plugins/local/dhpk && cp -R dist/plugin ~/.cursor/plugins/local/dhpk
+rm -rf ~/.cursor/plugins/local/dhpk
+
+# AGY：安裝、更新、移除
+agy plugin install dist/plugin
+agy plugin uninstall dhpk && agy plugin install dist/plugin
+agy plugin uninstall dhpk
+```
+
+project sync scripts（`install-codex-skills.sh`、`install-cursor-harness.sh`）與
+receipt-owned 的 AGY 套件是
+[ADR-0045](./docs/adr/0045-one-portable-core-with-per-host-extensions.md) 將退役的舊途徑。
+不要與 native 途徑併用。
 
 從 checkout 安裝時，`bash scripts/install.sh --dry-run` 預覽，`bash scripts/install.sh`
 安裝。腳本或 CI 情境下，安裝腳本也支援非互動旗標（需要 `claude` CLI）：
@@ -62,7 +92,7 @@ bash scripts/install.sh --non-interactive --yes
 profile（預設 `standard`）。需要 `claude` CLI。
 
 本版 generic `dhpk-install` lifecycle CLI 的寫入 action 仍是唯讀邊界；
-`install`、`update`、`uninstall`、`rollback` 回傳
+`install`、`update`、`uninstall` 回傳
 `BLOCKED/NOT_IMPLEMENTED`。請使用上表已 characterization 的 adapter。完整指令、
 collision、選裝與 rollback 見[平台安裝 SSOT](./docs/platform-installation.zh-TW.md)。僅透過 marketplace 安裝時
 `dhpk-install` 不在 `PATH` 上，見
@@ -84,9 +114,10 @@ skill，每個已移除的 command 對應哪個 skill 見 BREAKING changelog 條
 `dist/`。執行 `/plugin marketplace update dhpk`，再 `/reload-plugins` 或以
 `/plugin install dhpk@dhpk` 重新安裝。
 
-Cursor、AGY 與 `dhpk-agent` package 不再提交。請從 GitHub Release 下載
-`dhpk-agent`、`dhpk-cursor`、`dhpk-agy` 壓縮檔，或執行
-`bin/dhpk distribution build <agent-plugin|cursor-plugin|agy-plugin>` 建置。
+`dhpk-agent`、`dhpk-cursor` 與 `dhpk-agy` 的本機安裝已退役（ADR-0045）。請改用
+[Cursor](./docs/platform-installation.zh-TW.md#native-cursor) 或
+[AGY](./docs/platform-installation.zh-TW.md#native-agy) 的 native 途徑。這些套件不提交進 repo；
+退役期間每個 GitHub Release 仍會附上其壓縮檔。
 
 Claude 的詳細安裝路徑、更新、migration 與 receipt 管理請見[平台安裝指南](./docs/platform-installation.zh-TW.md)。
 
@@ -385,27 +416,29 @@ Statusline 會渲染 `[branch] +staged ~modified | docker:status | profile=<p> |
 
 ## 同步 Codex CLI 內容
 
-適用於同時使用 Claude Code 與獨立 Codex CLI 的專案（與上方已退休的 MCP 機制不同，
-這條路徑不需要 MCP server），支援路徑是 `bash
-/path/to/dhpk/scripts/hooks/install-codex-skills.sh`。sync 需使用 repository
-checkout；已安裝的 Claude plugin 不含 `codex/`。預設 hybrid
-projection 讓 skill/supporting asset 連回 plugin root，但 agent TOML 一律 materialize
-為實體檔；`--copy` 則是整體實體化的可攜 fallback。它會把明確策展的 Codex projection
-放進專案 `.codex/`。[issue #88](https://github.com/hmj1026/dhpk/issues/88) 的乾淨安裝
-materialization 驗證目前已對正式實體 package 通過；Codex Plugin Marketplace 仍維持
-實驗性，直到另有獨立的 graduation 決策。完整政策與說明見
-**[`docs/basic-operations.zh-TW.md`](./docs/basic-operations.zh-TW.md#同步-codex-cli-內容)**。
+Codex project sync 已退役（ADR-0045）；請使用 [native 途徑](#codexcursoragy-的-native-途徑)。
+既有的 sync 只保留以下指令：
+
+```bash
+dhpk-install codex-sync status --project-root <dir>
+dhpk-install codex-sync uninstall --project-root <dir>
+dhpk-install --recover --project-root <dir>
+bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --uninstall
+bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --recover
+```
 
 ## 同步 Cursor project-local harness
 
-若希望 Cursor 從專案本身載入 dhpk skills、subagents、`.mdc` rules 與 commands
-（而不只依賴 `~/.cursor/plugins/local/`），支援路徑是
-`bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh`。sync 需使用
-repository checkout；已安裝的 Claude plugin 不含 `cursor/`。預設
-仍採全 symlink 預設；`--copy` 是可攜 fallback。installer 會寫入
-schema-v3 receipt `.cursor/.dhpk-installed.json`，且不會寫入
-`.cursor/hooks.json`。`dist/on-demand/dhpk-cursor/` 仍留給 marketplace／user-plugin
-路徑。完整政策見 **[`docs/platform-installation.zh-TW.md`](./docs/platform-installation.zh-TW.md)**。
+Cursor project sync 已退役（ADR-0045）；請使用 [native 途徑](#codexcursoragy-的-native-途徑)。
+既有的 sync 只保留以下指令：
+
+```bash
+dhpk-install cursor status --project-root <dir>
+dhpk-install cursor uninstall --project-root <dir>
+dhpk-install --recover --project-root <dir>
+bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh --uninstall
+bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh --recover
+```
 
 ## 遷移現有專案
 

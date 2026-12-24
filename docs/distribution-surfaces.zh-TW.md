@@ -72,10 +72,10 @@ portal submission 與公開 publication 是分開的證據狀態。
 | `experimental` | 尚未對目標 surface 完成 host 驗證。 |
 | `deprecated` | 已離開 promoted publication，但 compatibility window 期間保留 canonical source 與 migration guidance。 |
 
-Publication surface 包含 `claude-core`、`claude-module`、`codex-sync`（支援的
-`install-codex-skills.sh` 路徑）、`codex-native`（來自 Portable Core 的 Codex marketplace 安裝）、
-`agent-plugin`、`cursor-plugin`、`agy-plugin` 與 `cursor-sync`（支援的
-`install-cursor-harness.sh` project-local 路徑）。`agent-plugin`、
+Publication surface 包含 `claude-core`、`claude-module`、`codex-sync`（已退役的
+Codex project sync，ADR-0045）、`codex-native`（來自 Portable Core 的 Codex marketplace 安裝）、
+`agent-plugin`、`cursor-plugin`、`agy-plugin` 與 `cursor-sync`（已退役的
+Cursor project sync，ADR-0045）。`agent-plugin`、
 `cursor-plugin` 與 `agy-plugin` 分別代表 Agent Plugin、Cursor 與 AGY publication package；
 `cursor-sync` 是 consumer `.cursor/` 的 Codex 對應路徑。shared portable skill
 ownership 與 Cursor-native overlay 規則見下節。
@@ -138,9 +138,12 @@ runtime support，也不能讓 experimental surface 自動畢業。Evidence verd
 | `dhpk-stacks` | `dist/stacks`（退役前保留 `dist/claude-marketplace/stacks-package`） | Claude Code；需要 Full Plugin | `/plugin install dhpk-stacks@dhpk` |
 | Directory Plugin（`dhpk-lite`） | `dist/claude-directory/package` | Claude Code（Official Plugin Directory，純指引） | 官方 Claude Plugin Directory 為 `NOT_PUBLISHED`（`dhpk-lite`）；請改裝 Full Plugin：`/plugin marketplace add hmj1026/dhpk`，再執行 `/plugin install dhpk@dhpk` |
 | Public Plugin（`dhpk`） | Codex 從 `dist/plugin` 安裝；directory submission 在 checkout 外建置 | Codex 與 ChatGPT Work | Public Plugins Directory，或 `codex plugin add dhpk@dhpk` |
-| `dhpk-agent` | `dist/on-demand/dhpk-agent` | Agent Plugins 1.0.0 client | Release 壓縮檔，或 `bin/dhpk distribution build agent-plugin` |
-| `dhpk-cursor` | `dist/on-demand/dhpk-cursor` | Cursor | Release 壓縮檔，或 `bin/dhpk distribution build cursor-plugin` |
-| `dhpk-agy` | `dist/on-demand/dhpk-agy` | AGY | Release 壓縮檔，或 `bin/dhpk distribution build agy-plugin` |
+| `dhpk-agent` | `dist/on-demand/dhpk-agent` | Agent Plugins 1.0.0 client | 本機安裝已退役：改用 [Cursor](platform-installation.zh-TW.md#native-cursor) 或 [AGY](platform-installation.zh-TW.md#native-agy) 的 native 途徑 |
+| `dhpk-cursor` | `dist/on-demand/dhpk-cursor` | Cursor | 本機安裝已退役：改用 [native 途徑](platform-installation.zh-TW.md#native-cursor) |
+| `dhpk-agy` | `dist/on-demand/dhpk-agy` | AGY | 本機安裝已退役：改用 [native 途徑](platform-installation.zh-TW.md#native-agy) |
+
+`dhpk-agent`、`dhpk-cursor` 與 `dhpk-agy` 的本機安裝已退役（ADR-0045）：只保留 status 與
+移除。退役期間仍會建置並附上這些套件。
 
 `dist/on-demand/` 已被 Git 忽略。Release workflow 會建置三個 on-demand 套件，並把
 `dhpk-agent`、`dhpk-cursor`、`dhpk-agy` 壓縮檔附在每個 GitHub Release。各 Host
@@ -279,19 +282,16 @@ evidence。Claude probe 使用 `claude plugin list --json`，將適用且已啟�
 
 ## Codex project sync
 
-支援的 Codex consumer 路徑是：
+Codex project sync 已退役（ADR-0045），不再安裝或更新；Codex consumer 請用
+[native 途徑](./platform-installation.zh-TW.md#native-codex)。既有安裝只保留解除安裝、
+status 與復原：
 
 ```bash
-bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh
+dhpk-install codex-sync uninstall --project-root <dir>
 ```
 
-已安裝的 Claude plugin 不含 `codex/`；sync 需使用 repository checkout。
-
 目前 `codex/skills/` 有指向 canonical `skills/` 的相對 symlink（皆為可呼叫 skill；內部 `cli-transport` 與
-`cli-dispatch-context` runtime 已於 0.66.2 退役）。專案同步可
-選預設 symlink 或 `--copy` 實體檔，並以 schema-v3 receipt 管理 `--update`、
-`--migrate` 與 `--uninstall`。`--force` 只略過 project-root heuristic，不會繞過
-ownership 或 filesystem safety。完整操作見
+`cli-dispatch-context` runtime 已於 0.66.2 退役）。完整操作見
 [`basic-operations.zh-TW.md`](./basic-operations.zh-TW.md#同步-codex-cli-內容)。
 
 ## 維護與驗證

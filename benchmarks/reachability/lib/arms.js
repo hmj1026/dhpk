@@ -6,6 +6,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { OUTPUT: AGENT_PAYLOAD } = require('../../../scripts/ci/gen-codex-agents-payload');
 
 // Leakage guard: the eval itself must never be visible to the agent under test.
 // A `*` in the last path segment matches any characters within that directory.
@@ -135,11 +136,11 @@ function listSections(tree, registry = SECTION_FILES) {
   return sections;
 }
 
-function removeSectionFromFile(file, heading, { optional = false } = {}) {
-  const original = fs.readFileSync(file, 'utf8');
+// Returns `original` without the section, or null when it is optional and absent.
+function removeSectionFromText(original, heading, { file, optional }) {
   const lines = fileLines(original);
   const matches = headingsOutsideFences(lines).filter((item) => item.heading === heading);
-  if (matches.length === 0 && optional) return false;
+  if (matches.length === 0 && optional) return null;
   if (matches.length !== 1) {
     throw new Error(`section heading must appear exactly once in ${file}, found ${matches.length}: ${heading}`);
   }
@@ -154,23 +155,54 @@ function removeSectionFromFile(file, heading, { optional = false } = {}) {
   let result = lines.join('\n');
   if (!next && !file.endsWith('.toml')) result = `${result.replace(/\n+$/, '')}\n`;
   else if (original.endsWith('\n')) result += '\n';
-  fs.writeFileSync(file, result);
+  return result;
+}
+
+// Which files of a tree hold a copy of the canonical section file, and in which form:
+// 'copy' by path suffix, 'codex' the Codex agent of an `agents/` file, and 'payload'
+// the dhpk-setup JSON that holds the text of that Codex agent as one entry.
+function sectionCopyKind(file, rel) {
+  if (rel === file || rel.endsWith(`/${file}`)) return 'copy';
+  if (!file.startsWith('agents/') || !file.endsWith('.md')) return null;
+  if (rel === `codex/${codexAgentEntry(file)}`) return 'codex';
+  return isAgentPayload(rel) ? 'payload' : null;
+}
+
+function isAgentPayload(rel) {
+  return rel === AGENT_PAYLOAD || rel.endsWith(`/${AGENT_PAYLOAD}`);
+}
+
+function codexAgentEntry(file) {
+  return `agents/${path.posix.basename(file, '.md')}.toml`;
+}
+
+function removeSectionFromCopy(full, heading, { file, kind }) {
+  const original = fs.readFileSync(full, 'utf8');
+  if (kind !== 'payload') {
+    const result = removeSectionFromText(original, heading, { file: full, optional: kind === 'codex' });
+    if (result === null) return false;
+    fs.writeFileSync(full, result);
+    return true;
+  }
+  const document = JSON.parse(original);
+  const name = codexAgentEntry(file);
+  const text = document.files[name];
+  const result = text === undefined ? null : removeSectionFromText(text, heading, { file: name, optional: true });
+  if (result === null) return false;
+  document.files[name] = result;
+  fs.writeFileSync(full, `${JSON.stringify(document, null, 2)}\n`);
   return true;
 }
 
-// Remove a section from its canonical file and every eligible copy located by path suffix.
+// Remove a section from its canonical file and every eligible copy.
 function removeSection(tree, section) {
   const file = section.file || SECTION_FILES[section.fileKey];
   if (!file) throw new Error(`section file is not registered: ${section.fileKey || ''}`);
-  const codexToml = file.startsWith('agents/') && file.endsWith('.md')
-    ? `codex/agents/${path.basename(file, '.md')}.toml`
-    : null;
   const changed = [];
-  for (const rel of walkTextFiles(tree)) {
-    if (rel !== file && !rel.endsWith(`/${file}`) && rel !== codexToml) continue;
-    if (removeSectionFromFile(path.join(tree, rel), section.heading, { optional: rel === codexToml })) {
-      changed.push(rel);
-    }
+  for (const rel of walkFiles(tree)) {
+    const kind = sectionCopyKind(file, rel);
+    if (!kind || (kind !== 'payload' && !isTextFile(rel))) continue;
+    if (removeSectionFromCopy(path.join(tree, rel), section.heading, { file, kind })) changed.push(rel);
   }
   if (!changed.includes(file)) throw new Error(`section file is missing from arm tree: ${file}`);
   return changed.sort();
@@ -188,7 +220,9 @@ function removeFirstExact(file, text, { requireOnce }) {
   return true;
 }
 
-function* walkTextFiles(tree) {
+const isTextFile = (rel) => COPY_EXTENSIONS.has(path.extname(rel));
+
+function* walkFiles(tree) {
   const stack = [''];
   while (stack.length) {
     const rel = stack.pop();
@@ -198,9 +232,13 @@ function* walkTextFiles(tree) {
       if (entry.isDirectory()) {
         if (rel === '' && COPY_SKIP_TOP.has(entry.name)) continue;
         if (entry.name !== 'node_modules') stack.push(child);
-      } else if (COPY_EXTENSIONS.has(path.extname(entry.name))) yield child;
+      } else yield child;
     }
   }
+}
+
+function* walkTextFiles(tree) {
+  for (const rel of walkFiles(tree)) if (isTextFile(rel)) yield rel;
 }
 
 // Remove `line` from its canonical file (must appear exactly once) and, for kernel and dispatch
@@ -262,5 +300,5 @@ function buildSectionArm({ root, ref, dest, section }) {
 
 module.exports = {
   LEAKAGE_PATHS, SECTION_FILES, resolveRef, listLines, listSections, exportArm,
-  removeLine, removeSection, buildLeaveOneOutArm, buildSectionArm,
+  removeLine, removeSection, sectionCopyKind, isAgentPayload, buildLeaveOneOutArm, buildSectionArm,
 };

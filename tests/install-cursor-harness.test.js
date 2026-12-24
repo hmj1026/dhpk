@@ -1,8 +1,10 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 const crypto = require('node:crypto');
 const fs = require('node:fs');
-const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -404,7 +406,7 @@ test('--help is a no-op and documents Codex-parity flags', () => {
       timeout: 10000,
     });
     assert.strictEqual(res.status, 0, res.stderr);
-    assert.match(res.stdout, /--migrate/);
+    assert.match(res.stdout, /--recover/);
     assert.match(res.stdout, /--uninstall/);
     assert.ok(!fs.existsSync(path.join(scratch, '.cursor')));
   } finally {

@@ -21,7 +21,8 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
-const { SEMVER_PATTERN, AGY_GENERATOR_DOC_PATHS, REGENERATED_RELEASE_DIRS, checkParity, releaseScope, writeAgyGeneratorDocPins } = require('../lib/release-parity');
+const { SEMVER_PATTERN, AGY_GENERATOR_DOC_PATHS, CODEX_AGENTS_PAYLOAD_PATH, REGENERATED_RELEASE_DIRS, checkParity, releaseScope, writeAgyGeneratorDocPins } = require('../lib/release-parity');
+const { renderPayload } = require('../ci/gen-codex-agents-payload');
 const { VERSION_SOURCE, versionSyncOutputs } = require('../lib/host-manifests');
 const { buildPackageFiles, buildStacksFiles, publish: publishPortableCore, publishStacks: publishPortableStacks } = require('../build/build');
 const { readFragments, validateFragments, promote } = require('../lib/changelog-fragments');
@@ -89,6 +90,24 @@ function writeManifestVersion(root, relPath, version) {
   fs.writeFileSync(abs, `${JSON.stringify(data, null, 2)}\n`);
 }
 
+// The packages are built from the checkout, so the payload holds the target
+// version while they are staged. The returned function puts the original back,
+// once, so that the release transaction installs the staged copy.
+function stagePayload(root, version, staged) {
+  const target = path.join(root, CODEX_AGENTS_PAYLOAD_PATH);
+  if (!lstatOrNull(target)) return () => {};
+  assertReleaseTarget(target);
+  const original = fs.readFileSync(target);
+  const content = renderPayload(root, version);
+  fs.writeFileSync(staged, content);
+  fs.writeFileSync(target, content);
+  let pending = true;
+  return () => {
+    if (pending) fs.writeFileSync(target, original);
+    pending = false;
+  };
+}
+
 function assertReleaseTarget(target) {
   const parent = path.dirname(target);
   const parentStat = lstatOrNull(parent);
@@ -104,6 +123,7 @@ function isCanonicalReleaseTarget(root, target) {
   const resolvedTarget = path.resolve(target);
   const canonicalFiles = new Set([
     path.join(resolvedRoot, 'CHANGELOG.md'),
+    path.join(resolvedRoot, CODEX_AGENTS_PAYLOAD_PATH),
     ...FIELD_PATCH_MANIFESTS.map((relPath) => path.join(resolvedRoot, relPath)),
     ...AGY_GENERATOR_DOC_PATHS.map((relPath) => path.join(resolvedRoot, relPath)),
   ]);
@@ -560,7 +580,10 @@ function main() {
   const stagedAgent = path.join(stagingRoot, 'dhpk-agent');
   const stagedCursor = path.join(stagingRoot, 'dhpk-cursor');
   const stagedAgy = path.join(stagingRoot, 'dhpk-agy');
+  const stagedPayload = path.join(stagingRoot, 'codex-agents.json');
+  let restorePayload = () => {};
   try {
+    restorePayload = stagePayload(args.root, args.version, stagedPayload);
     const stagedAgentResult = materializeAgentPluginPackage({
       inventory,
       root: args.root,
@@ -633,6 +656,8 @@ function main() {
     const stagedPortableStacks = path.join(stagingRoot, 'portable-core', 'stacks');
     publishPortableCore({ root: args.root, out: stagedPortableCore, files: buildPackageFiles({ root: args.root, version: args.version }) });
     publishPortableStacks({ root: args.root, out: stagedPortableStacks, files: buildStacksFiles({ root: args.root, version: args.version }) });
+    restorePayload();
+    const payloadPaths = fs.existsSync(stagedPayload) ? [CODEX_AGENTS_PAYLOAD_PATH] : [];
 
     const stagedChangelog = path.join(stagingRoot, 'CHANGELOG.md');
     fs.copyFileSync(changelogPath, stagedChangelog);
@@ -663,8 +688,10 @@ function main() {
     changed.push('CHANGELOG.md');
     for (const relPath of FIELD_PATCH_MANIFESTS) changed.push(relPath);
     for (const relPath of AGY_GENERATOR_DOC_PATHS) changed.push(relPath);
+    changed.push(...payloadPaths);
     const replacements = [
       { target: changelogPath, source: stagedChangelog },
+      ...payloadPaths.map((relPath) => ({ target: path.join(args.root, relPath), source: stagedPayload })),
       ...FIELD_PATCH_MANIFESTS.map((relPath) => ({
         target: path.join(args.root, relPath),
         source: path.join(stagedFiles, relPath),
@@ -701,6 +728,7 @@ function main() {
     process.exitCode = 1;
     return;
   } finally {
+    restorePayload();
     fs.rmSync(stagingRoot, { recursive: true, force: true });
   }
 }

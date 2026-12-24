@@ -8,6 +8,14 @@
 // names existing ways out (a transition release, --uninstall, --recover); it
 // never offers to read a legacy fingerprint recipe.
 
+const {
+  TRANSITION_UPGRADE_SCRIPTS,
+  projectSyncCommand,
+  transitionUpgradeCommand,
+  skillOmissionNote,
+  shellWord,
+} = require('./project-sync-command');
+
 // Records without fingerprint_algorithm, or written by a superseded
 // generator, are read only by this release line (content-fingerprint.js).
 const FINGERPRINT_TRANSITION_VERSION = '0.69.x';
@@ -71,72 +79,32 @@ function blockedEnvelope(blockers) {
   };
 }
 
-// v0.69.0's dhpk-install rejects --project-root. The transition command is the
-// hook that release accepts, run in the project directory.
-const TRANSITION_UPGRADE_SCRIPTS = Object.freeze({
-  'codex-sync': 'install-codex-skills.sh',
-  cursor: 'install-cursor-harness.sh',
-});
-
-function transitionUpgradeCommand({ surface, projectRoot, copy = false } = {}) {
-  if (!Object.hasOwn(TRANSITION_UPGRADE_SCRIPTS, surface)) {
-    const error = new Error('transition-upgrade remediation requires surface codex-sync or cursor');
-    error.code = 'UNSUPPORTED_TRANSITION_SURFACE';
-    throw error;
-  }
-  if (typeof projectRoot !== 'string' || projectRoot.length === 0) {
-    const error = new Error('transition-upgrade remediation requires a projectRoot');
-    error.code = 'PROJECT_ROOT_REQUIRED';
-    throw error;
-  }
-  const script = TRANSITION_UPGRADE_SCRIPTS[surface];
-  const flags = copy === true
-    ? ['--copy', '--migrate', '--update', '--force']
-    : ['--migrate', '--update', '--force'];
-  return `(cd ${shellWord(projectRoot)} && ${script} ${flags.join(' ')})`;
-}
-
-function skillFlags(skillIds) {
-  return (skillIds || []).map((id) => ` --skill ${shellWord(id)}`).join('');
-}
-
-// Said next to a printed command that carries skillFlags.
-function skillOmissionNote(skillIds) {
-  return (skillIds || []).length > 0 ? ' Omit a --skill value only to remove that skill.' : '';
-}
-
 // The current dhpk-install update that gets past STALE_RECEIPT. `--mode copy`
 // is a fixed flag, never a receipt field. Without its `--skill` flags the
 // command would remove an installed overlay (#2383).
-function staleReceiptCommand({ surface, projectRoot, copy = false, skillIds = [] } = {}) {
-  if (surface !== 'codex-sync' && surface !== 'cursor') {
-    const error = new Error('stale-receipt remediation requires surface codex-sync or cursor');
-    error.code = 'UNSUPPORTED_SURFACE';
-    throw error;
-  }
-  if (typeof projectRoot !== 'string' || projectRoot.length === 0) {
-    const error = new Error('stale-receipt remediation requires a projectRoot');
-    error.code = 'PROJECT_ROOT_REQUIRED';
-    throw error;
-  }
-  const mode = copy === true ? ' --mode copy' : '';
-  return `dhpk-install ${surface} update --migrate${mode}${skillFlags(skillIds)} --project-root ${shellWord(projectRoot)}`;
+/**
+ * @param {{ surface?: string, projectRoot?: string, mode?: string, skillIds?: string[] }} [options]
+ */
+function staleReceiptCommand({ surface, projectRoot, mode, skillIds } = {}) {
+  return projectSyncCommand({ surface, action: 'update', projectRoot, mode, skillIds, migrate: true });
 }
 
 function staleReceiptRemediation(options) {
+  const command = staleReceiptCommand(options);
   return [remediation('update',
     `Re-run this update with --migrate before changing this projection.${skillOmissionNote(options.skillIds)}`,
-    { command: staleReceiptCommand(options) })];
+    { command })];
 }
 
 /**
- * @param {{ surface?: string, projectRoot?: string, copy?: boolean, affectedPath?: string|null, skillIds?: string[] }} [options]
+ * @param {{ surface?: string, projectRoot?: string, mode?: string, affectedPath?: string|null, skillIds?: string[] }} [options]
  */
-function staleReceiptBoundary({ surface, projectRoot, copy = false, affectedPath = null, skillIds = [] } = {}) {
+function staleReceiptBoundary({ surface, projectRoot, mode, affectedPath = null, skillIds } = {}) {
   let entries;
   try {
-    entries = staleReceiptRemediation({ surface, projectRoot, copy, skillIds });
-  } catch {
+    entries = staleReceiptRemediation({ surface, projectRoot, mode, skillIds });
+  } catch (error) {
+    if (error instanceof TypeError) throw error;
     entries = manualRemediation('Re-run this update with --migrate before changing this projection.');
   }
   return blockedEnvelope([blocker({
@@ -151,16 +119,20 @@ function staleReceiptBoundary({ surface, projectRoot, copy = false, affectedPath
 // the transition release line, or --uninstall, which releases what it cannot
 // prove into Released Entries without deleting a file. An unsupported surface
 // omits the transition command instead of naming the wrong hook.
-function versionBoundaryRemediation({ uninstallCommand, installCommand = null, surface = null, projectRoot = null, copy = false } = {}) {
+/**
+ * @param {{ uninstallCommand?: string, installCommand?: string|null, surface?: string|null, projectRoot?: string|null, mode?: string, skillIds?: string[] }} [options]
+ */
+function versionBoundaryRemediation({ uninstallCommand, installCommand = null, surface = null, projectRoot = null, mode, skillIds } = {}) {
   const command = Object.hasOwn(TRANSITION_UPGRADE_SCRIPTS, surface)
-    ? transitionUpgradeCommand({ surface, projectRoot, copy })
+    ? transitionUpgradeCommand({ surface, projectRoot, mode, skillIds })
     : null;
+  const note = command ? skillOmissionNote(skillIds) : '';
   return [
     remediation('transition-upgrade',
-      `Run one install or update with dhpk ${FINGERPRINT_TRANSITION_VERSION}; it rewrites the record with tree-merkle-v1, which this release reads.`,
+      `Run one install or update with dhpk ${FINGERPRINT_TRANSITION_VERSION}; it rewrites the record with tree-merkle-v1, which this release reads.${note}`,
       { command, transitionVersion: FINGERPRINT_TRANSITION_VERSION }),
     remediation('uninstall-and-reinstall',
-      `Or run --uninstall with this release: receipt entries are released into Released Entries and no file is deleted; then install again${installCommand ? ` (${installCommand})` : ''}.`,
+      `Or run --uninstall with this release. The files of Released Entries stay in place. Then install again${installCommand ? ` (${installCommand})` : ''}.`,
       { command: uninstallCommand, releasesEntries: true }),
   ];
 }
@@ -198,37 +170,44 @@ function managedContentRemediation(code) {
   return manualRemediation(summary);
 }
 
-function managedContentBoundary(error) {
-  const code = error && error.projectionCode;
-  if (code !== 'MANAGED_CONTENT_MISSING' && code !== 'MANAGED_CONTENT_CHANGED') return null;
+function projectionRemediation(code, paths, missingLedger) {
+  if (missingLedger) {
+    const { surface, projectRoot, mode, skillIds, directories, action } = missingLedger;
+    const isInstall = action === 'install';
+    const command = projectSyncCommand({
+      surface, projectRoot, action: isInstall ? 'install' : 'update', migrate: !isInstall, yes: true, skillIds, mode,
+    });
+    return [remediation(isInstall ? 'reinstall' : 'update', `Move ${directories.join(' and ')} outside the project, then ${isInstall ? 'reinstall' : 'rebuild the shared ledger'}`, { command })];
+  }
+  if (code === 'MANAGED_CONTENT_MISSING' || code === 'MANAGED_CONTENT_CHANGED') return managedContentRemediation(code);
+  const target = paths.length ? paths.join(', ') : 'the shared projection';
+  return manualRemediation(`Inspect ${target}, preserve local changes and resolve the reported conflict before retrying.`);
+}
+
+function managedContentBoundary(error, missingLedger = null) {
+  if (!error?.projectionCode) return null;
+  const code = missingLedger ? 'SHARED_LEDGER_MISSING' : error.projectionCode;
+  const paths = Array.isArray(error.projectionDetails?.paths) ? error.projectionDetails.paths : [];
   return blockedEnvelope([blocker({
     reasonCode: code,
     message: error instanceof Error ? error.message : String(error),
-    affectedPaths: Array.isArray(error.projectionDetails?.paths) ? error.projectionDetails.paths : [],
-    remediation: managedContentRemediation(code),
+    affectedPaths: paths,
+    remediation: projectionRemediation(code, paths, missingLedger),
   })]);
 }
 
-// Preview-only three-step remediation when native Codex plugin dhpk@dhpk is
-// enabled alongside a project-local codex-sync install (#1868).
-function codexNativeDuplicateRemediation({ projectRoot, copy = false }) {
+// Native Codex plugin dhpk@dhpk enabled beside a project-local codex-sync
+// install: the retired project sync goes and the native plugin stays (ADR-0045).
+/**
+ * @param {{ projectRoot: string }} options
+ */
+function codexNativeDuplicateRemediation({ projectRoot }) {
   if (!projectRoot) throw new Error('projectRoot is required for codexNativeDuplicateRemediation');
   return [
-    remediation('manual-inspection',
-      'Remove the enabled native Codex plugin dhpk@dhpk; do not delete the whole .codex/ directory.',
-      { command: 'codex plugin remove dhpk@dhpk' }),
-    remediation('manual-inspection',
-      'Start a new Codex session so the host drops the removed native plugin from active session state. See docs/platform-installation.md#check-for-duplicate-codex-discovery.'),
-    remediation('update',
-      'Re-run project-local codex-sync migration for this project.',
-      { command: `dhpk-install codex-sync update --migrate${copy ? ' --mode copy' : ''} --yes --project-root ${shellWord(projectRoot)}` }),
+    remediation('uninstall',
+      'Uninstall the retired project sync of this project; keep the native plugin dhpk@dhpk. See docs/platform-installation.md#check-for-duplicate-codex-discovery.',
+      { command: `dhpk-install codex-sync uninstall --project-root ${shellWord(projectRoot)}` }),
   ];
-}
-
-// A POSIX-shell word for a path in a remediation command.
-function shellWord(value) {
-  const text = String(value);
-  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`;
 }
 
 module.exports = {
@@ -240,9 +219,6 @@ module.exports = {
   blocker,
   blockedEnvelope,
   versionBoundaryRemediation,
-  transitionUpgradeCommand,
-  skillFlags,
-  skillOmissionNote,
   staleReceiptCommand,
   staleReceiptBoundary,
   transitionRecoverRemediation,

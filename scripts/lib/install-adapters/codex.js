@@ -17,7 +17,7 @@ const path = require('node:path');
 const childProcess = require('node:child_process');
 const compat = require('./python-compat');
 const { createInstallerFilesystem } = require('./codex-filesystem');
-const { createInstallerReconciliation } = require('./codex-reconciliation');
+const { createInstallerReconciliation, createInstallerRemediation } = require('./codex-reconciliation');
 const {
   versionBoundaryMessage: nodeVersionBoundaryMessage,
   TREE_FINGERPRINT_ALGORITHM,
@@ -54,7 +54,7 @@ const {
   utcStamp,
 } = compat;
 const { addCursorCacheDriftWarnings, noteSkillsAlias } = require('./project-sync');
-const { nativeReceiptFingerprintIssue } = require('./project-sync-receipts');
+const { HOST_JOURNAL_NAME, classifyJournalEnvelope, inspectProjectSyncReceipts, nativeReceiptFingerprintIssue } = require('./project-sync-receipts');
 
 // The installer's own code. These are static requires on purpose: they resolve
 // against this file, so a checkout runs the checkout's modules and
@@ -66,6 +66,7 @@ const publisherModule = require('../project-agent-projection-publisher');
 const sharedBindings = require('../shared-projection-bindings');
 const portableSkillMetadata = require('../portable-skill-metadata');
 const planBoundary = require('../plan-boundary-envelope');
+const { adoptCommand } = require('../project-sync-command');
 
 const O_NOFOLLOW = fs.constants.O_NOFOLLOW || 0;
 const O_NONBLOCK = fs.constants.O_NONBLOCK || 0;
@@ -200,28 +201,25 @@ function createInstaller(env, io = {}) {
   };
 
   // Remediation commands a `--plan --json` envelope names (#1584).
-  const PROJECT_ARG = `--project-root ${planBoundary.shellWord(PROJECT_ROOT)}`;
-  const lifecycleCommand = (action) => (HOST
-    ? `dhpk-install ${HOST.declaredProjectionHostKey} ${action} ${PROJECT_ARG}`
-    : `${INSTALLER_SCRIPT}${action === 'install' ? '' : ` --${action}`}`);
-  const RECOVER_COMMAND = `dhpk-install --recover ${PROJECT_ARG}`;
-  const isCopy = (record) => isDict(record) && record.mode === 'copy';
-  const manifestCopy = () => { try { return isCopy(readManifestDocument()); } catch { return false; } };
-  const transitionRemediation = (copy) => planBoundary.versionBoundaryRemediation({
-    surface: declaredProjectionHostKey(), projectRoot: PROJECT_ROOT, copy: copy === true,
-    uninstallCommand: lifecycleCommand('uninstall'),
-  });
-  const reportStaleReceipt = (skillIds, copy) => {
-    outcomeBoundary = planBoundary.staleReceiptBoundary({
-      surface: declaredProjectionHostKey(), projectRoot: PROJECT_ROOT, copy,
-      affectedPath: lexists(MANIFEST) ? projectRelative(MANIFEST) : null, skillIds,
-    });
-  };
-  const reportManagedContentFailure = (error) => {
-    const boundary = planBoundary.managedContentBoundary(error);
-    if (boundary) outcomeBoundary = boundary;
-  };
   const projectRelative = (absolute) => path.relative(PROJECT_ROOT, absolute).split(path.sep).join('/');
+  const {
+    RECOVER_COMMAND,
+    isCopy,
+    manifestCopy,
+    transitionRemediation,
+    reportStaleReceipt,
+    reportManagedContentFailure,
+    retiredProfileRemediation,
+    sharedProjectionBoundaryBlockers,
+    codexNativeDuplicateRemediation,
+  } = createInstallerRemediation({
+    receiptRoot: io.realProjectRoot || PROJECT_ROOT,
+    DEST_REL, HOST, INSTALLER_SCRIPT, MANIFEST, PLUGIN_ROOT, PROJECT_ROOT,
+    requestedMode: MODE_EXPLICIT ? MODE : null,
+    requestedSkillIds: REQUESTED_SKILL_IDS,
+    declaredProjectionHostKey, getMode: () => MODE, lexists, projectRelative, readManifestDocument,
+    setOutcomeBoundary: (value) => { outcomeBoundary = value; }, sharedProjectionHost, sharedProjectionRelocatable,
+  });
 
   // Evidence collections persisted in the receipt; paths are relative to the
   // project or the destination root.
@@ -474,8 +472,6 @@ function createInstaller(env, io = {}) {
     return normalized;
   }
 
-
-  // ---------------------------------------------------------------------
   // Inventory, profiles, and selection
 
   function inventoryPath() {
@@ -619,7 +615,7 @@ function createInstaller(env, io = {}) {
       message: `receipt profile ${block.receipt_profile_id} is ${block.receipt_state === 'legacy_profile' ? 'a retired named profile' : 'not a supported profile'}; ${block.next_action}`,
       receiptVersion: isStr(receipt.plugin_version) ? receipt.plugin_version : null,
       affectedPaths: [projectRelative(MANIFEST)],
-      remediation: planBoundary.retiredProfileRemediation({ uninstallCommand: lifecycleCommand('uninstall'), installCommand: lifecycleCommand('install') }),
+      remediation: retiredProfileRemediation(receipt),
     });
   }
 
@@ -808,7 +804,7 @@ function createInstaller(env, io = {}) {
   }
 
   function relocatableProjectOverlapsSource() {
-    return projectOverlapsSource(PROJECT_ROOT, PLUGIN_ROOT);
+    return projectOverlapsSource(io.realProjectRoot || PROJECT_ROOT, PLUGIN_ROOT);
   }
 
   function sharedProjectionRelocatable() {
@@ -1246,7 +1242,8 @@ function createInstaller(env, io = {}) {
     try {
       recordFingerprintAlgorithm(receipt);
     } catch (error) {
-      if (!isValueError(error) || !(allowUnmarked && isDict(receipt))) throw error;
+      if (!isValueError(error) || !allowUnmarked) throw error;
+      if (!isDict(receipt)) throw new ValueError('receipt is not a JSON object');
       return [receipt, false];
     }
     return [receipt, !isDict(receipt.managed_entries)];
@@ -2359,7 +2356,7 @@ function createInstaller(env, io = {}) {
         message: `${collision.path}: ownership=${collision.ownership} action=${collision.action}`,
         affectedPaths: [destinationPath(collision.path)],
         remediation: adopt
-          ? [planBoundary.remediation('adopt', 'Adopt the reviewed destination from this fresh plan; adoption backs it up first.', { command: `${INSTALLER_SCRIPT} --update ${collision.action}` })]
+          ? [planBoundary.remediation('adopt', 'Adopt the reviewed destination from this fresh plan; adoption backs it up first.', { command: adoptCommand(INSTALLER_SCRIPT, collision.action) })]
           : planBoundary.manualRemediation(`Resolve ${collision.path} (${collision.ownership}): ${collision.action}`),
       });
     });
@@ -2429,9 +2426,6 @@ function createInstaller(env, io = {}) {
   // validated history; an active or rollback_incomplete one was left by a
   // dhpk 0.72/0.73 installer and fails closed (issue #1321).
 
-  const SHARED_PROJECTION_PHASES = Object.freeze(['requested', 'held', 'committing']);
-  const HOST_JOURNAL_NAME = /^\.dhpk-transaction-(\d{8}T\d{6}Z-\d+)\.json$/;
-
   function readRelativeJson(parent, name) {
     const descriptor = fs.openSync(path.join(parent, name), fs.constants.O_RDONLY | O_NONBLOCK | O_NOFOLLOW);
     try {
@@ -2440,53 +2434,6 @@ function createInstaller(env, io = {}) {
     } finally {
       fs.closeSync(descriptor);
     }
-  }
-
-  // Validate a journal's path and transaction binding, so a damaged record is
-  // never skipped as history.
-  function classifyJournalEnvelope(journal, journalName, run) {
-    if (!isDict(journal) || journal.relative !== journalName || journal.run !== run || !Number.isInteger(journal.pid)
-      || journal.pid <= 0 || journal.started !== true || !isStr(journal.plugin_version)) {
-      throw new ValueError(`transaction journal ${run} identity is malformed; manual recovery required`);
-    }
-    const present = journal.receipt_snapshot_present;
-    const snapshot = journal.receipt_snapshot;
-    if (typeof present !== 'boolean' || (present && !isDict(snapshot)) || (!present && snapshot !== null && snapshot !== undefined)) {
-      throw new ValueError(`transaction journal ${run} receipt snapshot is malformed; manual recovery required`);
-    }
-    if (Object.prototype.hasOwnProperty.call(journal, 'receipt_archive') && journal.receipt_archive !== `${BACKUP_DIR}/${run}/receipt.json`) {
-      throw new ValueError(`transaction journal ${run} receipt archive is not transaction-bound; manual recovery required`);
-    }
-    if (['prunes', 'mutations', 'adoptions'].some((key) => Object.prototype.hasOwnProperty.call(journal, key) && !Array.isArray(journal[key]))) {
-      throw new ValueError(`transaction journal ${run} rollback lists are malformed; manual recovery required`);
-    }
-    const shared = journal.shared_projection;
-    if (shared !== undefined && shared !== null && (!isDict(shared) || shared.transaction !== run
-      || !SHARED_PROJECTION_PHASES.includes(shared.phase) || !isStr(shared.host)
-      || !['receipt', 'archive'].includes(Object.prototype.hasOwnProperty.call(shared, 'finalize') ? shared.finalize : 'receipt'))) {
-      throw new ValueError(`transaction journal ${run} shared projection record is malformed; manual recovery required`);
-    }
-    const phase = journal.phase;
-    if (!['active', 'committed', 'rolled_back', 'rollback_incomplete'].includes(phase)) {
-      throw new ValueError(`transaction journal ${run} has unsupported phase ${pyRepr(phase)}; manual recovery required`);
-    }
-    const source = journal.source_fingerprint;
-    // Older receipt releases wrote an empty source; accept only a complete,
-    // fully identifiable transaction of that shape.
-    const oldRelease = phase === 'committed' && source === ''
-      && journal.fingerprint_algorithm === TREE_FINGERPRINT_ALGORITHM
-      && present && !receiptHasTreeMarker(snapshot)
-      && journal.receipt_archive === `${BACKUP_DIR}/${run}/receipt.json`
-      && ['prunes', 'mutations', 'adoptions'].every((key) => Array.isArray(journal[key]) && journal[key].length === 0);
-    if (!oldRelease && (!isStr(source) || !HEX64.test(source))) {
-      throw new ValueError(`transaction journal ${run} source fingerprint is malformed; manual recovery required`);
-    }
-    if (phase === 'active' || Object.prototype.hasOwnProperty.call(journal, 'fingerprint_algorithm')) recordFingerprintAlgorithm(journal);
-    // Checked last so a damaged or unknown-algorithm record keeps its own, more specific message.
-    if (phase === 'active' || phase === 'rollback_incomplete') {
-      throw withReasonCode(new ValueError(`transaction journal ${run} was left ${phase} by a dhpk 0.72/0.73 installer; this release no longer recovers it. Run this installer's --recover (or \`dhpk-install --recover\`) with dhpk ${journalCore.LEGACY_JOURNAL_RECOVERY_RELEASE}, the last release line that recovers it, then retry`), 'LEGACY_HOST_JOURNAL');
-    }
-    return phase;
   }
 
   function hostJournalNames() {
@@ -2518,7 +2465,7 @@ function createInstaller(env, io = {}) {
         if (isOSError(error) || error instanceof SyntaxError) throw new ValueError(`transaction journal ${journalName} is unreadable: ${errorText(error)}`);
         throw error;
       }
-      classifyJournalEnvelope(journal, journalName, match[1]);
+      classifyJournalEnvelope(journal, journalName, match[1], recordFingerprintAlgorithm);
     }
   }
 
@@ -2528,7 +2475,7 @@ function createInstaller(env, io = {}) {
     const fingerprint = ['MISSING_FINGERPRINT_ALGORITHM', 'UNSUPPORTED_FINGERPRINT_ALGORITHM'].includes(reasonCode);
     let remediation;
     if (legacy) remediation = planBoundary.transitionRecoverRemediation({ transitionVersion: journalCore.LEGACY_JOURNAL_RECOVERY_RELEASE, recoverCommand: RECOVER_COMMAND });
-    else if (fingerprint) remediation = transitionRemediation(MODE === 'copy' || manifestCopy());
+    else if (fingerprint) remediation = transitionRemediation(MODE === 'copy' || manifestCopy() ? 'copy' : 'recorded');
     else remediation = planBoundary.manualRemediation(`Inspect ${DEST_REL}/${journalName} and the backups it names; this release does not recover it.`);
     return planBoundary.blocker({
       reasonCode,
@@ -2560,7 +2507,7 @@ function createInstaller(env, io = {}) {
         }
         let phase;
         try {
-          phase = classifyJournalEnvelope(journal, journalName, match[1]);
+          phase = classifyJournalEnvelope(journal, journalName, match[1], recordFingerprintAlgorithm);
         } catch (error) {
           if (!isValueError(error)) throw error;
           blocked.push(hostJournalBlocker(journalName, journal, `${journalName}: ${errorText(error)}`, error.reasonCode || 'MALFORMED_TRANSACTION_JOURNAL'));
@@ -3151,17 +3098,6 @@ function createInstaller(env, io = {}) {
   // ---------------------------------------------------------------------
   // Entry point: lines 5114-5781 of the Python, in order.
 
-  // The Shared Projection boundaries a publication would refuse (#1584).
-  function sharedProjectionBoundaryBlockers() {
-    return sharedProjectionRelocatable()
-      ? sharedBindings.inspectSharedProjectionBlockers(PROJECT_ROOT, {
-        surface: declaredProjectionHostKey(),
-        recoverCommand: RECOVER_COMMAND,
-        copy: MODE === 'copy' || manifestCopy(),
-      })
-      : [];
-  }
-
   // The native receipt's version boundary, read without changing a file.
   function nativeReceiptBoundaryBlockers() {
     try {
@@ -3182,7 +3118,7 @@ function createInstaller(env, io = {}) {
         message: errorText(error),
         receiptVersion: isDict(recorded) && isStr(recorded.plugin_version) ? recorded.plugin_version : null,
         affectedPaths: [projectRelative(MANIFEST)],
-        remediation: transitionRemediation(MODE === 'copy' || isCopy(recorded)),
+        remediation: transitionRemediation(MODE === 'copy' || isCopy(recorded) ? 'copy' : 'recorded'),
       })];
     }
   }
@@ -3216,6 +3152,17 @@ function createInstaller(env, io = {}) {
     exit(2, error.reasonCode);
   }
 
+  function exitIfAbsent() {
+    const { hasInstallEvidence, interrupted } = inspectProjectSyncReceipts({
+      projectRoot: PROJECT_ROOT, host: HARNESS_KIND, hostDir: DEST_REL,
+      surface: declaredProjectionHostKey(), sourceRoot: null,
+    });
+    if (!hasInstallEvidence && !interrupted) {
+      print('[install-codex-skills] nothing installed');
+      exit(0);
+    }
+  }
+
   function main() {
     if (HARNESS_KIND === 'codex' && !UNINSTALL && !RECOVER) noteSkillsAlias(reasonCodes, printErr, PROJECT_ROOT, env, io);
     PROVIDER_CHECK = probeCodexNativePlugin();
@@ -3234,7 +3181,7 @@ function createInstaller(env, io = {}) {
           ...blockedReport,
           ...planBoundary.envelope('BLOCKED', {
             reasonCode: 'CODEX_NATIVE_PLUGIN_ENABLED',
-            remediation: planBoundary.codexNativeDuplicateRemediation({ projectRoot: PROJECT_ROOT, copy: manifestCopy() }),
+            remediation: codexNativeDuplicateRemediation(),
           }),
       });
       if (!JSON_OUTPUT) {
@@ -3247,8 +3194,7 @@ function createInstaller(env, io = {}) {
       printErr(`[install-codex-skills] note: ${SURFACE_LABEL} provider check UNAVAILABLE; project-local sync will continue without native-plugin activation evidence.`);
     }
 
-    // A historical receipt can be rejected before the lock or any recovery;
-    // it is checked again after the lock is held.
+    // Check receipts before locking and again after recovery.
     if (!PLAN && !UNINSTALL) {
       let earlyProfileBlock;
       try {
@@ -3259,23 +3205,26 @@ function createInstaller(env, io = {}) {
       } catch (error) {
         if (!isOSOrValueError(error)) throw error;
         printErr(`[install-codex-skills] ERROR: ${errorText(error)}`);
-        exit(2, error.reasonCode);
+        exit(2, error.reasonCode || error.code);
       }
       if (earlyProfileBlock) {
         printReceiptProfileUpdateBlock(earlyProfileBlock);
         exit(2);
       }
     } else if (UNINSTALL) {
-      // A receipt naming an unknown fingerprint algorithm blocks before the
-      // lock file is created or any recovery runs.
       try {
-        ensureCodexRootSafe();
+        const root = fs.lstatSync(PROJECT_ROOT);
+        if (!root.isDirectory()) {
+          printErr('[install-codex-skills] ERROR: uninstall requires a physical project directory');
+          exit(2, root.isSymbolicLink() ? 'UNSAFE_PATH' : 'ENOTDIR');
+        }
         readReceipt(true);
         checkTransactionJournalMarkers();
+        exitIfAbsent();
       } catch (error) {
         if (!isOSOrValueError(error)) throw error;
         printErr(`[install-codex-skills] ERROR: ${errorText(error)}`);
-        exit(2);
+        exit(2, error.code);
       }
     }
 
@@ -3296,6 +3245,7 @@ function createInstaller(env, io = {}) {
       } else {
         acquireInstallLock();
         recoverStaleTransactions();
+        if (UNINSTALL) exitIfAbsent();
       }
     } catch (error) {
       if (!isOSOrValueError(error)) throw error;
@@ -3318,6 +3268,8 @@ function createInstaller(env, io = {}) {
     if (UNINSTALL && !receiptHasTreeMarker(originalReceipt)) releaseUnmarkedReceiptForUninstall(originalReceipt, pluginVersion);
     const [receipt, releasedEntries] = releaseUnprovableEntries(originalReceipt);
     RUN_RECEIPT = receipt;
+    const recordedMode = isDict(receipt) ? receipt.mode : null;
+    if (!MODE_EXPLICIT && (recordedMode === 'copy' || recordedMode === 'symlink')) MODE = recordedMode;
     let blockedProfileUpdate;
     try {
       blockedProfileUpdate = receiptProfileUpdateBlock(receipt);
@@ -3360,7 +3312,6 @@ function createInstaller(env, io = {}) {
     const fingerprint = sourceFingerprint(inventory);
 
     if (ADOPT_PATHS.length) {
-      const recordedMode = isDict(receipt) ? receipt.mode : null;
       if (!['symlink', 'copy'].includes(recordedMode)) {
         printErr('[install-codex-skills] ERROR: --adopt requires a schema-v3 receipt with a recorded projection mode');
         exit(2);
@@ -3369,9 +3320,6 @@ function createInstaller(env, io = {}) {
         printErr(`[install-codex-skills] ERROR: --adopt mode mismatch: receipt uses ${recordedMode}, requested ${MODE}; omit --copy or use the recorded mode`);
         exit(2);
       }
-      // A path-scoped adoption must not switch the projection mode of
-      // unrelated managed entries.
-      if (!MODE_EXPLICIT) MODE = recordedMode;
     }
 
     const classification = classifyReceipt(receipt, legacy, sources, skillMetadata, pluginVersion, fingerprint);
@@ -3475,7 +3423,10 @@ function createInstaller(env, io = {}) {
       : exitCode === 0 ? 'INSTALL_PASS' : exitCode === 1 ? 'PARTIAL' : 'BLOCKED';
     return {
       ok: exitCode === 0, exitCode, verdict, reasonCodes: [...reasonCodes],
-      blockers, remediation: boundary.remediation || [], plan: resultPlan, counts,
+      blockers, remediation: exitCode === 2 && !boundary.remediation?.length
+        ? planBoundary.manualRemediation('Review the installer error above, correct the reported problem and retry.')
+        : boundary.remediation || [],
+      plan: resultPlan, counts,
       ...(runConsumerGitignoreLines ? { consumerGitignoreLines: runConsumerGitignoreLines } : {}),
       stdout: stdout.join(''), stderr: errors.join(''),
     };
@@ -3493,7 +3444,7 @@ function createInstaller(env, io = {}) {
       get TX() { return TX; },
       set TX(value) { TX = value; },
     },
-    ADOPT_PATHS, CODEX_ROOT, DEST_REL, INSTALLER_ROOT, INSTALLER_SCRIPT, MANAGED_KINDS, MANIFEST, MIGRATE,
+    ADOPT_PATHS, CODEX_ROOT, DEST_REL, INSTALLER_ROOT, MANAGED_KINDS, MANIFEST, MIGRATE,
     NATIVE_STAGE, NATIVE_TOMBSTONES, PLUGIN_ROOT, PROJECT_ROOT, SOURCE_KINDS, SRC_REL, SURFACE_LABEL,
     UNINSTALL, UPDATE, backupRecords, beginTransaction, classifyLegacyNativeDeclaredSkills,
     compatibilityProvesSkill, consumerEvidenceEnvKey, copyFdEntry, copySourceIntoStage,

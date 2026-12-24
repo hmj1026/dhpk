@@ -79,10 +79,10 @@ Every consumer-reachable skill and module carries exactly one lifecycle in
 | `deprecated` | Removed from promoted publication; canonical source and migration guidance remain during a compatibility window (see [Two-stage deprecation](#two-stage-deprecation)). |
 
 Each entry also declares its publication `surfaces`: `claude-core`,
-`claude-module`, `codex-sync` (the supported `install-codex-skills.sh` path),
+`claude-module`, `codex-sync` (the retired Codex project sync, ADR-0045),
 `codex-native` (the Codex marketplace installation from Portable Core),
 `agent-plugin`, `cursor-plugin`, `agy-plugin`, and `cursor-sync` (the
-supported `install-cursor-harness.sh` project-local path). `agent-plugin`,
+retired Cursor project sync, ADR-0045). `agent-plugin`,
 `cursor-plugin`, and `agy-plugin` identify the generated Agent Plugin, Cursor,
 and AGY publication packages; their shared portable skill ownership and Cursor-native overlay
 rules are defined below. `cursor-sync` is the Codex analog for consumer
@@ -165,9 +165,13 @@ and subagents overlap.
 | `dhpk-stacks` | `dist/stacks` (`dist/claude-marketplace/stacks-package` until retirement) | Claude Code; requires the Full Plugin | `/plugin install dhpk-stacks@dhpk` |
 | Directory Plugin (`dhpk-lite`) | `dist/claude-directory/package` | Claude Code (Official Plugin Directory, instruction-only) | `NOT_PUBLISHED` in the official Claude Plugin Directory (`dhpk-lite`); install the Full Plugin with `/plugin marketplace add hmj1026/dhpk` then `/plugin install dhpk@dhpk` |
 | Public Plugin (`dhpk`) | `dist/plugin` for `codex plugin add`; the directory submission is built outside the checkout | Codex and ChatGPT Work | Public Plugins Directory, or `codex plugin add dhpk@dhpk` |
-| `dhpk-agent` | `dist/on-demand/dhpk-agent` | Agent Plugins 1.0.0 clients | Release archive, or `bin/dhpk distribution build agent-plugin` |
-| `dhpk-cursor` | `dist/on-demand/dhpk-cursor` | Cursor | Release archive, or `bin/dhpk distribution build cursor-plugin` |
-| `dhpk-agy` | `dist/on-demand/dhpk-agy` | AGY | Release archive, or `bin/dhpk distribution build agy-plugin` |
+| `dhpk-agent` | `dist/on-demand/dhpk-agent` | Agent Plugins 1.0.0 clients | Retired for local install: use the [Cursor](platform-installation.md#native-cursor) or [AGY](platform-installation.md#native-agy) native route |
+| `dhpk-cursor` | `dist/on-demand/dhpk-cursor` | Cursor | Retired for local install: use the [native route](platform-installation.md#native-cursor) |
+| `dhpk-agy` | `dist/on-demand/dhpk-agy` | AGY | Retired for local install: use the [native route](platform-installation.md#native-agy) |
+
+The local installs of `dhpk-agent`, `dhpk-cursor` and `dhpk-agy` are retired
+(ADR-0045): only status and removal remain. The packages are still built and
+attached for the length of the retirement window.
 
 `dist/on-demand/` is ignored by Git. The release workflow builds the three
 on-demand packages and attaches `dhpk-agent`, `dhpk-cursor`, and `dhpk-agy`

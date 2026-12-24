@@ -1,12 +1,14 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 // Behavioral tests for `dhpk-install <surface> status` and `dhpk-install status --all` (#1586).
 
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const { inspectStatus } = require('../scripts/lib/dhpk-install-status');
@@ -468,23 +470,18 @@ test('status reports unchanged target-parent assets and edited receipt-owned ass
 });
 
 test('strict exits 2 on blocked receipts (boundary blockers, invalid asset receipt, AGY blocked) and probe failures', () => {
-  // Case A: codex-sync boundary blocker (0.66.6 receipt missing fingerprint_algorithm)
+  // Case A: codex-sync uninstall blocker (unreadable shared receipt)
   {
     const { project, home, codexHome } = setupCleanEnv('blocked-codex');
-    writeJson(path.join(project, '.codex', '.dhpk-installed.json'), {
-      schema_version: 3,
-      plugin_version: '0.66.6', // dhpk:historical-version-fixture
-      mode: 'copy',
-      state: 'partial',
-      entries: {},
-    });
+    writeJson(path.join(project, '.codex', '.dhpk-installed.json'), { schema_version: 3, entries: {} });
+    writeFile(path.join(project, '.agents', '.dhpk-installed.json'), '{not-json');
     const before = snapshotTree(project);
 
     const defRes = runInstallCli(['codex-sync', 'status', '--project-root', project, '--offline', '--json'], { home, codexHome });
     assert.strictEqual(defRes.status, 0, defRes.stderr);
     const defReport = parseJson(defRes, 'codex blocked default');
     assert.strictEqual(defReport.surfaces['codex-sync'].state, 'BLOCKED');
-    assert.ok(defReport.surfaces['codex-sync'].boundaryBlockers.some((b) => b.reasonCode === 'MISSING_FINGERPRINT_ALGORITHM'));
+    assert.ok(defReport.surfaces['codex-sync'].boundaryBlockers.some((b) => b.reasonCode === 'INVALID_RECEIPT'));
 
     const strictRes = runInstallCli(['codex-sync', 'status', '--project-root', project, '--offline', '--strict', '--json'], { home, codexHome });
     assert.strictEqual(strictRes.status, 2, strictRes.stderr);
@@ -666,38 +663,6 @@ test('cursor status treats an untrusted cache version as drift and shell-quotes 
   assert.deepStrictEqual(fs.readFileSync(manifest), before);
 });
 
-for (const [surface, hostDir, extension] of [
-  ['codex-sync', '.codex', '.toml'],
-  ['cursor', '.cursor', '.md'],
-]) {
-  test(`${surface} status reports each unowned collision as blocked without writes`, () => {
-    const { root, project, home, codexHome } = setupCleanEnv(`${surface}-collisions`);
-    const cliOptions = { home, codexHome, env: { XDG_STATE_HOME: path.join(root, 'xdg-state') } };
-    const install = runInstallCli([surface, 'install', '--project-root', project, '--mode', 'copy', '--json'], cliOptions);
-    assert.strictEqual(install.status, 0, install.stderr);
-
-    const agents = path.join(project, hostDir, 'agents');
-    const changed = fs.readdirSync(agents).filter((name) => name.endsWith(extension)).sort().slice(0, 2);
-    assert.strictEqual(changed.length, 2, 'fixture needs two receipt-owned agents');
-    for (const name of changed) fs.appendFileSync(path.join(agents, name), '\n# local edit\n');
-    const before = snapshotTree(root);
-
-    const args = [surface, 'status', '--project-root', project, '--offline', '--json'];
-    for (const [flags, exitCode] of [[[], 0], [['--strict'], 2]]) {
-      const res = runInstallCli([...args, ...flags], cliOptions);
-      const report = parseJson(res, `${surface} collisions`).surfaces[surface];
-      assert.strictEqual(report.installed, true);
-      assert.strictEqual(report.state, 'BLOCKED');
-      assert.strictEqual(res.status, exitCode, `${res.stdout}\n${res.stderr}`);
-      const blockers = report.boundaryBlockers.filter((blocker) => blocker.reasonCode === 'UNOWNED_COLLISION');
-      assert.deepStrictEqual(blockers.flatMap((blocker) => blocker.affectedPaths).sort(),
-        changed.map((name) => `${hostDir}/agents/${name}`));
-      assert.ok(blockers.every((blocker) => blocker.remediation.some((item) => item.kind === 'adopt')));
-    }
-    assert.strictEqual(snapshotTree(root), before, 'status must leave project, home and Install History untouched');
-  });
-}
-
 test('agent-plugin status records the selected version manifest in JSON and text', () => {
   const { home, codexHome, projectRoot, binDir } = setupCleanEnv('agent-version-source');
   const preferred = path.join(home, '.cursor', 'plugins', 'local', 'dhpk-agent', 'plugin.json');
@@ -707,7 +672,7 @@ test('agent-plugin status records the selected version manifest in JSON and text
   const single = ['agent-plugin', 'status', ...flags];
   writeJson(fallback, { version: '0.82.0' });
   for (const scenario of [
-    { local: JSON.stringify({ version: SOURCE_VERSION }), version: SOURCE_VERSION, path: preferred, fallback: false, state: 'CURRENT', exit: 0 },
+    { local: JSON.stringify({ version: SOURCE_VERSION }), version: SOURCE_VERSION, path: preferred, fallback: false, state: 'DRIFT', exit: 1 },
     { local: '{}', version: '0.82.0', path: fallback, fallback: true, state: 'DRIFT', exit: 1 },
     { local: '{', version: '0.82.0', path: fallback, fallback: true, state: 'DRIFT', exit: 1 },
   ]) {
@@ -730,7 +695,7 @@ test('agent-plugin status records the selected version manifest in JSON and text
   writeJson(fallback, {});
   const result = runInstallCli([...single, '--json'], options);
   const { user } = parseJson(result, 'no version source').surfaces['agent-plugin'].scopes;
-  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.status, 1, result.stderr);
   assert.equal(user.installedVersion, null);
   assert.equal(user.versionSource, null);
 });
@@ -762,30 +727,6 @@ test('status performs zero filesystem writes (including install-history) on inst
   assert.strictEqual(snapshotTree(root), beforeRoot, 'status must perform zero filesystem writes across project, home, and XDG_STATE_HOME');
 });
 
-test('status reuses receipt-recorded additive skill selections for Cursor and Codex Sync', () => {
-  const { root, project, home, codexHome } = setupCleanEnv('receipt-selection');
-  const cliOptions = { home, codexHome, env: { XDG_STATE_HOME: path.join(root, 'xdg-state') } };
-  const selections = [
-    ['codex-sync', 'merge-prep'],
-    ['cursor', 'harness-setup'],
-  ];
-  for (const [surface, skill] of selections) {
-    const install = runInstallCli([
-      surface, 'install', '--project-root', project, '--mode', 'copy', '--offline', '--yes', '--json', '--skill', skill,
-    ], cliOptions);
-    assert.strictEqual(install.status, 0, `${surface} install: ${install.stderr}`);
-
-    const status = runInstallCli([
-      surface, 'status', '--project-root', project, '--mode', 'copy', '--offline', '--strict', '--json',
-    ], cliOptions);
-    assert.strictEqual(status.status, 0, `${surface} status: ${status.stderr}\n${status.stdout}`);
-    const report = parseJson(status, `${surface} receipt selection`).surfaces[surface];
-    assert.strictEqual(report.state, 'CURRENT');
-    assert.ok(!report.diagnostics.some((diagnostic) => diagnostic.code === 'SURFACE_STALE'));
-    if (surface === 'cursor') assert.ok(!report.diagnostics.some((diagnostic) => diagnostic.code === 'UNMET_SKILL_DEPENDENCY'));
-  }
-});
-
 test('status reads historical shared bindings when hostBindings is absent', () => {
   const { root, project, home, codexHome } = setupCleanEnv('historical-bindings');
   const cliOptions = { home, codexHome, env: { XDG_STATE_HOME: path.join(root, 'xdg-state') } };
@@ -801,57 +742,12 @@ test('status reads historical shared bindings when hostBindings is absent', () =
   const status = runInstallCli([
     'codex-sync', 'status', '--project-root', project, '--mode', 'copy', '--offline', '--strict', '--json',
   ], cliOptions);
-  assert.strictEqual(status.status, 0, `${status.stderr}\n${status.stdout}`);
-  assert.strictEqual(parseJson(status, 'historical bindings').surfaces['codex-sync'].state, 'CURRENT');
-});
-
-test('Cursor status explains expected dependency exclusions and the supported opt-in', () => {
-  const { root, project, home, codexHome } = setupCleanEnv('cursor-exclusion-notice');
-  const cliOptions = { home, codexHome, env: { XDG_STATE_HOME: path.join(root, 'xdg-state') } };
-  const install = runInstallCli([
-    'cursor', 'install', '--project-root', project, '--mode', 'copy', '--offline', '--yes', '--json',
-  ], cliOptions);
-  assert.strictEqual(install.status, 0, `${install.stderr}\n${install.stdout}`);
-  const status = runInstallCli([
-    'cursor', 'status', '--project-root', project, '--mode', 'copy', '--offline', '--strict', '--json',
-  ], cliOptions);
-  assert.strictEqual(status.status, 0, `${status.stderr}\n${status.stdout}`);
-  const report = parseJson(status, 'cursor exclusion notice').surfaces.cursor;
-  assert.strictEqual(report.state, 'CURRENT');
-  const notice = report.diagnostics.find((diagnostic) => diagnostic.code === 'UNMET_SKILL_DEPENDENCY');
-  assert.ok(notice, JSON.stringify(report.diagnostics));
-  assert.deepStrictEqual(notice.missingSkills, ['harness-setup']);
-  assert.match(notice.message, /harness-reviser/);
-  assert.match(notice.message, /--skill harness-setup/);
-});
-
-test('status and plan agree on receipt-only selection drift for an installed overlay', () => {
-  const { root, project, home, codexHome } = setupCleanEnv('receipt-only-drift');
-  const cliOptions = { home, codexHome, env: { XDG_STATE_HOME: path.join(root, 'xdg-state') } };
-  const install = runInstallCli([
-    'cursor', 'install', '--project-root', project, '--mode', 'copy', '--offline', '--yes', '--json', '--skill', 'harness-setup',
-  ], cliOptions);
-  assert.strictEqual(install.status, 0, `${install.stderr}\n${install.stdout}`);
-  const planArgs = ['cursor', 'plan', '--project-root', project, '--mode', 'copy', '--offline', '--json', '--skill', 'harness-setup'];
-  const initialPlan = parseJson(runInstallCli(planArgs, cliOptions), 'unchanged plan');
-  assert.strictEqual(initialPlan.plan.state, 'current');
-  const receiptPath = path.join(project, '.cursor', '.dhpk-installed.json');
-  const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-  receipt.selectionFingerprint = 'receipt-only-drift';
-  writeJson(receiptPath, receipt);
-  const projectFingerprint = () => createHash('sha256').update(snapshotTree(project)).digest('hex');
-  const before = projectFingerprint();
-  const plan = parseJson(runInstallCli(planArgs, cliOptions), 'drifted plan');
-  assert.strictEqual(plan.plan.state, 'stale');
-  assert.ok(plan.plan.reasons.includes('receipt capability selection fingerprint differs from the current selection'));
-  const status = runInstallCli([
-    'cursor', 'status', '--project-root', project, '--mode', 'copy', '--offline', '--strict', '--json',
-  ], cliOptions);
-  assert.strictEqual(status.status, 1, `${status.stderr}\n${status.stdout}`);
-  const report = parseJson(status, 'receipt-only drift').surfaces.cursor;
-  assert.ok(report.diagnostics.some((diagnostic) => diagnostic.code === 'SURFACE_STALE'));
-  assert.strictEqual(report.scopes.project.receipt.state, plan.plan.state);
-  assert.strictEqual(projectFingerprint(), before);
+  // The update refuses this ledger, so status reports that refusal.
+  assert.strictEqual(status.status, 2, `${status.stderr}\n${status.stdout}`);
+  const surface = parseJson(status, 'historical bindings').surfaces['codex-sync'];
+  assert.strictEqual(surface.state, 'BLOCKED');
+  const refusal = surface.diagnostics.find((diagnostic) => diagnostic.code === 'INVALID_RECEIPT');
+  assert.ok(refusal?.remediation.length > 0, JSON.stringify(surface.diagnostics));
 });
 
 function createMinimalSourceFixture(rootDir, skillName = 'flow-drive') {

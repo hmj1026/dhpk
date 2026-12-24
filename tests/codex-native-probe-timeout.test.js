@@ -1,13 +1,15 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 // Status codex-native probe budget and timeout classification (#1613).
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
-const { setup, runLifecycle } = require('./_lib/dhpk-install-update-fixtures');
+const { setup, runLifecycle, installCodexSync } = require('./_lib/dhpk-install-update-fixtures');
 const { stubCodex } = require('./_lib/dhpk-install-probe-stub');
 const { inspectStatus, formatStatusReport } = require('../scripts/lib/dhpk-install-status');
 const { resolveCodexProbeTimeoutMs, classifyProbeOutcome } = require('../scripts/lib/host-observation');
@@ -221,10 +223,35 @@ const missingCli = () => ({
 const listsNothing = () => okResult('{"installed":[],"available":[]}');
 
 const ABSENT_CASES = [
-  { name: 'CLI lists no dhpk@dhpk', opts: { onPluginList: listsNothing }, status: 'AVAILABLE', code: 'CODEX_CLI_LISTED_NO_DHPK', message: /no dhpk@dhpk/ },
+  { name: 'CLI lists no dhpk@dhpk', opts: { onPluginList: listsNothing }, status: 'AVAILABLE', code: 'CODEX_CLI_LISTED_NO_DHPK', message: /no dhpk@dhpk.*codex plugin add dhpk@dhpk/ },
   { name: 'CLI not found', opts: { onPluginList: missingCli }, status: 'CLI_NOT_INSTALLED', code: 'CODEX_CLI_NOT_FOUND', message: /not found/ },
   { name: 'probe not run (offline)', opts: { offline: true, onPluginList: listsNothing }, cwd: false, status: 'NOT_RUN', code: 'CODEX_PROBE_NOT_RUN', message: /offline/ },
 ];
+
+for (const receipt of ['missing', 'installed', 'invalid']) {
+  test(`ABSENT native plugin is expected with project codex-sync receipt ${receipt}`, () => {
+    const env = setup('native-notice');
+    stubCodex(env);
+    if (receipt !== 'missing') installCodexSync(env);
+    if (receipt === 'invalid') fs.writeFileSync(path.join(env.project, '.codex', '.dhpk-installed.json'), 'invalid-receipt');
+    for (const all of [false, true]) {
+      const args = all ? ['status', '--all'] : ['codex-native', 'status'];
+      const report = runLifecycle(env, [...args, '--strict']);
+      // The retired project sync is drift, which --strict counts.
+        assert.strictEqual(report.exitCode, all && receipt !== 'missing' ? 1 : 0);
+      const surface = report.surfaces['codex-native'];
+      assert.strictEqual(surface.state, 'ABSENT');
+      const notice = surface.diagnostics.find((d) => d.code === 'CODEX_CLI_LISTED_NO_DHPK');
+      assert.strictEqual(notice?.severity, 'notice');
+      if (receipt === 'missing') {
+        assert.match(notice.message, /codex plugin add dhpk@dhpk/);
+        continue;
+      }
+      assert.match(notice.message, /codex-sync is installed for this project.*expected.*nothing is needed/i);
+      assert.doesNotMatch(notice.message, /codex plugin add|invalid-receipt/);
+    }
+  });
+}
 
 for (const item of ABSENT_CASES) {
   test(`ABSENT codex-native carries a non-blocking diagnostic when ${item.name}`, () => {

@@ -1096,7 +1096,10 @@ function throwIfUninstallFailed(result) {
     const detail = result.error && result.error.message
       ? result.error.message
       : 'shared projection uninstall failed';
-    throw new Error(detail);
+    throw Object.assign(new Error(detail), {
+      projectionCode: result.error?.code,
+      projectionDetails: { paths: result.preservedPaths || [] },
+    });
   }
   return result;
 }
@@ -1328,13 +1331,18 @@ function inspectLegacyHostJournals(projectRoot, installerHosts = INSTALLER_HOSTS
   return found;
 }
 
-function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', recoverCommand = 'dhpk-install --recover', copy = false } = {}) {
+/**
+ * @param {string} projectRoot
+ * @param {{ surface?: string, recoverCommand?: string, mode?: string, skillIds?: string[] }} [options]
+ */
+function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', recoverCommand = 'dhpk-install --recover', mode, skillIds } = {}) {
   const { inspectProjectProjectionBoundaries } = require('./project-agent-projection-publisher');
   const projectArg = `--project-root ${planBoundary.shellWord(projectRoot)}`;
   const versionBoundary = () => planBoundary.versionBoundaryRemediation({
     surface,
     projectRoot,
-    copy: copy === true,
+    mode,
+    skillIds,
     uninstallCommand: `dhpk-install ${surface} uninstall ${projectArg}`,
   });
   return inspectProjectProjectionBoundaries({ projectRoot }).map((finding) => {
@@ -1368,28 +1376,6 @@ function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', 
           remediation: planBoundary.manualRemediation(`Inspect ${finding.path}; this release cannot read it.`) });
     }
   });
-}
-
-function inspectProjectionBlockers({ projectRoot, installerHosts = INSTALLER_HOSTS, surface, copy = false } = {}) {
-  const legacyHostJournals = inspectLegacyHostJournals(projectRoot, installerHosts);
-  const legacyBlockers = legacyHostJournals.map((journal) => {
-    const relative = path.relative(projectRoot, journal.journalPath).split(path.sep).join('/');
-    return planBoundary.blocker({
-      reasonCode: 'LEGACY_HOST_JOURNAL',
-      journalVersion: journal.journalVersion,
-      message: `${relative}: ${surface || journal.host} transaction ${journal.run} is ${journal.phase}`,
-      affectedPaths: [relative],
-      remediation: journal.phase === 'unreadable'
-        ? planBoundary.manualRemediation(journal.action)
-        : planBoundary.transitionRecoverRemediation({
-          transitionVersion: LEGACY_JOURNAL_RECOVERY_RELEASE,
-          recoverCommand: 'dhpk-install --recover',
-        }),
-    });
-  });
-  const sharedOptions = { copy: copy === true };
-  if (typeof surface === 'string' && surface.length > 0) sharedOptions.surface = surface;
-  return { blockers: [...legacyBlockers, ...inspectSharedProjectionBlockers(projectRoot, sharedOptions)], legacyHostJournals };
 }
 
 function ownedNativeBindingLinks({ projectRoot, host, destinationRoot }) {
@@ -1472,7 +1458,6 @@ module.exports = {
   NATIVE_SHARED_SKILL_HOSTS,
   syncHostSkillBindings,
   unbindHostSkills,
-  inspectProjectionBlockers,
   inspectSharedProjectionBlockers,
   ownedNativeBindingLinks,
 };

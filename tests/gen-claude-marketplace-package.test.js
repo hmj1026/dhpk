@@ -231,7 +231,7 @@ test('Claude packaging supplies a physical Codex installer that survives standal
       timeout: 10000,
     });
     assert.strictEqual(help.status, 0, `${help.stdout}\n${help.stderr}`);
-    assert.match(help.stdout, /--migrate/);
+    assert.match(help.stdout, /--recover/);
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
@@ -471,10 +471,11 @@ test('artifact-only Claude package requires a checkout for Codex and Cursor sync
       const output = `${result.stdout}\n${result.stderr}`;
       assert.notEqual(result.status, 0, `${name} must fail without a checkout:\n${output}`);
       assert.notEqual(result.status, null, `${name} timed out:\n${output}`);
-      assert.match(output, /require a repository checkout/i,
+      assert.match(output, /requires a repository checkout/i,
         `${name} must print a checkout-required diagnostic:\n${output}`);
-      assert.match(output, new RegExp(`bash /path/to/dhpk/scripts/hooks/${name.replace('.', '\\.')}`),
-        `${name} must give the existing checkout command:\n${output}`);
+      assert.match(output, new RegExp(`bash /path/to/dhpk/scripts/hooks/${name.replace('.', '\\.')} --uninstall \\(or --recover\\)`),
+        `${name} must give the kept checkout command:\n${output}`);
+      assert.deepStrictEqual(fs.readdirSync(project, { recursive: true }), ['.git'], `${name} must write nothing`);
     }
   } finally {
     fs.rmSync(generatedParent, { recursive: true, force: true });

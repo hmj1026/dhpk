@@ -34,9 +34,9 @@ The behavior owners are [`rules/execution-policy.md`](../rules/execution-policy.
 [`docs/skill-platform-migration.md`](./skill-platform-migration.md),
 [`docs/distribution-surfaces.md`](./distribution-surfaces.md), the
 [`distribution-inventory.json`](../manifests/distribution-inventory.json)
-manifest, [`scripts/install.sh`](../scripts/install.sh), the supported
-[`install-codex-skills.sh`](../scripts/hooks/install-codex-skills.sh), and the
-supported [`install-cursor-harness.sh`](../scripts/hooks/install-cursor-harness.sh). OpenSpec
+manifest, [`scripts/install.sh`](../scripts/install.sh), the retired
+[`install-codex-skills.sh`](../scripts/hooks/install-codex-skills.sh) and
+[`install-cursor-harness.sh`](../scripts/hooks/install-cursor-harness.sh) (uninstall and recovery only). OpenSpec
 change proposals, specifications, and task evidence live under
 `openspec/changes/`; a passing validator is not version-control delivery.
 
@@ -56,9 +56,11 @@ dhpk deliberately exposes several surfaces with different support tiers:
 | Claude marketplace | Supported | Primary consumer install and update path. |
 | `claude --plugin-dir` | Development-only | Working-tree iteration; not a release channel. |
 | `scripts/install.sh` | Convenience wrapper | Runs the Claude install contract; it is not a separate distribution. |
-| `install-codex-skills.sh` | Supported | Stable, canonical Codex project sync path; runtime activation is mutually exclusive with the native `dhpk@dhpk` plugin. |
-| `install-cursor-harness.sh` | Supported | Stable Cursor project-local sync path (`.cursor/`). |
-| Codex plugin marketplace | Experimental | Physical publication package for isolated disposable `CODEX_HOME` experiments; runtime activation is mutually exclusive with project-local sync and the tier stays Experimental until a separate graduation decision. |
+| Codex native plugin | Supported native route | First choice for Codex, with `$dhpk-setup` for the subagents ([commands](#native-routes)). |
+| Cursor native plugin | Supported native route | First choice for Cursor: a copy of `dist/plugin/` ([commands](#native-routes)). |
+| AGY `agy plugin install` | Supported native route | First choice for AGY ([commands](#native-routes)). |
+| `install-codex-skills.sh` | Retired | Uninstall and recovery of an old Codex project sync (ADR-0045). |
+| `install-cursor-harness.sh` | Retired | Uninstall and recovery of an old Cursor project sync (ADR-0045). |
 | OpenAI Public Plugin Directory | Submission candidate (`NOT_PUBLISHED`) | Intended daily-use route for Codex and ChatGPT Work after platform approval and publication; local/repository marketplaces are development/testing sources. |
 | Antigravity / AGY sync | Adapter/package | Antigravity project skills use `.agents/skills` mapping while rules/workflows remain under `.agent`; AGY uses its native plugin package and validator. |
 
@@ -66,20 +68,57 @@ The OpenAI Public Plugin is not yet available in the public directory. Until it
 is published, use the existing supported and compatibility procedures below
 only where they currently apply. The public directory becomes the target
 daily-use route after publication; no one-time legacy-installation cutover
-executor has shipped. The current native Codex marketplace route is a separate
-experimental package, and a local repository marketplace does not publish the
+executor has shipped. The native Codex marketplace route is a separate
+package, and a local repository marketplace does not publish the
 OpenAI listing. See the [submission preparation SSOT](./openai-submission.md).
 
 Plugin management commands (`claude plugin …`, `codex plugin …`) are separate
-from skill invocation. Choose one Codex runtime route per host: use the
-supported project-local `codex-sync` path for daily work, or use the
-experimental native package only in a disposable isolated `CODEX_HOME`.
+from skill invocation. Choose one Codex runtime route per host: the native
+plugin, or the older project-local `codex-sync` path, never both.
 Claude workflows enter through `/dhpk:flow-guide`,
 `/dhpk:flow-drive`, or an explicit family skill; Cursor uses the synced
 skill after `install-cursor-harness.sh`; Codex enters through `$flow-guide` /
 `$flow-drive` after project-local `.codex/` sync (Codex has no `/dhpk:*` command).
 
 ## Install
+
+<a id="native-routes"></a>
+
+### Codex, Cursor and AGY: native routes first
+
+Run these from the root of a checkout or release source archive. Details and
+evidence: [platform installation](./platform-installation.md#native-codex).
+
+Codex, the **Supported native route** (then run `$dhpk-setup` in a session):
+
+```bash
+codex plugin marketplace add <checkout>          # install
+codex plugin add dhpk@dhpk
+codex plugin remove dhpk@dhpk && codex plugin add dhpk@dhpk   # update
+codex plugin remove dhpk@dhpk && codex plugin marketplace remove dhpk   # remove
+```
+
+Run `$dhpk-setup` again after an update, and `$dhpk-setup uninstall` before a
+removal.
+
+Cursor, the **Supported native route** (the target must not exist at install):
+
+```bash
+mkdir -p ~/.cursor/plugins/local
+cp -R dist/plugin ~/.cursor/plugins/local/dhpk   # install
+rm -rf ~/.cursor/plugins/local/dhpk && cp -R dist/plugin ~/.cursor/plugins/local/dhpk   # update
+rm -rf ~/.cursor/plugins/local/dhpk              # remove
+```
+
+AGY, the **Supported native route**:
+
+```bash
+agy plugin install dist/plugin                                  # install
+agy plugin uninstall dhpk && agy plugin install dist/plugin     # update
+agy plugin uninstall dhpk                                       # remove
+```
+
+### Claude Code
 
 dhpk follows the standard [Claude Code plugin distribution model](https://docs.claude.com/en/docs/claude-code/plugins): the same marketplace + manifest is reachable from **two surfaces**, pick whichever fits your workflow:
 
@@ -188,39 +227,13 @@ environments.
 
 The same actions are available as `/plugin update dhpk@dhpk`, `/plugin uninstall dhpk@dhpk`, `/plugin marketplace remove dhpk` inside Claude Code.
 
-For a project that uses the supported Codex projection, update Claude first and
-then refresh the project-local files from a persistent checkout. An installed
-Claude plugin cannot supply `codex/`. Set `DHPK_ROOT=/absolute/path/to/dhpk` and
-run `bash "$DHPK_ROOT/scripts/hooks/install-codex-skills.sh" ...`. Do not
-hard-code an ephemeral marketplace cache path.
+The Codex project sync is retired (ADR-0045) and is not refreshed after a plugin
+update. Update the native Codex plugin instead, and remove an old sync with
+`dhpk-install codex-sync uninstall --project-root <dir>`. The rename and merge
+history is in [`skill-platform-migration.md`](./skill-platform-migration.md).
 
-```bash
-claude plugin update -y dhpk@dhpk
-DHPK_ROOT=/absolute/path/to/dhpk
-bash "$DHPK_ROOT/scripts/hooks/install-codex-skills.sh" --update
-```
-
-If the project has a pre-consolidation Codex receipt or unprefixed dhpk skill
-directories, migrate ownership explicitly before the normal update:
-
-```bash
-DHPK_ROOT=/absolute/path/to/dhpk
-bash "$DHPK_ROOT/scripts/hooks/install-codex-skills.sh" --migrate --update
-```
-
-`--migrate` adopts only unchanged destinations whose legacy source matches
-exactly. User-owned, edited, retargeted, malformed, and ambiguous entries are
-preserved and reported. `--force` only bypasses the project-root heuristic; it
-never overrides ownership, collision, symlink, containment, or modified-file
-safety. Use `--uninstall` to remove only unchanged receipt-owned entries. See
-the complete rename/merge and rollback guide in
-[`skill-platform-migration.md`](./skill-platform-migration.md).
-
-To remove both surfaces, reverse the installation order: first run the Codex
-projection script with `--uninstall` in every project while the plugin root is
-still available, then run `claude plugin uninstall dhpk@dhpk`, and finally
-remove the marketplace entry if desired. This avoids broken project symlinks
-and is also the safe order for copy mode.
+To remove an old sync together with the Claude plugin, uninstall the Codex
+projection in every project first, then run `claude plugin uninstall dhpk@dhpk`.
 
 ### Install troubleshooting
 
@@ -827,66 +840,24 @@ legacy dispositions and the pinned release that retains those interfaces.
 
 ## Sync Codex CLI content
 
-Projects using both Claude Code and Codex CLI:
-
-An installed Claude plugin cannot supply `codex/`; run the installer from a
-repository checkout. Use the persistent-checkout form documented in
-[Update / Uninstall](#update--uninstall).
+The Codex project sync is retired (ADR-0045). Use the
+[native route](#native-routes). An install, update or plan ends with
+`RETIRED_ROUTE`; an existing sync keeps only these commands:
 
 ```bash
-# From any project root and a persistent local dhpk checkout:
-DHPK_ROOT=/absolute/path/to/dhpk
-bash "$DHPK_ROOT/scripts/hooks/install-codex-skills.sh"
+dhpk-install codex-sync status --project-root <dir>
+dhpk-install codex-sync uninstall --project-root <dir>
+dhpk-install --recover --project-root <dir>
+bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --uninstall
+bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --recover
 ```
-
-Set `DHPK_ROOT` explicitly; never copy an ephemeral marketplace-cache path into
-a project command.
-
-The script is the supported Codex distribution path, with a hybrid default
-and a fully physical fallback:
-
-- **`--copy` (portable supported fallback).** Materializes every managed entry
-  under `.codex/`. Recommended whenever the project may move, be archived, or be
-  checked out somewhere the plugin source tree isn't guaranteed to sit
-  alongside it — copied content has no dependency on the plugin checkout
-  surviving.
-- **Hybrid (default, source-checkout dependent).** Links skills and supporting
-  assets back to the plugin source, but always writes agent TOMLs as physical
-  files. Linked entries are faster to re-sync and stay current with the source
-  checkout, but those links break if that plugin
-  root/cache is moved, pruned, or deleted. A marketplace cache is a
-  valid source while it remains present; `--update` can adopt a new owned
-  plugin root. Broken source lifetime was the failure mode behind
-  [issue #88](https://github.com/hmj1026/dhpk/issues/88). Use `--copy`
-  instead whenever the plugin source's continued presence isn't guaranteed.
-
-Both modes record version, source-fingerprint, and per-entry mode in schema-v3
-managed provenance at `.codex/.dhpk-installed.json`; skill entries include
-their stable inventory id and current public `dhpk-*` name. Re-run with
-`--update` after a
-plugin update. Unowned collisions are preserved, and `--migrate` renames only
-receipt-owned unchanged legacy destinations; edited, third-party, retargeted,
-malformed, or ambiguous legacy paths remain reported conflicts. Use
-`--uninstall` to remove unchanged receipt-owned entries without deleting
-unrelated project assets.
-The Codex tree is an explicitly curated subset of the canonical Claude
-packages, not a second complete inventory. `codex/agents/` ships 20 direct
-roles: four hand-maintained generic roles and 16 generated from canonical
-Claude agents via `scripts/gen-codex-agents.js`. See `codex/guidance.md` and
-`codex/README.md` for the dual-harness model.
-
-Generated roles may depend on shared prompt-defense, trap-sheet,
-artifact-contract, or execution-policy content. Those support files are mapped in
-the `supporting_assets` section of `manifests/distribution-inventory.json`, copied
-under `.codex/dhpk/`, and tracked in the same schema-v3 receipt. The runtime
-projection validator rejects unreachable references or Claude plugin-root paths.
 
 ### Codex Plugin Marketplace
 
 Codex installs the Portable Core Public Plugin from `dist/plugin/`. The
 directory submission is built outside this checkout, and no tracked native
-package is maintained here. Use this route with a fresh disposable isolated
-`CODEX_HOME`, with no project-local `.codex/` projection.
+package is maintained here. Use this route with no project-local `.codex/`
+projection. The [native routes](#native-routes) list the short form.
 
 ```bash
 codex plugin marketplace add hmj1026/dhpk   # or a local path during development
@@ -898,7 +869,7 @@ The commands above are conditional repository instructions for a CLI that
 supports the route; official Codex documentation is not dhpk-specific install
 proof.
 
-Experimental lifecycle commands (the marketplace upgrade form applies to a
+Lifecycle commands (the marketplace upgrade form applies to a
 configured Git marketplace; for a local-path development marketplace, refresh
 or re-add that local source before reinstalling the plugin):
 
@@ -912,9 +883,9 @@ codex plugin remove dhpk@dhpk
 codex plugin marketplace remove dhpk
 ```
 
-`codex plugin list` is management evidence only. For production work, use
-`install-codex-skills.sh` as the canonical project-local sync route; do not
-activate the marketplace plugin on the same host.
+`codex plugin list` is management evidence only. Do not activate the
+marketplace plugin beside the `install-codex-skills.sh` project sync on the
+same host.
 
 If the native plugin is enabled and you choose project-local sync, remove it
 manually with `codex plugin remove dhpk@dhpk`, then start a new Codex session.
@@ -961,7 +932,9 @@ The root `package.json` is private and has zero dependencies. It offers two kind
 
 | Command | Purpose |
 |---------|---------|
-| `dhpk-install <claude\|cursor\|codex-sync\|agy-plugin> <plan\|status\|verify>` | Plan, check, or verify an install surface |
+| `dhpk-install claude <plan\|status\|verify>` | Plan, check, or verify the Claude install |
+| `dhpk-install <cursor\|codex-sync> <status\|uninstall>` | Check or remove a retired project sync |
+| `dhpk-install <agent-plugin\|agy-plugin> status` | Check a retired install route (ADR-0045) |
 | `dhpk harness ...` | Harness facade |
 | `dhpk distribution <surface> <generate\|preview\|validate\|verify>` | Distribution package operations |
 

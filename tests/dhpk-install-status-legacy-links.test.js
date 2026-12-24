@@ -1,12 +1,14 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 // Legacy-link classification by path shape (#1606) and per-host project-scope
 // evidence for the shared `.agents/` projection (#1609) in `dhpk-install status`.
 
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 
@@ -121,7 +123,7 @@ for (const [label, segments, legacy] of [
   });
 }
 
-test('agent-plugin status is CURRENT for the documented ~/.cursor/plugins/local link into a marketplace checkout', () => {
+test('agent-plugin status reads the documented ~/.cursor/plugins/local link into a marketplace checkout as retired', () => {
   const env = setup('agent-plugin-link');
   const onDemand = path.join(env.home, '.claude', 'plugins', 'marketplaces', 'dhpk', 'dist', 'on-demand', 'dhpk-agent');
   fs.mkdirSync(onDemand, { recursive: true });
@@ -131,8 +133,8 @@ test('agent-plugin status is CURRENT for the documented ~/.cursor/plugins/local 
   fs.symlinkSync(onDemand, path.join(localDir, 'dhpk-agent'));
 
   const { report } = statusReport('agent-plugin', env);
-  assert.deepStrictEqual(report.diagnostics, []);
-  assert.strictEqual(report.state, 'CURRENT');
+  assert.deepStrictEqual(report.diagnostics.map((d) => d.code), ['RETIRED_ROUTE']);
+  assert.strictEqual(report.state, 'DRIFT');
 });
 
 test('cursor status agrees with the installer plan for a source checkout under a plugins/ directory', () => {
@@ -148,19 +150,9 @@ test('cursor status agrees with the installer plan for a source checkout under a
 
   const { exit, report } = statusReport('cursor', env, { cli, extra: ['--strict'] });
   assert.deepStrictEqual(legacyDiagnostics(report), []);
-  assert.strictEqual(report.state, 'CURRENT', JSON.stringify(report.diagnostics));
-  assert.strictEqual(exit, 0);
-
-  const hook = path.join(checkout, 'scripts', 'hooks', 'install-cursor-harness.sh');
-  const plan = spawnSync('bash', [hook, '--plan', '--json'], {
-    cwd: env.project,
-    encoding: 'utf8',
-    env: { ...process.env, HOME: env.home, CODEX_HOME: env.codexHome, PATH: NODE_BASH_ONLY_PATH },
-  });
-  assert.strictEqual(plan.status, 0, plan.stderr);
-  const planReport = JSON.parse(plan.stdout);
-  assert.strictEqual(planReport.state, 'current');
-  assert.deepStrictEqual(planReport.updates, []);
+  assert.deepStrictEqual(report.diagnostics.filter((d) => d.severity === 'drift').map((d) => d.code), ['RETIRED_ROUTE'],
+    JSON.stringify(report.diagnostics));
+  assert.strictEqual(exit, 1);
 });
 
 for (const [installed, inspected] of [['codex-sync', 'cursor'], ['cursor', 'codex-sync']]) {
@@ -178,20 +170,22 @@ for (const [installed, inspected] of [['codex-sync', 'cursor'], ['cursor', 'code
   });
 }
 
-test('both hosts installed report CURRENT, and a half-removed host dir with its shared binding stays visible', () => {
+test('both hosts installed report their retirement, and a half-removed host dir with its shared binding stays visible', () => {
   const env = setup('both-hosts');
   install('codex-sync', env);
   install('cursor', env);
   for (const surface of ['cursor', 'codex-sync']) {
     const { report } = statusReport(surface, env);
-    assert.strictEqual(report.state, 'CURRENT', `${surface}: ${JSON.stringify(report.diagnostics)}`);
+    assert.strictEqual(report.state, 'STALE', `${surface}: ${JSON.stringify(report.diagnostics)}`);
     assert.strictEqual(report.scopes.project.installed, true);
   }
 
   fs.rmSync(path.join(env.project, '.cursor'), { recursive: true, force: true });
   const { report } = statusReport('cursor', env);
   assert.strictEqual(report.scopes.project.installed, true, 'shared binding keeps the half-removed install visible');
-  assert.strictEqual(report.state, 'STALE');
+  assert.strictEqual(report.state, 'STALE', JSON.stringify(report.diagnostics));
+  assert.deepStrictEqual(report.diagnostics.filter((d) => d.severity === 'drift').map((d) => d.code), ['RETIRED_ROUTE']);
+  assert.ok(report.remediation[0].command.startsWith('dhpk-install cursor uninstall'), JSON.stringify(report.remediation));
 });
 
 for (const [label, corrupt] of [
@@ -208,17 +202,8 @@ for (const [label, corrupt] of [
     const { report } = statusReport('cursor', env);
     assert.strictEqual(report.scopes.project.installed, true);
     assert.strictEqual(report.state, 'BLOCKED');
-    assert.ok(report.diagnostics.some((d) => d.code === 'INVALID_SHARED_PROJECTION_RECEIPT'), JSON.stringify(report.diagnostics));
+    assert.ok(report.diagnostics.some((d) => d.code === 'INVALID_RECEIPT'), JSON.stringify(report.diagnostics));
   });
 }
-
-test('a really stale cursor install still reports STALE', () => {
-  const env = setup('stale-cursor');
-  install('cursor', env);
-  fs.rmSync(path.join(env.project, '.cursor', 'agents', 'architect.md'), { force: true });
-  const { report } = statusReport('cursor', env);
-  assert.strictEqual(report.state, 'STALE');
-  assert.ok(report.diagnostics.some((d) => d.code === 'SURFACE_STALE'), JSON.stringify(report.diagnostics));
-});
 
 run('dhpk-install-status-legacy-links');

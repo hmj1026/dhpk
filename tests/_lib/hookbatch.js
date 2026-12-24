@@ -24,6 +24,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { ROOT, hookPath } = require('./hookharness');
+const { timeBatch } = require('./tinytest');
 
 const BATCH_TIMEOUT_MS = 20 * 60 * 1000;
 
@@ -107,7 +108,7 @@ function createHookBatch({ jobs = defaultJobs() } = {}) {
       return calls.length;
     },
     async result(handle) {
-      if (!results) results = executeBatch(calls, jobs);
+      if (!results) results = timeBatch(() => executeBatch(calls, jobs));
       return results[handle];
     },
   };

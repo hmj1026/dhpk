@@ -41,8 +41,8 @@
       "--uninstall"
     ],
     "setup": "project",
-    "status": 2,
-    "firstStderr": "[install-codex-skills] ERROR: uninstall receipt quarantine failed: [Errno 2] No such file or directory: '<PROJECT>/.codex'",
+    "status": 0,
+    "firstStderr": "",
     "stdoutJson": false
   },
   "codex:recover-clean": {
@@ -253,8 +253,8 @@
       "--uninstall"
     ],
     "setup": "bare",
-    "status": 2,
-    "firstStderr": "[install-codex-skills] ERROR: uninstall receipt quarantine failed: [Errno 2] No such file or directory: '<PROJECT>/.codex'",
+    "status": 0,
+    "firstStderr": "",
     "stdoutJson": false
   },
   "codex:source-tree-missing": {
@@ -373,8 +373,8 @@
       "--uninstall"
     ],
     "setup": "project",
-    "status": 2,
-    "firstStderr": "[install-cursor-harness] ERROR: uninstall receipt quarantine failed: [Errno 2] No such file or directory: '<PROJECT>/.cursor'",
+    "status": 0,
+    "firstStderr": "",
     "stdoutJson": false
   },
   "cursor:recover-clean": {
@@ -585,8 +585,8 @@
       "--uninstall"
     ],
     "setup": "bare",
-    "status": 2,
-    "firstStderr": "[install-cursor-harness] ERROR: uninstall receipt quarantine failed: [Errno 2] No such file or directory: '<PROJECT>/.cursor'",
+    "status": 0,
+    "firstStderr": "",
     "stdoutJson": false
   },
   "cursor:source-tree-missing": {

@@ -1,5 +1,8 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 // Operability smoke for packaged Skill scripts (REQ-1). Discovers
 // skills/*/scripts entries and classifies each as a CLI smoke target or a
 // library module. Help/start smoke asserts exit code and output shape only —
@@ -11,7 +14,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const { EXECUTABLE_EXTENSIONS } = require('../scripts/lib/skill-directory-coverage');
 const { withIsolatedSkill } = require('./_lib/skill-directory-isolation');
 const {
@@ -26,6 +28,7 @@ const FIXTURES = registerRemainingFixtures();
 const MARKETPLACE_GENERATOR = require('../scripts/ci/gen-claude-marketplace-package');
 
 const EXPECTED_REMAINING_ENTRIES = Object.freeze({
+  'remaining-dhpk-setup-plan': ['dhpk-setup', 'scripts/codex-agents.js'],
   'remaining-ios-iconify-generate': ['swift', 'scripts/iconify_gen.sh'],
   'remaining-ios-swift-list': ['swift', 'scripts/generate_icons.swift'],
   'remaining-code-trace-analyze-function-calls': ['code-trace', 'scripts/explore/analyze-function-calls.sh'],
@@ -155,6 +158,9 @@ const CLASSIFICATION = Object.freeze({
   'deploy-list/scripts/check-golden.sh': { kind: 'cli', remainingEntry: true },
   'deploy-list/scripts/deploy-list.sh': { kind: 'cli', remainingEntry: true },
   'failure-diagnose/scripts/find-polluter.sh': { kind: 'cli', remainingEntry: true },
+  'dhpk-setup/scripts/codex-agents.js': { kind: 'cli', remainingEntry: true },
+  'dhpk-setup/scripts/lib/plan.js': { kind: 'module', reason: 'library under scripts/lib/' },
+  'dhpk-setup/scripts/lib/store.js': { kind: 'module', reason: 'library under scripts/lib/' },
   'feature-verify/scripts/api-exec.sh': { kind: 'cli', remainingEntry: true },
   'feature-verify/scripts/health-probe.sh': { kind: 'cli', remainingEntry: true },
   // audit.js has no --help; empty isolated project is not a git repo (exit 2).
@@ -344,7 +350,8 @@ test('packaged harness-setup installs a Codex project with only bash, dirname, s
       assert.ok(found, `${tool} must exist on the test host`);
       fs.symlinkSync(found, path.join(bin, tool));
     }
-    const env = { PATH: bin, HOME: sandbox };
+    // The packaged copy runs the unchanged installer (ADR-0045).
+    const env = { PATH: bin, HOME: sandbox, NODE_OPTIONS: require('./_lib/ungated-preload').ungatedEnv({}).NODE_OPTIONS };
     const options = { cwd: projectRoot, env, encoding: 'utf8', timeout: 60000 };
 
     // A live lock held by another installer is refused by the project lock of the JS installer.

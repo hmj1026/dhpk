@@ -1953,6 +1953,67 @@
       }
     },
     {
+      "id": "dhpk-setup",
+      "name": "dhpk-setup",
+      "name_style": "portable-skill",
+      "path": "skills/dhpk-setup",
+      "capability_id": "dhpk.skill.dhpk-setup",
+      "lifecycle": "promoted",
+      "tier": "core",
+      "profiles": [
+        "core"
+      ],
+      "invocation_class": "explicit-only",
+      "surfaces": [
+        "claude-core",
+        "codex-native"
+      ],
+      "usage": {
+        "display_name": "dhpk Setup",
+        "summary": "Install the dhpk Codex subagents",
+        "syntax": "$dhpk-setup [plan|install|status|uninstall] [--scope user|project] [--project-root <dir>]",
+        "input_kind": "none",
+        "invocation_class": "explicit-only",
+        "effect_authority": "workspace-write",
+        "inputs": [],
+        "actions": [
+          {
+            "id": "setup",
+            "summary": "Install, report or remove the dhpk Codex subagents",
+            "syntax": "$dhpk-setup",
+            "input_kind": "none",
+            "effect_authority": "workspace-write"
+          }
+        ],
+        "options": [
+          {
+            "id": "scope",
+            "syntax": "--scope=<scope>",
+            "value_kind": "enum",
+            "required": false,
+            "summary": "Choose the user or the project Codex directory",
+            "enum_values": [
+              "user",
+              "project"
+            ]
+          },
+          {
+            "id": "project-root",
+            "syntax": "--project-root=<dir>",
+            "value_kind": "string",
+            "required": false,
+            "summary": "Name the project for the project scope"
+          }
+        ],
+        "examples": [
+          {
+            "prompt": "$dhpk-setup plan",
+            "summary": "Show the files before anything is written"
+          }
+        ]
+      }
+    },
+    {
       "id": "harness-setup",
       "name": "harness-setup",
       "name_style": "portable-skill",
@@ -3545,7 +3606,6 @@
       "verify",
       "update",
       "uninstall",
-      "rollback",
       "status"
     ],
     "surfaces": {
@@ -3564,7 +3624,6 @@
           "verify": "READ_ONLY",
           "update": "ADAPTER",
           "uninstall": "ADAPTER",
-          "rollback": "BLOCKED",
           "status": "READ_ONLY"
         }
       },
@@ -3583,7 +3642,6 @@
           "verify": "READ_ONLY",
           "update": "ADAPTER",
           "uninstall": "ADAPTER",
-          "rollback": "ADAPTER",
           "status": "READ_ONLY"
         }
       },
@@ -3602,12 +3660,11 @@
           "verify": "READ_ONLY",
           "update": "BLOCKED",
           "uninstall": "BLOCKED",
-          "rollback": "BLOCKED",
           "status": "READ_ONLY"
         }
       },
       "agent-plugin": {
-        "adapter": "scripts/lib/project-agent-publisher.js",
+        "adapter": "scripts/lib/project-agent-projection-publisher.js",
         "support_tier": "projection",
         "owner": "plugins/dhpk-agent",
         "owned_roots": [
@@ -3621,7 +3678,6 @@
           "verify": "READ_ONLY",
           "update": "ADAPTER",
           "uninstall": "ADAPTER",
-          "rollback": "ADAPTER",
           "status": "READ_ONLY"
         }
       },
@@ -3640,12 +3696,11 @@
           "verify": "READ_ONLY",
           "update": "ADAPTER",
           "uninstall": "ADAPTER",
-          "rollback": "ADAPTER",
           "status": "READ_ONLY"
         }
       },
       "agy-plugin": {
-        "adapter": "scripts/install-agy-plugin.js",
+        "adapter": "scripts/ci/install-agy-plugin.js",
         "support_tier": "supported",
         "owner": "plugins/dhpk-agy",
         "owned_roots": [
@@ -3659,7 +3714,6 @@
           "verify": "READ_ONLY",
           "update": "ADAPTER",
           "uninstall": "ADAPTER",
-          "rollback": "ADAPTER",
           "status": "READ_ONLY"
         }
       }

@@ -1,5 +1,8 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 // Remediation contract for `dhpk-install status` (#1620): every drift or
 // blocked diagnostic leaves its surface with at least one entry that names a
 // next step, and a status diagnostic code cannot ship without a mapping.
@@ -7,13 +10,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const {
   AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, DOC_SECTIONS, REMEDIATION_BY_CODE, WARNING_ONLY_CODES, completeSurfaceRemediation,
 } = require('../scripts/lib/dhpk-install-status-remediation');
 const { pluginFixture, generate, writeSkill } = require('./_lib/claude-plugin-fixture');
 const { ALL_SURFACES } = require('../scripts/lib/dhpk-install-status');
+const { nativeRemediation, nativeUpdateRemediation } = require('../scripts/lib/retired-install-routes');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
@@ -34,7 +37,10 @@ function diag(code, surface, extra = {}) {
 }
 
 function completed(surface, diagnostics, remediation = []) {
-  return completeSurfaceRemediation({ surface, state: 'DRIFT', diagnostics, remediation }, { projectRoot: PROJECT, root: ROOT });
+  const options = ['codex-sync', 'cursor'].includes(surface)
+    ? { projectRoot: PROJECT, root: ROOT, skillIds: [] }
+    : { projectRoot: PROJECT, root: ROOT };
+  return completeSurfaceRemediation({ surface, state: 'DRIFT', diagnostics, remediation }, options);
 }
 
 function githubSlug(heading) {
@@ -48,16 +54,14 @@ function docAnchors(file) {
   return new Set([...ids, ...headings]);
 }
 
+// The native steps of the retired surfaces, as status prints them.
+const NATIVE_COMMANDS = ['agy-plugin', 'cursor'].flatMap((surface) => [
+  ...nativeRemediation(surface), nativeUpdateRemediation(surface),
+].map((entry) => entry.command));
+
 function assertSupportedCommand(command) {
   const tokens = command.split(' ');
-  if (tokens[0] === 'bin/dhpk' || tokens[0] === path.join(ROOT, 'bin/dhpk')) {
-    assert.strictEqual(tokens[1], 'distribution', command);
-    assert.strictEqual(tokens[2], 'build', command);
-    assert.strictEqual(tokens[3], tokens[0] === 'bin/dhpk' ? 'agent-plugin' : 'agy-plugin', command);
-    assert.strictEqual(tokens[4], '--json', command);
-    assert.ok(fs.existsSync(path.join(ROOT, 'bin', 'dhpk')), command);
-    return;
-  }
+  if (NATIVE_COMMANDS.includes(command)) return;
   if (tokens[0] === 'dhpk-install') {
     const [, surface, action] = tokens;
     assert.ok(ALL_SURFACES.includes(surface), command);
@@ -209,7 +213,8 @@ test('claude probe failure and invalid Asset Receipt carry remediation', () => {
   assertContract(report);
 });
 
-test('an AGY target that dhpk does not own carries remediation with a read-only plan command', () => {
+// The installer cannot remove a target without its receipt, so no command is named.
+test('an AGY target that dhpk does not own carries a manual inspection and no command', () => {
   const env = setup('agy');
   const target = path.join(env.home, '.gemini', 'antigravity-cli', 'plugins', 'dhpk', 'agents');
   fs.mkdirSync(target, { recursive: true });
@@ -217,7 +222,8 @@ test('an AGY target that dhpk does not own carries remediation with a read-only 
   const report = status(env, ['status', '--all', '--offline']);
   const agy = report.surfaces['agy-plugin'];
   assert.strictEqual(agy.state, 'BLOCKED');
-  assert.ok(agy.remediation.some((e) => / plan /.test(e.command || '')), JSON.stringify(agy.remediation));
+  assert.deepStrictEqual(agy.remediation.map((e) => [e.kind, e.command]), [['manual-inspection', null]]);
+  assert.ok(agy.remediation[0].summary.includes(path.dirname(target)), agy.remediation[0].summary);
   assertContract(report);
 });
 
@@ -236,10 +242,8 @@ test('a stale Claude plugin version gets the host update entry and the surface s
 
 test('surfaces that are CURRENT or ABSENT keep an empty remediation', () => {
   const env = setup('current');
-  fs.mkdirSync(path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk-agent'), { recursive: true });
-  fs.writeFileSync(path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk-agent', 'plugin.json'), JSON.stringify({ name: 'dhpk-agent', version: SOURCE_VERSION }));
   const report = status(env, ['status', '--all', '--offline']);
-  assert.strictEqual(report.surfaces['agent-plugin'].state, 'CURRENT');
+  assert.strictEqual(report.surfaces['agent-plugin'].state, 'ABSENT');
   assert.deepStrictEqual(report.surfaces['agent-plugin'].remediation, []);
   assert.strictEqual(report.surfaces['codex-sync'].state, 'ABSENT');
   assert.deepStrictEqual(report.surfaces['codex-sync'].remediation, []);
@@ -248,8 +252,8 @@ test('surfaces that are CURRENT or ABSENT keep an empty remediation', () => {
 
 // #2395: each user-level Cursor package is compared with the source version.
 const CURSOR_PACKAGES = {
+  dhpk: ['.cursor-plugin', 'plugin.json'],
   'dhpk-cursor': ['.cursor-plugin', 'plugin.json'],
-  'dhpk-agent': ['plugin.json'],
 };
 
 function cursorPackageDir(env, name) {
@@ -270,22 +274,17 @@ function packageDrift(cursor) {
   return cursor.diagnostics.filter((d) => d.code === 'VERSION_DRIFT');
 }
 
-test('a stale dhpk-cursor package is VERSION_DRIFT with remediation and fails --strict', () => {
+test('a retired dhpk-cursor package is RETIRED_ROUTE with removal by hand and fails --strict', () => {
   const env = setup('cursor-package-stale');
   writeCursorPackage(env, 'dhpk-cursor', { version: '0.0.1' });
   const report = status(env, ['status', '--all', '--offline']);
   const cursor = report.surfaces.cursor;
   assert.strictEqual(cursor.state, 'DRIFT', JSON.stringify(cursor.diagnostics));
-  const [drift] = packageDrift(cursor);
-  assert.strictEqual(drift.scope, 'user');
-  assert.deepStrictEqual(drift.affectedPaths, [cursorPackageDir(env, 'dhpk-cursor')]);
-  for (const text of ['dhpk-cursor', '0.0.1', SOURCE_VERSION, cursorPackageDir(env, 'dhpk-cursor')]) {
-    assert.ok(drift.message.includes(text), drift.message);
-  }
+  assert.deepStrictEqual(cursor.diagnostics.map((d) => [d.code, d.scope]), [['RETIRED_ROUTE', 'user']]);
+  assert.deepStrictEqual(cursor.diagnostics[0].affectedPaths, [cursorPackageDir(env, 'dhpk-cursor')]);
   const summary = cursor.remediation.map((entry) => entry.summary).join('\n');
-  assert.match(summary, /dhpk does not replace the user-level package `dhpk-cursor`/);
-  assert.match(summary, /bin\/dhpk distribution build cursor-plugin/);
-  assert.doesNotMatch(summary, /\brm\b|delete|0\.0\.1/i);
+  assert.match(summary, /Remove these retired Cursor packages by hand/);
+  assert.doesNotMatch(summary, /\brm\b|delete|distribution build|0\.0\.1/i);
   assertContract(report);
   const strict = spawnSync(process.execPath, [CLI, 'status', '--all', '--offline', '--strict', '--project-root', env.project], {
     cwd: ROOT, encoding: 'utf8', timeout: 60000,
@@ -294,20 +293,10 @@ test('a stale dhpk-cursor package is VERSION_DRIFT with remediation and fails --
   assert.notStrictEqual(strict.status, 0, strict.stdout);
 });
 
-test('one current and one stale Cursor package give one diagnostic naming the stale one', () => {
-  for (const [stale, current] of [['dhpk-cursor', 'dhpk-agent'], ['dhpk-agent', 'dhpk-cursor']]) {
-    const env = setup(`cursor-package-${stale}`);
-    writeCursorPackage(env, stale, { version: '0.0.1' });
-    writeCursorPackage(env, current, { version: SOURCE_VERSION });
-    const drift = packageDrift(cursorStatus(env));
-    assert.deepStrictEqual(drift.map((d) => d.packageName), [stale]);
-  }
-});
-
-test('a Cursor package manifest without a version string is drift with an unknown version', () => {
+test('a native Cursor package manifest without a version string is drift with an unknown version', () => {
   for (const manifest of [{}, { version: '' }, { version: 7 }, { version: { text: 'x' } }]) {
     const env = setup('cursor-package-no-version');
-    writeCursorPackage(env, 'dhpk-agent', manifest);
+    writeCursorPackage(env, 'dhpk', manifest);
     const cursor = cursorStatus(env);
     const drift = packageDrift(cursor);
     assert.strictEqual(drift.length, 1, JSON.stringify(manifest));
@@ -385,13 +374,8 @@ test('cursor CACHE_DRIFT shell-quotes an untrusted project root and never execut
     verify.command,
     `dhpk-install cursor status --project-root '/tmp/dhpk-remediation/proj'\\''ect' --json`,
   );
-  const purge = result.remediation.find((entry) => entry.summary.includes('To remove stale dhpk copies'));
-  assert.ok(purge, JSON.stringify(result.remediation));
-  const quotedRoot = verify.command.split(' --project-root ')[1].replace(/ --json$/, '');
-  assert.ok(
-    purge.summary.includes('dhpk-install cursor update --reset --purge --yes --project-root ' + quotedRoot),
-    purge.summary,
-  );
+  // The purge is a reset of the retired `cursor` route, so none is named.
+  assert.doesNotMatch(JSON.stringify(result.remediation), /--reset|--purge/);
   assert.ok(result.remediation.every((entry) => !(entry.command || '').includes('bad;name')));
   const parsed = spawnSync('sh', ['-c', `set -- ${verify.command}\nprintf '%s' "$5"`], { encoding: 'utf8' });
   assert.strictEqual(parsed.status, 0, parsed.stderr);
@@ -406,9 +390,10 @@ test('the status remediation map documents the Cursor CACHE_DRIFT host action', 
   assert.match(section, /`CACHE_DRIFT` \(`cursor`\)/);
   assert.match(section, CURSOR_CACHE_SUMMARY);
   assert.match(section, CURSOR_CACHE_ACTION);
-  assert.match(section, /dhpk-install cursor update --reset --purge --yes --project-root <dir>/);
-  const resetSection = doc.slice(doc.indexOf('`--purge` is the opt-in for the Cursor marketplace cache'));
-  assert.match(resetSection, /dhpk-install cursor update --reset --purge --yes --project-root <dir>/);
+  // The Plugins/Marketplace UI is the only step: the `cursor` reset is retired.
+  const row = section.split('\n').find((line) => line.startsWith('| `CACHE_DRIFT` (`cursor`)'));
+  assert.match(row, /Plugins\/Marketplace UI, then reload or restart Cursor/);
+  assert.doesNotMatch(row, /--reset|--purge|dhpk-install cursor (?!status\b)/);
   assert.match(section, /`VERSION_DRIFT`, `CACHE_DRIFT` \(`claude`\)/);
   assert.match(section, /\/plugin marketplace update dhpk/);
 });
@@ -488,14 +473,14 @@ const AGENT_PLUGIN_UPDATE_ENTRY = {
   kind: 'manual-inspection',
 };
 const CURSOR_CACHE_DRIFT_ENTRY = {
-  summary: 'dhpk cannot refresh or remove Cursor\'s marketplace cache (`~/.cursor/plugins/cache/dhpk/`). Update or uninstall the `dhpk` marketplace plugin in Cursor\'s Plugins/Marketplace UI, then reload or restart Cursor. To remove stale dhpk copies, run `dhpk-install cursor update --reset --purge --yes --project-root /tmp/dhpk-remediation-project`. See docs/platform-installation.md#cross-host-installation-matrix.',
+  summary: 'dhpk cannot refresh or remove Cursor\'s marketplace cache (`~/.cursor/plugins/cache/dhpk/`). Update or uninstall the `dhpk` marketplace plugin in Cursor\'s Plugins/Marketplace UI, then reload or restart Cursor. See docs/platform-installation.md#cross-host-installation-matrix.',
   command: null,
   kind: 'manual-inspection',
 };
-const AGY_UPDATE_ENTRY = {
-  summary: 'Preview the built AGY package, then run its direct installer update route. See docs/platform-installation.md#agy-install-path-contract.',
-  command: `node ${ROOT}/scripts/ci/install-agy-plugin.js plan --source ${ROOT}/dist/on-demand/dhpk-agy --json`,
-  kind: 'update',
+const AGY_NATIVE_UPDATE_ENTRY = {
+  summary: 'Replace the native package.',
+  command: `agy plugin uninstall dhpk && agy plugin install ${ROOT}/dist/plugin`,
+  kind: 'native-route',
 };
 
 // Captured from completeSurfaceRemediation before the cache-owner table (#2087).
@@ -521,8 +506,8 @@ const PRECHANGE_DRIFT_REMEDIATION = Object.freeze({
     VERSION_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('cursor')],
   },
   'agy-plugin': {
-    CACHE_DRIFT: [AGY_UPDATE_ENTRY, statusVerify('agy-plugin')],
-    VERSION_DRIFT: [AGY_UPDATE_ENTRY, statusVerify('agy-plugin')],
+    CACHE_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('agy-plugin')],
+    VERSION_DRIFT: [AGY_NATIVE_UPDATE_ENTRY, statusVerify('agy-plugin')],
   },
 });
 
@@ -580,6 +565,52 @@ test('an unknown surface or a surface that never emits CACHE_DRIFT takes the upd
     neverEmits.diagnostics[0].remediation,
     PRECHANGE_DRIFT_REMEDIATION['codex-sync'].CACHE_DRIFT,
   );
+});
+
+test('completeSurfaceRemediation uses projectSyncCommand for stale surface and codex-native duplicate discovery', () => {
+  const stale = completeSurfaceRemediation({
+    surface: 'cursor',
+    state: 'STALE',
+    scopes: { project: { mode: 'copy' } },
+    diagnostics: [diag('SURFACE_STALE', 'cursor')],
+    remediation: [],
+  }, { projectRoot: PROJECT, root: ROOT, plan: { requires_structural_migration: true }, skillIds: ['merge-prep'] });
+  const staleUpdate = stale.remediation.find((entry) => entry.kind === 'update');
+  assert.strictEqual(
+    staleUpdate.command,
+    `dhpk-install cursor update --migrate --mode copy --skill merge-prep --project-root ${PROJECT}`,
+  );
+
+  const env = setup('codex-native-dup-remediation');
+  fs.mkdirSync(path.join(env.project, '.codex'), { recursive: true });
+  fs.writeFileSync(path.join(env.project, '.codex', '.dhpk-installed.json'), JSON.stringify({
+    mode: 'copy',
+    selectedStableIds: ['merge-prep'],
+  }));
+  const dup = completeSurfaceRemediation({
+    surface: 'codex-native',
+    state: 'DRIFT',
+    diagnostics: [diag('DUPLICATE_DISCOVERY', 'codex-native')],
+    remediation: [],
+  }, { projectRoot: env.project, root: ROOT });
+  assert.deepStrictEqual(dup.remediation.filter((entry) => entry.command).map((entry) => entry.command),
+    [`dhpk-install codex-sync uninstall --project-root ${env.project}`]);
+});
+
+test('completeSurfaceRemediation throws TypeError when skillIds is missing on a project-sync stale surface', () => {
+  for (const surface of ['codex-sync', 'cursor']) {
+    assert.throws(
+      () => completeSurfaceRemediation({
+        surface,
+        state: 'STALE',
+        scopes: { project: { mode: 'copy' } },
+        diagnostics: [diag('SURFACE_STALE', surface)],
+        remediation: [],
+      }, { projectRoot: PROJECT, root: ROOT }),
+      (e) => e instanceof TypeError && /\bskillIds\b/.test(e.message),
+      surface,
+    );
+  }
 });
 
 run('dhpk-install-status-remediation');

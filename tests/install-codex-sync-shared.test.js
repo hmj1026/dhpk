@@ -1,11 +1,13 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const {
   runInstaller: runCodexInstaller,
   projectRoot,
@@ -1074,13 +1076,14 @@ test('status, plan, and verify report missing, changed, and symlinked receipt-ow
     const readOnly = (args) => runDhpkInstall(project, args, home);
 
     const healthyStatus = readOnly(['status', '--all', '--project-root', project, '--offline', '--strict', '--json']);
-    assert.strictEqual(healthyStatus.status, 0, outputOf(healthyStatus));
+    assert.strictEqual(healthyStatus.status, 1, outputOf(healthyStatus));
+    assert.deepStrictEqual(parseInstallJson(healthyStatus, 'healthy status').summary.driftReasons, ['RETIRED_ROUTE']);
     const healthyPlan = readOnly(['codex-sync', 'plan', '--project-root', project, '--json']);
     assert.strictEqual(healthyPlan.status, 0, outputOf(healthyPlan));
     assert.strictEqual(parseInstallJson(healthyPlan, 'healthy plan').verdict, 'READY');
     const healthyVerify = readOnly(['verify', '--project-root', project, '--offline', '--strict', '--json']);
-    assert.strictEqual(healthyVerify.status, 0, outputOf(healthyVerify));
-    assert.strictEqual(parseInstallJson(healthyVerify, 'healthy verify').structural.pass, true);
+    assert.strictEqual(healthyVerify.status, 1, outputOf(healthyVerify));
+    assert.deepStrictEqual(parseInstallJson(healthyVerify, 'healthy verify').structural.reasonCodes, ['RETIRED_ROUTE']);
     const healthyUpdate = readOnly(['codex-sync', 'update', '--project-root', project, '--yes', '--json']);
     assert.strictEqual(healthyUpdate.status, 0, outputOf(healthyUpdate));
     assert.strictEqual(parseInstallJson(healthyUpdate, 'healthy update').verdict, 'INSTALL_PASS');
@@ -1134,7 +1137,9 @@ test('status, plan, and verify report missing, changed, and symlinked receipt-ow
       const text = `${result.stdout}\n${result.stderr}`;
       assert.ok(!text.includes('SECRET_TARGET_CONTENT'), `${label} followed the symlink`);
       const report = parseInstallJson(result, label);
-      assert.ok(JSON.stringify(report).includes('MANAGED_CONTENT_MISSING'), `${label}\n${result.stdout}`);
+      // Status and verify report the uninstall run, which names the link itself.
+      const code = label === 'symlink plan' ? 'MANAGED_CONTENT_MISSING' : 'UNSAFE_PATH';
+      assert.ok(JSON.stringify(report).includes(code), `${label}\n${result.stdout}`);
       assertNamesPath(report, skill.relative, label);
     }
     assert.ok(fs.lstatSync(skill.file).isSymbolicLink());

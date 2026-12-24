@@ -1124,8 +1124,47 @@ test('verifies the Cursor project-local sync route in an isolated project', () =
   assert.strictEqual(cursorSync.status, 'NOT_RUN', JSON.stringify(cursorSync));
   assert.strictEqual(cursorSync.stage, 'CONSUMER');
   assert.strictEqual(cursorSync.adapter.id, 'cursor-sync-installer');
-  assert.ok(cursorSync.artifacts.some((artifact) => artifact.receipt === '<sandbox>/.cursor/.dhpk-installed.json'), JSON.stringify(cursorSync));
-  assert.ok(cursorSync.artifacts.some((artifact) => artifact.receipt === '<sandbox>/.agents/.dhpk-installed.json' && artifact.bindingShape === 'native-link'), JSON.stringify(cursorSync));
+  // The retired project sync passes by refusing and writing no receipt (ADR-0045).
+  assert.deepStrictEqual(cursorSync.checkedClaims, ['retired-route-refusal'], JSON.stringify(cursorSync));
+  assert.strictEqual(cursorSync.installationEvidence.status, 'PASS', JSON.stringify(cursorSync));
+});
+
+// A repository whose shell entries refuse; `cli` is the body of its dhpk-install.
+function retiredEntryRoot(cli) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-consumer-retired-'));
+  const write = (relative, content) => {
+    fs.mkdirSync(path.dirname(path.join(root, relative)), { recursive: true });
+    fs.writeFileSync(path.join(root, relative), content);
+  };
+  for (const hook of ['install-codex-skills.sh', 'install-cursor-harness.sh']) {
+    write(path.join('scripts', 'hooks', hook), 'echo RETIRED_ROUTE >&2\nexit 2\n');
+  }
+  write(path.join('scripts', 'ci', 'validate-cursor-sync.js'), '');
+  write(path.join('scripts', 'dhpk-install.js'), cli);
+  return root;
+}
+
+test('a retired surface fails the gate when dhpk-install does not refuse the install', () => {
+  const refuses = "console.log('RETIRED_ROUTE');\nprocess.exit(2);\n";
+  const cases = [
+    [refuses, 'PASS'],
+    ["console.log('installed');\n", 'FAIL'],
+    [`require('node:fs').writeFileSync('left-behind', '');\n${refuses}`, 'FAIL'],
+  ];
+  for (const surface of ['codex-sync', 'cursor-sync']) {
+    for (const [cli, expected] of cases) {
+      const root = retiredEntryRoot(cli);
+      try {
+        const res = runCliAtRoot(root, { PATH: NODE_BASH_ONLY_PATH }, ['--surface', surface]);
+        const row = JSON.parse(res.stdout).surfaceResults.find((item) => item.surface === surface);
+        const passed = row.installationEvidence?.status === 'PASS';
+        assert.strictEqual(passed ? 'PASS' : 'FAIL', expected, `${surface} ${cli}\n${res.stdout}`);
+        if (!passed) assert.match(JSON.stringify(row), /dhpk-install/, surface);
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    }
+  }
 });
 
 test('selected Cursor sync evidence keeps the gate pending without a Cursor client probe', () => {
@@ -1295,182 +1334,37 @@ test('unsupported native capabilities stay BLOCKED without invoking native adapt
   });
 });
 
-test('activation defects for a mapped Codex role pass only with receipt-bound role and resource evidence', () => {
-  const res = runRequirements({
-    schema: 'dhpk.consumer-requirements.v1',
-    selectedSurfaces: ['codex-sync'],
-    checks: [{
-      id: 'security-reviewer-materialization',
-      surface: 'codex-sync',
-      host: 'codex',
-      capability: 'named-role-security-reviewer',
-      trigger: 'activation-defect',
-      reason: 'Reproduce the affected role materialization path.',
-      question: 'Are the role and its prompt-defense resource installed from the current receipt?',
-      evidenceKind: 'contract',
-      authorization: { authorized: false },
-    }],
-  }, { PATH: NODE_BASH_ONLY_PATH });
-
-  assert.strictEqual(res.status, 0, res.stdout + res.stderr);
-  const stage = JSON.parse(res.stdout);
-  const codex = stage.surfaceResults.find((entry) => entry.surface === 'codex-sync');
-  const evidence = codex.requirementEvidence.check1;
-  assert.strictEqual(stage.acceptance.verdict, 'PASS', JSON.stringify(stage.acceptance));
-  assert.strictEqual(stage.acceptance.requiredChecks.find((check) => check.id === 'requirement.security-reviewer-materialization').status, 'PASS');
-  assert.strictEqual(evidence.id, 'security-reviewer-materialization');
-  assert.strictEqual(evidence.host, 'codex');
-  assert.strictEqual(evidence.capability, 'named-role-security-reviewer');
-  assert.strictEqual(evidence.trigger, 'activation-defect');
-  assert.strictEqual(evidence.reason, 'Reproduce the affected role materialization path.');
-  assert.strictEqual(evidence.question, 'Are the role and its prompt-defense resource installed from the current receipt?');
-  assert.strictEqual(evidence.requestedEvidenceKind, 'contract');
-  assert.strictEqual(evidence.evidenceKind, 'contract');
-  assert.strictEqual(evidence.authorized, false);
-  assert.strictEqual(evidence.checkKey, 'codex-sync:named-role-security-reviewer:contract');
-  assert.strictEqual(evidence.contractEvidence.status, 'PASS');
-  assert.strictEqual(evidence.contractEvidence.role.path, 'agents/security-reviewer.toml');
-  assert.match(evidence.contractEvidence.role.fingerprint, /^[a-f0-9]{64}$/);
-  assert.ok(evidence.contractEvidence.resources.some((resource) => (
-    resource.path === '.codex/dhpk/agent-traps/_common/prompt-defense.md'
-      && /^[a-f0-9]{64}$/.test(resource.fingerprint)
-  )), JSON.stringify(evidence.contractEvidence.resources));
-  assert.strictEqual(codex.runtimeEvidence.status, 'NOT_RUN');
-  assert.notStrictEqual(evidence.runtimeVerified, true);
-  assert.notStrictEqual(stage.runtimeVerified, true);
-});
-
-test('a tampered installed role remains a required capability failure after installer success', () => {
-  withConsumerGateBin((bin) => {
-    mkBinStub(bin, 'bash', `#!/bin/sh
-/bin/bash "$@"
-result=$?
-case "$1" in
-  */install-codex-skills.sh)
-    if [ "$result" -eq 0 ]; then
-      printf '\\n# changed after install\\n' >> "$PWD/.codex/agents/security-reviewer.toml"
-    fi
-    ;;
-esac
-exit "$result"
-`);
-    const res = runRequirements({
-      schema: 'dhpk.consumer-requirements.v1',
-      selectedSurfaces: ['codex-sync'],
-      checks: [{
-        id: 'security-reviewer-materialization',
-        surface: 'codex-sync',
-        host: 'codex',
-        capability: 'named-role-security-reviewer',
-        trigger: 'activation-defect',
-        reason: 'Reproduce the affected role materialization path.',
-        question: 'Does the exact role still match its receipt fingerprint?',
-        evidenceKind: 'contract',
-        authorization: { authorized: false },
-      }],
-    }, { PATH: `${bin}:${NODE_BASH_ONLY_PATH}` });
-
-    assert.strictEqual(res.status, 1, res.stdout + res.stderr);
-    const stage = JSON.parse(res.stdout);
-    const check = stage.acceptance.requiredChecks.find((entry) => entry.id === 'requirement.security-reviewer-materialization');
-    const evidence = stage.surfaceResults.find((entry) => entry.surface === 'codex-sync').requirementEvidence.check1;
-    assert.strictEqual(stage.acceptance.verdict, 'FAIL', JSON.stringify(stage.acceptance));
-    assert.strictEqual(check.status, 'FAIL', JSON.stringify(check));
-    assert.strictEqual(check.evidenceRef, 'surfaceResults.codex-sync.requirementEvidence.check1');
-    assert.strictEqual(evidence.contractEvidence.status, 'FAIL', JSON.stringify(evidence));
-    assert.strictEqual(evidence.contractEvidence.role.path, 'agents/security-reviewer.toml');
-    assert.ok(!stage.acceptance.excludedChecks.some((entry) => entry.id === check.id));
-  });
-});
-
-test('native Codex requirements execute authorized singleton roles once per capability', () => {
+test('a named-role check that needs the retired project sync is BLOCKED and runs no role', () => {
   withConsumerGateBin((bin) => {
     const log = path.join(bin, 'codex-argv.log');
-    const codexHome = path.join(bin, 'source-codex-home');
-    fs.mkdirSync(codexHome);
-    fs.writeFileSync(path.join(codexHome, 'auth.json'), '{"fixture":"local-only"}\\n', { mode: 0o600 });
     mkBinStub(bin, 'codex', successfulCodexRoleProbeStub(log));
-    const makeCheck = (id, capability, authorized) => ({
+    const makeCheck = (id, evidenceKind, authorized) => ({
       id,
       surface: 'codex-sync',
       host: 'codex',
-      capability,
-      trigger: 'explicit-native',
-      reason: 'Verify the selected role dispatch.',
-      question: 'Did the exact role start and complete?',
-      evidenceKind: 'native',
+      capability: 'named-role-security-reviewer',
+      trigger: evidenceKind === 'native' ? 'explicit-native' : 'activation-defect',
+      reason: 'Verify the selected role.',
+      question: 'Does the exact role work?',
+      evidenceKind,
       authorization: { authorized },
     });
     const res = runRequirements({
       schema: 'dhpk.consumer-requirements.v1',
       selectedSurfaces: ['codex-sync'],
-      checks: [
-        makeCheck('security-reviewer-authorized', 'named-role-security-reviewer', true),
-        makeCheck('security-reviewer-unauthorized', 'named-role-security-reviewer', false),
-        makeCheck('explorer-authorized', 'named-role-explorer', true),
-        makeCheck('scoped-worker-authorized', 'named-role-scoped-worker', true),
-      ],
-    }, {
-      PATH: `${bin}:${NODE_BASH_ONLY_PATH}`,
-      CODEX_HOME: codexHome,
-      CI: 'true',
-      DHPK_CONSUMER_PROBE_EXECUTE: '1',
-    });
+      checks: [makeCheck('role-contract', 'contract', false), makeCheck('role-native', 'native', true)],
+    }, { PATH: `${bin}:${NODE_BASH_ONLY_PATH}`, DHPK_CONSUMER_PROBE_EXECUTE: '1' });
 
     assert.strictEqual(res.status, 1, res.stdout + res.stderr);
     const stage = JSON.parse(res.stdout);
-    const codex = stage.surfaceResults.find((entry) => entry.surface === 'codex-sync');
-    const evidence = codex.requirementEvidence;
     assert.strictEqual(stage.acceptance.verdict, 'BLOCKED', JSON.stringify(stage.acceptance));
-    assert.strictEqual(evidence.check1.status, 'PASS', JSON.stringify(evidence.check1));
-    assert.strictEqual(evidence.check1.nativeProof.roles.length, 1);
-    assert.deepStrictEqual(evidence.check1.nativeProof.roles[0], {
-      id: 'security-reviewer',
-      agentTypeAccepted: true,
-      threadId: evidence.check1.nativeProof.roles[0].threadId,
-      childCompleted: true,
-    });
-    assert.ok(evidence.check1.nativeProof.roles[0].threadId);
-    assert.strictEqual(evidence.check1.nativeProof.cliVersion, 'codex-cli fixture');
-    assert.strictEqual(evidence.check1.runtimeVerified, true);
-    assert.strictEqual(evidence.check2.status, 'BLOCKED', JSON.stringify(evidence.check2));
-    assert.notStrictEqual(evidence.check2.runtimeVerified, true);
-    assert.strictEqual(evidence.check1.checkKey, evidence.check2.checkKey);
-    assert.notStrictEqual(evidence.check1.checkKey, evidence.check3.checkKey);
-    assert.strictEqual(evidence.check3.status, 'PASS', JSON.stringify(evidence.check3));
-    assert.strictEqual(evidence.check3.nativeProof.roles.length, 1);
-    assert.strictEqual(evidence.check3.nativeProof.roles[0].id, 'explorer');
-    assert.strictEqual(evidence.check3.nativeProof.roles[0].agentTypeAccepted, true);
-    assert.ok(evidence.check3.nativeProof.roles[0].threadId);
-    assert.strictEqual(evidence.check3.nativeProof.roles[0].childCompleted, true);
-    assert.strictEqual(evidence.check4.status, 'PASS', JSON.stringify(evidence.check4));
-    assert.strictEqual(evidence.check4.nativeProof.roles[0].id, 'scoped-worker');
-    assert.strictEqual(evidence.check4.nativeProof.roles[0].agentTypeAccepted, true);
-    assert.ok(evidence.check4.nativeProof.roles[0].threadId);
-    assert.strictEqual(evidence.check4.nativeProof.roles[0].childCompleted, true);
-    assert.match(evidence.check4.identity.sourceFingerprint, /^sha256:[a-f0-9]{64}$/);
-    assert.strictEqual(codex.runtimeEvidence.status, 'NOT_RUN');
-    assert.notStrictEqual(stage.runtimeVerified, true);
-    const roundTrip = normalizeConsumerEvidence(stage);
-    const roundTripCodex = roundTrip.surfaceResults.find((entry) => entry.surface === 'codex-sync');
-    assert.deepStrictEqual(roundTrip.acceptance, stage.acceptance);
-    assert.deepStrictEqual(
-      roundTripCodex.requirementEvidence.check1.nativeProof,
-      evidence.check1.nativeProof,
-    );
-    assert.strictEqual(roundTripCodex.requirementEvidence.check1.runtimeVerified, true);
-    assert.notStrictEqual(roundTripCodex.runtimeVerified, true);
-    assert.notStrictEqual(roundTrip.runtimeVerified, true);
-    assert.strictEqual(
-      roundTrip.acceptance.requiredChecks.find((check) => check.id === 'requirement.security-reviewer-authorized').evidenceRef,
-      'surfaceResults.codex-sync.requirementEvidence.check1',
-    );
-    const prompts = fs.readFileSync(log, 'utf8').split(/\r?\n/).filter((line) => /^exec /.test(line));
-    assert.strictEqual(prompts.length, 3, 'one authorized check per unique role should execute');
-    assert.ok(prompts.some((line) => /values: security-reviewer\./.test(line)), prompts.join('\n'));
-    assert.ok(prompts.some((line) => /values: explorer\./.test(line)), prompts.join('\n'));
-    assert.ok(prompts.some((line) => /values: scoped-worker\./.test(line)), prompts.join('\n'));
-    assert.ok(prompts.every((line) => !/values: explorer,|values: security-reviewer,/.test(line)), prompts.join('\n'));
+    const codex = stage.surfaceResults.find((entry) => entry.surface === 'codex-sync');
+    assert.strictEqual(codex.installationEvidence.status, 'PASS', JSON.stringify(codex));
+    for (const evidence of Object.values(codex.requirementEvidence)) {
+      assert.deepStrictEqual([evidence.status, evidence.outcomeReason], ['BLOCKED', 'RETIRED_ROUTE']);
+    }
+    assert.strictEqual(Object.keys(codex.requirementEvidence).length, 2);
+    assert.ok(!fs.existsSync(log) || !/^exec /m.test(fs.readFileSync(log, 'utf8')), 'no role runs');
   });
 });
 

@@ -3,11 +3,11 @@
 
 // Receipt-owned AGY installation lifecycle.
 //
-//   install|update --source <package> [--target <dir>]
-//   uninstall|rollback --target <dir>
+//   status|uninstall|rollback [--target <dir>]
 //
-// `plan` exits 0 when the target is ready or current, 1 when an update is
-// pending, 2 when blocked, and 64 for a command-line argument error (#1584).
+// ADR-0045 retired this installer: `plan`, `install`, `update` and `migrate`
+// exit 2 with RETIRED_ROUTE before the source is read. A command-line argument
+// error exits 64 (#1584).
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -20,8 +20,13 @@ const {
   migrateAgyPlugin,
   rollbackAgyPlugin,
   uninstallAgyPlugin,
+  readNativeAgyPackage,
+  installedAgyRoots,
+  agyRemovalRemediation,
+  agyNativeSteps,
 } = require('../lib/agy-plugin-install');
 const planBoundary = require('../lib/plan-boundary-envelope');
+const { retiredAgyInstaller } = require('../lib/retired-install-routes');
 const { appendInstallHistory, readPackageSourceVersion } = require('../lib/install-history');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -89,6 +94,20 @@ function inspectionEnvelope(report) {
   });
 }
 
+// What `status` says to do next. It keeps the classification of the inspection
+// and names the removal and the native route, never a retired action.
+function statusGuidance(report) {
+  const roots = report.target
+    ? (report.target.exists ? [report.target.root] : [])
+    : report.candidates.filter((candidate) => candidate.installed).map((candidate) => candidate.root);
+  const remediation = roots.length && roots.every((root) => readNativeAgyPackage(root))
+    ? [planBoundary.remediation('manual-inspection',
+      `The native dhpk package is installed at ${roots.join(', ')}; this installer does not manage it.`)]
+    : [...(roots.length ? [] : agyRemovalRemediation(roots)), ...agyNativeSteps(roots)];
+  const next = remediation.map((entry) => (entry.command ? `${entry.summary} ${entry.command}` : entry.summary));
+  return { remediation, next_action: next.join(' ') };
+}
+
 function errorEnvelope(error, sourceRoot) {
   const invalidSource = /^AGY source package is invalid/.test(error.message);
   return planBoundary.envelope('BLOCKED', {
@@ -118,6 +137,32 @@ function readAgyVersionSummary(targetRoot) {
   }
 }
 
+// The refusal of a retired action. It never reads the source; it reads the
+// installed roots only to name steps that lose no file.
+function reportRetired({ action, target, json }, refusal) {
+  const remediation = agyNativeSteps(installedAgyRoots());
+  const blocker = planBoundary.blocker({ reasonCode: refusal.reasonCode, message: refusal.message, remediation });
+  if (json) {
+    console.log(JSON.stringify({
+      surface: 'agy-plugin', action, status: 'BLOCKED', ...planBoundary.blockedEnvelope([blocker]),
+    }, null, 2));
+  } else {
+    const steps = remediation.map((entry) => `  ${entry.command || entry.summary}`);
+    console.error([`BLOCKED [install-agy-plugin]: ${refusal.reasonCode}: ${refusal.message}`, ...steps].join('\n'));
+  }
+  process.exitCode = 2;
+  appendInstallHistory({
+    surface: 'agy-plugin',
+    action,
+    scope: 'user',
+    sourceVersion: readPackageSourceVersion(ROOT),
+    projectRoot: target ? path.resolve(target) : null,
+    exitCode: 2,
+    verdict: 'BLOCKED',
+    reasonCodes: [refusal.reasonCode],
+  });
+}
+
 let options;
 try {
   options = parseArgs(process.argv.slice(2));
@@ -135,7 +180,10 @@ try {
   process.exitCode = 64;
 }
 
-if (options) {
+const refusal = options && retiredAgyInstaller(options.action);
+if (refusal) reportRetired(options, refusal);
+
+if (options && !refusal) {
   const { action, json } = options;
   const targetRoot = options.target ? path.resolve(options.target) : null;
   const sourceRoot = path.resolve(options.source || path.join(ROOT, 'dist', 'on-demand', 'dhpk-agy'));
@@ -155,7 +203,7 @@ if (options) {
       : ['install', 'update'].includes(action)
       ? installAgyPlugin({ sourceRoot, targetRoot: resolveAgyInstallTarget({ targetRoot, homeDirectory: os.homedir() }), mode: action })
       : (action === 'rollback' ? rollbackAgyPlugin({ targetRoot: targetRoot || resolveAgyInstallRoot() }) : uninstallAgyPlugin({ targetRoot: targetRoot || resolveAgyInstallRoot() }));
-    const report = { surface: 'agy-plugin', action, ...(targetRoot ? { targetRoot } : {}), ...result, ...(inspection ? inspectionEnvelope(result) : {}) };
+    const report = { surface: 'agy-plugin', action, ...(targetRoot ? { targetRoot } : {}), ...result, ...(inspection ? inspectionEnvelope(result) : {}), ...(action === 'status' ? statusGuidance(result) : {}) };
     if (json) console.log(JSON.stringify(report, null, 2));
     else console.log(`${report.status || 'PASS'} [install-agy-plugin]: ${action} ${report.targetRoot || report.target?.root || ''}${report.classification ? ` (${report.classification})` : ''}`);
     let exitCode = 0;

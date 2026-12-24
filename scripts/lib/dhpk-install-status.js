@@ -26,15 +26,15 @@ const { ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const {
   AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, CURSOR_LOCAL_PACKAGES, completeSurfaceRemediation,
 } = require('./dhpk-install-status-remediation');
+const { RETIRED_PACKAGES, retiredRoute, retirementRemediation } = require('./retired-install-routes');
 const {
   addCursorCacheDriftWarnings, inspectProjectSyncPlan, inspectClaudeSkillsAliasTracking,
 } = require('./install-adapters/project-sync');
-const { inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
 const { agyPathMatchers, loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
 const {
   resolveAgyInstallCandidates,
   observeAgyInstallCandidate,
-  inspectAgyInstallTargets,
+  readNativeAgyPackage,
 } = require('./agy-plugin-install');
 
 const STATUS_SCHEMA = 'dhpk.install-status.v1';
@@ -432,12 +432,16 @@ function inspectAssetReceipt(projectRoot, sourceVersion) {
 
 // The plugin cache is user-wide, so this reads the records of every project.
 // Returns the installed versions per cache package; malformed records are skipped.
-function claudeRegistryCacheVersions(document, skip) {
+function claudeRegistryCacheVersions(document, { loaded = [], isReplaced = null } = {}) {
   const versions = { dhpk: new Set(), 'dhpk-stacks': new Set() };
   for (const [pkg, installed] of Object.entries(versions)) {
-    const records = document?.plugins?.[`${pkg}@dhpk`];
-    for (const record of Array.isArray(records) ? records : [records]) {
-      if (typeof record?.version === 'string' && !skip?.(pkg, record)) installed.add(record.version);
+    const id = `${pkg}@dhpk`;
+    const records = document?.plugins?.[id];
+    for (const record of [...(Array.isArray(records) ? records : [records]), ...loaded.filter((entry) => entry.id === id)]) {
+      if (!isObject(record) || isReplaced?.(id, record)) continue;
+      if (typeof record.version === 'string') installed.add(record.version);
+      // The directory can hold another version than the record says.
+      if (typeof record.installPath === 'string') installed.add(path.basename(record.installPath));
     }
   }
   return versions;
@@ -463,7 +467,7 @@ function inspectClaudeCaches(home, activeVersions, sourceVersion, registryVersio
       const orphaned = Boolean(lstatOrNull(path.join(cacheDir, '.orphaned_at')));
       const linkHealth = inspectLink(cacheDir, { label: `claude-cache:${pkg}:${entry.name}`, scope: 'user' });
       const matchesActive = activeVersions.has(cachedVersion) || cachedVersion === sourceVersion
-        || registryVersions[pkg].has(cachedVersion);
+        || registryVersions[pkg].has(cachedVersion) || registryVersions[pkg].has(entry.name);
       caches.push({
         package: pkg,
         path: cacheDir,
@@ -1064,6 +1068,30 @@ function inspectClaudeSurface({
   };
 }
 
+/**
+ * @param {string} directory
+ * @returns {number}
+ */
+function countLeftoverEntries(directory, hostRoot = true) {
+  let entries;
+  try {
+    entries = fs.readdirSync(directory, { withFileTypes: true });
+  } catch (_) {
+    return 0;
+  }
+  if (hostRoot) {
+    const files = entries.filter(({ name }) => name !== '.dhpk-backups' && name !== '.dhpk-installed.json');
+    if (files.length === entries.length) return 0;
+    entries = files;
+  }
+  let count = 0;
+  for (const entry of entries) {
+    if (entry.isDirectory()) count += countLeftoverEntries(path.join(directory, entry.name), false);
+    else if (entry.isFile() || entry.isSymbolicLink()) count += 1;
+  }
+  return count;
+}
+
 function inspectProjectHostSyncSurface({
   surface,
   hostKind,
@@ -1078,13 +1106,37 @@ function inspectProjectHostSyncSurface({
   env,
   discoveryReport,
   legacyVerify,
+  previewProjectSync,
 }) {
   const diagnostics = [];
   const effectivePaths = [];
+  const retired = retiredRoute(surface, 'update');
   const {
-    plan: planReport, collisions, blockers: boundaryBlockers, project, skillIds,
-  } = inspectProjectSyncPlan({ host: hostKind, hostDir, surface, projectRoot, sourceRoot: root, profiles, env });
+    plan: planReport, collisions, blockers: boundaryBlockers, pending, project, skillIds,
+  } = inspectProjectSyncPlan({
+    host: hostKind, hostDir, surface, projectRoot, sourceRoot: root, profiles, env, retired: Boolean(retired),
+    previewUpdate: (recorded) => previewProjectSync(surface, projectRoot, recorded),
+  });
   const { installed: projectInstalled, installedVersion } = project;
+
+  if (!projectInstalled) {
+    const directory = path.join(projectRoot, hostDir);
+    const stat = fs.lstatSync(directory, { throwIfNoEntry: false });
+    if (stat?.isSymbolicLink()) {
+      diagnostics.push({
+        surface, scope: 'project', code: 'UNSAFE_PATH', severity: 'blocked',
+        message: `${hostDir} is a symbolic link`, affectedPaths: [hostDir],
+      });
+    } else if (stat?.isDirectory()) {
+      const count = countLeftoverEntries(directory);
+      const advice = retired ? `; dhpk removes none of these files, so clear ${directory} by hand before you use the native route` : '';
+      if (count) diagnostics.push({
+        surface, scope: 'project', code: 'LEFTOVER_ENTRIES', severity: 'notice',
+        message: `${hostDir} holds ${count} files or links that no dhpk install manages${advice}`,
+        affectedPaths: [hostDir],
+      });
+    }
+  }
 
   for (const blocker of boundaryBlockers) {
     diagnostics.push({
@@ -1140,7 +1192,10 @@ function inspectProjectHostSyncSurface({
     effectivePaths.push(...scanDirectoryLinks(path.join(home, '.cursor', 'plugins', 'local', 'dhpk-agent'), { label: 'cursor-local-agent-plugin', scope: 'user' }));
     effectivePaths.push(...scanDirectoryLinks(path.join(home, '.cursor', 'plugins', 'local', 'dhpk-cursor'), { label: 'cursor-local-cursor-plugin', scope: 'user' }));
   }
-  diagnostics.push(...collectLinkDiagnostics(effectivePaths, surface));
+  for (const diagnostic of collectLinkDiagnostics(effectivePaths, surface)) {
+    diagnostics.push(!projectInstalled && diagnostic.scope === 'project'
+      ? { ...diagnostic, severity: 'notice' } : diagnostic);
+  }
 
   const caches = [];
   if (hostKind === 'cursor') {
@@ -1160,7 +1215,18 @@ function inspectProjectHostSyncSurface({
 
   const receiptProfileId = project.receipt && project.receipt.profileId;
   const hasReceiptProfileId = receiptProfileId !== null && receiptProfileId !== undefined;
-  if (projectInstalled && hasReceiptProfileId && !knownProjectProfile(receiptProfileId, profiles)) {
+  if (retired) {
+    if (projectInstalled && boundaryBlockers.length === 0) {
+      diagnostics.push({
+        surface,
+        scope: 'project',
+        code: retired.reasonCode,
+        severity: 'drift',
+        message: retired.message,
+        remediation: retirementRemediation(surface, { projectRoot, installed: true, env }),
+      });
+    }
+  } else if (projectInstalled && hasReceiptProfileId && !knownProjectProfile(receiptProfileId, profiles)) {
     diagnostics.push({
       surface,
       scope: 'project',
@@ -1169,7 +1235,7 @@ function inspectProjectHostSyncSurface({
       message: `${surface} project receipt names unknown profile ${safeReceiptProfileLabel(receiptProfileId)}`,
       affectedPaths: [`${hostDir}/.dhpk-installed.json`],
     });
-  } else if (projectInstalled && planReport && planReport.state === 'stale' && collisions.length === 0) {
+  } else if (projectInstalled && pending) {
     const missingPaths = projectSyncPlanPaths(planReport, ['missing']);
     const affectedPaths = projectSyncPlanPaths(planReport, ['missing', 'updates', 'retired']);
     const missingSummary = missingPaths.length > 0 ? `; missing paths=${missingPaths.join(', ')}` : '';
@@ -1203,16 +1269,18 @@ function inspectProjectHostSyncSurface({
     userInstalled = userCodexReceipt.present || userAgentsReceipt.present;
     userVersion = (userCodexReceipt.valid && userCodexReceipt.data && userCodexReceipt.data.plugin_version) || null;
   } else {
-    for (const { name, manifest } of CURSOR_LOCAL_PACKAGES) {
+    const retiredDirectories = [];
+    for (const { name, manifest, retired: retiredPackage } of CURSOR_LOCAL_PACKAGES) {
       const packageDir = path.join(home, '.cursor', 'plugins', 'local', name);
       const manifestPath = path.join(packageDir, ...manifest);
       const read = readBoundedJsonFollow(manifestPath);
+      if (retiredPackage) retiredDirectories.push(...presentDirectories([packageDir]));
       if (!read.present) continue;
       userInstalled = true;
       const declared = read.valid && read.data && read.data.version;
       const version = typeof declared === 'string' && declared ? declared : null;
       userVersion = userVersion || version;
-      if (!sourceVersion || version === sourceVersion) continue;
+      if (retiredPackage || !sourceVersion || version === sourceVersion) continue;
       diagnostics.push({
         surface,
         scope: 'user',
@@ -1222,6 +1290,10 @@ function inspectProjectHostSyncSurface({
         affectedPaths: [packageDir],
         packageName: name,
       });
+    }
+    if (retiredDirectories.length > 0) {
+      userInstalled = true;
+      diagnostics.push(retiredPackageDiagnostic(surface, retiredDirectories));
     }
   }
 
@@ -1281,16 +1353,18 @@ function inspectProjectHostSyncSurface({
   // or a user-level package) is not a stale project sync: `update` cannot
   // refresh either. Package drift needs no project install; cache drift alone does.
   const projectCurrent = Boolean(projectInstalled && project.receipt && project.receipt.valid && project.receipt.state === 'current');
-  const packageDrift = driftDiagnostics.some((d) => 'packageName' in d);
+  const isPackage = (d) => 'packageName' in d || 'retiredPackages' in d;
+  const packageDrift = driftDiagnostics.some(isPackage);
   const onlyHostOwnedDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
     && (projectCurrent || (!projectInstalled && packageDrift))
     && hasDrift
-    && driftDiagnostics.every((d) => d.scope === 'user' && (d.code === 'CACHE_DRIFT' || 'packageName' in d));
+    && driftDiagnostics.every((d) => d.scope === 'user' && (d.code === 'CACHE_DRIFT' || isPackage(d)));
   const state = hasBlocked
     ? 'BLOCKED'
     : (onlyHostOwnedDrift ? 'DRIFT' : (hasDrift ? 'STALE' : (anyInstalled ? 'CURRENT' : 'ABSENT')));
 
-  const remediation = boundaryBlockers.flatMap((b) => b.remediation || []);
+  const remediation = [...boundaryBlockers, ...diagnostics.filter((d) => d.code === retired?.reasonCode)]
+    .flatMap((b) => b.remediation || []);
 
   return completeSurfaceRemediation({
     surface,
@@ -1326,7 +1400,7 @@ function inspectProjectHostSyncSurface({
     discovery: codexDiscovery,
     diagnostics,
     remediation,
-  }, { projectRoot, root, plan: legacyVerify ? null : planReport, skillIds });
+  }, { projectRoot, root, plan: legacyVerify ? null : planReport, skillIds, env });
 }
 
 function inspectCodexBinding(installPath, label, scope) {
@@ -1344,7 +1418,9 @@ const ABSENT_PROBE_DIAGNOSTICS = Object.freeze({
   },
   AVAILABLE: {
     code: 'CODEX_CLI_LISTED_NO_DHPK',
-    message: (cwd) => `${CODEX_PLUGIN_LIST_COMMAND} (cwd ${cwd}) listed no dhpk@dhpk; run \`codex plugin add dhpk@dhpk\`, or re-run with --project-root set to the directory where Codex trusts the plugin`,
+    message: (cwd, hasSyncReceipt) => hasSyncReceipt
+      ? 'codex-sync is installed for this project. The absence of the native plugin is expected and nothing is needed.'
+      : `${CODEX_PLUGIN_LIST_COMMAND} (cwd ${cwd}) listed no dhpk@dhpk; run \`codex plugin add dhpk@dhpk\`, or re-run with --project-root set to the directory where Codex trusts the plugin`,
   },
   NOT_RUN: {
     code: 'CODEX_PROBE_NOT_RUN',
@@ -1497,6 +1573,8 @@ function inspectCodexNativeSurface({
     }
   }
 
+  const syncReceiptPath = path.join(projectRoot, '.codex', '.dhpk-installed.json');
+  const hasSyncReceipt = Boolean(lstatOrNull(syncReceiptPath));
   const absentProbeDiagnostic = ABSENT_PROBE_DIAGNOSTICS[cliStatus];
   if (absentProbeDiagnostic && registryRecords.length === 0) {
     diagnostics.push({
@@ -1504,7 +1582,7 @@ function inspectCodexNativeSurface({
       scope: 'user',
       code: absentProbeDiagnostic.code,
       severity: 'notice',
-      message: absentProbeDiagnostic.message(projectRoot),
+      message: absentProbeDiagnostic.message(projectRoot, hasSyncReceipt),
       ...(cliProbe ? { probe: cliProbe } : {}),
     });
   }
@@ -1529,14 +1607,14 @@ function inspectCodexNativeSurface({
       message: `codex-native installed version ${installedVersion} differs from source version ${sourceVersion}`,
     });
   }
-  if (cliStatus === 'ENABLED' && lstatOrNull(path.join(projectRoot, '.codex', '.dhpk-installed.json'))) {
+  if (cliStatus === 'ENABLED' && hasSyncReceipt) {
     diagnostics.push({
       surface: 'codex-native',
       scope: 'project',
       code: 'DUPLICATE_DISCOVERY',
       severity: 'drift',
       message: 'codex-native dhpk@dhpk is ENABLED alongside a project-local codex-sync receipt (.codex/.dhpk-installed.json)',
-      affectedPaths: [path.join(projectRoot, '.codex', '.dhpk-installed.json')],
+      affectedPaths: [syncReceiptPath],
     });
   }
 
@@ -1570,27 +1648,13 @@ function inspectCodexNativeSurface({
   };
 }
 
-function inspectAgentPluginSurface({ projectRoot, home, root, sourceVersion, sourceCommitSha }) {
+function inspectAgentPluginSurface({ home, root, sourceVersion, sourceCommitSha }) {
   const diagnostics = [];
   const effectivePaths = [];
-  const boundaryBlockers = inspectSharedProjectionBlockers(projectRoot, { surface: 'agent-plugin' });
-  for (const blocker of boundaryBlockers) {
-    diagnostics.push({
-      surface: 'agent-plugin',
-      scope: 'project',
-      code: blocker.reasonCode,
-      severity: 'blocked',
-      message: blocker.message,
-      affectedPaths: blocker.affectedPaths || [],
-      remediation: blocker.remediation || [],
-    });
-  }
 
   const onDemandDir = path.join(root, 'dist', 'on-demand', 'dhpk-agent');
   const localAgentDir = path.join(home, '.cursor', 'plugins', 'local', 'dhpk-agent');
   const homeAgentsPluginDir = path.join(home, '.agents', 'plugins', 'dhpk-agent');
-  const sharedReceiptPath = path.join(projectRoot, '.agents', '.dhpk-installed.json');
-  const sharedReceipt = readBoundedJson(sharedReceiptPath);
 
   const localManifestPath = path.join(localAgentDir, 'plugin.json');
   const homeManifestPath = path.join(homeAgentsPluginDir, 'plugin.json');
@@ -1600,11 +1664,14 @@ function inspectAgentPluginSurface({ projectRoot, home, root, sourceVersion, sou
   effectivePaths.push(
     inspectLink(localAgentDir, { label: 'agent-plugin-cursor-local', scope: 'user' }),
     inspectLink(homeAgentsPluginDir, { label: 'agent-plugin-home-agents', scope: 'user' }),
-    ...scanDirectoryLinks(path.join(projectRoot, '.agents', 'skills'), { label: 'agent-plugin-shared-skills', scope: 'project' }),
   );
   diagnostics.push(...collectLinkDiagnostics(effectivePaths, 'agent-plugin'));
 
-  const userInstalled = localManifest.present || homeManifest.present;
+  const retiredDirectories = presentDirectories([
+    ...Object.keys(RETIRED_PACKAGES).map((name) => path.join(home, '.cursor', 'plugins', 'local', name)),
+    homeAgentsPluginDir,
+  ]);
+  const installed = retiredDirectories.length > 0;
   const localVersion = localManifest.valid && localManifest.data && localManifest.data.version;
   const homeVersion = homeManifest.valid && homeManifest.data && homeManifest.data.version;
   const userVersion = localVersion || homeVersion || null;
@@ -1612,30 +1679,7 @@ function inspectAgentPluginSurface({ projectRoot, home, root, sourceVersion, sou
     manifestPath: normalizePathSafe(localVersion ? localManifestPath : homeManifestPath),
     fallback: !localVersion,
   } : null;
-  const projectInstalled = sharedReceipt.present || boundaryBlockers.length > 0;
-  const projectVersion = sharedReceipt.valid && sharedReceipt.data && sharedReceipt.data.sourceVersion
-    ? sharedReceipt.data.sourceVersion
-    : null;
-  if (userInstalled && userVersion && sourceVersion && userVersion !== sourceVersion) {
-    diagnostics.push({
-      surface: 'agent-plugin',
-      scope: 'user',
-      code: 'VERSION_DRIFT',
-      severity: 'drift',
-      message: `agent-plugin user version ${userVersion} differs from source version ${sourceVersion}`,
-    });
-  }
-  if (projectInstalled && projectVersion && sourceVersion && projectVersion !== sourceVersion) {
-    diagnostics.push({
-      surface: 'agent-plugin',
-      scope: 'project',
-      code: 'VERSION_DRIFT',
-      severity: 'drift',
-      message: `agent-plugin project projection version ${projectVersion} differs from source version ${sourceVersion}`,
-    });
-  }
-
-  const installed = userInstalled || projectInstalled;
+  if (installed) diagnostics.push(retiredPackageDiagnostic('agent-plugin', retiredDirectories));
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
   const hasDrift = diagnostics.some((d) => d.severity === 'drift');
   const state = hasBlocked ? 'BLOCKED' : (hasDrift ? 'DRIFT' : (installed ? 'CURRENT' : 'ABSENT'));
@@ -1653,23 +1697,23 @@ function inspectAgentPluginSurface({ projectRoot, home, root, sourceVersion, sou
     },
     scopes: {
       project: {
-        installed: projectInstalled,
-        installedVersion: projectVersion,
-        resolvedPath: projectInstalled ? normalizePathSafe(path.join(projectRoot, '.agents')) : null,
+        installed: false,
+        installedVersion: null,
+        resolvedPath: null,
       },
       user: {
-        installed: userInstalled,
+        installed,
         installedVersion: userVersion,
         versionSource,
-        resolvedPath: localManifest.present ? normalizePathSafe(localAgentDir) : (homeManifest.present ? normalizePathSafe(homeAgentsPluginDir) : null),
+        resolvedPath: installed ? normalizePathSafe(retiredDirectories[0]) : null,
       },
     },
     effectivePaths: effectivePaths.filter((item) => item && item.exists),
     caches: [],
-    boundaryBlockers,
+    boundaryBlockers: [],
     collisions: [],
     diagnostics,
-    remediation: boundaryBlockers.flatMap((b) => b.remediation || []),
+    remediation: [],
   };
 }
 
@@ -1683,7 +1727,7 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
     { role: 'canonical', root: candidates.canonical },
     ...candidates.legacy.map((legacyRoot, index) => ({ role: `legacy-${index + 1}`, root: legacyRoot })),
   ].map((candidate) => ({
-    ...observeAgyInstallCandidate(candidate),
+    ...observeAgyTarget(candidate),
     linkHealth: inspectLink(candidate.root, { label: `agy:${candidate.role}`, scope: 'user' }),
   }));
 
@@ -1693,84 +1737,15 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
   diagnostics.push(...collectLinkDiagnostics(effectivePaths, 'agy-plugin'));
 
   const existing = observations.filter((candidate) => candidate.installed);
-  const onDemandAgy = path.join(root, 'dist', 'on-demand', 'dhpk-agy');
-  const onDemandPackage = inspectOnDemandAgyPackage(onDemandAgy, sourceVersion);
-  let targetInspection = null;
-  if (fs.existsSync(path.join(onDemandAgy, 'provenance.json'))) {
-    try {
-      targetInspection = inspectAgyInstallTargets({ sourceRoot: onDemandAgy, homeDirectory: home, contract });
-    } catch (_) {
-      targetInspection = null;
-    }
-  }
-
-  let installedVersion = null;
-  let classification = 'ABSENT';
-  if (existing.length > 1) {
-    classification = 'AMBIGUOUS_TARGETS';
-    diagnostics.push({
-      surface: 'agy-plugin',
-      scope: 'user',
-      code: 'AMBIGUOUS_TARGETS',
-      severity: 'blocked',
-      message: `AGY has multiple competing targets: ${existing.map((c) => c.root).join(', ')}`,
-      affectedPaths: existing.map((c) => c.root),
-    });
-  } else if (existing.length === 1) {
-    const selected = existing[0];
-    classification = selected.classification;
-    const prov = readBoundedJsonFollow(path.join(selected.root, 'provenance.json'));
-    const manifest = readBoundedJsonFollow(path.join(selected.root, 'plugin.json'));
-    installedVersion = (prov.valid && prov.data && prov.data.sourceVersion)
-      || (manifest.valid && manifest.data && manifest.data.version)
-      || null;
-    if (AGY_BLOCKED_CLASSIFICATIONS.includes(classification)) {
-      diagnostics.push({
-        surface: 'agy-plugin',
-        scope: 'user',
-        code: classification,
-        severity: 'blocked',
-        message: selected.reason || `AGY target at ${selected.root} is blocked (${classification})`,
-        affectedPaths: [selected.root],
-      });
-    } else if (selected.role !== 'canonical') {
-      diagnostics.push({
-        surface: 'agy-plugin',
-        scope: 'user',
-        code: 'LEGACY_MIGRATED_LINK',
-        severity: 'drift',
-        message: `AGY installation is at legacy path ${selected.root} instead of ${paths.canonical}`,
-        affectedPaths: [selected.root],
-      });
-    } else if (targetInspection && targetInspection.state === 'STALE') {
-      diagnostics.push({
-        surface: 'agy-plugin',
-        scope: 'user',
-        code: 'SURFACE_STALE',
-        severity: 'drift',
-        message: `AGY installation at ${selected.root} is stale compared to ${onDemandAgy} (installed ${installedVersion || 'unknown'}, on-demand ${onDemandPackage.version || 'unknown'}, source ${sourceVersion || 'unknown'})`,
-        affectedPaths: [selected.root],
-      });
-    } else if (installedVersion && sourceVersion && installedVersion !== sourceVersion) {
-      diagnostics.push({
-        surface: 'agy-plugin',
-        scope: 'user',
-        code: 'VERSION_DRIFT',
-        severity: 'drift',
-        message: `AGY installed version ${installedVersion} differs from source version ${sourceVersion} (on-demand ${onDemandPackage.version || 'unknown'})`,
-        affectedPaths: [selected.root],
-      });
-    }
-  }
-
-  const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
-  const hasDrift = diagnostics.some((d) => d.severity === 'drift');
+  const found = agyTargetDiagnostic(existing, sourceVersion);
+  if (found) diagnostics.push(found);
   const installed = existing.length > 0;
-  const state = hasBlocked ? 'BLOCKED' : (hasDrift ? 'DRIFT' : (installed ? 'CURRENT' : 'ABSENT'));
+  const installedVersion = existing.length === 1 ? agyInstalledVersion(existing[0]) : null;
+  const classification = existing.length > 1 ? 'AMBIGUOUS_TARGETS' : (existing[0]?.classification || 'ABSENT');
 
   return {
     surface: 'agy-plugin',
-    state,
+    state: surfaceState(diagnostics, installed),
     classification,
     installed,
     enabled: installed ? true : null,
@@ -1783,7 +1758,6 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
         resolvedPath: existing[0] ? normalizePathSafe(existing[0].root) : null,
         canonicalPath: paths.canonical,
         legacyPaths: paths.legacy,
-        onDemandPackage,
       },
     },
     candidates: observations,
@@ -1796,30 +1770,89 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
   };
 }
 
-function inspectOnDemandAgyPackage(packagePath, sourceVersion) {
-  let packageStat;
-  try {
-    packageStat = fs.statSync(packagePath);
-  } catch (error) {
-    const state = error && ['ENOENT', 'ENOTDIR'].includes(error.code) ? 'ABSENT' : 'UNAVAILABLE';
-    return { path: normalizePathSafe(packagePath), state, version: null };
-  }
-  if (!packageStat.isDirectory()) return { path: normalizePathSafe(packagePath), state: 'UNAVAILABLE', version: null };
+// The native package is a candidate of its own, not a broken custom install.
+function observeAgyTarget(candidate) {
+  const observation = observeAgyInstallCandidate(candidate);
+  const native = observation.installed && readNativeAgyPackage(observation.root);
+  if (!native) return observation;
+  const { role, root, exists, installed } = observation;
+  return { role, root, exists, installed, classification: 'NATIVE_PACKAGE', native };
+}
 
-  const manifest = readBoundedJsonFollow(path.join(packagePath, 'plugin.json'));
-  const version = manifest.valid
-    && manifest.data
-    && typeof manifest.data.version === 'string'
-    && manifest.data.version.length > 0
-    ? manifest.data.version
-    : null;
-  if (!version) return { path: normalizePathSafe(packagePath), state: 'UNAVAILABLE', version: null };
+function agyDiagnostic(affectedPaths, finding) {
+  return { surface: 'agy-plugin', scope: 'user', ...finding, affectedPaths };
+}
+
+// The finding for the installed targets, or null when nothing needs one.
+function agyTargetDiagnostic(existing, sourceVersion) {
+  if (existing.length === 0) return null;
+  const roots = existing.map((candidate) => candidate.root);
+  if (existing.length > 1) {
+    return agyDiagnostic(roots, {
+      code: 'AMBIGUOUS_TARGETS',
+      severity: 'blocked',
+      message: `AGY has multiple competing targets: ${roots.join(', ')}`,
+    });
+  }
+  const [{ classification, native, reason, root }] = existing;
+  if (native) {
+    if (!sourceVersion || native.version === sourceVersion) return null;
+    return agyDiagnostic(roots, {
+      code: 'VERSION_DRIFT',
+      severity: 'drift',
+      message: `AGY native package version ${native.version || 'unknown'} differs from source version ${sourceVersion}`,
+    });
+  }
+  if (AGY_BLOCKED_CLASSIFICATIONS.includes(classification)) {
+    const message = reason || `AGY target at ${root} is blocked (${classification})`;
+    return agyDiagnostic(roots, { code: classification, severity: 'blocked', message });
+  }
+  return agyDiagnostic(roots, {
+    code: 'RETIRED_ROUTE',
+    severity: 'drift',
+    message: retiredRoute('agy-plugin', 'update').message,
+  });
+}
+
+function agyInstalledVersion(selected) {
+  if (!selected) return null;
+  if (selected.native) return selected.native.version;
+  const prov = readBoundedJsonFollow(path.join(selected.root, 'provenance.json'));
+  const manifest = readBoundedJsonFollow(path.join(selected.root, 'plugin.json'));
+  return (prov.valid && prov.data && prov.data.sourceVersion)
+    || (manifest.valid && manifest.data && manifest.data.version)
+    || null;
+}
+
+function surfaceState(diagnostics, installed) {
+  if (diagnostics.some((d) => d.severity === 'blocked')) return 'BLOCKED';
+  if (diagnostics.some((d) => d.code === 'RETIRED_ROUTE')) return 'STALE';
+  if (diagnostics.some((d) => d.severity === 'drift')) return 'DRIFT';
+  return installed ? 'CURRENT' : 'ABSENT';
+}
+
+// The retired Cursor package directories that are present, links included.
+function presentDirectories(directories) {
+  return directories.filter((directory) => {
+    try {
+      fs.lstatSync(directory);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  });
+}
+
+function retiredPackageDiagnostic(surface, directories) {
   return {
-    path: normalizePathSafe(packagePath),
-    state: typeof sourceVersion === 'string' && sourceVersion
-      ? (version === sourceVersion ? 'CURRENT' : 'STALE')
-      : 'UNAVAILABLE',
-    version,
+    surface,
+    scope: 'user',
+    code: 'RETIRED_ROUTE',
+    severity: 'drift',
+    message: `Retired Cursor packages are installed (ADR-0045): ${directories.join(', ')}. `
+      + 'Cursor takes dhpk through its native route.',
+    affectedPaths: directories,
+    retiredPackages: true,
   };
 }
 
@@ -1886,6 +1919,7 @@ function inspectStatus({
   plan = null,
   env = process.env,
   spawn = spawnSync,
+  previewProjectSync = undefined,
 } = {}) {
   const projectRoot = path.resolve(request.projectRoot || process.cwd());
   const home = path.resolve(env.HOME || os.homedir());
@@ -1950,6 +1984,7 @@ function inspectStatus({
         env,
         discoveryReport,
         legacyVerify,
+        previewProjectSync,
       });
       continue;
     }
@@ -1981,7 +2016,6 @@ function inspectStatus({
       });
     } else if (surface === 'agent-plugin') {
       surfaces['agent-plugin'] = inspectAgentPluginSurface({
-        projectRoot,
         home,
         root,
         sourceVersion,
@@ -1998,7 +2032,7 @@ function inspectStatus({
       continue;
     }
     // Every drift or blocked diagnostic leaves its surface with a next step (#1620).
-    surfaces[surface] = completeSurfaceRemediation(surfaces[surface], { projectRoot, root });
+    surfaces[surface] = completeSurfaceRemediation(surfaces[surface], { projectRoot, root, env });
   }
 
   const diagnostics = [];
@@ -2200,22 +2234,23 @@ function classifyResetCacheEntry({ resolvedRoot, entryPath, targetVersion }) {
   return { ...listed, action: 'remove', reason: 'STALE_DHPK_CACHE' };
 }
 
-// Keeps a removable Claude cache version that another installation still uses.
-// The reset replaces only the user-scope dhpk@dhpk record, so it does not count.
-function claudeCacheUseGuard(home) {
+// Keeps a removable Claude cache version that an installation still uses. `loaded` has the plugins
+// that the Host reports. In a preview `isReplaced` tells the records that the planned update replaces.
+function claudeCacheUseGuard(home, { loaded, isReplaced }) {
   const registry = readBoundedJson(path.join(home, '.claude', 'plugins', 'installed_plugins.json'), MAX_READ_BYTES);
-  const inUse = claudeRegistryCacheVersions(registry.data,
-    (pkg, record) => pkg === 'dhpk' && (record.scope || 'user') === 'user');
+  const inUse = claudeRegistryCacheVersions(registry.data, { loaded, isReplaced });
   const unreadable = registry.present && !isObject(registry.data?.plugins);
   return (pkg, entry) => {
     if (entry.action !== 'remove') return entry;
     if (unreadable) return { ...entry, action: 'refuse', reason: 'INVALID_CLAUDE_REGISTRY' };
-    if (inUse[pkg].has(entry.version)) return { ...entry, action: 'keep', reason: 'IN_USE_BY_OTHER_INSTALL' };
+    if (inUse[pkg].has(entry.version) || inUse[pkg].has(path.basename(entry.path))) {
+      return { ...entry, action: 'keep', reason: 'IN_USE_BY_OTHER_INSTALL' };
+    }
     return entry;
   };
 }
 
-function listSurfaceResetCaches({ home, surface, targetVersion }) {
+function listSurfaceResetCaches({ home, surface, targetVersion, loaded = [], isReplaced = null }) {
   const cacheRoot = hostCacheRoot(home, surface);
   const packages = RESET_CACHE_PACKAGES[surface];
   const hostOwned = surface === 'cursor';
@@ -2238,7 +2273,7 @@ function listSurfaceResetCaches({ home, surface, targetVersion }) {
     resolvedRoot = null;
   }
   const entries = [];
-  const guard = surface === 'claude' ? claudeCacheUseGuard(home) : (_pkg, entry) => entry;
+  const guard = surface === 'claude' ? claudeCacheUseGuard(home, { loaded, isReplaced }) : (_pkg, entry) => entry;
   for (const pkg of packages) {
     const pkgRoot = path.join(cacheRoot, 'dhpk', pkg);
     const pkgStat = lstatOrNull(pkgRoot);

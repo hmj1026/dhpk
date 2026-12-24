@@ -187,7 +187,7 @@ const CLIENT_METADATA_BOUNDARY = {
 };
 const PROJECTION_CONTRACT_SCHEMA = 'dhpk.distribution-projection-contract.v1';
 const INSTALLATION_CONTRACT_SCHEMA = 'dhpk.installation-lifecycle.v1';
-const INSTALLATION_OPERATIONS = ['plan', 'install', 'verify', 'update', 'uninstall', 'rollback', 'status'];
+const INSTALLATION_OPERATIONS = ['plan', 'install', 'verify', 'update', 'uninstall', 'status'];
 const INSTALLATION_OPERATION_STATES = ['READ_ONLY', 'ADAPTER', 'BLOCKED'];
 const INSTALLATION_SURFACES = ['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin'];
 const PROJECTION_SYMLINK_POLICIES = ['forbid', 'contained-relative', 'declared-source-relative'];
@@ -317,6 +317,18 @@ function isSafeInventoryPath(value) {
   if (value.includes('\\') || path.posix.isAbsolute(value) || /^[A-Za-z]:[\\/]/.test(value)) return false;
   const normalized = path.posix.normalize(value);
   return normalized === value && normalized !== '.' && normalized !== '..' && !normalized.startsWith('../');
+}
+
+// Only the source checkout contains every installation adapter.
+function validateInstallationAdapters({ inventory, root }) {
+  const errors = [];
+  for (const [surface, rule] of Object.entries(inventory?.installation_contract?.surfaces || {})) {
+    const adapter = rule?.adapter;
+    if (!isSafeInventoryPath(adapter) || !fs.existsSync(path.join(root, adapter))) {
+      errors.push(`installation_contract.surfaces.${surface}.adapter path '${adapter}' does not exist in the checkout`);
+    }
+  }
+  return { errors };
 }
 
 function validateSupportingAssets({ inventory, root, exists = fs.existsSync }) {
@@ -2317,6 +2329,7 @@ module.exports = {
   serializeInventory,
   writeInventoryAtomically,
   validateSupportingAssets,
+  validateInstallationAdapters,
   refreshSupportingDigests,
   validateDistributionInventory,
   validateExternalSkillPackages,

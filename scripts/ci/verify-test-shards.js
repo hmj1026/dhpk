@@ -11,12 +11,11 @@ const TIMING_SCHEMA = 'dhpk.test-timing.v1';
 const EXPECTED_JOBS = 4;
 const SHARD_IMBALANCE_WARNING_RATIO = 2.0;
 // The limits are constants on purpose: no environment variable and no pull request text
-// can raise them. A pull request fails when one test file takes longer than the file cap;
-// a shard over the shard budget only warns. The cap sits below the smallest per-file
-// timeout (180 s) with room to spare, so a file cannot reach its timeout unnoticed.
-const FILE_DURATION_CAP_MS = 90000;
+// can raise them. A pull request fails when one test case takes longer than the case limit;
+// a file over the file warning line and a shard over the shard budget only warn.
+const CASE_DURATION_LIMIT_MS = 60000;
+const FILE_DURATION_WARNING_MS = 90000;
 const SHARD_DURATION_WARNING_MS = 150000;
-const SLOW_SHARD_RATIO = 1.75;
 const ARTIFACT_PREFIX = 'dhpk-test-timing-';
 const EMPTY_ASSERTIONS = Object.freeze({ total: 0, passed: 0, failed: 0, skipped: 0 });
 
@@ -59,12 +58,20 @@ function validateFileTiming(entry, label) {
   if (entry.status !== 'PASS') errors.push(`${label} did not pass.`);
   if (!isNonNegativeNumber(entry.duration_ms)) errors.push(`${label} has no valid duration.`);
   errors.push(...validateAssertionSummary(entry.assertions, label));
+  // Both case fields are optional: older artifacts and files without tinytest have none.
+  const slowest = entry.slowest_case;
+  const validSlowest = Boolean(slowest) && typeof slowest.name === 'string' && isNonNegativeNumber(slowest.duration_ms);
+  if (slowest !== undefined && !validSlowest) errors.push(`${label} has no valid slowest case time.`);
+  const batch = entry.batch_duration_ms;
+  if (batch !== undefined && !isNonNegativeNumber(batch)) errors.push(`${label} has no valid batch time.`);
 
   return {
     errors,
     file: normalized.file,
     assertions: entry.assertions,
     durationMs: isNonNegativeNumber(entry.duration_ms) ? entry.duration_ms : null,
+    slowestCase: validSlowest ? { name: slowest.name, durationMs: slowest.duration_ms } : null,
+    batchMs: isNonNegativeNumber(batch) ? batch : null,
   };
 }
 
@@ -150,7 +157,7 @@ function validateShardReport(report, shardIndex, options) {
   fileResults.forEach((result) => errors.push(...result.errors));
   const files = fileResults
     .filter((result) => result.file !== null && result.assertions)
-    .map((result) => ({ file: result.file, assertions: result.assertions, durationMs: result.durationMs }));
+    .map(({ file, assertions, durationMs: took, slowestCase, batchMs }) => ({ file, assertions, durationMs: took, slowestCase, batchMs }));
 
   const totals = report.totals;
   if (!totals || typeof totals !== 'object' || Array.isArray(totals)) {
@@ -208,24 +215,34 @@ function validateShardReport(report, shardIndex, options) {
   return { errors, files, durationMs: isNonNegativeNumber(durationMs) ? durationMs : null };
 }
 
-// A file over the cap fails unless the other files of its shard ran at least
-// SLOW_SHARD_RATIO times slower than the duration table says: then the runner was
-// slow, not the file, and the finding is a warning.
+const seconds = (ms) => (ms / 1000).toFixed(1);
+// Case names are data from a test file: one line, no control characters.
+const printable = (text) => text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');
+
+// A case fails when it is still over the limit after division by how much slower
+// than usual the other files of its shard ran; a faster or unknown shard counts
+// as 1. The time of a whole file only warns.
 function fileDurationFindings(files, root) {
   const failures = [];
   const warnings = [];
-  files
-    .filter((entry) => typeof entry.durationMs === 'number' && entry.durationMs > FILE_DURATION_CAP_MS)
-    .forEach((entry) => {
-      const took = `${entry.file} took ${(entry.durationMs / 1000).toFixed(1)} s, over the ${FILE_DURATION_CAP_MS / 1000} s limit for one test file`;
+  files.forEach((entry) => {
+    const { slowestCase, batchMs } = entry;
+    if (slowestCase && slowestCase.durationMs > CASE_DURATION_LIMIT_MS) {
       const peers = files.filter((peer) => peer.shardIndex === entry.shardIndex && peer.file !== entry.file);
-      const ratio = peerSlowRatio(peers, { root });
-      if (ratio !== null && ratio >= SLOW_SHARD_RATIO) {
-        warnings.push(`${took}, but shard ${entry.shardIndex} was slow: its other files took ${ratio.toFixed(1)} times their usual time.`);
-      } else {
-        failures.push(`${took}; split the file or make its cases cheaper.`);
+      const ratio = Math.max(1, peerSlowRatio(peers, { root }) ?? 1);
+      const usualMs = slowestCase.durationMs / ratio;
+      if (usualMs > CASE_DURATION_LIMIT_MS) {
+        failures.push(`${entry.file}: case "${printable(slowestCase.name)}" took ${seconds(slowestCase.durationMs)} s, which is ${seconds(usualMs)} s after division by the slow ratio ${ratio.toFixed(2)} of shard ${entry.shardIndex}, over the ${CASE_DURATION_LIMIT_MS / 1000} s limit for one test case; make the case cheaper or divide it.`);
       }
-    });
+    }
+    if (entry.durationMs > FILE_DURATION_WARNING_MS) {
+      const slowest = slowestCase
+        ? `its slowest case "${printable(slowestCase.name)}" took ${seconds(slowestCase.durationMs)} s`
+        : 'it reported no case time';
+      const batch = batchMs === null ? '' : `; its hook batch took ${seconds(batchMs)} s`;
+      warnings.push(`${entry.file} took ${seconds(entry.durationMs)} s, over the ${FILE_DURATION_WARNING_MS / 1000} s warning line for one test file; ${slowest}${batch}.`);
+    }
+  });
   return { failures, warnings };
 }
 
@@ -235,6 +252,7 @@ function shardDurationWarnings(shards) {
     .map((shard) => `shard ${shard.shardIndex} took ${(shard.durationMs / 1000).toFixed(1)} s, over the ${SHARD_DURATION_WARNING_MS / 1000} s shard budget; move files to a lighter shard or split the slowest files.`);
 }
 
+/** @param {Record<string, any>} [input] */
 function verifyShardReports(input = {}) {
   const errors = [];
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
@@ -346,11 +364,12 @@ function verifyShardReports(input = {}) {
 
     const fileFindings = skipHeadroom ? { failures: [], warnings: [] } : fileDurationFindings(allFiles, resolvedRoot);
     const shardWarnings = skipHeadroom ? [] : shardDurationWarnings(shardDurations.map((durationMs, shardIndex) => ({ durationMs, shardIndex })));
-    // A slow runner must not block a tag, so a release reports the file limit as a warning and keeps going.
+    // A slow runner must not block a tag, so a release reports the case limit as a warning and keeps going.
     if (!release) errors.push(...fileFindings.failures);
-    const headroom = { warnings: [...(release ? fileFindings.failures : []), ...fileFindings.warnings, ...shardWarnings] };
+    const fileWarnings = [...(release ? fileFindings.failures : []), ...fileFindings.warnings];
+    const headroom = { warnings: [...fileWarnings, ...shardWarnings] };
 
-    if (errors.length > 0) return failureResult(errors);
+    if (errors.length > 0) return { ...failureResult(errors), fileWarnings };
     const assertions = sumAssertionRecords(allFiles);
     return {
       ok: true,
@@ -358,6 +377,7 @@ function verifyShardReports(input = {}) {
       durationMs: Math.max(...shardDurations),
       shardDurations: shardDurations.slice(),
       headroomWarnings: headroom.warnings,
+      fileWarnings,
       measured: allFiles.filter((entry) => entry.durationMs !== null).map(({ file, durationMs }) => ({ file, durationMs })),
       files: allFiles.length,
       assertions,
@@ -435,17 +455,28 @@ function formatSummary(result) {
   return `${lines.join('\n')}\n`;
 }
 
+// A file name in a message must not start a line of its own, where GitHub would read a command.
+function failLine(message) {
+  return `FAIL: ${message.replace(/[\r\n]+/g, ' ')}\n`;
+}
+
+// GitHub ends a workflow command at a line break, so a file name must not carry one through.
+function warningAnnotation(message) {
+  return `::warning::${message.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')}\n`;
+}
+
 function main(argv = process.argv.slice(2)) {
   const options = parseArgs(argv);
   const result = verifyShardReports({ ...options, root: process.cwd() });
+  (result.fileWarnings || []).forEach((warning) => process.stdout.write(warningAnnotation(warning)));
   if (!result.ok) {
-    result.errors.forEach((error) => process.stderr.write(`FAIL: ${error}\n`));
+    result.errors.forEach((error) => process.stderr.write(failLine(error)));
     return 1;
   }
   const problems = durationProblems(result.measured, { root: process.cwd() });
   const failures = options.release ? [] : problems.filter((problem) => problem.kind !== 'drift');
   if (failures.length > 0) {
-    failures.forEach((problem) => process.stderr.write(`FAIL: ${problem.message}\n`));
+    failures.forEach((problem) => process.stderr.write(failLine(problem.message)));
     return 1;
   }
   result.headroomWarnings = [...result.headroomWarnings, ...problems.map((problem) => problem.message)];

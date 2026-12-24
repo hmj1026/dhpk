@@ -1,0 +1,6 @@
+interface:
+  display_name: "dhpk Setup"
+  short_description: "Install the dhpk Codex subagents"
+  default_prompt: "Use $dhpk-setup to install or inspect the dhpk Codex subagents with my approval."
+policy:
+  allow_implicit_invocation: false

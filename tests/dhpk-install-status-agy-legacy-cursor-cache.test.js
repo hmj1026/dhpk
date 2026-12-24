@@ -1,5 +1,8 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 // Issue #2241: legacy AGY status names the migrate command, and a Cursor
 // surface whose project scope is current is distinguishable from a stale
 // project sync when the only drift is a host-owned marketplace cache.
@@ -7,7 +10,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
@@ -112,20 +114,15 @@ function installCursor(env) {
   assert.strictEqual(res.status, 0, `cursor install: ${res.stdout}\n${res.stderr}`);
 }
 
-test('legacy receipt-owned AGY status remediation names migrate after plan', () => {
+test('legacy receipt-owned AGY status remediation names the uninstall, not a migration', () => {
   const env = setup('agy-legacy');
-  installLegacyAgy(env);
+  const { target } = installLegacyAgy(env);
   const report = statusReport('agy-plugin', env);
-  assert.strictEqual(report.state, 'DRIFT', JSON.stringify(report.diagnostics));
-  const legacy = report.diagnostics.find((entry) => entry.code === 'LEGACY_MIGRATED_LINK');
-  assert.ok(legacy, JSON.stringify(report.diagnostics));
+  assert.strictEqual(report.state, 'STALE', JSON.stringify(report.diagnostics));
+  assert.ok(report.diagnostics.some((entry) => entry.code === 'RETIRED_ROUTE'), JSON.stringify(report.diagnostics));
   const commands = remediationCommands(report);
-  assert.ok(commands.includes(MIGRATE_COMMAND), JSON.stringify(report.remediation));
-  const planIndex = commands.findIndex((command) => command.includes('install-agy-plugin.js plan'));
-  const migrateIndex = commands.findIndex((command) => command === MIGRATE_COMMAND);
-  assert.ok(planIndex >= 0, `expected a plan pointer before migrate: ${JSON.stringify(report.remediation)}`);
-  assert.ok(planIndex < migrateIndex, `plan must be named before migrate: ${JSON.stringify(commands)}`);
-  assert.match(remediationText(report), /plan/i);
+  assert.ok(commands[0].endsWith(`uninstall --target ${target}`), JSON.stringify(commands));
+  assert.ok(!commands.some((command) => /install-agy-plugin\.js'? (plan|migrate)/.test(command)), JSON.stringify(commands));
 });
 
 test('absent AGY install suggests no migrate command', () => {
@@ -249,29 +246,15 @@ test('foreign or modified AGY targets never receive a migrate suggestion', () =>
   assert.ok(!remediationCommands(modifiedReport).some((command) => /migrate/.test(command)), JSON.stringify(modifiedReport.remediation));
 });
 
-test('Cursor cache-only drift is distinguishable from a stale project sync', () => {
-  const cacheEnv = setup('cursor-cache-only');
-  installCursor(cacheEnv);
-  cursorCacheFile(cacheEnv.home, '0.0.1');
-  const cacheOnly = statusReport('cursor', cacheEnv);
-  assert.strictEqual(cacheOnly.scopes.project.receipt.state, 'current', JSON.stringify(cacheOnly.scopes.project));
-  assert.ok(cacheOnly.diagnostics.some((entry) => entry.code === 'CACHE_DRIFT' && entry.scope === 'user'), JSON.stringify(cacheOnly.diagnostics));
-  assert.ok(!cacheOnly.diagnostics.some((entry) => entry.code === 'SURFACE_STALE'), JSON.stringify(cacheOnly.diagnostics));
-  assert.ok(!remediationCommands(cacheOnly).some((command) => /cursor update/.test(command)), JSON.stringify(cacheOnly.remediation));
-
-  const staleEnv = setup('cursor-stale-project');
-  installCursor(staleEnv);
-  fs.rmSync(path.join(staleEnv.project, '.cursor', 'agents', 'architect.md'), { force: true });
-  const stale = statusReport('cursor', staleEnv);
-  assert.strictEqual(stale.state, 'STALE', JSON.stringify(stale.diagnostics));
-  assert.ok(stale.diagnostics.some((entry) => entry.code === 'SURFACE_STALE'), JSON.stringify(stale.diagnostics));
-  assert.ok(remediationCommands(stale).some((command) => /cursor update/.test(command)), JSON.stringify(stale.remediation));
-
-  const cacheSignal = `${cacheOnly.state}:${cacheOnly.diagnostics.map((entry) => entry.code).sort().join(',')}`;
-  const staleSignal = `${stale.state}:${stale.diagnostics.map((entry) => entry.code).sort().join(',')}`;
-  assert.notStrictEqual(cacheOnly.state, stale.state, `cache-only and stale project share state ${cacheOnly.state}`);
-  assert.notStrictEqual(cacheSignal, staleSignal);
-  assert.notStrictEqual(cacheOnly.state, 'STALE', 'cache-only Cursor must not reuse the stale project-sync state');
+test('Cursor cache drift beside a retired project sync names no write of it', () => {
+  const env = setup('cursor-cache-retired');
+  installCursor(env);
+  cursorCacheFile(env.home, '0.0.1');
+  const report = statusReport('cursor', env);
+  assert.strictEqual(report.state, 'STALE', JSON.stringify(report.diagnostics));
+  assert.ok(report.diagnostics.some((entry) => entry.code === 'CACHE_DRIFT' && entry.scope === 'user'), JSON.stringify(report.diagnostics));
+  assert.ok(report.diagnostics.some((entry) => entry.code === 'RETIRED_ROUTE'), JSON.stringify(report.diagnostics));
+  assert.ok(!remediationCommands(report).some((command) => /cursor (update|install)/.test(command)), JSON.stringify(report.remediation));
 });
 
 run('dhpk-install-status-agy-legacy-cursor-cache');

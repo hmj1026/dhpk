@@ -1,10 +1,12 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 // Issue #2243: `dhpk-install update --reset` reinstalls the latest dhpk and
 // removes dhpk-owned stale caches. `--purge` is the Cursor marketplace-cache
 // opt-in.
 
-const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -88,7 +90,7 @@ function writeClaudeInstall(env, version) {
   return cacheInstall;
 }
 
-function claudeStub(env, { installExit = 0 } = {}) {
+function claudeStub(env, { updateExit = 0 } = {}) {
   const registry = path.join(env.home, '.claude', 'plugins', 'installed_plugins.json');
   const cacheRoot = path.join(env.home, '.claude', 'plugins', 'cache', 'dhpk', 'dhpk');
   writeStub(env.binDir, 'claude', `#!/bin/sh
@@ -111,23 +113,16 @@ fi
 if [ "$1" = "plugin" ] && [ "$2" = "marketplace" ]; then
   exit 0
 fi
-if [ "$1" = "plugin" ] && [ "$2" = "uninstall" ]; then
-  rm -f "${registry}"
-  exit 0
-fi
-if [ "$1" = "plugin" ] && [ "$2" = "install" ]; then
-  if [ "${installExit}" != "0" ]; then
-    printf 'install failed\\n' >&2
-    exit ${installExit}
+if [ "$1" = "plugin" ] && [ "$2" = "update" ]; then
+  if [ "${updateExit}" != "0" ]; then
+    printf 'update failed\\n' >&2
+    exit ${updateExit}
   fi
   mkdir -p "${cacheRoot}/${SOURCE_VERSION}/.claude-plugin"
   printf '{"name":"dhpk","version":"%s"}\\n' "${SOURCE_VERSION}" > "${cacheRoot}/${SOURCE_VERSION}/.claude-plugin/plugin.json"
-  mkdir -p "$(dirname "${registry}")"
-  printf '{"version":2,"plugins":{"dhpk@dhpk":[{"scope":"user","installPath":"%s","version":"%s"}]}}\\n' "${cacheRoot}/${SOURCE_VERSION}" "${SOURCE_VERSION}" > "${registry}"
-  exit 0
-fi
-if [ "$1" = "plugin" ] && [ "$2" = "update" ]; then
-  exit 0
+  sed '/"scope": "user"/,/"version":/s/${OLD_A.replaceAll('.', '[.]')}/${SOURCE_VERSION}/g' "${registry}" > "${registry}.next"
+  mv "${registry}.next" "${registry}"
+  exit $?
 fi
 exit 2
 `);
@@ -215,68 +210,6 @@ test('update --reset without --yes removes nothing', () => {
   assert.strictEqual(snapshotTree(env.root), before);
 });
 
-test('update --reset offers no purge when the only Cursor cache is current', () => {
-  const env = setup('cursor-current');
-  claudeStub(env);
-  const current = path.join(env.home, '.cursor', 'plugins', 'cache', 'dhpk', 'dhpk', 'current');
-  writeJson(path.join(current, '.claude-plugin', 'plugin.json'), { name: 'dhpk', version: SOURCE_VERSION });
-  const result = runCli([
-    'cursor', 'update', '--reset', '--yes', '--project-root', env.project, '--json',
-  ], env);
-  const report = parseJson(result, 'current Cursor cache');
-  assert.ok(report.rows.some((row) => row.kept.some((entry) => entry.path === current)));
-  assert.ok(!report.hostActions.some((item) => item.surface === 'cursor'), JSON.stringify(report.hostActions));
-});
-
-test('update --reset without --purge leaves the Cursor marketplace cache byte-identical', () => {
-  const env = setup('cursor-keep');
-  claudeStub(env);
-  const stale = path.join(env.home, '.cursor', 'plugins', 'cache', 'dhpk', 'dhpk', 'stalehash');
-  writeJson(path.join(stale, '.claude-plugin', 'plugin.json'), { name: 'dhpk', version: OLD_A });
-  const before = snapshotTree(path.join(env.home, '.cursor'));
-
-  const result = runCli([
-    'cursor', 'update', '--reset', '--yes',
-    '--project-root', env.project, '--json',
-  ], env);
-  assert.notStrictEqual(result.status, 64, result.stderr);
-  assert.strictEqual(snapshotTree(path.join(env.home, '.cursor')), before);
-  const report = parseJson(result, 'cursor reset no purge');
-  const text = `${result.stdout}\n${JSON.stringify(report)}`;
-  assert.match(text, /host-owned|marketplace cache|--purge/i);
-  const action = report.hostActions.find((item) => item.surface === 'cursor');
-  assert.ok(action, JSON.stringify(report.hostActions));
-  assert.ok(
-    action.action.includes(`dhpk-install cursor update --reset --purge --yes --project-root ${env.project}`),
-    action.action,
-  );
-});
-
-test('update --reset --purge --yes removes only non-target dhpk marketplace cache dirs', () => {
-  const env = setup('cursor-purge');
-  claudeStub(env);
-  const cacheRoot = path.join(env.home, '.cursor', 'plugins', 'cache');
-  const oldA = path.join(cacheRoot, 'dhpk', 'dhpk', 'hash-a');
-  const oldB = path.join(cacheRoot, 'dhpk', 'dhpk', 'hash-b');
-  const current = path.join(cacheRoot, 'dhpk', 'dhpk', 'hash-current');
-  const foreign = path.join(cacheRoot, 'other-plugin', 'other-plugin', '1.0.0');
-  writeJson(path.join(oldA, '.claude-plugin', 'plugin.json'), { name: 'dhpk', version: OLD_A });
-  writeJson(path.join(oldB, '.claude-plugin', 'plugin.json'), { name: 'dhpk', version: OLD_B });
-  writeJson(path.join(current, '.claude-plugin', 'plugin.json'), { name: 'dhpk', version: SOURCE_VERSION });
-  writeJson(path.join(foreign, '.claude-plugin', 'plugin.json'), { name: 'other-plugin', version: '1.0.0' });
-
-  const result = runCli([
-    'cursor', 'update', '--reset', '--purge', '--yes',
-    '--project-root', env.project, '--json',
-  ], env);
-  assert.notStrictEqual(result.status, 64, result.stderr);
-  parseJson(result, 'cursor purge');
-  assert.strictEqual(fs.existsSync(oldA), false);
-  assert.strictEqual(fs.existsSync(oldB), false);
-  assert.strictEqual(fs.existsSync(current), true);
-  assert.strictEqual(fs.existsSync(foreign), true);
-});
-
 test('--purge without --reset exits non-zero and removes nothing', () => {
   const env = setup('purge-alone');
   claudeStub(env);
@@ -334,22 +267,23 @@ test('cache directory whose manifest is not dhpk is kept and reported', () => {
   assert.match(text, /not-dhpk|invalid|kept/i);
 });
 
-test('failed reinstall after cache removal reports BLOCKED with the rollback restore command', () => {
-  const env = setup('reinstall-fail');
-  claudeStub(env, { installExit: 7 });
+test('failed update reports BLOCKED and keeps the caches without a restore command', () => {
+  const env = setup('update-fail');
+  claudeStub(env, { updateExit: 7 });
   const fixture = seedClaudeResetFixture(env);
+  writeClaudeInstall(env, OLD_A);
 
   const result = runCli([
     'claude', 'update', '--reset', '--yes', '--scope', 'user',
     '--project-root', env.project, '--json',
   ], env);
   assert.notStrictEqual(result.status, 0, result.stderr || result.stdout);
-  const report = parseJson(result, 'reinstall fail');
+  const report = parseJson(result, 'update fail');
   assert.strictEqual(report.verdict || report.lifecycle && report.lifecycle.verdict, 'BLOCKED');
-  const text = `${result.stdout}\n${result.stderr}\n${JSON.stringify(report)}`;
-  assert.match(text, /rollback/);
-  const removed = listedPaths(report);
-  assert.ok(removed.some((item) => item.includes(OLD_A)) || !fs.existsSync(fixture.oldA), JSON.stringify(report));
+  assert.strictEqual(report.rows[0].reasonCode, 'PLUGIN_UPDATE_FAILED');
+  assert.strictEqual(report.rows[0].restoreCommand, undefined);
+  assert.deepStrictEqual(report.removed, []);
+  assert.ok(fs.existsSync(fixture.oldA) && fs.existsSync(fixture.oldB));
 });
 
 // Issue #2412: the Claude plugin cache is shared by every project.
@@ -363,13 +297,15 @@ function seedSharedClaudeCache(env) {
   const stacksUnused = path.join(stacksRoot, OLD_B);
   writeJson(path.join(stacksUsed, '.claude-plugin', 'plugin.json'), { name: 'dhpk-stacks', version: OLD_A });
   writeJson(path.join(stacksUnused, '.claude-plugin', 'plugin.json'), { name: 'dhpk-stacks', version: OLD_B });
-  const usedByThisProject = writeClaudeCache(env.home, '0.0.3');
+  // A newer project install stays in use when the user install updates.
+  const projectVersion = '999.0.0';
+  const usedByThisProject = writeClaudeCache(env.home, projectVersion);
   writeJson(path.join(env.home, '.claude', 'plugins', 'installed_plugins.json'), {
     version: 2,
     plugins: {
       'dhpk@dhpk': [
         { scope: 'user', installPath: replaced, version: OLD_A },
-        { scope: 'project', projectPath: env.project, installPath: usedByThisProject, version: '0.0.3' },
+        { scope: 'project', projectPath: env.project, installPath: usedByThisProject, version: projectVersion },
         { scope: 'project', projectPath: other, installPath: usedByOther, version: OLD_B },
       ],
       'dhpk-stacks@dhpk': [{ scope: 'project', projectPath: other, installPath: stacksUsed, version: OLD_A }],
@@ -435,94 +371,6 @@ test('update --reset treats a registry without a plugins object as invalid', () 
     const refused = row.refused.filter((entry) => entry.reason === 'INVALID_CLAUDE_REGISTRY').map((entry) => entry.path);
     assert.deepStrictEqual(refused.sort(), [fixture.oldA, fixture.oldB].sort(), JSON.stringify(document));
   }
-});
-
-function projectSyncReset(env, mode, args = []) {
-  const result = runCli(['cursor', 'update', '--reset', mode, '--project-root', env.project, '--json', ...args], env);
-  return { status: result.status, report: parseJson(result, `reset ${mode}`) };
-}
-
-function installCursorCopy(env) {
-  const result = runCli([
-    'cursor', 'install', '--mode', 'copy', '--skill', 'harness-setup', '--project-root', env.project, '--yes', '--json',
-  ], env);
-  assert.strictEqual(result.status, 0, result.stdout);
-}
-
-test('update --reset reinstalls the recorded copy mode and added skills unless --mode is given', () => {
-  const env = setup('recorded-selection');
-  installCursorCopy(env);
-  const agent = path.join(env.project, '.cursor', 'agents', 'harness-reviser.md');
-  const receipt = () => JSON.parse(fs.readFileSync(path.join(env.project, '.cursor', '.dhpk-installed.json'), 'utf8'));
-
-  const kept = projectSyncReset(env, '--yes');
-  assert.strictEqual(kept.report.rows[0].result, 'RESET', JSON.stringify(kept.report.rows));
-  assert.strictEqual(receipt().mode, 'copy');
-  assert.ok(fs.lstatSync(agent).isFile());
-  assert.ok(fs.existsSync(path.join(env.project, '.cursor', 'skills', 'harness-setup', 'SKILL.md')));
-
-  projectSyncReset(env, '--yes', ['--mode', 'symlink']);
-  assert.strictEqual(receipt().mode, 'symlink');
-  assert.ok(fs.lstatSync(agent).isSymbolicLink());
-});
-
-test('update --reset is blocked by a replaced skill link in the dry run and the real run', () => {
-  const env = setup('changed-link');
-  installCursorCopy(env);
-  const link = path.join(env.project, '.cursor', 'skills', 'change-verdict');
-  fs.rmSync(link, { recursive: true });
-  fs.mkdirSync(link);
-  const before = snapshotTree(env.project);
-
-  for (const mode of ['--dry-run', '--yes']) {
-    const { status, report } = projectSyncReset(env, mode);
-    assert.deepStrictEqual([status, report.verdict, report.rows[0].result], [2, 'BLOCKED', 'BLOCKED'], mode);
-    assert.strictEqual(snapshotTree(env.project), before, mode);
-  }
-});
-
-test('update --reset from another source leaves out a recorded skill that the source cannot install', () => {
-  const env = setup('other-source');
-  installCursorCopy(env);
-  const source = path.join(env.root, 'other-source');
-  for (const entry of ['.claude-plugin', 'agents', 'cursor', 'docs', 'manifests', 'rules', 'scripts', 'skills']) {
-    fs.cpSync(path.join(ROOT, entry), path.join(source, entry), { recursive: true });
-  }
-  const inventoryFile = path.join(source, 'manifests', 'distribution-inventory.json');
-  const inventory = JSON.parse(fs.readFileSync(inventoryFile, 'utf8'));
-  inventory.skills.find((skill) => skill.id === 'harness-setup').lifecycle = 'deprecated';
-  writeJson(inventoryFile, inventory);
-
-  const { report } = projectSyncReset(env, '--yes', ['--source', source]);
-  assert.strictEqual(report.rows[0].result, 'RESET', JSON.stringify(report.rows));
-  const receipt = JSON.parse(fs.readFileSync(path.join(env.project, '.cursor', '.dhpk-installed.json'), 'utf8'));
-  assert.strictEqual(receipt.mode, 'copy');
-});
-
-test('the reset and uninstall dry runs do not stop at a Host receipt that the real run replaces', () => {
-  const env = setup('damaged-receipt');
-  installCursorCopy(env);
-  const hostReceipt = path.join(env.project, '.cursor', '.dhpk-installed.json');
-  const sharedReceipt = path.join(env.project, '.agents', '.dhpk-installed.json');
-  const original = fs.readFileSync(hostReceipt, 'utf8');
-  const dryRuns = () => {
-    const uninstall = runCli(['cursor', 'uninstall', '--dry-run', '--project-root', env.project, '--json'], env);
-    return [projectSyncReset(env, '--dry-run').report.rows[0].result, uninstall.status];
-  };
-
-  const { fingerprint_algorithm: _omitted, ...unmarked } = JSON.parse(original);
-  for (const damaged of [JSON.stringify(unmarked), JSON.stringify({ ...JSON.parse(original), profileId: 'minimal' }), '{broken']) {
-    fs.writeFileSync(hostReceipt, damaged);
-    assert.deepStrictEqual(dryRuns(), ['PLANNED', 0], damaged.slice(0, 80));
-  }
-  fs.writeFileSync(hostReceipt, original);
-  const shared = fs.readFileSync(sharedReceipt, 'utf8');
-  fs.writeFileSync(sharedReceipt, '{broken');
-  assert.deepStrictEqual(dryRuns(), ['BLOCKED', 2]);
-
-  fs.writeFileSync(sharedReceipt, shared);
-  fs.writeFileSync(hostReceipt, JSON.stringify({ ...JSON.parse(original), profileId: 'minimal' }));
-  assert.strictEqual(projectSyncReset(env, '--yes').report.rows[0].result, 'RESET');
 });
 
 run('dhpk-install-update-reset');

@@ -3,17 +3,20 @@
 // Apply a native projection plan and record its effects in the project journal.
 const { OSError, ValueError, errorText, isDict, isDirFollow, isExit, isLink, isOSOrValueError, isStr, isValueError, lexists, pyJsonDumps, pyJsonLoads, pySorted, rethrowExit, sha256, uuidHex } = require('./python-compat');
 const fs = require('node:fs');
+const { lstatOrNull, readBoundedJson } = require('../bounded-filesystem');
 const journalCore = require('../projection-journal');
 const path = require('node:path');
 const planBoundary = require('../plan-boundary-envelope');
-const { retainedSkillIds } = require('./project-sync-receipts');
+const { installerUpdateCommand, projectSyncCommand } = require('../project-sync-command');
+const { inspectProjectSyncReceipts, nativeReceiptFingerprintIssue, retainedSkillIds } = require('./project-sync-receipts');
 const sharedBindings = require('../shared-projection-bindings');
 
 const BACKUP_DIR = '.dhpk-backups';
+const SHARED_LEDGER = '.agents/.dhpk-installed.json';
 const O_NOFOLLOW = fs.constants.O_NOFOLLOW || 0;
 
 function createInstallerReconciliation({
-  session, ADOPT_PATHS, CODEX_ROOT, DEST_REL, INSTALLER_ROOT, INSTALLER_SCRIPT, MANAGED_KINDS, MANIFEST,
+  session, ADOPT_PATHS, CODEX_ROOT, DEST_REL, INSTALLER_ROOT, MANAGED_KINDS, MANIFEST,
   MIGRATE, NATIVE_STAGE, NATIVE_TOMBSTONES, PLUGIN_ROOT, PROJECT_ROOT, SOURCE_KINDS, SRC_REL,
   SURFACE_LABEL, UNINSTALL, UPDATE, backupRecords, beginTransaction, classifyLegacyNativeDeclaredSkills,
   compatibilityProvesSkill, consumerEvidenceEnvKey, copyFdEntry, copySourceIntoStage,
@@ -213,6 +216,8 @@ function createInstallerReconciliation({
   // Quarantine the receipt into the run's backups (kept as evidence).
   function archiveReceiptForUninstall(expectedFingerprint = null) {
     ensureManifestSafe();
+    // A Host directory that was deleted by hand holds no receipt.
+    if (!lstatOrNull(CODEX_ROOT)) return null;
     const root = openRelativeDirectory('', { create: false });
     const receiptName = path.basename(MANIFEST);
     if (!fdEntryExists(root, receiptName)) return null;
@@ -292,11 +297,11 @@ function createInstallerReconciliation({
     if (typeof reportManagedContentFailure === 'function') reportManagedContentFailure(error);
   }
 
-  function failOpenTransaction(error) {
+  function failOpenTransaction(error, message = null) {
     rollbackPending();
-    printErr(`[install-codex-skills] ERROR: ${error instanceof Error ? errorText(error) : String(error)}`);
+    printErr(`[install-codex-skills] ERROR: ${message ? message + ': ' : ''}${error instanceof Error ? errorText(error) : String(error)}`);
     noteManagedContent(error);
-    exit(2);
+    exit(2, error?.code);
   }
 
   // ---------------------------------------------------------------------
@@ -306,7 +311,7 @@ function createInstallerReconciliation({
     const detail = error && error.message ? `FAIL [install-native-shared-skills]: ${error.message}` : '';
     const wrapped = new ValueError(detail || fallback);
     const code = error && error.projectionCode;
-    if (code === 'MANAGED_CONTENT_MISSING' || code === 'MANAGED_CONTENT_CHANGED') {
+    if (code) {
       wrapped.projectionCode = code;
       wrapped.projectionDetails = { paths: Array.isArray(error.projectionDetails?.paths) ? error.projectionDetails.paths.slice() : [] };
     }
@@ -387,7 +392,11 @@ function createInstallerReconciliation({
     }
     if (result && result.ok === false) {
       const detail = result.error && result.error.message ? result.error.message : (result.state || 'uninstall blocked');
-      throw new ValueError(`FAIL [install-native-shared-skills]: ${detail}`);
+      throw sharedFailure({
+        message: detail,
+        projectionCode: result.error?.code,
+        projectionDetails: { paths: result.preservedPaths },
+      }, 'uninstall blocked');
     }
   }
 
@@ -416,6 +425,61 @@ function createInstallerReconciliation({
   // ---------------------------------------------------------------------
   // Reconciliation (lines 5285-5781 of the Python)
 
+  // The shared ledger, only when it is readable but its fingerprint algorithm
+  // is not supported. Any other ledger takes the shared projection uninstall.
+  function readUnmarkedLedger() {
+    if (!sharedProjectionHost() || relocatableProjectOverlapsSource()) return null;
+    if (!lstatOrNull(path.join(PROJECT_ROOT, '.agents'))?.isDirectory()) return null;
+    const { valid, data } = readBoundedJson(path.join(PROJECT_ROOT, SHARED_LEDGER));
+    return valid && isDict(data) && nativeReceiptFingerprintIssue(data) ? data : null;
+  }
+
+  // Archive the ledger with the last host receipt; every shared file stays.
+  // Returns the surface that still uses the ledger (empty when it is archived)
+  // and its receipt when the uninstall of that surface cannot release it.
+  function releaseUnmarkedLedger(ledger) {
+    const bindings = ledger.hostBindings || ledger.bindings;
+    const other = sharedProjectionHost() === 'cursor' ? 'codex' : 'cursor';
+    const receipt = `.${other}/${path.basename(MANIFEST)}`;
+    if (isDict(bindings) && Object.hasOwn(bindings, other) && lexists(path.join(PROJECT_ROOT, receipt))) {
+      const { valid, data } = readBoundedJson(path.join(PROJECT_ROOT, receipt));
+      const releasable = valid && isDict(data) && Object.keys(data).length > 0 && nativeReceiptFingerprintIssue(data);
+      return { nextSurface: other === 'codex' ? 'codex-sync' : 'cursor', blocking: releasable ? null : receipt };
+    }
+    journalCore.recordRename(session.TX, path.join(PROJECT_ROOT, SHARED_LEDGER), path.join(backupRunDirectory(), 'shared-receipt.json'));
+    backupRecords.push({
+      path: `${DEST_REL}/${BACKUP_DIR}/${session.BACKUP_RUN}/shared-receipt.json`, original: SHARED_LEDGER, reason: 'uninstall-receipt',
+    });
+    return {};
+  }
+
+  // Says what happened to an old shared receipt; null when there was none.
+  function printLedgerRelease(release) {
+    if (!release) return;
+    if (release.blocking) {
+      print(`[install-codex-skills] ${SHARED_LEDGER} is still used by ${release.nextSurface}; ${release.blocking} is not an old receipt, so ${release.nextSurface} uninstall cannot release it`);
+      return;
+    }
+    if (release.nextSurface) {
+      print(`[install-codex-skills] ${SHARED_LEDGER} is still used by ${release.nextSurface}; next run: dhpk-install ${release.nextSurface} uninstall --project-root ${planBoundary.shellWord(PROJECT_ROOT)}`);
+      return;
+    }
+    const sharedDirs = ['.agents/skills', '.cursor/skills'].filter((dir) => lexists(path.join(PROJECT_ROOT, dir)));
+    const dirsText = sharedDirs.length ? sharedDirs.join(' and ') : '.agents/skills';
+    print(`[install-codex-skills] ${SHARED_LEDGER} archived to ${DEST_REL}/${BACKUP_DIR}/${session.BACKUP_RUN}/shared-receipt.json; move ${dirsText} outside the project before reinstalling (or restore shared-receipt.json to upgrade through 0.69.x)`);
+  }
+
+  // Without a Host receipt, a shared receipt from before 0.69 is released here.
+  // One with an unsupported algorithm may be from a newer dhpk and is refused.
+  function uninstallSharedState() {
+    const ledger = lexists(MANIFEST) ? null : readUnmarkedLedger();
+    if (ledger && nativeReceiptFingerprintIssue(ledger) === 'MISSING_FINGERPRINT_ALGORITHM') {
+      return guarded(() => releaseUnmarkedLedger(ledger), 'uninstall failed');
+    }
+    if (sharedProjectionHost()) uninstallSharedProjection();
+    return null;
+  }
+
   // Uninstall over a receipt this installer cannot interpret: release every
   // entry, quarantine the receipt, touch no destination, exit 0.
   function releaseUnmarkedReceiptForUninstall(receipt) {
@@ -429,6 +493,7 @@ function createInstallerReconciliation({
     }
     const orphanedRecords = receipt.orphaned_entries;
     if (isDict(orphanedRecords)) released.push(...Object.keys(orphanedRecords));
+    let release = null;
     try {
       const root = openRelativeDirectory('', { create: false });
       const receiptFingerprint = fingerprintFdEntry(root, path.basename(MANIFEST));
@@ -436,14 +501,18 @@ function createInstallerReconciliation({
         throw new ValueError('uninstall receipt changed before transaction');
       }
       beginTransaction();
+      const ledger = readUnmarkedLedger();
+      if (ledger) release = releaseUnmarkedLedger(ledger);
+      else if (sharedProjectionHost()) uninstallSharedProjection();
       archiveReceiptForUninstall(receiptFingerprint);
       commitTransaction();
     } catch (error) {
       if (!isOSOrValueError(error)) throw error;
-      failOpenTransaction(`uninstall receipt quarantine failed: ${errorText(error)}`);
+      failOpenTransaction(error, 'uninstall failed');
     }
     for (const relative of pySorted(new Set(released))) print(`[install-codex-skills] released: ${relative} (removed from the receipt; its files stay in place)`);
-    print('[install-codex-skills] receipt removed; no destination file was deleted');
+    print('[install-codex-skills] receipt removed; the files of released entries stay in place');
+    printLedgerRelease(release);
     exit(0);
   }
 
@@ -567,22 +636,23 @@ function createInstallerReconciliation({
       rethrowExit(error);
       if (journalCore.isSimulatedCrash(error)) throw error;
       if (message === null && !isValueError(error)) throw error;
-      failOpenTransaction(message === null ? error : `${message}: ${errorText(error)}`);
+      failOpenTransaction(error, message);
     }
     return undefined;
   }
 
   function uninstallRun(run) {
     const { entries, orphaned, counts, collisions, receipt, pluginVersion, fingerprint, legacyPending } = run;
-    guarded(() => {
+    const release = guarded(() => {
       ensureCodexRootSafe();
-      if (sharedProjectionHost()) uninstallSharedProjection();
+      return uninstallSharedState();
     });
     if (!MANAGED_KINDS.some((kind) => Object.keys(entries[kind]).length) && Object.keys(orphaned).length === 0) {
       guarded(() => {
         archiveReceiptForUninstall();
         commitTransaction();
       }, 'uninstall receipt quarantine failed');
+      printLedgerRelease(release);
       print('[install-codex-skills] no managed receipt entries to uninstall');
       exit(0);
     }
@@ -659,6 +729,7 @@ function createInstallerReconciliation({
         });
       }
     }, 'uninstall failed; removed entries restored where possible');
+    printLedgerRelease(release);
     printSummary(counts, collisions, pySorted(Object.keys(orphaned)));
     exit(0);
   }
@@ -884,12 +955,10 @@ function createInstallerReconciliation({
         sourceRoot: PLUGIN_ROOT,
         host: sharedProjectionHost(),
       });
-      const recordedCopy = isDict(receipt) && receipt.mode === 'copy';
-      const copy = session.MODE === 'copy' || (recordedCopy && env.DHPK_MODE_EXPLICIT !== '1');
       printErr('[install-codex-skills] state=stale_receipt: explicit migration is required before changing this projection');
       for (const reason of classification.reasons || []) printErr(`[install-codex-skills] stale evidence: ${reason}`);
-      printErr(`[install-codex-skills] ACTION REQUIRED: bash ${INSTALLER_SCRIPT} ${copy ? '--copy ' : ''}--migrate --update --force${planBoundary.skillFlags(skillIds)}`);
-      if (typeof reportStaleReceipt === 'function') reportStaleReceipt(skillIds, copy);
+      const command = reportStaleReceipt(skillIds, receipt);
+      printErr(`[install-codex-skills] ACTION REQUIRED: ${command}`);
       exit(2, 'STALE_RECEIPT');
     }
     const priorReconciliation = isDict(receipt) ? receipt.reconciliation : {};
@@ -971,4 +1040,112 @@ function createInstallerReconciliation({
   };
 }
 
-module.exports = { createInstallerReconciliation };
+function createInstallerRemediation({
+  DEST_REL, HOST, INSTALLER_SCRIPT, MANIFEST, PLUGIN_ROOT, PROJECT_ROOT, receiptRoot = PROJECT_ROOT,
+  declaredProjectionHostKey, getMode, lexists, projectRelative, readManifestDocument, requestedMode, requestedSkillIds,
+  setOutcomeBoundary, sharedProjectionHost, sharedProjectionRelocatable,
+}) {
+  const PROJECT_ARG = `--project-root ${planBoundary.shellWord(PROJECT_ROOT)}`;
+  const RECOVER_COMMAND = `dhpk-install --recover ${PROJECT_ARG}`;
+  const isCopy = (record) => isDict(record) && record.mode === 'copy';
+  const manifestCopy = () => { try { return isCopy(readManifestDocument()); } catch { return false; } };
+  const printedMode = (receipt) => {
+    if (requestedMode === 'copy' || requestedMode === 'symlink') return requestedMode;
+    const recordedCopy = receipt === undefined ? manifestCopy() : isCopy(receipt);
+    return recordedCopy ? 'copy' : 'recorded';
+  };
+  const uninstallCommand = () => (HOST
+    ? `dhpk-install ${HOST.declaredProjectionHostKey} uninstall ${PROJECT_ARG}`
+    : `${INSTALLER_SCRIPT} --uninstall`);
+  const recordedSelection = (projectRoot) => {
+    const host = sharedProjectionHost();
+    if (!host) return { skillIds: [], mode: null };
+    return inspectProjectSyncReceipts({
+      projectRoot,
+      host,
+      hostDir: DEST_REL,
+      sourceRoot: PLUGIN_ROOT,
+    });
+  };
+  const recordedSkillIds = () => recordedSelection(PROJECT_ROOT).skillIds;
+  const installCommand = (mode) => (HOST
+    ? projectSyncCommand({
+      surface: HOST.declaredProjectionHostKey,
+      action: 'install',
+      projectRoot: PROJECT_ROOT,
+      mode,
+      skillIds: recordedSkillIds(),
+    })
+    : INSTALLER_SCRIPT);
+  const transitionRemediation = (mode) => planBoundary.versionBoundaryRemediation({
+    surface: declaredProjectionHostKey(),
+    projectRoot: PROJECT_ROOT,
+    mode,
+    skillIds: recordedSkillIds(),
+    uninstallCommand: uninstallCommand(),
+  });
+  const reportStaleReceipt = (skillIds, receipt) => {
+    const mode = printedMode(receipt);
+    const boundary = planBoundary.staleReceiptBoundary({
+      surface: declaredProjectionHostKey(),
+      projectRoot: PROJECT_ROOT,
+      mode,
+      affectedPath: lexists(MANIFEST) ? projectRelative(MANIFEST) : null,
+      skillIds,
+    });
+    setOutcomeBoundary(boundary);
+    return mode === 'symlink' ? boundary.remediation[0].command
+      : installerUpdateCommand({ installerScript: INSTALLER_SCRIPT, mode, skillIds });
+  };
+  const reportManagedContentFailure = (error) => {
+    const code = error?.projectionCode;
+    const hasHostReceipt = lexists(path.join(receiptRoot, DEST_REL, '.dhpk-installed.json'));
+    const missing = (code === 'LEGACY_UNBOUND'
+      || (code === 'GENERATED_PATH_COLLISION' && hasHostReceipt))
+      && !lexists(path.join(receiptRoot, '.agents/.dhpk-installed.json'));
+    const recorded = missing && recordedSelection(receiptRoot);
+    const boundary = planBoundary.managedContentBoundary(error, missing ? {
+      surface: declaredProjectionHostKey(),
+      projectRoot: receiptRoot,
+      action: hasHostReceipt ? 'update' : 'install',
+      directories: ['.agents/skills', '.cursor/skills'].filter((dir) => lexists(path.join(receiptRoot, dir))),
+      mode: printedMode(recorded),
+      skillIds: retainedSkillIds({
+        requested: requestedSkillIds,
+        selected: requestedSkillIds,
+        recorded: recorded.skillIds,
+        sourceRoot: PLUGIN_ROOT,
+        host: sharedProjectionHost(),
+      }),
+    } : null);
+    if (boundary) setOutcomeBoundary(boundary);
+  };
+  const retiredProfileRemediation = (receipt) => planBoundary.retiredProfileRemediation({
+    uninstallCommand: uninstallCommand(),
+    installCommand: installCommand(printedMode(receipt)),
+  });
+  const sharedProjectionBoundaryBlockers = () => (sharedProjectionRelocatable()
+    ? sharedBindings.inspectSharedProjectionBlockers(PROJECT_ROOT, {
+      surface: declaredProjectionHostKey(),
+      recoverCommand: RECOVER_COMMAND,
+      mode: getMode() === 'copy' || manifestCopy() ? 'copy' : 'recorded',
+      skillIds: recordedSkillIds(),
+    })
+    : []);
+  const codexNativeDuplicateRemediation = () => planBoundary.codexNativeDuplicateRemediation({
+    projectRoot: PROJECT_ROOT,
+  });
+  return {
+    RECOVER_COMMAND,
+    isCopy,
+    manifestCopy,
+    transitionRemediation,
+    reportStaleReceipt,
+    reportManagedContentFailure,
+    retiredProfileRemediation,
+    sharedProjectionBoundaryBlockers,
+    codexNativeDuplicateRemediation,
+  };
+}
+
+module.exports = { createInstallerReconciliation, createInstallerRemediation };

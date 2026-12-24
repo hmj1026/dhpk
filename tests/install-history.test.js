@@ -1,5 +1,8 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 // TDD suite for #1588: user-local, append-only, de-identified Install History
 // JSONL logging across installation lifecycle entrypoints.
 
@@ -7,7 +10,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { fakePlugin } = require('./_lib/shared-projection-plugin');
 const { CODEX_STUB_BIN } = require('./_lib/install-codex-skills-fixtures');

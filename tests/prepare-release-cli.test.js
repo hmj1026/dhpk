@@ -279,6 +279,63 @@ testWithRepo('write mode updates every manifest, promotes fragments, and reports
   assert.ok(fs.readFileSync(path.join(repo, 'docs', 'platform-installation.zh-TW.md'), 'utf8').includes(expectedPin));
 });
 
+const AGENT_PAYLOAD = 'skills/dhpk-setup/data/codex-agents.json';
+
+// The dhpk-setup skill with its generated payload at the current version.
+function seedAgentPayload(repo) {
+  const write = (relative, text) => {
+    fs.mkdirSync(path.dirname(path.join(repo, relative)), { recursive: true });
+    fs.writeFileSync(path.join(repo, relative), text);
+  };
+  const extend = (relative, row) => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(repo, relative), 'utf8'));
+    manifest.skills.push(row);
+    write(relative, JSON.stringify(manifest));
+  };
+  extend('manifests/distribution-inventory.json', { id: 'dhpk-setup', name: 'dhpk-setup', path: 'skills/dhpk-setup', lifecycle: 'promoted', profiles: [], surfaces: ['claude-core'] });
+  extend('manifests/marketplace-selection.json', { id: 'dhpk-setup', authority: 'guidance-only', kind: 'entry', owner: 'dhpk-setup', selection: 'common' });
+  write('skills/dhpk-setup/SKILL.md', '---\nname: dhpk-setup\ndescription: Sample setup skill\n---\n');
+  write('codex/agents/one.toml', 'name = "one"\n');
+  write(AGENT_PAYLOAD, `${JSON.stringify({ schema: 'dhpk.codex-agents-payload.v1', version: '1.0.0', files: {} })}\n`);
+  spawnSync('git', ['add', '-A'], { cwd: repo });
+  spawnSync('git', ['commit', '-q', '-m', 'payload'], { cwd: repo });
+}
+
+testWithRepo('write mode rewrites the Codex agent payload before the packages, and rollback restores it', (repo) => {
+  seedAgentPayload(repo);
+  fs.writeFileSync(path.join(repo, 'changelog.d', 'feat.widget.md'), 'scope: widget\nnote: Add the widget.\n');
+  const before = snapshotReleaseTargets(repo);
+  const res = runCli(repo, ['write', '--version', '1.1.0', '--date', '2026-07-27', '--summary', 'Add widget', '--operation-key', 'payload']);
+  assert.strictEqual(res.status, 0, res.stderr);
+  for (const relative of [AGENT_PAYLOAD, `dist/plugin/${AGENT_PAYLOAD}`, `dist/claude-marketplace/package/${AGENT_PAYLOAD}`]) {
+    const document = JSON.parse(fs.readFileSync(path.join(repo, relative), 'utf8'));
+    assert.strictEqual(document.version, '1.1.0', relative);
+    assert.deepStrictEqual(document.files, { 'agents/one.toml': 'name = "one"\n' }, relative);
+  }
+  assert.ok(res.stdout.includes(AGENT_PAYLOAD), 'the changed-file report must list the payload');
+  const reference = path.join(repo, '.claude', 'artifacts', 'release-backups', 'payload.json');
+  const rollback = runCli(repo, ['rollback', '--backup-reference', reference]);
+  assert.strictEqual(rollback.status, 0, rollback.stderr);
+  assertReleaseTargetsEqual(repo, before, 'rollback must restore the payload with the other targets');
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(repo, AGENT_PAYLOAD), 'utf8')).version, '1.0.0');
+});
+
+// A file where the package directory belongs stops the run while the payload is staged.
+testWithRepo('write mode that fails while the payload is staged leaves it unchanged', (repo) => {
+  seedAgentPayload(repo);
+  const blocker = path.join(repo, 'dist', 'claude-directory');
+  fs.rmSync(blocker, { recursive: true, force: true });
+  fs.mkdirSync(path.dirname(blocker), { recursive: true });
+  fs.writeFileSync(blocker, 'not a directory\n');
+  spawnSync('git', ['add', '-A', '-f'], { cwd: repo });
+  spawnSync('git', ['commit', '-q', '-m', 'blocker'], { cwd: repo });
+  const before = fileFingerprint(path.join(repo, AGENT_PAYLOAD));
+  const res = runCli(repo, ['write', '--version', '1.1.0', '--date', '2026-07-27', '--summary', 'Add widget']);
+  assert.notStrictEqual(res.status, 0);
+  assert.match(res.stderr, /write FAIL .*claude-directory/);
+  assert.strictEqual(fileFingerprint(path.join(repo, AGENT_PAYLOAD)), before);
+});
+
 testWithRepo('write mode regenerates a drifted Claude marketplace package', (repo) => {
   fs.writeFileSync(path.join(repo, 'changelog.d', 'feat.widget.md'), 'scope: widget\nnote: Add the widget.\n');
   const generatedPackage = path.join(repo, 'dist', 'claude-marketplace', 'package');
@@ -588,6 +645,7 @@ test('paths prints the release scope covering every surface a version bump rewri
     'dist/claude-directory/package/.claude-plugin/plugin.json',
     'dist/plugin/.claude-plugin/plugin.json', 'dist/plugin/.codex-plugin/plugin.json', 'dist/plugin/provenance.json',
     'dist/plugin/skills/tdd-workflow/SKILL.md', 'dist/stacks/provenance.json',
+    AGENT_PAYLOAD,
   ];
   for (const changed of bump) assert.ok(permits(changed), `release scope must permit ${changed}`);
   for (const profile of ['minimal', 'full', 'compat-v1']) {

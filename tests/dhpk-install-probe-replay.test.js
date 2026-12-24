@@ -1,11 +1,13 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const {
-  setup, updateAll, installCodexSync,
+  setup, updateAll,
 } = require('./_lib/dhpk-install-update-fixtures');
 
 const { PLUGIN_LIST_QUERY, stubCodex, queryCount } = require('./_lib/dhpk-install-probe-stub');
@@ -66,36 +68,6 @@ test('update --all preserves an unparsable probe result when reusing it', () => 
 
   assert.ok(diagnostic, JSON.stringify(report.status.surfaces['codex-native'].diagnostics));
   assert.strictEqual(queryCount(log, PLUGIN_LIST_QUERY), 1);
-});
-
-test('update --all refreshes host queries after a mutating update', () => {
-  const env = setup('probe-after-mutation');
-  installCodexSync(env);
-  // A pending receipt makes the codex-sync update write something.
-  const receipt = path.join(env.project, '.codex', '.dhpk-installed.json');
-  fs.writeFileSync(receipt, JSON.stringify({ ...JSON.parse(fs.readFileSync(receipt, 'utf8')), plugin_version: '0.0.1' }));
-  const log = stubCodex(env, { afterMutation: true });
-
-  const report = updateAll(env, { mode: '--yes' });
-
-  assert.strictEqual(report.mutation.performed, true, JSON.stringify(report.rows));
-  assert.strictEqual(queryCount(log, PLUGIN_LIST_QUERY, ''), 2, fs.readFileSync(log, 'utf8'));
-  assert.strictEqual(queryCount(log, PLUGIN_LIST_QUERY, 'codex'), 1);
-  assert.strictEqual(queryCount(log, 'debug prompt-input'), 2);
-  assert.strictEqual(report.status.surfaces['codex-native'].cli.status, 'ENABLED');
-});
-
-test('update --all dry-run still blocks codex-sync when a native plugin is enabled', () => {
-  const env = setup('probe-shared-sync-enabled-native');
-  installCodexSync(env);
-  const log = stubCodex(env, { enabled: true });
-
-  const report = updateAll(env);
-  const row = report.rows.find((item) => item.surface === 'codex-sync');
-
-  assert.strictEqual(row.result, 'BLOCKED', JSON.stringify(row));
-  assert.strictEqual(row.reasonCode, 'CODEX_NATIVE_PLUGIN_ENABLED', JSON.stringify(row));
-  assert.strictEqual(queryCount(log, PLUGIN_LIST_QUERY), 1, fs.readFileSync(log, 'utf8'));
 });
 
 run('dhpk-install-probe-replay');

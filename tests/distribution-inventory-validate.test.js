@@ -21,6 +21,7 @@ const {
   normalizeExternalSkillPackages,
   externalSkillPackagesFingerprint,
   validateSupportingAssets,
+  validateInstallationAdapters,
   validatePlatformCapabilityMatrix,
   validateInstallationLifecycleContract,
   validatePortableFrontmatterContract,
@@ -489,8 +490,8 @@ test('inventory bootstrap preserves projection contracts on regeneration', () =>
     projection_contract: { schema: PROJECTION_SCHEMA },
     installation_contract: {
       schema: 'dhpk.installation-lifecycle.v1',
-      operations: ['plan', 'install', 'verify', 'update', 'uninstall', 'rollback', 'status'],
-      surfaces: { 'codex-sync': { adapter: 'scripts/hooks/install-codex-skills.sh', support_tier: 'supported', operations: { plan: 'READ_ONLY', install: 'ADAPTER', verify: 'READ_ONLY', update: 'ADAPTER', uninstall: 'ADAPTER', rollback: 'ADAPTER', status: 'READ_ONLY' } } },
+      operations: ['plan', 'install', 'verify', 'update', 'uninstall', 'status'],
+      surfaces: { 'codex-sync': { adapter: 'scripts/hooks/install-codex-skills.sh', support_tier: 'supported', operations: { plan: 'READ_ONLY', install: 'ADAPTER', verify: 'READ_ONLY', update: 'ADAPTER', uninstall: 'ADAPTER', status: 'READ_ONLY' } } },
     },
   };
   const merged = preserveProjectionContract(generated, existing);
@@ -517,6 +518,14 @@ test('installation lifecycle contract requires the exact surface and operation m
   const extra = clone(contract);
   extra.surfaces.claude.operations.typo = 'BLOCKED';
   assert.ok(validateInstallationLifecycleContract(extra).errors.some((error) => /unsupported operation 'typo'/i));
+});
+
+test('installation adapters must exist in the checkout', () => {
+  const inventory = checkedInInventory();
+  assert.deepStrictEqual(validateInstallationAdapters({ inventory, root: ROOT }).errors, []);
+  inventory.installation_contract.surfaces.cursor.adapter = 'scripts/missing-installation-adapter.js';
+  const { errors } = validateInstallationAdapters({ inventory, root: ROOT });
+  assert.match(errors.join('\n'), /cursor\.adapter.*missing-installation-adapter\.js.*does not exist/);
 });
 
 // Merged from tests/distribution-scoped-counts.test.js. The fixture and

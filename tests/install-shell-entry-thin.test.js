@@ -1,11 +1,13 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
+
 // js-projection-journal stage 5 (task 5.1): install-codex-skills.sh and
 // install-cursor-harness.sh only parse options and exec the JS installer. The
 // golden table in tests/install-shell-entry-parity.test.js pins what they do;
 // this pins what they are.
 
-const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -24,7 +26,8 @@ function copyInstallerModules(root) {
     fs.copyFileSync(path.join(REPO_ROOT, id), path.join(root, id));
   }
 }
-const FLAGS = ['--copy', '--update', '--migrate', '--plan', '--json', '--adopt', '--skill', '--uninstall', '--recover', '--force'];
+// The usage block names only the kept actions of the retired project sync.
+const FLAGS = ['--uninstall', '--recover', '--plan', '--json'];
 
 function tempDir(prefix) {
   return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
