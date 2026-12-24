@@ -333,7 +333,7 @@ test('testConsumerVerify_PassOrNotRunProbe_PreservesStructuralExit', () => {
   const current = fixture({ claude: true });
   fakeHost(current, 'claude');
   for (const [setup, status] of [[absent, 'NOT_RUN'], [current, 'PASS']]) {
-    for (const [flags, exitCode] of [[[], 0], [['--expect-project-surfaces', 'cursor'], 1]]) {
+    for (const [flags, exitCode] of [[[], 0], [['--expect-project-surfaces', 'claude'], 1]]) {
       const baseline = verify(setup, flags, exitCode);
       const report = verify(setup, [...flags, '--consumer-probe'], exitCode);
       assert.strictEqual(baseline.consumerProbe, 'NOT_RUN');

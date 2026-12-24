@@ -22,7 +22,7 @@ for (const code of Object.keys(REMEDIATION_BY_CODE)) {
 
 test('empty status is ready unless a required surface is missing', () => {
   assert.deepStrictEqual(verify([]).upgradePlan, { verdict: 'READY', steps: [], blockers: [] });
-  const report = verify([], { expectProjectSurfaces: ['cursor'] });
+  const report = verify([], { expectProjectSurfaces: ['claude'] });
   assert.strictEqual(report.exitCode, 1);
   assert.strictEqual(report.upgradePlan.verdict, 'BLOCKED');
   assert.deepStrictEqual(report.upgradePlan.blockers[0].codes, ['EXPECTED_PROJECT_SURFACE_ABSENT']);

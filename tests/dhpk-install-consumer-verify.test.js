@@ -143,7 +143,7 @@ function writeNativeCursor(home) {
   });
 }
 
-test('testConsumerVerify_UserScopeCursorOnly_FailsOnlyWhenProjectSurfaceExpected', () => {
+test('testConsumerVerify_NoClaudeProjectInstall_FailsOnlyWhenProjectSurfaceExpected', () => {
   const { project, home, codexHome } = setupCleanEnv('user-cursor-only');
   writeNativeCursor(home);
 
@@ -157,17 +157,17 @@ test('testConsumerVerify_UserScopeCursorOnly_FailsOnlyWhenProjectSurfaceExpected
   assert.deepStrictEqual(defaultReport.classified.policyViolations, []);
 
   const expectedRes = runInstallCli([
-    'verify', '--project-root', project, '--offline', '--expect-project-surfaces', 'cursor', '--json',
+    'verify', '--project-root', project, '--offline', '--expect-project-surfaces', 'claude', '--json',
   ], { home, codexHome });
   assert.strictEqual(expectedRes.status, 1, `expected drift exit 1, got ${expectedRes.status}\nstdout:\n${expectedRes.stdout}\nstderr:\n${expectedRes.stderr}`);
-  const expectedReport = parseJson(expectedRes, 'user-scope cursor expected');
+  const expectedReport = parseJson(expectedRes, 'claude project install expected');
   assert.strictEqual(expectedReport.structural.pass, false);
   assert.strictEqual(expectedReport.structural.verdict, 'DRIFT');
   assert.ok(
     expectedReport.classified.policyViolations.some(
-      (item) => item.surface === 'cursor' && item.code === 'EXPECTED_PROJECT_SURFACE_ABSENT' && item.severity === 'drift',
+      (item) => item.surface === 'claude' && item.code === 'EXPECTED_PROJECT_SURFACE_ABSENT' && item.severity === 'drift',
     ),
-    `expected cursor EXPECTED_PROJECT_SURFACE_ABSENT in policyViolations: ${JSON.stringify(expectedReport.classified.policyViolations)}`,
+    `expected claude EXPECTED_PROJECT_SURFACE_ABSENT in policyViolations: ${JSON.stringify(expectedReport.classified.policyViolations)}`,
   );
 });
 
@@ -191,6 +191,8 @@ test('testConsumerVerify_UnconfiguredOptionalSurfaceAbsent_ListsOptionalAndExits
 test('testConsumerVerify_ExpectProjectSurfacesInvalidArgs_Exits64', () => {
   const badSurfaceCases = [
     { args: ['verify', '--expect-project-surfaces', 'bogus'], bad: 'bogus' },
+    // No release can make a project install of Cursor any more.
+    { args: ['verify', '--expect-project-surfaces', 'cursor'], bad: 'cursor' },
     { args: ['verify', '--expect-project-surfaces', 'codex-native'], bad: 'codex-native' },
     { args: ['verify', '--expect-project-surfaces=agy-plugin'], bad: 'agy-plugin' },
     { args: ['verify', '--expect-project-surfaces', 'agent-plugin'], bad: 'agent-plugin' },
@@ -200,7 +202,7 @@ test('testConsumerVerify_ExpectProjectSurfacesInvalidArgs_Exits64', () => {
     assert.strictEqual(res.status, 64, `${args.join(' ')}: ${res.stderr}`);
     assert.strictEqual(res.stdout, '', `${args.join(' ')}: stdout must be empty`);
     assert.ok(res.stderr.includes(bad), `stderr should name '${bad}': ${res.stderr}`);
-    assert.match(res.stderr, /allowed: claude, cursor$/m);
+    assert.match(res.stderr, /allowed: claude$/m);
   }
 
   const emptyCases = [
@@ -231,7 +233,7 @@ test('testConsumerVerify_ReadOnly_FixtureTreeByteIdentical', () => {
   assert.strictEqual(treeHash(), before, 'verify pass must not mutate fixture tree');
 
   const failRes = runInstallCli([
-    'verify', '--project-root', project, '--offline', '--expect-project-surfaces', 'cursor', '--json',
+    'verify', '--project-root', project, '--offline', '--expect-project-surfaces', 'claude', '--json',
   ], { home, codexHome });
   assert.strictEqual(failRes.status, 1, failRes.stderr);
   assert.strictEqual(treeHash(), before, 'verify failure must not mutate fixture tree');
@@ -262,10 +264,10 @@ test('testConsumerVerify_HelpAndDocs_DistinguishVerifyMeanings', () => {
 test('testConsumerVerify_StrictFlag_MatchesDefaultOnFailingFixture', () => {
   const { project, home, codexHome } = setupCleanEnv('strict-parity');
   const defaultRes = runInstallCli([
-    'verify', '--project-root', project, '--offline', '--expect-project-surfaces', 'cursor', '--json',
+    'verify', '--project-root', project, '--offline', '--expect-project-surfaces', 'claude', '--json',
   ], { home, codexHome });
   const strictRes = runInstallCli([
-    'verify', '--project-root', project, '--offline', '--expect-project-surfaces', 'cursor', '--strict', '--json',
+    'verify', '--project-root', project, '--offline', '--expect-project-surfaces', 'claude', '--strict', '--json',
   ], { home, codexHome });
 
   assert.strictEqual(defaultRes.status, 1, defaultRes.stderr);

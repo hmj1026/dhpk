@@ -7,7 +7,7 @@
 const { PLAN_VERDICTS, shellWord, uniqueRemediation } = require('./plan-boundary-envelope');
 
 const CONSUMER_VERIFY_SCHEMA = 'dhpk.consumer-verify.v1';
-const PROJECT_SURFACES = Object.freeze(['claude', 'cursor']);
+const PROJECT_SURFACES = Object.freeze(['claude']);
 const ALL_SURFACES = Object.freeze(['claude', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
 const UPGRADE_PLAN_PHASES = Object.freeze(['user-scope', 'host-side', 'verify']);
 const UPGRADE_PHASE_BY_SURFACE = Object.freeze({
