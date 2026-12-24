@@ -5,7 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
-const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
+const { ANSWER_LIMIT_MS, CHILD_LIFETIME_MS } = require('./_lib/run-until-killed');
+const { killRecorded } = require('./_lib/poll-until');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'maintainer', 'test-value.js');
 const TINYTEST_SRC = fs.readFileSync(path.join(__dirname, '_lib', 'tinytest.js'), 'utf8');
@@ -193,11 +194,16 @@ test('reports fails on base, passes on base, no information on load or signal fa
 test('reports no information with reason timed out when a test file hangs and removes worktree', async () => {
   const { analyzeTestValue } = require(SCRIPT);
   const repo = createRepoFixture({ 'src/a.js': 'module.exports = 1;\n' });
+  const pids = path.join(repo, '.git', 'hang-pids');
   try {
     git(repo, ['checkout', '-b', 'feature']);
     writeRepoFile(repo, 'tests/hang.test.js', [
+      "const fs = require('node:fs');",
       "const { test, run } = require('./_lib/tinytest');",
-      "test('hangs', () => new Promise((resolve) => { setInterval(() => {}, 1000); }));",
+      "test('hangs', () => new Promise((resolve) => {",
+      `  fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');`,
+      `  setTimeout(resolve, ${CHILD_LIFETIME_MS});`,
+      '}));',
       "run('hang');",
     ].join('\n'));
     git(repo, ['add', '.']);
@@ -210,6 +216,7 @@ test('reports no information with reason timed out when a test file hangs and re
     assert.strictEqual(report.entries[0].reason, 'timed out');
     assert.strictEqual(listWorktrees(repo).length, 1);
   } finally {
+    killRecorded(pids);
     fs.rmSync(repo, { recursive: true, force: true });
   }
 });
@@ -227,7 +234,7 @@ test('SIGTERM cleans up worktree, temp directory, and running child', async () =
       "const { test, run } = require('./_lib/tinytest');",
       "test('hangs', () => new Promise(() => {",
       `  fs.writeFileSync(${JSON.stringify(readyFile)}, String(process.pid));`,
-      '  setInterval(() => {}, 1000);',
+      `  setTimeout(() => {}, ${CHILD_LIFETIME_MS});`,
       '}));',
       "run('hang');",
     ].join('\n'));

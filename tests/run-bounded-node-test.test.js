@@ -7,8 +7,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
-const { pollUntil } = require('./_lib/poll-until');
-const { OUTER_LIMIT_MS, runUntilKilled } = require('./_lib/run-until-killed');
+const { pollUntil, killRecorded } = require('./_lib/poll-until');
+const { OUTER_LIMIT_MS, CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
 
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'ci', 'run-bounded-node-test.sh');
@@ -119,10 +119,13 @@ test('cleanup failure fails closed instead of claiming a contained timeout', () 
   ].join('\n'), { mode: 0o755 });
   // One marker per attempt, written after the limit of that attempt.
   const markerFor = (limit) => path.join(root, `detached-ran-${limit}`);
+  const pids = path.join(root, 'pids');
+  const record = `require('node:fs').appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n'); `;
   const childFor = (limit) => [
     "const { spawn } = require('node:child_process');",
-    `spawn(process.execPath, ['-e', ${JSON.stringify(`setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(markerFor(limit))}, 'late'), ${limit + 500})`)}], { detached: true, stdio: 'ignore' });`,
-    'setInterval(() => {}, 1000);',
+    record,
+    `spawn(process.execPath, ['-e', ${JSON.stringify(`${record}setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(markerFor(limit))}, 'late'), ${limit + 500})`)}], { detached: true, stdio: 'ignore' });`,
+    `setTimeout(() => {}, ${CHILD_LIFETIME_MS});`,
   ].join('\n');
   try {
     let attempted = 0;
@@ -144,6 +147,7 @@ test('cleanup failure fails closed instead of claiming a contained timeout', () 
     assert.strictEqual(res.status, 125, `${res.stdout}\n${res.stderr}`);
     assert.strictEqual(fs.existsSync(markerFor(limit)), true, 'the fixture must prove cleanup was not silently reported as successful');
   } finally {
+    killRecorded(pids);
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

@@ -3,8 +3,8 @@
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
-const { pollUntil, processGroupGone } = require('./_lib/poll-until');
-const { runUntilKilled } = require('./_lib/run-until-killed');
+const { pollUntil, processGroupGone, killRecorded } = require('./_lib/poll-until');
+const { CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
 const {
   runHostCliProbe,
   hostCliProbeEvidence,
@@ -14,6 +14,19 @@ const {
 const SH = '/bin/sh';
 
 const groupGone = (pid) => pollUntil(() => processGroupGone(pid));
+
+// Runs `body` with the shell line that records the pid of a probed shell, which
+// leads its own group, and kills what is left of the group afterwards.
+function withRecordedShell(body) {
+  const pidFile = path.join(makeTempDir('dhpk-host-cli-pids-'), 'pids');
+  try {
+    body(`echo $$ >> '${pidFile}'; `);
+  } finally {
+    killRecorded(pidFile);
+  }
+}
+
+const HANG_SHELL = `sleep ${CHILD_LIFETIME_MS / 1000}`;
 
 test('exit 0 reports exact exit code, no signal, no timeout, duration, and both tails', () => {
   const result = runHostCliProbe(SH, ['-c', 'printf out-ok; printf err-ok >&2'], { timeoutMs: 10000 });
@@ -58,10 +71,10 @@ test('elapsed duration reflects real child run time', () => {
   assert.ok(result.durationMs >= 250, `durationMs ${result.durationMs} must cover the 300 ms child`);
 });
 
-test('a runner timeout kills the process group and keeps bounded partial output', () => {
+test('a runner timeout kills the process group and keeps bounded partial output', () => withRecordedShell((record) => {
   const { result } = runUntilKilled({
     limitMs: 300,
-    run: (timeoutMs) => runHostCliProbe(SH, ['-c', 'echo PARTIAL_OUT; echo PARTIAL_ERR >&2; sleep 30'], { timeoutMs }),
+    run: (timeoutMs) => runHostCliProbe(SH, ['-c', `${record}echo PARTIAL_OUT; echo PARTIAL_ERR >&2; ${HANG_SHELL}`], { timeoutMs }),
     killed: (probe) => probe.timedOut === true,
     reached: (probe) => probe.stdoutTail === 'PARTIAL_OUT\n' && probe.stderrTail === 'PARTIAL_ERR\n',
   });
@@ -73,7 +86,7 @@ test('a runner timeout kills the process group and keeps bounded partial output'
   assert.strictEqual(result.stderrTail, 'PARTIAL_ERR\n');
   assert.ok(Number.isInteger(result.pid) && result.pid > 0);
   assert.ok(groupGone(result.pid), 'the timed-out sleep grandchild must be reaped with its process group');
-});
+}));
 
 test('stdout and stderr tails are byte-bounded, keep the newest bytes, and never split UTF-8', () => {
   const script = 'process.stdout.write("A".repeat(5000) + "OUT_END"); process.stderr.write("中".repeat(400) + "ERR_END");';
@@ -88,15 +101,16 @@ test('stdout and stderr tails are byte-bounded, keep the newest bytes, and never
   assert.ok(/^中+ERR_END$/.test(result.stderrTail), result.stderrTail);
 });
 
-test('output beyond maxBuffer is reported as outputLimited with partial tails and a reaped group', () => {
-  const result = runHostCliProbe(SH, ['-c', 'echo FIRST_LINE; yes overflow; sleep 30'], { timeoutMs: 10000, maxBuffer: 4096, tailBytes: 32 });
+test('output beyond maxBuffer is reported as outputLimited with partial tails and a reaped group', () => withRecordedShell((record) => {
+  // `yes` ends by itself on the closed pipe; only the background sleep shows a group that was not reaped.
+  const result = runHostCliProbe(SH, ['-c', `${record}${HANG_SHELL} & echo FIRST_LINE; yes overflow`], { timeoutMs: 10000, maxBuffer: 4096, tailBytes: 32 });
   assert.strictEqual(result.outputLimited, true);
   assert.strictEqual(result.timedOut, false);
   assert.strictEqual(result.exitCode, null);
   assert.ok(Buffer.byteLength(result.stdoutTail) <= 32);
   assert.match(result.stdoutTail, /overflow/);
   assert.ok(groupGone(result.pid), 'an output-limited process group must be reaped');
-});
+}));
 
 test('a missing executable reports ENOENT without claiming a timeout', () => {
   const dir = makeTempDir('dhpk-host-cli-probe-');

@@ -4,12 +4,16 @@
 // for the limit under test and OUTER_LIMIT_MS for a limit around it, so that
 // machine load does not reach either. A case that expects a kill uses
 // runUntilKilled: a short limit stays fast, and a loaded machine that kills the
-// child before it got far enough gets a longer one.
+// child before it got far enough gets a longer one. A child that must be killed
+// lives for CHILD_LIFETIME_MS, so that it never ends by itself while a case
+// waits for its end, and the case ends it in its cleanup (killRecorded in
+// poll-until.js).
 
 const { assert } = require('./tinytest');
 
 const ANSWER_LIMIT_MS = 30000;
 const OUTER_LIMIT_MS = 45000;
+const CHILD_LIFETIME_MS = 600000;
 const RETRY_LIMITS_MS = [2000, 8000];
 const OUTPUT_TAIL = 500;
 const JSON_HEAD = 1000;
@@ -40,4 +44,4 @@ function runUntilKilled({ limitMs, run, killed, reached }) {
   return assert.fail(`the child did not get far enough in ${limits.at(-1)} ms\n${describe(result)}`);
 }
 
-module.exports = { ANSWER_LIMIT_MS, OUTER_LIMIT_MS, runUntilKilled };
+module.exports = { ANSWER_LIMIT_MS, OUTER_LIMIT_MS, CHILD_LIFETIME_MS, runUntilKilled };

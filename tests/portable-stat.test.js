@@ -265,11 +265,13 @@ test('file_mtime_epoch returns empty output successfully for a missing file with
   const path = require('node:path');
   const { spawnSync } = require('node:child_process');
   const { test, assert } = require('./_lib/tinytest');
-  const { ANSWER_LIMIT_MS, OUTER_LIMIT_MS, runUntilKilled } = require('./_lib/run-until-killed');
+  const { ANSWER_LIMIT_MS, OUTER_LIMIT_MS, CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
+  const { killRecorded } = require('./_lib/poll-until');
 
   const ROOT = path.join(__dirname, '..');
   const LIB = path.join(ROOT, 'scripts', 'hooks', '_lib', 'portable-timeout.sh');
   const ANSWER_SECONDS = ANSWER_LIMIT_MS / 1000;
+  const LIFETIME_SECONDS = CHILD_LIFETIME_MS / 1000;
 
   function makeTempDir() {
     return fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-timeout-'));
@@ -404,8 +406,8 @@ test('file_mtime_epoch returns empty output successfully for a missing file with
         run: (limit) => {
           fs.rmSync(pidFile, { force: true });
           return runBash(
-            `source "$PORTABLE_TIMEOUT_LIB"; run_with_timeout ${limit / 1000} /bin/sh -c "${sleepPath} 30 & echo \\$! > \\"$DHPK_PID_FILE\\"; wait"`,
-            { ...process.env, PATH: bin, DHPK_PID_FILE: pidFile },
+            `source "$PORTABLE_TIMEOUT_LIB"; run_with_timeout ${limit / 1000} /bin/sh -c "${sleepPath} ${LIFETIME_SECONDS} & echo \\$! >> \\"$DHPK_PIDS\\"; echo \\$! > \\"$DHPK_PID_FILE\\"; wait"`,
+            { ...process.env, PATH: bin, DHPK_PID_FILE: pidFile, DHPK_PIDS: path.join(dir, 'pids') },
           );
         },
         killed: (result) => result.status === 124,
@@ -420,6 +422,7 @@ test('file_mtime_epoch returns empty output successfully for a missing file with
       }
       assert.notStrictEqual(alive.status, 0, `grandchild ${pid} kept running`);
     } finally {
+      killRecorded(path.join(dir, 'pids'));
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -428,7 +431,9 @@ test('file_mtime_epoch returns empty output successfully for a missing file with
     fs.writeFileSync(file, [
       '#!/usr/bin/env perl',
       '$SIG{TERM} = "IGNORE";',
-      'sleep 30;',
+      // Records its pid for the cleanup of the case.
+      `open(my $pids, ">>", "${file}.pids") or die; print $pids "$$\\n"; close($pids);`,
+      `sleep ${LIFETIME_SECONDS};`,
       'exit 0;',
       '',
     ].join('\n'), { mode: 0o755 });
@@ -452,6 +457,7 @@ test('file_mtime_epoch returns empty output successfully for a missing file with
       );
       assertDeadlineFailure(res);
     } finally {
+      killRecorded(path.join(dir, 'ignore-term.pids'));
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -475,6 +481,7 @@ test('file_mtime_epoch returns empty output successfully for a missing file with
       );
       assertDeadlineFailure(res);
     } finally {
+      killRecorded(path.join(dir, 'ignore-term.pids'));
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -509,6 +516,7 @@ test('file_mtime_epoch returns empty output successfully for a missing file with
       assert.match(blocked.stdout, /RC:125/);
       assert.strictEqual(fs.existsSync(side), false);
     } finally {
+      killRecorded(path.join(dir, 'bin', 'ruff.pids'));
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

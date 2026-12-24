@@ -9,7 +9,8 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
-const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
+const { ANSWER_LIMIT_MS, CHILD_LIFETIME_MS } = require('./_lib/run-until-killed');
+const { killRecorded } = require('./_lib/poll-until');
 
 const REPO = path.resolve(__dirname, '..');
 const VERIFY = path.join(REPO, 'scripts', 'maintainer', 'dhpk-four-platform-verify.sh');
@@ -62,8 +63,10 @@ process.exit(result.error && result.error.code === 'ETIMEDOUT' ? 124 : result.st
 }
 
 const OFFICIAL_PASS = '{"status":"PASS","reason_code":"READY"}';
-// Never returns, so only the script's time limit can end the call.
-const HANG = 'exec tail -f /dev/null';
+// Outlives every limit around it, so only the script's time limit can end the
+// call. Records its pid for the cleanup of the case.
+const HANG_PIDS = path.join(TOOLS, 'hang-pids');
+const HANG = `echo $$ >> '${HANG_PIDS}'\nexec '${which('sleep')}' ${CHILD_LIFETIME_MS / 1000}`;
 
 function fixture() {
   const base = makeTempDir('dhpk-4p-');
@@ -333,7 +336,12 @@ test('cursor probe: exit 1 when both paths fail, judged on parsed JSON', () => {
 test('cursor probe: a hanging grok is cut off and a missing grok is unavailable', () => {
   const f = fixture();
   f.stub('grok', HANG);
-  const hung = exec(CURSOR, f, { DHPK_PROBE_TIMEOUT_SECONDS: '1' });
+  let hung;
+  try {
+    hung = exec(CURSOR, f, { DHPK_PROBE_TIMEOUT_SECONDS: '1' });
+  } finally {
+    killRecorded(HANG_PIDS);
+  }
   expectExit(hung, 1);
   assert.match(hung.stdout, /grok_smoke: .*timed out/);
   // With no legacy cursor-agent either, no path can run.

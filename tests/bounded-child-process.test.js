@@ -4,22 +4,27 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { pollUntil, processGroupGone } = require('./_lib/poll-until');
+const { pollUntil, processGroupGone, killRecorded } = require('./_lib/poll-until');
 const { runNodeTest } = require('../scripts/lib/bounded-child-process');
-const { runUntilKilled } = require('./_lib/run-until-killed');
+const { CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
 
-// The child hangs; its grandchild writes `started` at once and `marker` late.
+// The child hangs; its grandchild writes `started` at once and `marker` late, and
+// hangs too. Both record their pid in `pids`.
 function hangingFixture(prefix, preamble) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   const child = path.join(root, 'child.js');
   const marker = path.join(root, 'grandchild-ran');
   const started = path.join(root, 'grandchild-started');
+  const pids = path.join(root, 'pids');
+  const record = `require('node:fs').appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n'); `;
+  const hang = `setTimeout(() => {}, ${CHILD_LIFETIME_MS});`;
   const write = (markerDelayMs) => fs.writeFileSync(child, [
     "const { spawn } = require('node:child_process');",
-    `spawn(process.execPath, ['-e', ${JSON.stringify(`${preamble}require('node:fs').writeFileSync(${JSON.stringify(started)}, 'up'); setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'late'), ${markerDelayMs})`)}], { stdio: 'ignore' });`,
-    'setInterval(() => {}, 1000);',
+    record,
+    `spawn(process.execPath, ['-e', ${JSON.stringify(`${preamble}${record}require('node:fs').writeFileSync(${JSON.stringify(started)}, 'up'); setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'late'), ${markerDelayMs}); ${hang}`)}], { stdio: 'ignore' });`,
+    hang,
   ].join('\n'));
-  return { root, child, marker, started, write };
+  return { root, child, marker, started, pids, write };
 }
 
 const fixture = () => hangingFixture('dhpk-bounded-child-', '');
@@ -65,7 +70,7 @@ function normalDescendantFixture() {
 
 test('timed-out Node test leaves no grandchild running in the process group', () => {
   const hanging = fixture();
-  const { root, marker } = hanging;
+  const { root, marker, pids } = hanging;
   try {
     const result = runUntilStarted(hanging);
     assert.ok(result.error, 'spawnSync should report the timeout');
@@ -74,13 +79,14 @@ test('timed-out Node test leaves no grandchild running in the process group', ()
     assert.strictEqual(pollUntil(() => processGroupGone(result.pid)), true, 'process group must be gone');
     assert.strictEqual(fs.existsSync(marker), false, 'grandchild must be terminated with its test group');
   } finally {
+    killRecorded(pids);
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
 test('timed-out Node test force-kills descendants that ignore SIGTERM', () => {
   const hanging = stubbornFixture();
-  const { root, marker } = hanging;
+  const { root, marker, pids } = hanging;
   try {
     const result = runUntilStarted(hanging);
     assert.ok(result.error, 'spawnSync should report the timeout');
@@ -89,6 +95,7 @@ test('timed-out Node test force-kills descendants that ignore SIGTERM', () => {
     assert.strictEqual(pollUntil(() => processGroupGone(result.pid)), true, 'process group must be gone');
     assert.strictEqual(fs.existsSync(marker), false, 'stubborn descendants must be force-killed with their test group');
   } finally {
+    killRecorded(pids);
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

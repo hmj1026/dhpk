@@ -21,12 +21,6 @@
       "reason": "reads the shipped CHANGELOG.md to check the release-note format of the real file; replace with a fixture changelog; #2107"
     }
   },
-  "claude-plugin-provision.test.js": {
-    "fixed-wait": {
-      "count": 1,
-      "reason": "stub claude binary that runs /bin/sleep 30 so the provisioning timeout path is exercised; no wait in the test process; #2107"
-    }
-  },
   "cli-adapter-fixture.test.js": {
     "short-time-limit": { "count": 1, "reason": "data: 1" }
   },
@@ -121,8 +115,8 @@
   },
   "gen-cursor-plugin-package.test.js": {
     "fixed-wait": {
-      "count": 4,
-      "reason": "child scripts that hang (setTimeout 1000 to 30000 ms) or ignore SIGTERM so probe timeout and group cleanup are exercised; no wait runs in the test process; #2107"
+      "count": 3,
+      "reason": "child scripts that hang (setTimeout 1000 and 5000 ms) or ignore SIGTERM so probe timeout is exercised; no wait runs in the test process; #2107"
     },
     "short-time-limit": { "count": 8, "reason": "expects a kill: 2; data: 6" }
   },
@@ -134,8 +128,8 @@
   },
   "host-cli-probe.test.js": {
     "fixed-wait": {
-      "count": 3,
-      "reason": "child scripts that sleep (setTimeout 300, sleep 30) so the timeout and buffer-cap paths are exercised; #2107"
+      "count": 1,
+      "reason": "a child script that lives 300 ms (setTimeout) so the reported duration is exercised; #2107"
     },
     "short-time-limit": { "count": 1, "reason": "data: 1" }
   },
@@ -184,16 +178,10 @@
   },
   "portable-stat.test.js": {
     "fixed-wait": {
-      "count": 3,
-      "reason": "child scripts that sleep (sleep 5, /bin/sleep 2, perl sleep 30 ignoring TERM) so run_with_timeout kill paths are exercised; no wait in the test process; #2107"
+      "count": 2,
+      "reason": "child scripts that sleep (sleep 5, /bin/sleep 2) so run_with_timeout kill paths are exercised; no wait in the test process; #2107"
     },
     "short-time-limit": { "count": 7, "reason": "expects a kill: 4; data: 3" }
-  },
-  "pre-bash-guard-dispatch.test.js": {
-    "fixed-wait": {
-      "count": 1,
-      "reason": "stub script that records its pid then runs exec sleep 30 so the dispatch kill path is exercised; no wait in the test process; #2107"
-    }
   },
   "pretool-agent-model-floor.test.js": {
     "live-markdown-read": {

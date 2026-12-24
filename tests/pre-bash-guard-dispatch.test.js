@@ -10,7 +10,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
-const { OUTER_LIMIT_MS, runUntilKilled } = require('./_lib/run-until-killed');
+const { OUTER_LIMIT_MS, CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
+const { killRecorded } = require('./_lib/poll-until');
 const { ROOT, mkRepo, rmRepo, runHook: runHookRaw } = require('./_lib/hookharness');
 const { runRoleHook, statusChecker } = require('./_lib/pre-bash-guard-helpers');
 
@@ -251,7 +252,8 @@ test('a one-second stub blocks an outer timeout and stops the managed child', ()
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-outer-timeout-'));
   const script = path.join(dir, 'sleep.sh');
   const pidFile = path.join(dir, 'pid');
-  fs.writeFileSync(script, '#!/bin/sh\necho $$ > "$DHPK_STUB_PID"\nexec sleep 30\n');
+  const pids = path.join(dir, 'pids');
+  fs.writeFileSync(script, `#!/bin/sh\necho $$ >> '${pids}'\necho $$ > "$DHPK_STUB_PID"\nexec sleep ${CHILD_LIFETIME_MS / 1000}\n`);
   fs.chmodSync(script, 0o755);
   try {
     const { result: res } = runUntilKilled({
@@ -279,6 +281,7 @@ test('a one-second stub blocks an outer timeout and stops the managed child', ()
     if (alive.status === 0) spawnSync('kill', ['-9', pid]);
     assert.notStrictEqual(alive.status, 0, `stub ${pid} kept running`);
   } finally {
+    killRecorded(pids);
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

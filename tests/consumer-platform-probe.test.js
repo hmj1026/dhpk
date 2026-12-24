@@ -5,7 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
-const { runUntilKilled } = require('./_lib/run-until-killed');
+const { CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
+const { killRecorded } = require('./_lib/poll-until');
 const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 const { exportPortableCore } = require('../scripts/lib/portable-core-export');
 const { networkSandboxProbe, sandboxInvocation, runCursorConsumerProbe } = require('../scripts/lib/cursor-plugin-package');
@@ -697,13 +698,20 @@ test('Claude project probe non-zero exit keeps the exact inner exit code in the 
 
 test('Codex probe timeout keeps bounded partial stderr and exits 124', sandboxed('disabled', () => withTmp(['dhpk-probe-codex-partial-timeout-', 'dhpk-probe-codex-partial-bin-'], (root, bin) => {
   writeAgentManifest(root);
-  writeExe(path.join(bin, 'codex'), '#!/bin/sh\necho "PARTIAL_CODEX_DIAG" >&2\nsleep 30\necho LATE_CODEX_DIAG >&2\n');
-  const { result } = runUntilKilled({
-    limitMs: 1000,
-    run: (limit) => runProbe('codex', root, ['--execute'], codexEnv(bin, { DHPK_CONSUMER_PROBE_TIMEOUT_MS: String(limit) })),
-    killed: (probed) => probed.status === 124,
-    reached: (probed) => /PARTIAL_CODEX_DIAG/.test(payloadOf(probed).probe.stderrTail),
-  });
+  const pids = path.join(bin, 'pids');
+  writeExe(path.join(bin, 'codex'), `#!/bin/sh\necho $$ >> '${pids}'\necho "PARTIAL_CODEX_DIAG" >&2\nsleep ${CHILD_LIFETIME_MS / 1000}\necho LATE_CODEX_DIAG >&2\n`);
+  let observed;
+  try {
+    observed = runUntilKilled({
+      limitMs: 1000,
+      run: (limit) => runProbe('codex', root, ['--execute'], codexEnv(bin, { DHPK_CONSUMER_PROBE_TIMEOUT_MS: String(limit) })),
+      killed: (probed) => probed.status === 124,
+      reached: (probed) => /PARTIAL_CODEX_DIAG/.test(payloadOf(probed).probe.stderrTail),
+    });
+  } finally {
+    killRecorded(pids);
+  }
+  const { result } = observed;
   assert.strictEqual(result.status, 124, out(result));
   const payload = payloadOf(result);
   assert.strictEqual(payload.status, 'BLOCKED', JSON.stringify(payload));
