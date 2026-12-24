@@ -350,6 +350,12 @@ node dhpk-last-uninstall/scripts/ci/install-agy-plugin.js uninstall --target <ro
 `RETIRED_ROUTE`。它不讀取 receipt 內容。已退役的 Cursor 套件與自訂 AGY 安裝也回報為
 `RETIRED_ROUTE`。
 
+舊版的解除安裝不會移除共享 projection。若 Host 解除安裝後 receipt
+`.agents/.dhpk-installed.json` 仍在，請用本版的 checkout 執行：
+`node <checkout>/scripts/ci/gen-agents-skills.js --project-root <dir> --uninstall`。
+它會移除 receipt 中每個 Host 的 projection。`.claude/skills/` 內不屬於 dhpk 的 link
+可能因此成為斷鏈，需手動移除。
+
 `codex-sync` 不是 `dhpk-install` 的 surface：它的 action 與 `--recover` 以 exit status 64
 結束。`cursor` 只保留 `status`；其他 action 以 `RETIRED_ROUTE` 與 exit status 2 結束。
 
@@ -607,6 +613,7 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH` | 比對報告中的原始證據（見 [status](#dhpk-install-status)），然後重跑 status |
 | `RETIRED_ROUTE`（`codex-native`、`cursor` project scope） | 殘留的 project sync receipt。本版不能解除安裝；使用[最後可解除安裝的版本](#last-release-with-uninstall)，再做該 Host 的 native 步驟 |
 | `SURFACE_STALE` | 不回報：原本回報它的途徑都已退役 |
+| `PROJECTION_BESIDE_NATIVE`（`codex-native`、`cursor`、`agy-plugin`） | 共享 projection 與 native 套件都把 dhpk 交付給該 Host。`node <checkout>/scripts/ci/gen-agents-skills.js --project-root <dir> --uninstall` 會移除 receipt 中每個 Host 的 projection。binding 無法讀取時，見英文版的 [Recover receipt-owned shared skills](platform-installation.md#recover-receipt-owned-shared-skills) |
 | `DUPLICATE_DISCOVERY` | Claude：「Claude 重複的修復建議」所述項目；Codex（`codex-native`）：`check-duplicate-discovery.js --host codex`（[檢查 Codex 重複 discovery](#檢查-codex-重複-discovery)），只保留一條啟用路徑；Claude 的項目連到 [Duplicate Discovery](#duplicate-discovery-diagnostics) |
 | `CLAUDE_TEXT_PROBE_FAILED`、`CLAUDE_JSON_PROBE_FAILED`、`CLAUDE_JSON_PROBE_UNPARSEABLE` | 在專案目錄執行 `claude plugin list` 或 `claude plugin list --json` 查看錯誤；`--offline` 會略過即時探測 |
 | `CODEX_PROBE_FAILED`、`CODEX_PROBE_UNPARSEABLE` | 在專案目錄執行 `codex plugin list --json --marketplace dhpk` 或 `codex debug prompt-input` 查看錯誤 |
