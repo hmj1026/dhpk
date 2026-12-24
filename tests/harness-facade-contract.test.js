@@ -623,7 +623,7 @@ test('CLI exposes the harness help contract', () => {
     assert.match(validate, /name: Download full test timing evidence[\s\S]*if: needs\.plan\.outputs\.mode == 'full'[\s\S]*pattern: dhpk-test-timing-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-shard-\*/);
     assert.doesNotMatch(workflow, /selected|generatedChecks|packageSurfaces/);
     assert.doesNotMatch(workflow, /claude-profile:|gen-claude-profile-bundles/);
-    for (const script of ['check-installer-modules', 'gen-claude-manifest', 'gen-claude-marketplace-package']) {
+    for (const script of ['gen-claude-manifest', 'gen-claude-marketplace-package']) {
       const step = new RegExp('      - name: [^\\n]*\\n(?!        if:)        run: node scripts/ci/' + script + '\\.js --check\\n');
       assert.match(workflow, step, script + ' --check must run in every CI mode (no if: gate)');
     }

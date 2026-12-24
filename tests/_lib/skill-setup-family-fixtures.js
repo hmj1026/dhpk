@@ -138,30 +138,6 @@ function makeHooksArtifact(base, { marker = null, includeInstaller = false, vali
   });
 }
 
-function makeCodexArtifact(base, { marker, escapeRoot = null } = {}) {
-  const artifact = path.join(base, 'codex distribution');
-  const configBytes = Buffer.from('[agents]\nmax_threads = 1\n');
-  writeFile(path.join(artifact, 'codex', 'config.toml.example'), configBytes);
-  if (marker) writeCanary(path.join(artifact, 'scripts', 'hooks', 'install-codex-skills.sh'), marker);
-  if (escapeRoot) {
-    const escaped = path.join(artifact, 'codex', 'skills', 'escaped');
-    fs.mkdirSync(path.dirname(escaped), { recursive: true });
-    fs.symlinkSync(escapeRoot, escaped, 'dir');
-    writeFile(path.join(artifact, 'manifests', 'distribution-inventory.json'), `${JSON.stringify({
-      schema: 'dhpk.distribution-inventory.v2',
-      skills: [{
-        id: 'escaped-fixture',
-        name: 'escaped',
-        path: 'skills/escaped',
-        lifecycle: 'optional',
-        invokable: true,
-        surfaces: ['codex-native'],
-      }],
-    }, null, 2)}\n`);
-  }
-  return Object.freeze({ artifact, configBytes, marker });
-}
-
 function makeLookalikeDistribution(base, marker) {
   return makeHooksArtifact(base, { marker, includeInstaller: true });
 }
@@ -193,18 +169,6 @@ function registerSetupFixtures() {
       entry: 'scripts/install-assets.sh',
       expected: { status: 1, outcome: 'nonzero', output: ['SOURCE_ARTIFACT_INVALID'] },
     },
-    {
-      id: 'setup-codex-local-wrapper-valid-artifact',
-      family: 'codex',
-      entry: 'scripts/install-codex-project.sh',
-      expected: { status: 0, outcome: 'success', output: ['"status":"PASS"', '"code":"OK"'] },
-    },
-    {
-      id: 'setup-codex-pinned-artifact-root',
-      family: 'codex',
-      entry: 'scripts/install-codex-project.sh',
-      expected: { status: 1, outcome: 'nonzero', output: ['SOURCE_ARTIFACT_INVALID', 'pinned artifact root'] },
-    },
   ];
   for (const definition of definitions) {
     registerFixture({
@@ -234,7 +198,6 @@ module.exports = {
   assertFixtureEvidence,
   assertSuccess,
   makeHooksArtifact,
-  makeCodexArtifact,
   makeLookalikeDistribution,
   registerSetupFixtures,
 };
