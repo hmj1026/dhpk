@@ -27,9 +27,8 @@ const {
   AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, CURSOR_LOCAL_PACKAGES, completeSurfaceRemediation,
 } = require('./dhpk-install-status-remediation');
 const { RETIRED_PACKAGES, retiredRoute, retirementRemediation } = require('./retired-install-routes');
-const {
-  addCursorCacheDriftWarnings, inspectProjectSyncPlan, inspectClaudeSkillsAliasTracking,
-} = require('./install-adapters/project-sync');
+const { addCursorCacheDriftWarnings, inspectProjectSyncPlan } = require('./install-adapters/project-sync');
+const { inspectClaudeSkillsAliasTracking } = require('./claude-skills-alias');
 const { agyPathMatchers, loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
 const {
   resolveAgyInstallCandidates,

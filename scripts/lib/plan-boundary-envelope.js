@@ -13,7 +13,6 @@ const {
   projectSyncCommand,
   transitionUpgradeCommand,
   skillOmissionNote,
-  shellWord,
 } = require('./project-sync-command');
 
 // Records without fingerprint_algorithm, or written by a superseded
@@ -22,7 +21,13 @@ const FINGERPRINT_TRANSITION_VERSION = '0.69.x';
 const PLAN_VERDICTS = Object.freeze(['READY', 'CHANGES_PENDING', 'BLOCKED']);
 const REMEDIATION_FIELDS = Object.freeze(['kind', 'summary', 'command', 'transitionVersion', 'releasesEntries']);
 
-function remediation(kind, summary, { command = null, transitionVersion = null, releasesEntries = false } = {}) {
+// A POSIX-shell word for a path or option value in a remediation command.
+function shellWord(value) {
+  const text = String(value);
+  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`;
+}
+
+function remediation(kind, summary,{ command = null, transitionVersion = null, releasesEntries = false } = {}) {
   return { kind, summary, command, transitionVersion, releasesEntries };
 }
 
