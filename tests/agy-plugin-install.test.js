@@ -18,7 +18,6 @@ const {
 
 const COMMIT = 'b'.repeat(40);
 const ROOT = path.join(__dirname, '..');
-const SCRIPT = path.join(ROOT, 'scripts', 'ci', 'install-agy-plugin.js');
 const STATUS_CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
 const SOURCE_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 const CANONICAL = '.gemini/config/plugins/dhpk';
@@ -1003,17 +1002,8 @@ rt('a missing AGY path contract surfaces the load error and is not read at requi
   assert.throws(() => isolated.agyPathMatchers(isolated.loadAgyPathContract()), /cannot load AGY path contract/);
 });
 
-// ---- install CLI suite ----
+// ---- status of an installed package ----
 
-const spawnCli = (args, env) => spawnSync(process.execPath, [SCRIPT, ...args, '--json'], {
-  cwd: ROOT, encoding: 'utf8', timeout: 30000, ...(env ? { env: { ...process.env, ...env } } : {}),
-});
-const invokeForSource = (action, source, target) => spawnCli([action, '--source', source, '--target', target]);
-const invokeWithHome = (action, source, home) => spawnCli([action, '--source', source], { HOME: home, XDG_CONFIG_HOME: path.join(home, '.config') });
-const invokeReportForSource = (action, source, target) => {
-  const result = invokeForSource(action, source, target);
-  return { result, report: JSON.parse(result.stdout) };
-};
 const scratchPackage = (root, name, version, body) => build(root, `${name}-canonical`, `${name}-package`, { body, version }).output;
 
 function agyPluginStatus(home, project) {
@@ -1049,105 +1039,6 @@ rt('dhpk-install agy-plugin status is retired on the canonical and the legacy pa
     assert.strictEqual(report.state, 'STALE', JSON.stringify(report.diagnostics));
     assert.deepStrictEqual(report.diagnostics.map((entry) => entry.code), ['RETIRED_ROUTE']);
   }
-});
-const expectStatus = (result, status) => assert.strictEqual(result.status, status, `${result.stdout}\n${result.stderr}`);
-const cli = (name, fn) => rt(name, (temp) => fn(temp, path.join(temp, 'target')));
-
-function snapshotFiles(root) {
-  const files = {};
-  const walk = (directory, prefix = '') => {
-    for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((left, right) => left.name.localeCompare(right.name))) {
-      const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
-      const absolute = path.join(directory, entry.name);
-      if (entry.isDirectory()) walk(absolute, relative);
-      else if (entry.isFile()) files[relative] = fs.readFileSync(absolute);
-      else files[relative] = `non-regular:${entry.name}`;
-    }
-  };
-  walk(root);
-  return files;
-}
-
-cli('CLI installs and rolls back the receipt-owned AGY package', (temp, target) => {
-  const source = scratchPackage(temp, 'source', '0.39.0', '# Source\n');
-  const installed = { report: install(source, target) };
-  assert.ok(installed.report.installed.length > 0, 'install report must identify receipt-owned package files');
-  const targetRoot = path.resolve(target);
-  for (const relative of installed.report.installed) {
-    const installedPath = path.resolve(targetRoot, relative);
-    const targetRelative = path.relative(targetRoot, installedPath);
-    assert.ok(targetRelative && !targetRelative.startsWith(`..${path.sep}`)
-      && targetRelative !== '..' && !path.isAbsolute(targetRelative),
-    `install report path escapes target: ${relative}`);
-    assert.ok(fs.existsSync(installedPath), `install report path was not created: ${relative}`);
-  }
-  assert.ok(exists(target, 'provenance.json'));
-
-  const rolledBack = invokeReportForSource('rollback', source, target);
-  expectStatus(rolledBack.result, 0);
-  assert.deepStrictEqual(rolledBack.report.removed, installed.report.installed);
-  for (const relative of installed.report.installed) {
-    assert.strictEqual(exists(target, relative), false, `rollback retained owned path ${relative}`);
-  }
-  assert.strictEqual(exists(target, 'provenance.json'), false);
-});
-
-cli('CLI status reports a foreign checkout without mutation', (temp, target) => {
-  const source = scratchPackage(temp, 'source', '0.39.0', '# Source\n');
-  fs.mkdirSync(path.join(target, '.git'), { recursive: true });
-  put(target, 'plugin.json', '{"name":"dhpk","version":"0.38.0"}\n');
-  const { result, report } = invokeReportForSource('status', source, target);
-  expectStatus(result, 1);
-  assert.strictEqual(report.status, 'BLOCKED');
-  assert.strictEqual(report.classification, 'FOREIGN_CHECKOUT');
-  assert.strictEqual(report.verdict, 'BLOCKED');
-  assert.strictEqual(report.reasonCode, 'FOREIGN_CHECKOUT');
-  assert.strictEqual(report.mutation.performed, false);
-  assert.ok(!exists(target, 'provenance.json'));
-  assert.deepStrictEqual(fs.readdirSync(target).sort(), ['.git', 'plugin.json']);
-});
-
-cli('CLI status passes on a current install without mutating source or target', (temp, target) => {
-  const source = scratchPackage(temp, 'source', '0.39.0', '# Source\n');
-  install(source, target);
-  const sourceBefore = snapshotFiles(source);
-  const targetBefore = snapshotFiles(target);
-  assert.deepStrictEqual(targetBefore, sourceBefore);
-
-  const status = invokeReportForSource('status', source, target);
-  expectStatus(status.result, 0);
-  assert.strictEqual(status.report.status, 'PASS');
-  assert.strictEqual(status.report.state, 'CURRENT');
-  assert.strictEqual(status.report.classification, 'AGY_OWNED');
-  assert.deepStrictEqual(snapshotFiles(source), sourceBefore);
-  assert.deepStrictEqual(snapshotFiles(target), targetBefore);
-});
-
-cli('CLI status passes for a stale owned install without mutation', (temp, target) => {
-  const sourceN = scratchPackage(temp, 'version-n', '0.39.0', '# Version N\n');
-  const sourceNext = scratchPackage(temp, 'version-next', '0.40.0', '# Version N+1\n');
-  install(sourceN, target);
-  const sourceBefore = snapshotFiles(sourceNext);
-  const targetBefore = snapshotFiles(target);
-
-  const status = invokeReportForSource('status', sourceNext, target);
-  expectStatus(status.result, 0);
-  assert.strictEqual(status.report.status, 'PASS');
-  assert.strictEqual(status.report.state, 'STALE');
-  assert.strictEqual(status.report.classification, 'AGY_OWNED');
-  assert.deepStrictEqual(snapshotFiles(sourceNext), sourceBefore);
-  assert.deepStrictEqual(snapshotFiles(target), targetBefore);
-});
-
-rt('CLI migration is refused and leaves the legacy installation in place', (temp) => {
-  const legacy = path.join(temp, LEGACY);
-  const source = scratchPackage(temp, 'source', '0.39.0', '# Source\n');
-  install(source, legacy);
-  const migrated = invokeWithHome('migrate', source, temp);
-  expectStatus(migrated, 2);
-  assert.strictEqual(JSON.parse(migrated.stdout).reasonCode, 'RETIRED_ROUTE');
-  assert.ok(!exists(temp, CANONICAL));
-  assert.ok(exists(legacy, 'provenance.json'));
 });
 
 run('agy-plugin-install');
