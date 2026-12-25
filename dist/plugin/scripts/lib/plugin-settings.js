@@ -89,7 +89,7 @@ function resolveRoots(environment, options) {
     projectRoot: settings.projectRoot || source.CLAUDE_PROJECT_DIR || process.cwd(),
     globalSettingsPath: settings.globalSettingsPath
       || source.DHPK_DISPATCH_GLOBAL_SETTINGS
-      || path.join(os.homedir(), '.claude', 'settings.json'),
+      || path.join(source.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'settings.json'),
   };
 }
 

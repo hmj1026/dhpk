@@ -27,14 +27,24 @@ it, and runs the adapter itself, so do not call the adapter as well.
    - `context_path`: `<run-dir>/context.json`, which must not exist yet.
    - `assigned_files`: the repository-relative files of the task; `[]` for a read-only role.
    - `report_only`: `true`.
-   - `runtime_path`: `/usr/bin`, then the directory of `command -v <codex|agy>` when it
-     differs, joined with `:`. Each entry is a real directory, not a symlink.
+   - `runtime_path`: `/usr/bin`; `/bin` when `/usr/bin/bash` does not exist (macOS); then
+     the directory of `command -v <codex|agy>` when it differs. Join with `:`, at most
+     three entries, each a real directory, not a symlink. An npm install of Codex is a
+     Node script and also needs `node` in an attested directory (in practice `/usr/bin`);
+     without that, use the standalone Codex binary.
 3. Fill the options. `--dispatching-agent` is the Host you run in (`claude-code` on Claude
    Code). `--task-id` is the task id of the request, or a short name you choose.
    `--attempt-id` is `attempt-1` and counts up on each retry. `--workdir` is the absolute
    root of the checkout the task names. `--prompt` and `--scope` are the two files above.
    The role file fixes `--execution-provider`, `--requested-role`, and `--mode`.
-4. Give the Bash call a timeout longer than the deadline, or run it in the background.
+4. Always run the launcher in the background: the deadline can come from the settings,
+   and a foreground Bash call can end before it. `<run-dir>/context.json` shows
+   `timeout_secs`.
+
+`CLAUDE_PROJECT_DIR="<session-project-root>"` in the command names the project whose
+settings apply: the primary working directory of the session, not the work directory of
+the task. Leave the prefix out when it is not known; the repository of the work directory
+is then used.
 
 The launcher takes the targets (`worker_target`, `reasoner_target`, `reviewer_target`) and
 the Codex time-out keys (`codex_timeout_secs` and the role keys) from the plugin options

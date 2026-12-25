@@ -32,7 +32,7 @@
     },
     {
       "path": "agent-traps/_common/cli-worker-contract.md",
-      "sha256": "4ebfc0be14695e0b4ab14a38ed7e5f0a303b2cf39a8719945a196b6b785a0637"
+      "sha256": "14a64c6397bc54a0c4ace626fda2debbbe6204a0616c40ad2f593bb6af34e8d4"
     },
     {
       "path": "agent-traps/_common/prompt-defense.md",
@@ -60,7 +60,7 @@
     },
     {
       "path": "agents/agy-worker.md",
-      "sha256": "1d136e94a163dd9d5386e767f5a1c7d6d3eda609297f6c3104e00decca420f1e"
+      "sha256": "27a6052673f785530c18994408b399d58234b93f08d5fa667e7e3d2152aa0c61"
     },
     {
       "path": "agents/architect.md",
@@ -76,15 +76,15 @@
     },
     {
       "path": "agents/codex-reasoner.md",
-      "sha256": "b704613a6ca5672a98c101e22547791f9c016a7b0bb34be1544831ca77cf3689"
+      "sha256": "cdca4d42a3624b6875afa6941a98fbd76afded27e32c9ee61307d4eb49d99591"
     },
     {
       "path": "agents/codex-reviewer.md",
-      "sha256": "498e9d3e4041a188bf8161717fa95ca330199e157afaad76290430e2be5327bd"
+      "sha256": "873cf3ffa12c9fe354d599e3e4a31509613cd80e718ba359518cdf66a8a4e15f"
     },
     {
       "path": "agents/codex-worker.md",
-      "sha256": "494b8eaa2217b3ee433f36a4c88b23624c6b0ab8a53a5f4202026838e326cef7"
+      "sha256": "2d678b42df20e97fa52dbbe24cdd84ea3059ab9b9fc2e43fc80f0a17e217b9da"
     },
     {
       "path": "agents/database-reviewer.md",
@@ -192,7 +192,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/cli-worker-contract.md",
-      "sha256": "4ebfc0be14695e0b4ab14a38ed7e5f0a303b2cf39a8719945a196b6b785a0637"
+      "sha256": "14a64c6397bc54a0c4ace626fda2debbbe6204a0616c40ad2f593bb6af34e8d4"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/prompt-defense.md",
@@ -284,7 +284,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/agy-worker.md",
-      "sha256": "8ddf345526482229fdafe5e6920c67d6efaa5cec6df49ff9ff6750d09e8b6b8a"
+      "sha256": "8daaf4a0507086eb0ef37c977e5becf0928be04ce1a59b2c4d990223feb0fbc1"
     },
     {
       "path": "com.anthropic.claude-code/agents/architect.md",
@@ -300,15 +300,15 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-reasoner.md",
-      "sha256": "dd0be14564de25cb586dd60a0c46681d4f8c7924b97488266338cfc30fe374d8"
+      "sha256": "a1e2f2aa02987b5e96aa01ec84b8a4d8731784ca239746ee2b4f597109248b1f"
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-reviewer.md",
-      "sha256": "fcef62c93bee9660b4c18c50beff2c73b5d737accab699e37f91848ba0a7ca4a"
+      "sha256": "2bf9cb1a163ca3069973187c88eab8b304deaec5db1beacd84f058c7e99e1f96"
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-worker.md",
-      "sha256": "8c6c95e84d0055b365b2f34a40b245bbaa28029cca6ae6da51caa90ec5f1b9aa"
+      "sha256": "90d2ff59643869f3846a001c96d64098898415508594e71107d7dec2c0fb78d6"
     },
     {
       "path": "com.anthropic.claude-code/agents/database-reviewer.md",
@@ -884,7 +884,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/plugin-settings.js",
-      "sha256": "4c8bb2157a2f54663868c0338867137c4d344b5de9d323acd8bb3a1b1fc97575"
+      "sha256": "4a9a3ed3a030f65f88e4adcffa2685867ef0f5ef4509f4b36abf40231ca3e923"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/portable-skill-metadata.js",
@@ -992,7 +992,7 @@
     },
     {
       "path": "com.cursor/agent-traps/_common/cli-worker-contract.md",
-      "sha256": "4ebfc0be14695e0b4ab14a38ed7e5f0a303b2cf39a8719945a196b6b785a0637"
+      "sha256": "14a64c6397bc54a0c4ace626fda2debbbe6204a0616c40ad2f593bb6af34e8d4"
     },
     {
       "path": "com.cursor/agent-traps/_common/prompt-defense.md",
@@ -1020,7 +1020,7 @@
     },
     {
       "path": "com.cursor/agents/agy-worker.md",
-      "sha256": "9a3e4a2136a9a3c4f2d82493344694554a0b69a8242093125332b63c8cdd43e9"
+      "sha256": "e4ddbbd8a24004efee70b265d37a1abd2091ab0c13a81c5841f457e0786f9679"
     },
     {
       "path": "com.cursor/agents/architect.md",
@@ -1036,15 +1036,15 @@
     },
     {
       "path": "com.cursor/agents/codex-reasoner.md",
-      "sha256": "328bd42cc34abab51072d58a1eba4cb5821a4c8d8d9187f71d721ec972f36a5d"
+      "sha256": "57b6b0345319dbe0614462c09eb7d163b8c2910846f3c3cdcfc52732107ec12d"
     },
     {
       "path": "com.cursor/agents/codex-reviewer.md",
-      "sha256": "767889f7f6e9550192487d0af8a78e3dca4c5716b2e4fb304b2482402982f521"
+      "sha256": "46858d69bea8383fdcdcc5a9abffae553d75c206120dedcca7c70fbbd414c65a"
     },
     {
       "path": "com.cursor/agents/codex-worker.md",
-      "sha256": "8edf3517b9cc2cae4bb83e9352068185ac4f000d186719c4480c2dcf423d1e85"
+      "sha256": "f10dcc6de4bbfda67d698724719cdd63a23ea8a41c43ba0606e18083902c7da5"
     },
     {
       "path": "com.cursor/agents/database-reviewer.md",
@@ -1248,7 +1248,7 @@
     },
     {
       "path": "scripts/lib/plugin-settings.js",
-      "sha256": "4c8bb2157a2f54663868c0338867137c4d344b5de9d323acd8bb3a1b1fc97575"
+      "sha256": "4a9a3ed3a030f65f88e4adcffa2685867ef0f5ef4509f4b36abf40231ca3e923"
     },
     {
       "path": "skills/change-verdict/SKILL.md",
@@ -1472,7 +1472,7 @@
     },
     {
       "path": "skills/dhpk-setup/data/codex-agents.json",
-      "sha256": "bac893aa9e98b326e82074b96b2182456333c705274271f5f14f766ec7ba82d2"
+      "sha256": "ade90b8a6a708e51bc60eb6958c8d87a322afa92da2ece309f1c12386dc7583e"
     },
     {
       "path": "skills/dhpk-setup/scripts/codex-agents.js",

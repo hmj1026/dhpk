@@ -55,7 +55,7 @@ retry with a guessed model. Fallback is the dispatcher's decision in
    directory and `scope.json` as the shared contract says, then run the launcher:
 
    ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js" \
+   CLAUDE_PROJECT_DIR="<session-project-root>" node "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js" \
      --dispatching-agent claude-code --execution-provider codex \
      --requested-role codex-worker --mode workspace-write \
      --task-id "<task-id>" --attempt-id "<attempt-id>" --workdir "<workdir>" \

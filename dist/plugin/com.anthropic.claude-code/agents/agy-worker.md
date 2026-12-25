@@ -54,13 +54,14 @@ is the dispatcher's decision in `${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code
 2. Write the prompt to a file; do not inline a large or quoted prompt.
 3. Capture status before and after. Without a dispatcher context, prepare the run
    directory and `scope.json` as the shared contract says. Write
-   `<run-dir>/request.json` with `agy_worker_timeout_secs`: the deadline of the request,
+   `<run-dir>/request.json` with `agy_worker_timeout_secs` as a JSON number, for example
+   `{"agy_worker_timeout_secs": 300}`: the deadline of the request,
    else `300`, the print timeout of the wrapper. Add `worker_target` only when the request
    names a model; without it the model comes from the settings, and no model is `BLOCKED`.
    Then run the launcher:
 
    ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js" \
+   CLAUDE_PROJECT_DIR="<session-project-root>" node "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js" \
      --dispatching-agent claude-code --execution-provider agy \
      --requested-role agy-worker --mode workspace-write \
      --task-id "<task-id>" --attempt-id "<attempt-id>" --workdir "<workdir>" \

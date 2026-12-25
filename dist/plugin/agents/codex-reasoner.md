@@ -51,7 +51,7 @@ Codex CLI default applies. Never add a model or effort that is not bound.
    contract says, then run the launcher:
 
    ```bash
-   node "scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js" \
+   CLAUDE_PROJECT_DIR="<session-project-root>" node "scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js" \
      --dispatching-agent claude-code --execution-provider codex \
      --requested-role codex-reasoner --mode read-only \
      --task-id "<task-id>" --attempt-id "<attempt-id>" --workdir "<workdir>" \
