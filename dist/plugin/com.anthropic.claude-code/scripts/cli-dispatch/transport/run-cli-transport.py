@@ -632,7 +632,7 @@ def validate(request):
         raise Blocked("provider is invalid")
     if not isinstance(request.get("task_id"), str) or not request["task_id"] or not isinstance(request.get("attempt_id"), str) or not request["attempt_id"]:
         raise Blocked("task_id and attempt_id are required")
-    if not isinstance(request.get("assigned_files"), list) or any(not isinstance(name, str) or not name or os.path.isabs(name) or ".." in name.split(os.sep) for name in request["assigned_files"]):
+    if not isinstance(request.get("assigned_files"), list) or any(not isinstance(name, str) or not name or "\0" in name or os.path.isabs(name) or ".." in name.split(os.sep) for name in request["assigned_files"]):
         raise Blocked("assigned_files must be bounded repository-relative paths")
     if not isinstance(request.get("timeout_secs"), int) or request["timeout_secs"] < 0:
         raise Blocked("timeout_secs must be a non-negative integer")
