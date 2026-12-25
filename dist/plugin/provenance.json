@@ -756,7 +756,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/stop-advisory-dispatch.sh",
-      "sha256": "9de26056aa3c8b7317dd1fa6f98a15d3160385e8b78164b8aaa1add33564ac58"
+      "sha256": "b4084d0af9cf5fe451392534d6342a8a5a06b74e9372233bb17bd9190766bfe0"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-verify.sh",
@@ -972,7 +972,7 @@
     },
     {
       "path": "com.anthropic.claude-code/templates/graduation-candidates.md",
-      "sha256": "ecabcac2a919008dd4f83cf6fc456fa35b4a9ecd94b33125eaba832a4714df5f"
+      "sha256": "d55384e241d7d69c4679c6bfda6bbac19bc4c7f0bc4b1864d9b189e7be6824fd"
     },
     {
       "path": "com.anthropic.claude-code/templates/settings.local.example.json",
