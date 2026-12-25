@@ -209,7 +209,6 @@
   "scripts/release/consumer-gate.js TS2353": 8,
   "scripts/release/consumer-platform-probe.js TS2353": 3,
   "scripts/release/consumer-runtime-preflight.js TS2353": 2,
-  "scripts/release/cursor-agent-probe.js TS2353": 1,
   "scripts/release/package-gate.js TS2353": 1,
   "scripts/release/prepare-release.js TS2353": 3,
   "scripts/release/release-artifact-manifest.js TS2353": 2,

@@ -3,11 +3,10 @@
 // The one decision point for a retired install route (ADR-0045). A surface in
 // the table keeps only the actions that report an existing install. The table is
 // installer code: no option, environment value, source artifact or receipt
-// turns it off. A row needs a PASS record of the native route of its Host in
-// manifests/native-route-evidence.json (the test reads that record).
+// turns it off. A row that prints commands needs a PASS record of the native
+// route of its Host in manifests/native-route-evidence.json (the test reads
+// that record). Cursor has no supported native route.
 
-const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { NATIVE_HOSTS, PACKAGE } = require('./native-hosts');
 const planBoundary = require('./plan-boundary-envelope');
@@ -27,18 +26,17 @@ function route(row) {
 }
 
 // The Hosts and the command texts are those of the native Host registry.
-const { codex: CODEX, cursor: CURSOR, agy: AGY } = NATIVE_HOSTS;
+const { codex: CODEX, agy: AGY } = NATIVE_HOSTS;
 
 // The commands of one step as one shell line.
 const chain = (commands) => commands.join(' && ');
 
-const CURSOR_NATIVE = Object.freeze({
-  host: CURSOR.id,
-  hostName: CURSOR.name,
+const CURSOR_UNSUPPORTED = Object.freeze({
+  host: 'cursor',
+  hostName: 'Cursor',
   keptActions: ['status'],
-  steps: [step('Copy the native package, then reload Cursor.', chain(CURSOR.install))],
-  updateSummary: 'Replace the native package, then reload Cursor.',
-  updateCommand: chain(CURSOR.update),
+  steps: [step('This release has no supported native route for Cursor: '
+    + 'docs/platform-installation.md#native-cursor describes the local package, which is not verified.')],
 });
 
 // `codex-sync` is no surface of dhpk-install: its row holds the native steps
@@ -56,7 +54,7 @@ const ROUTES = Object.freeze({
     ],
     updateCommand: null,
   }),
-  cursor: route({ ...CURSOR_NATIVE, subject: 'cursor project sync' }),
+  cursor: route({ ...CURSOR_UNSUPPORTED, subject: 'cursor project sync' }),
   'agy-plugin': route({
     host: AGY.id,
     hostName: AGY.name,
@@ -67,12 +65,12 @@ const ROUTES = Object.freeze({
     updateCommand: chain(AGY.update),
   }),
   'agent-plugin': route({
-    ...CURSOR_NATIVE,
+    ...CURSOR_UNSUPPORTED,
     subject: 'The agent-plugin surface',
   }),
 });
 
-// User-level Cursor packages that the native `dhpk` package replaces.
+// User-level Cursor packages that the `dhpk` package replaces.
 const RETIRED_PACKAGES = Object.freeze({
   'dhpk-agent': Object.freeze({ host: 'cursor' }),
   'dhpk-cursor': Object.freeze({ host: 'cursor' }),
@@ -91,6 +89,9 @@ function keptText(actions) {
   return `Only ${actions.join(' and ')} remains for this surface.`;
 }
 
+// A row whose steps print no command has no supported native route.
+const hasNativeRoute = (row) => row.steps.some((item) => item.command);
+
 // The refusal of `action` on `surface`, or null when the action is allowed.
 function retiredRoute(surface, action) {
   const row = routeOf(surface);
@@ -100,7 +101,10 @@ function retiredRoute(surface, action) {
     surface,
     host: row.host,
     hostName: row.hostName,
-    message: `${row.subject} is retired (ADR-0045): ${row.hostName} takes dhpk through its native route. `
+    nativeRoute: hasNativeRoute(row),
+    message: `${row.subject} is retired (ADR-0045): ${hasNativeRoute(row)
+      ? `${row.hostName} takes dhpk through its native route`
+      : `this release has no supported native route for ${row.hostName}`}. `
       + keptText(row.keptActions),
     steps: row.steps.map((item) => step(item.summary, withSource(item.command))),
   };
@@ -108,7 +112,8 @@ function retiredRoute(surface, action) {
 
 // The one message for a command that no longer exists.
 function removedCommandMessage() {
-  return 'this command is removed (ADR-0045): a Host takes dhpk through its native route '
+  return 'this command is removed (ADR-0045): a Host takes dhpk through its native route, '
+    + 'and Cursor has no supported one '
     + `(${CODEX.name}: \`${CODEX.install[0]}\`, then \`${CODEX.install[1]}\`; `
     + 'all Hosts: docs/platform-installation.md). '
     + `To uninstall an old project sync, use dhpk ${LAST_UNINSTALL_RELEASE}, the last release that can.`;
@@ -122,7 +127,9 @@ function agyUninstallRemediation(targetRoot) {
 }
 
 function nativeRemediation(surface) {
-  return routeOf(surface).steps.map((item) => planBoundary.remediation('native-route', item.summary, {
+  const row = routeOf(surface);
+  const kind = hasNativeRoute(row) ? 'native-route' : 'manual-inspection';
+  return row.steps.map((item) => planBoundary.remediation(kind, item.summary, {
     command: withSource(item.command),
   }));
 }
@@ -133,26 +140,13 @@ function nativeUpdateRemediation(surface) {
 }
 
 // Status offers no command that deletes a package directory.
-function packageRemediation(directories, env) {
+function packageRemediation(directories) {
   return [
     planBoundary.remediation('manual-inspection',
       `Remove these retired Cursor packages by hand: ${directories.join(', ')}. `
       + 'See docs/platform-installation.md#cursor-local-package-upgrade.'),
-    ...retirementRemediation('cursor', { env }),
+    ...nativeRemediation('cursor'),
   ];
-}
-
-// Whether the native package is at its place under the home that status uses.
-function hasNativePackage(env) {
-  const home = path.resolve(env.HOME || os.homedir());
-  return fs.existsSync(path.join(home, ...CURSOR.packageDirectory.split('/')));
-}
-
-// The native steps: the update form where a native Cursor package is already there.
-function retirementRemediation(surface, { env = process.env } = {}) {
-  return routeOf(surface).host === 'cursor' && hasNativePackage(env)
-    ? [nativeUpdateRemediation(surface)]
-    : nativeRemediation(surface);
 }
 
 // The uninstall of a project sync, which this release does not have.
@@ -162,11 +156,11 @@ function lastUninstallRemediation(subject) {
 }
 
 // The receipt that a project sync left behind: only its fixed path is named.
-function leftoverReceiptRemediation(surface, receiptPath, { env = process.env, nativeActive = false } = {}) {
+function leftoverReceiptRemediation(surface, receiptPath, { nativeActive = false } = {}) {
   return [
     lastUninstallRemediation(`A retired project sync left ${receiptPath}${nativeActive ? '; it and the native plugin must not be active together' : ''}. `
       + 'This release cannot uninstall it.'),
-    ...(nativeActive ? [] : retirementRemediation(surface, { env })),
+    ...(nativeActive ? [] : nativeRemediation(surface)),
   ];
 }
 
@@ -177,7 +171,6 @@ module.exports = {
   RETIRED_PACKAGES,
   retiredRoute,
   removedCommandMessage,
-  retirementRemediation,
   lastUninstallRemediation,
   leftoverReceiptRemediation,
   nativeRemediation,

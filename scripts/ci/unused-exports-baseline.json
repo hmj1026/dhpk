@@ -10,7 +10,6 @@
   "benchmarks/reachability/lib/graders.js NEGATIVE_TASKS",
   "benchmarks/reachability/lib/graders.js answerRules",
   "benchmarks/reachability/lib/hosts/agy.js PLUGIN_RELATIVE",
-  "benchmarks/reachability/lib/hosts/cursor.js findCursorBin",
   "benchmarks/reachability/lib/report.js renderMarkdown",
   "benchmarks/reachability/lib/runner.js executeCell",
   "benchmarks/reachability/lib/safety.js WORK_PREFIX",

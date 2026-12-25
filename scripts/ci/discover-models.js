@@ -15,7 +15,6 @@ const DEFAULT_OUTPUT = path.join('.dhpk', 'model-observations.json');
 const COMMANDS = Object.freeze({
   claude: Object.freeze({ executable: 'claude', listArgs: ['--help'], versionArgs: ['--version'] }),
   codex: Object.freeze({ executable: 'codex', listArgs: ['--help'], versionArgs: ['--version'] }),
-  cursor: Object.freeze({ executable: 'cursor-agent', listArgs: ['models'], versionArgs: ['--version'] }),
   agy: Object.freeze({ executable: 'agy', listArgs: ['models'], versionArgs: ['--version'] }),
 });
 
@@ -91,7 +90,7 @@ function parseArgs(argv) {
 function run(argv, { runner = spawnSync, now = new Date() } = {}) {
   const args = parseArgs(argv);
   if (args.help) {
-    process.stdout.write('usage: discover-models.js [--agent claude|codex|cursor|agy]... [--output path]\n');
+    process.stdout.write('usage: discover-models.js [--agent claude|codex|agy]... [--output path]\n');
     return 0;
   }
   const observations = args.agents.map((agent) => discoverModels({ agent, ...COMMANDS[agent], runner, now }));

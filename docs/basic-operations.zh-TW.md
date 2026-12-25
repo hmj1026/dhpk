@@ -52,8 +52,9 @@ dhpk 刻意提供多個不同支援等級的 surface：
 | `claude --plugin-dir` | Development-only | Working-tree 迭代，不是 release channel。 |
 | `scripts/install.sh` | Convenience wrapper | 執行 Claude 安裝契約，不是另一個分發管道。 |
 | Codex native plugin | 支援的原生途徑 | Codex 的首選，subagents 以 `$dhpk-setup` 安裝（[指令](#native-routes)）。 |
-| Cursor native plugin | 支援的原生途徑 | Cursor 的首選：複製 `dist/plugin/`（[指令](#native-routes)）。 |
+| Cursor 本機套件 | 未驗證 | 本版 Cursor 沒有受支援的 native 途徑（[說明](./platform-installation.zh-TW.md#native-cursor)）。 |
 | AGY `agy plugin install` | 支援的原生途徑 | AGY 的首選（[指令](#native-routes)）。 |
+| Grok Build `grok plugin install` | 支援的原生途徑 | Grok Build 的首選（[指令](#native-routes)）。 |
 | OpenAI Public Plugin Directory | Submission candidate（`NOT_PUBLISHED`） | 平台核准並發布後，才是 Codex 與 ChatGPT Work 的預定日常路徑；local/repository marketplace 只供開發與測試。 |
 | Antigravity / AGY sync | Adapter/package | Antigravity project skills 使用 `.agents/skills` mapping，rules/workflows 仍在 `.agent`；AGY 使用原生 plugin package 與 validator。 |
 
@@ -64,18 +65,18 @@ package；local repository marketplace 不會發布 OpenAI listing。詳見
 [提交準備 SSOT](./openai-submission.zh-TW.md)。
 
 Plugin 管理指令（`claude plugin …`、`codex plugin …`）與 skill invocation 分開。
-每個 Host 的 native 途徑是唯一的安裝途徑。
+Host 的 native 途徑是唯一受支援的安裝途徑；本版 Cursor 沒有。
 Claude workflow 從 `/dhpk:flow-guide`、`/dhpk:flow-drive` 或明確 family skill
-進入；Cursor 使用 native plugin 的 skill；Codex 從 `$flow-guide`／`$flow-drive` 進入（Codex 沒有
+進入；Cursor 使用本機套件的 skill；Codex 從 `$flow-guide`／`$flow-drive` 進入（Codex 沒有
 `/dhpk:*` command）。
 
 ## 安裝
 
 <a id="native-routes"></a>
 
-### Codex、Cursor、AGY：優先使用 native 途徑
+### Codex、AGY、Grok Build：優先使用 native 途徑
 
-在 checkout 或 release 原始碼封存檔的根目錄執行。細節與證據：
+Codex 與 AGY 的指令在 checkout 或 release 原始碼封存檔的根目錄執行。細節與證據：
 [平台安裝](./platform-installation.zh-TW.md#native-codex)。
 
 Codex，**支援的原生途徑**（安裝後在 session 執行 `$dhpk-setup`）：
@@ -89,14 +90,8 @@ codex plugin remove dhpk@dhpk && codex plugin marketplace remove dhpk   # 移除
 
 更新後再執行一次 `$dhpk-setup`；移除前先執行 `$dhpk-setup uninstall`。
 
-Cursor，**支援的原生途徑**（安裝時目標目錄必須不存在）：
-
-```bash
-mkdir -p ~/.cursor/plugins/local
-cp -R dist/plugin ~/.cursor/plugins/local/dhpk   # 安裝
-rm -rf ~/.cursor/plugins/local/dhpk && cp -R dist/plugin ~/.cursor/plugins/local/dhpk   # 更新
-rm -rf ~/.cursor/plugins/local/dhpk              # 移除
-```
+本版 Cursor 沒有受支援的 native 途徑。未經驗證的本機套件見
+[平台安裝](./platform-installation.zh-TW.md#native-cursor)。
 
 AGY，**支援的原生途徑**：
 
@@ -104,6 +99,14 @@ AGY，**支援的原生途徑**：
 agy plugin install dist/plugin                                  # 安裝
 agy plugin uninstall dhpk && agy plugin install dist/plugin     # 更新
 agy plugin uninstall dhpk                                       # 移除
+```
+
+Grok Build，**支援的原生途徑**（[說明](./platform-installation.zh-TW.md#grok-build)）：
+
+```bash
+grok plugin marketplace add hmj1026/dhpk && grok plugin install dhpk --trust   # 安裝
+grok plugin update dhpk                                                        # 更新
+grok plugin uninstall dhpk && grok plugin marketplace remove dhpk              # 移除
 ```
 
 ### Claude Code

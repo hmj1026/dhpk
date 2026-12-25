@@ -55,8 +55,9 @@ dhpk deliberately exposes several surfaces with different support tiers:
 | `claude --plugin-dir` | Development-only | Working-tree iteration; not a release channel. |
 | `scripts/install.sh` | Convenience wrapper | Runs the Claude install contract; it is not a separate distribution. |
 | Codex native plugin | Supported native route | First choice for Codex, with `$dhpk-setup` for the subagents ([commands](#native-routes)). |
-| Cursor native plugin | Supported native route | First choice for Cursor: a copy of `dist/plugin/` ([commands](#native-routes)). |
+| Cursor local package | Not verified | No supported native route for Cursor in this release ([details](./platform-installation.md#native-cursor)). |
 | AGY `agy plugin install` | Supported native route | First choice for AGY ([commands](#native-routes)). |
+| Grok Build `grok plugin install` | Supported native route | First choice for Grok Build ([commands](#native-routes)). |
 | OpenAI Public Plugin Directory | Submission candidate (`NOT_PUBLISHED`) | Intended daily-use route for Codex and ChatGPT Work after platform approval and publication; local/repository marketplaces are development/testing sources. |
 | Antigravity / AGY sync | Adapter/package | Antigravity project skills use `.agents/skills` mapping while rules/workflows remain under `.agent`; AGY uses its native plugin package and validator. |
 
@@ -69,19 +70,20 @@ package, and a local repository marketplace does not publish the
 OpenAI listing. See the [submission preparation SSOT](./openai-submission.md).
 
 Plugin management commands (`claude plugin …`, `codex plugin …`) are separate
-from skill invocation. The native route of each Host is the only install route.
+from skill invocation. The native route of a Host is the only supported install
+route; Cursor has none in this release.
 Claude workflows enter through `/dhpk:flow-guide`,
 `/dhpk:flow-drive`, or an explicit family skill; Cursor uses the skills of the
-native plugin; Codex enters through `$flow-guide` /
+local package; Codex enters through `$flow-guide` /
 `$flow-drive` (Codex has no `/dhpk:*` command).
 
 ## Install
 
 <a id="native-routes"></a>
 
-### Codex, Cursor and AGY: native routes first
+### Codex, AGY and Grok Build: native routes first
 
-Run these from the root of a checkout or release source archive. Details and
+Run the Codex and AGY commands from the root of a checkout or release source archive. Details and
 evidence: [platform installation](./platform-installation.md#native-codex).
 
 Codex, the **Supported native route** (then run `$dhpk-setup` in a session):
@@ -96,14 +98,8 @@ codex plugin remove dhpk@dhpk && codex plugin marketplace remove dhpk   # remove
 Run `$dhpk-setup` again after an update, and `$dhpk-setup uninstall` before a
 removal.
 
-Cursor, the **Supported native route** (the target must not exist at install):
-
-```bash
-mkdir -p ~/.cursor/plugins/local
-cp -R dist/plugin ~/.cursor/plugins/local/dhpk   # install
-rm -rf ~/.cursor/plugins/local/dhpk && cp -R dist/plugin ~/.cursor/plugins/local/dhpk   # update
-rm -rf ~/.cursor/plugins/local/dhpk              # remove
-```
+Cursor has no supported native route in this release. The unverified local
+package is described in [platform installation](./platform-installation.md#native-cursor).
 
 AGY, the **Supported native route**:
 
@@ -111,6 +107,14 @@ AGY, the **Supported native route**:
 agy plugin install dist/plugin                                  # install
 agy plugin uninstall dhpk && agy plugin install dist/plugin     # update
 agy plugin uninstall dhpk                                       # remove
+```
+
+Grok Build, the **Supported native route** ([details](./platform-installation.md#grok-build)):
+
+```bash
+grok plugin marketplace add hmj1026/dhpk && grok plugin install dhpk --trust   # install
+grok plugin update dhpk                                                        # update
+grok plugin uninstall dhpk && grok plugin marketplace remove dhpk              # remove
 ```
 
 ### Claude Code

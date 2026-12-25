@@ -5,10 +5,10 @@ const path = require('node:path');
 const { TASK_IDS } = require('./tasks');
 const { SECTION_FILES } = require('./arms');
 
-const HOSTS = ['claude', 'cursor', 'agy', 'codex', 'grok-build'];
+const HOSTS = ['claude', 'agy', 'codex', 'grok-build'];
 const MODES = ['calibrate', 'compare', 'leave-one-out'];
 // Weakest supported model per host (issue 1731, Q31).
-const DEFAULT_MODELS = { claude: 'haiku', cursor: 'composer-2.5', agy: 'gemini-4-hydrogen-low', codex: 'gpt-6-luna', 'grok-build': 'composer-2.5' };
+const DEFAULT_MODELS = { claude: 'haiku', agy: 'gemini-4-hydrogen-low', codex: 'gpt-6-luna', 'grok-build': 'composer-2.5' };
 const DEFAULT_N = { calibrate: 3, compare: 3, 'leave-one-out': 5 };
 
 class UsageError extends Error {}
@@ -24,10 +24,10 @@ modes:
   leave-one-out   calibrate, then one arm per guidance line with that line removed
 
 options:
-  --host <claude|cursor|agy|codex|grok-build> host CLI to drive (default claude)
+  --host <claude|agy|codex|grok-build> host CLI to drive (default claude)
   --model <id>                 judging model (default per host: claude haiku,
-                               cursor composer-2.5, agy gemini-4-hydrogen-low,
-                               codex gpt-6-luna, Grok Build composer-2.5)
+                               agy gemini-4-hydrogen-low, codex gpt-6-luna,
+                               Grok Build composer-2.5)
                                Codex and Grok Build use the CLI default reasoning effort
   --arm-base <git ref>         baseline arm (default HEAD of this repository)
   --arm-compare <git ref>      second arm for --mode compare
@@ -51,9 +51,6 @@ options:
 environment options (auto-detected when omitted; a clear error names what is missing):
   --claude-bin <path>          Claude CLI binary (default: realpath of command -v claude)
   --claude-credentials <path>  default ~/.claude/.credentials.json
-  --cursor-bin <path>          legacy Cursor CLI; default: newest non-dot version under --cursor-data/versions/
-  --cursor-auth <path>         default ~/.config/cursor/auth.json
-  --cursor-data <path>         default ~/.local/share/cursor-agent
   --agy-bin <path>             default: realpath of command -v agy
   --gemini-dir <path>          default ~/.gemini
   --codex-bin <path>           default: realpath of command -v codex
@@ -71,8 +68,8 @@ const VALUE_FLAGS = {
   '--tasks': 'tasks', '--lines': 'lines', '--sections': 'sections', '--n': 'n', '--out': 'out', '--budget-usd': 'budgetUsd',
   '--cell-budget-usd': 'cellBudgetUsd', '--concurrency': 'concurrency', '--timeout-sec': 'timeoutSec',
   '--max-cells': 'maxCells',
-  '--claude-bin': 'claudeBin', '--claude-credentials': 'claudeCredentials', '--cursor-bin': 'cursorBin',
-  '--cursor-auth': 'cursorAuth', '--cursor-data': 'cursorData', '--agy-bin': 'agyBin', '--gemini-dir': 'geminiDir',
+  '--claude-bin': 'claudeBin', '--claude-credentials': 'claudeCredentials',
+  '--agy-bin': 'agyBin', '--gemini-dir': 'geminiDir',
   '--codex-bin': 'codexBin', '--codex-auth': 'codexAuth',
   '--grok-bin': 'grokBin', '--grok-auth': 'grokAuth',
   '--home-dir': 'homeDir',
@@ -156,7 +153,7 @@ function parseArgs(argv) {
     allowHostNetwork: flags.has('allowHostNetwork'),
     homeDir: raw.homeDir || os.homedir(),
   };
-  for (const key of ['claudeBin', 'claudeCredentials', 'cursorBin', 'cursorAuth', 'cursorData', 'agyBin', 'geminiDir', 'codexBin', 'codexAuth', 'grokBin', 'grokAuth']) {
+  for (const key of ['claudeBin', 'claudeCredentials', 'agyBin', 'geminiDir', 'codexBin', 'codexAuth', 'grokBin', 'grokAuth']) {
     if (raw[key]) opts[key] = path.resolve(raw[key]);
   }
   return opts;

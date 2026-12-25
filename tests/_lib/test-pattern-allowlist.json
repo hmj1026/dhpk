@@ -62,12 +62,6 @@
       "reason": "deliberate injected stall (time.sleep 0.35) inside a Python stub to prove verdicts do not depend on runner speed, #1285; not a wait for state; #2107"
     }
   },
-  "cursor-agent-probe.test.js": {
-    "short-time-limit": { "count": 2, "reason": "expects a kill: 2" }
-  },
-  "dhpk-four-platform-verify.test.js": {
-    "short-time-limit": { "count": 1, "reason": "expects a kill: 1" }
-  },
   "dhpk-install-consumer-probe.test.js": {
     "fixed-wait": {
       "count": 1,

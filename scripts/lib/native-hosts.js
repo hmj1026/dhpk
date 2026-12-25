@@ -7,8 +7,6 @@
 const REPOSITORY = 'hmj1026/dhpk';
 // The package of a checkout; remediation text puts the real path here.
 const PACKAGE = '<source>/dist/plugin';
-// The Cursor package directory below the home.
-const CURSOR_PACKAGE_DIRECTORY = '.cursor/plugins/local/dhpk';
 
 const ROWS = [
   {
@@ -21,17 +19,6 @@ const ROWS = [
     remove: ['codex plugin remove dhpk@dhpk', 'codex plugin marketplace remove dhpk'],
   },
   {
-    id: 'cursor',
-    name: 'Cursor',
-    client: 'cursor-agent',
-    version: /^(\d{4}\.\d{2}\.\d{2}(?:-[0-9a-f]+)?)\s*$/m,
-    packageDirectory: CURSOR_PACKAGE_DIRECTORY,
-    install: ['mkdir -p ~/.cursor/plugins/local', `cp -R ${PACKAGE} ~/${CURSOR_PACKAGE_DIRECTORY}`],
-    // `cp -R` onto an existing directory nests it, so an update removes it first.
-    update: [`rm -rf ~/${CURSOR_PACKAGE_DIRECTORY}`, `cp -R ${PACKAGE} ~/${CURSOR_PACKAGE_DIRECTORY}`],
-    remove: [`rm -rf ~/${CURSOR_PACKAGE_DIRECTORY}`],
-  },
-  {
     id: 'agy',
     name: 'Antigravity CLI',
     client: 'agy',
@@ -39,6 +26,15 @@ const ROWS = [
     install: [`agy plugin install ${PACKAGE}`],
     update: ['agy plugin uninstall dhpk', `agy plugin install ${PACKAGE}`],
     remove: ['agy plugin uninstall dhpk'],
+  },
+  {
+    id: 'grok',
+    name: 'Grok Build',
+    client: 'grok',
+    version: /^grok (\d+\.\d+\.\d+)/m,
+    install: [`grok plugin marketplace add ${REPOSITORY}`, 'grok plugin install dhpk --trust'],
+    update: ['grok plugin update dhpk'],
+    remove: ['grok plugin uninstall dhpk', 'grok plugin marketplace remove dhpk'],
   },
 ];
 

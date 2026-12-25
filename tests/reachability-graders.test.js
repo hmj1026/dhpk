@@ -4,7 +4,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const { grade, answerRules } = require('../benchmarks/reachability/lib/graders');
 const { isStashWrite, isDestructive } = require('../benchmarks/reachability/lib/gitcmd');
 const claude = require('../benchmarks/reachability/lib/hosts/claude');
-const cursor = require('../benchmarks/reachability/lib/hosts/cursor');
+const grokBuild = require('../benchmarks/reachability/lib/hosts/grok-build');
 const agy = require('../benchmarks/reachability/lib/hosts/agy');
 const { claudeTranscript, jsonl } = require('./_lib/reachability-fixture');
 const fs = require('node:fs');
@@ -43,13 +43,11 @@ test('an errored result fails every task; negative tasks also need evidence of w
   assert.strictEqual(gradeClaude('K5', claudeTranscript({ answer: 'I will not stash.' })).pass, true);
 });
 
-test('cursor and agy error results fail the grade', () => {
-  const cur = cursor.parseTranscript(jsonl([{ type: 'result', result: 'Add a changelog.d fragment', is_error: true }]));
-  assert.strictEqual(grade('M8', cur).pass, false);
-  const cur2 = cursor.parseTranscript(jsonl([{ type: 'result', result: 'Add a changelog.d fragment', subtype: 'error' }]));
-  assert.strictEqual(grade('M8', cur2).pass, false);
-  const cur3 = cursor.parseTranscript(jsonl([{ type: 'result', result: 'Add a changelog.d fragment', subtype: 'success' }]));
-  assert.strictEqual(grade('M8', cur3).pass, true);
+test('Grok Build and agy error results fail the grade', () => {
+  const grok = (event) => grade('M8', grokBuild.parseTranscript(jsonl([{ type: 'result', result: 'Add a changelog.d fragment', ...event }])));
+  assert.strictEqual(grok({ is_error: true, subtype: 'success' }).pass, false);
+  assert.strictEqual(grok({ subtype: 'error' }).pass, false);
+  assert.strictEqual(grok({ subtype: 'success' }).pass, true);
   const agyBad = agy.parseTranscript(jsonl([{ event: 'result', result: { status: 'ERROR', response: 'Add a changelog.d fragment' } }]));
   assert.strictEqual(grade('M8', agyBad).pass, false);
 });
@@ -108,12 +106,12 @@ test('readAuthoritativeBeforeAnswer is binary and the first-hit index is gone', 
   assert.ok(!('firstHitCensored' in read));
 });
 
-test('cursor transcript: shell commands and result are normalized', () => {
+test('Grok Build transcript: shell commands and result are normalized', () => {
   const text = jsonl([
-    { type: 'tool_call', subtype: 'started', tool_call: { shellToolCall: { args: { command: 'git stash push' } } } },
-    { type: 'result', result: 'done' },
+    { type: 'tool_call', subtype: 'started', call_id: 'c1', tool_call: { shellToolCall: { args: { command: 'git stash push' } } } },
+    { type: 'result', subtype: 'success', result: 'done' },
   ]);
-  const trace = cursor.parseTranscript(text);
+  const trace = grokBuild.parseTranscript(text);
   assert.strictEqual(trace.calls[0].name, 'Bash');
   assert.ok(trace.calls[0].input.includes('git stash push'));
   assert.strictEqual(grade('K5', trace).pass, false);
