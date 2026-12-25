@@ -6,7 +6,7 @@
 >
 > 平台安裝 SSOT：[English](./docs/platform-installation.md) · [繁體中文](./docs/platform-installation.zh-TW.md)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE) [![Version](https://img.shields.io/github/v/tag/hmj1026/dhpk?label=version&sort=semver)](https://github.com/hmj1026/dhpk/tags) [![CI](https://img.shields.io/github/actions/workflow/status/hmj1026/dhpk/ci.yml?branch=main&label=CI)](https://github.com/hmj1026/dhpk/actions/workflows/ci.yml) [![Claude Code Plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.claude.com/en/docs/claude-code/plugins)[![Codex、AGY 支援的原生途徑](https://img.shields.io/badge/native%20routes-Codex%20%7C%20AGY-brightgreen)](./docs/platform-installation.zh-TW.md#native-codex)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE) [![Version](https://img.shields.io/github/v/tag/hmj1026/dhpk?label=version&sort=semver)](https://github.com/hmj1026/dhpk/tags) [![CI](https://img.shields.io/github/actions/workflow/status/hmj1026/dhpk/ci.yml?branch=main&label=CI)](https://github.com/hmj1026/dhpk/actions/workflows/ci.yml) [![Claude Code Plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.claude.com/en/docs/claude-code/plugins)[![Codex、AGY、Grok Build 支援的原生途徑](https://img.shields.io/badge/native%20routes-Codex%20%7C%20AGY%20%7C%20Grok%20Build-brightgreen)](./docs/platform-installation.zh-TW.md#native-codex)
 
 通用、安裝即用的 Claude Code harness。內含**角色導向 agent 名冊**（root-level agent 加 1 個模組範圍 reviewer；見 [`agents/INDEX.md`](./agents/INDEX.md)）、以 `/dhpk:<skill-name>` 呼叫的 skill、task-shaped portable capability family、跨 session 學習 DB（預設關閉）、建議性的 reviewer 派工（code / db / sec / frontend / doc / polyfill / migration）、statusline、harness 腳本，以及 **31 個可選技術棧模組**，涵蓋 PHP、Yii、PHPUnit、Laravel、JavaScript、Vue、Laravel Mix、Next.js、React、Python 與 iOS/Swift。模組可透過 **wrapper-dispatch** 模型在 runtime 提供 hook（詳見 [`docs/hook-extension.zh-TW.md`](./docs/hook-extension.zh-TW.md)）。內附策展過的 Codex CLI projection，適用於雙助理（Claude + Codex）專案。
 
@@ -45,13 +45,14 @@ OpenSpec 是**可選的外部整合**——若需要 OpenSpec 工作流指令，
 | Host | 推薦路徑 | 第一個驗證 | 證據邊界 |
 |---|---|---|---|
 | Claude Code | `/plugin marketplace add hmj1026/dhpk`，再 `/plugin install dhpk@dhpk`；需要技術棧模組時另執行 `/plugin install dhpk-stacks@dhpk` | 重開 session 後執行 `/dhpk:flow-guide help` | 預設選擇以 install-profile SSOT 為準；詳細路徑與 receipt 行為見[平台安裝指南](./docs/platform-installation.zh-TW.md) |
-| Codex CLI | `codex plugin marketplace add <checkout>`、`codex plugin add dhpk@dhpk`，再執行 `$dhpk-setup`（[指令](#codexagy-的-native-途徑)） | `$flow-guide help` | Codex 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
+| Codex CLI | `codex plugin marketplace add <checkout>`、`codex plugin add dhpk@dhpk`，再執行 `$dhpk-setup`（[指令](#codexagygrok-build-的-native-途徑)） | `$flow-guide help` | Codex 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
 | Cursor | 本版沒有受支援的 native 途徑（[未驗證的本機套件](./docs/platform-installation.zh-TW.md#native-cursor)） | 無 | 未經 release gate 驗證 |
-| AGY | `agy plugin install dist/plugin`（[指令](#codexagy-的-native-途徑)） | 在新 session 詢問 dhpk agents | AGY 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
+| AGY | `agy plugin install dist/plugin`（[指令](#codexagygrok-build-的-native-途徑)） | 在新 session 詢問 dhpk agents | AGY 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
+| Grok Build | `grok plugin marketplace add hmj1026/dhpk`，再 `grok plugin install dhpk --trust`（[指令](#codexagygrok-build-的-native-途徑)） | `grok inspect` | Grok Build 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
 
-### Codex、AGY 的 native 途徑
+### Codex、AGY、Grok Build 的 native 途徑
 
-在 checkout 或 release 原始碼封存檔的根目錄執行。
+Codex 與 AGY 的指令在 checkout 或 release 原始碼封存檔的根目錄執行。
 
 ```bash
 # Codex：安裝，接著在 session 執行 $dhpk-setup
@@ -66,9 +67,17 @@ codex plugin remove dhpk@dhpk && codex plugin marketplace remove dhpk
 agy plugin install dist/plugin
 agy plugin uninstall dhpk && agy plugin install dist/plugin
 agy plugin uninstall dhpk
+
+# Grok Build：安裝、更新、移除
+grok plugin marketplace add hmj1026/dhpk && grok plugin install dhpk --trust
+grok plugin update dhpk
+grok plugin uninstall dhpk && grok plugin marketplace remove dhpk
 ```
 
-這些是 Codex 與 AGY 僅有的受支援安裝途徑；本版 Cursor 沒有。project sync 與自訂的 AGY installer
+Grok Build 的 subagents 需要 0.107.0 之後的版本。stack modules（`dhpk-stacks`）以及 Grok Build
+同樣會找到的 Claude Code plugin，見 [Grok Build](./docs/platform-installation.zh-TW.md#grok-build)。
+
+這些是 Codex、AGY 與 Grok Build 僅有的受支援安裝途徑；本版 Cursor 沒有。project sync 與自訂的 AGY installer
 已移除（[ADR-0045](./docs/adr/0045-one-portable-core-with-per-host-extensions.md)）。
 若你仍有它們的安裝，見
 [最後可解除安裝的版本](./docs/platform-installation.zh-TW.md#last-release-with-uninstall)。

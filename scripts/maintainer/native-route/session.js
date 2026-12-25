@@ -53,15 +53,20 @@ function killGroup(child) {
   }
 }
 
+// `output` is both streams; `stdout` is for an answer that must be read as data.
 function collect(child) {
-  let output = '';
+  const text = { output: '', stdout: '' };
+  const append = (key, chunk) => {
+    if (text[key].length < OUTPUT_LIMIT) text[key] += chunk;
+  };
   for (const stream of [child.stdout, child.stderr]) {
     stream.setEncoding('utf8');
     stream.on('data', (chunk) => {
-      if (output.length < OUTPUT_LIMIT) output += chunk;
+      append('output', chunk);
+      if (stream === child.stdout) append('stdout', chunk);
     });
   }
-  return () => output;
+  return text;
 }
 
 // stdin stays closed: some clients wait on an open one for ever.
@@ -83,7 +88,7 @@ function runClient(workspace, command, args, { env, cwd, timeoutMs }) {
     child.on('error', () => finish(reject, new Stop('UNAVAILABLE', 'CLIENT_NOT_FOUND')));
     child.on('close', (status) => {
       if (timedOut) finish(reject, new Stop('NOT_RUN', 'TIMEOUT'));
-      else finish(resolve, { status, output: output() });
+      else finish(resolve, { status, ...output });
     });
   });
 }

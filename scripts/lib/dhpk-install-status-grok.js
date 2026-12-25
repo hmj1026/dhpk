@@ -8,6 +8,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { runSafeProbe } = require('./host-observation');
+const { NATIVE_HOSTS } = require('./native-hosts');
 const { redactSensitiveText } = require('./redaction');
 const planBoundary = require('./plan-boundary-envelope');
 
@@ -19,13 +20,15 @@ const MAX_ANSWER_BYTES = 8 * 1024 * 1024;
 const MAX_MANIFEST_BYTES = 1024 * 1024;
 const MAX_TEXT = 300;
 
-// The command texts of Grok Build. #2544 moves them into the native Host registry.
+// The command texts of Grok Build. The update and the uninstall of the plugin
+// are those of its row in the native Host registry.
+const ROW = NATIVE_HOSTS[SURFACE];
 const GROK_COMMANDS = Object.freeze({
   inspect: 'grok inspect',
   list: 'grok plugin list --json',
-  update: 'grok plugin update dhpk',
+  update: ROW.update[0],
   enable: 'grok plugin enable dhpk',
-  remove: 'grok plugin uninstall dhpk',
+  remove: ROW.remove[0],
 });
 
 const GROK_REFUSAL = 'dhpk-install has only `status` for Grok Build. Grok Build manages its plugins itself: '

@@ -1,6 +1,6 @@
 # Grok Build replaces the Cursor CLI, and status asks the Host
 
-Status: accepted (#2528); the evidence of the native Grok Build route is pending (#2544).
+Status: accepted (#2528)
 
 Amends [ADR-0045](0045-one-portable-core-with-per-host-extensions.md): the
 fourth Host with a native install route is Grok Build, not Cursor. The Portable
@@ -73,14 +73,14 @@ The closed defects of the Cursor surface share four causes:
 | `grok` status surface | #2543 | delivered |
 | Cursor drift as a notice | #2545 | delivered |
 | Removal of `cursor/` and `cursor-sync` | #2546 | delivered |
-| Grok Build registry row, evidence record and guide | #2544 | open |
-| Removal of the probe scripts of the retired CLI | #2547 | open |
+| Grok Build registry row, evidence record and guide | #2544 | delivered |
+| Removal of the probe scripts of the retired CLI | #2547 | delivered |
 | Host signal of a Grok Build session | #2548 | closed, no change needed |
 | Check in the Cursor desktop app | #2549 | open |
 
-Until #2544 is delivered, the registry has no `grok` row and there is no
-evidence record for Grok Build. Checks by hand on 2026-12-25 with Grok Build
-2.0.25, in disposable homes: the GitHub form of the marketplace command and the
+The evidence record of Grok Build comes from the probe, which installs from a
+checkout. Checks by hand on 2026-12-25 with Grok Build 2.0.25, in disposable
+homes, cover what the probe does not: the GitHub form of the marketplace command and the
 install both succeed, a package from `develop` registers 21 skills and 30
 agents, and a session dispatched one of those agents. Release 0.107.0 has no
 `.grok-plugin/plugin.json` and registers no agent, so the route needs a later

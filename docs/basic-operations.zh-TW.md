@@ -54,6 +54,7 @@ dhpk 刻意提供多個不同支援等級的 surface：
 | Codex native plugin | 支援的原生途徑 | Codex 的首選，subagents 以 `$dhpk-setup` 安裝（[指令](#native-routes)）。 |
 | Cursor 本機套件 | 未驗證 | 本版 Cursor 沒有受支援的 native 途徑（[說明](./platform-installation.zh-TW.md#native-cursor)）。 |
 | AGY `agy plugin install` | 支援的原生途徑 | AGY 的首選（[指令](#native-routes)）。 |
+| Grok Build `grok plugin install` | 支援的原生途徑 | Grok Build 的首選（[指令](#native-routes)）。 |
 | OpenAI Public Plugin Directory | Submission candidate（`NOT_PUBLISHED`） | 平台核准並發布後，才是 Codex 與 ChatGPT Work 的預定日常路徑；local/repository marketplace 只供開發與測試。 |
 | Antigravity / AGY sync | Adapter/package | Antigravity project skills 使用 `.agents/skills` mapping，rules/workflows 仍在 `.agent`；AGY 使用原生 plugin package 與 validator。 |
 
@@ -73,9 +74,9 @@ Claude workflow 從 `/dhpk:flow-guide`、`/dhpk:flow-drive` 或明確 family ski
 
 <a id="native-routes"></a>
 
-### Codex、AGY：優先使用 native 途徑
+### Codex、AGY、Grok Build：優先使用 native 途徑
 
-在 checkout 或 release 原始碼封存檔的根目錄執行。細節與證據：
+Codex 與 AGY 的指令在 checkout 或 release 原始碼封存檔的根目錄執行。細節與證據：
 [平台安裝](./platform-installation.zh-TW.md#native-codex)。
 
 Codex，**支援的原生途徑**（安裝後在 session 執行 `$dhpk-setup`）：
@@ -98,6 +99,14 @@ AGY，**支援的原生途徑**：
 agy plugin install dist/plugin                                  # 安裝
 agy plugin uninstall dhpk && agy plugin install dist/plugin     # 更新
 agy plugin uninstall dhpk                                       # 移除
+```
+
+Grok Build，**支援的原生途徑**（[說明](./platform-installation.zh-TW.md#grok-build)）：
+
+```bash
+grok plugin marketplace add hmj1026/dhpk && grok plugin install dhpk --trust   # 安裝
+grok plugin update dhpk                                                        # 更新
+grok plugin uninstall dhpk && grok plugin marketplace remove dhpk              # 移除
 ```
 
 ### Claude Code

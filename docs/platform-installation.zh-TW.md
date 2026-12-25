@@ -51,7 +51,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 | 殘留的 project sync（Codex、Cursor） | 無；由[最後可解除安裝的版本](#last-release-with-uninstall)移除 | 無 | 已移除（ADR-0045）；status 將殘留 receipt 回報為 `RETIRED_ROUTE` | `dhpk-install codex-native status --project-root <dir> --strict`、`dhpk-install cursor status --project-root <dir> --strict` |
 | Cursor／Standard Agent Plugin（`agent-plugin`，已退役的本機套件） | `dhpk-install agent-plugin status`，再手動移除 `~/.cursor/plugins/local/dhpk-{agent,cursor}` | 無；[之後的版本不建置封存檔](#last-release-with-archives) | 已退役（ADR-0045）；只保留 status 與移除。Cursor UI marketplace hash cache（`~/.cursor/plugins/cache/dhpk/`）非 SSOT（`CACHE_DRIFT`，notice） | `dhpk-install agent-plugin status --strict` |
 | AGY 自訂安裝（`agy-plugin`，installer 已移除） | `dhpk-install agy-plugin status` | canonical target `~/.gemini/config/plugins/dhpk/`；legacy `$HOME/.gemini/antigravity-cli/plugins/dhpk/` | 已移除（ADR-0045）；status 回報該安裝。`FOREIGN_CHECKOUT` 與 `AMBIGUOUS_TARGETS` fail closed | `dhpk-install agy-plugin status --strict` |
-| Grok Build（`grok`，只有 status） | `dhpk-install grok status`；[Grok Build](#grok-build) | 無：status 讀取 Grok Build 回報的路徑 | dhpk 不為 Grok Build 安裝、更新或移除任何內容。Grok Build 自行安裝的副本由它管理；其他副本屬於 Claude Code | `dhpk-install grok status --project-root <dir> --strict --json`、`grok inspect` |
+| Grok Build（`grok`，只有 status） | `grok plugin marketplace add hmj1026/dhpk` + `grok plugin install dhpk --trust`；`dhpk-install grok status`；[Grok Build](#grok-build) | 無：status 讀取 Grok Build 回報的路徑 | Grok Build **支援的原生途徑**（[步驟](#native-grok)）。`dhpk-install` 不為 Grok Build 安裝、更新或移除任何內容。Grok Build 自行安裝的副本由它管理；其他副本屬於 Claude Code | `dhpk-install grok status --project-root <dir> --strict --json`、`grok inspect` |
 | 跨 Host 診斷 | `dhpk-install status --all`、`node scripts/ci/check-duplicate-discovery.js`、`node scripts/release/release-rehearsal.js` | 所屬 checkout／套件根目錄（`scripts/lib/package-root.js`）；Install History 使用 `DHPK_INSTALL_HISTORY_FILE` / `XDG_STATE_HOME` | 不可傳入裸 `codex` 給 `dhpk-install`（exit 64）；請改用 `codex-native` | `dhpk-install status --all --project-root <dir> --strict --json`、`node scripts/ci/check-duplicate-discovery.js --project-root <dir>` |
 
 <a id="dhpk-installer-root-contract"></a>
@@ -232,19 +232,20 @@ closed（exit `4`），即使加 `--force` 亦然；未納管的舊版 runner（
 `<parent-of-TARGET>/rules/dhpk-overrides.md` 覆寫檔，不複製上游政策（`--vendor`
 可恢復不建議使用的逐字複製）。
 
-## Codex、AGY 的 native 安裝途徑
+## Codex、AGY、Grok Build 的 native 安裝途徑
 
 請優先使用這些途徑（[ADR-0045](adr/0045-one-portable-core-with-per-host-extensions.md)）。
 Cursor 沒有受支援的 native 途徑；下面的 Cursor 段落描述未經驗證的本機套件。
-兩個受支援的途徑都安裝 checkout 或 release 原始碼封存檔中已提交的 `dist/plugin/`，指令在該根目錄執行。
-這些是僅有的受支援安裝途徑。project sync 與自訂的 AGY installer 已移除（ADR-0045）。
+Codex 與 AGY 途徑安裝 checkout 或 release 原始碼封存檔中已提交的 `dist/plugin/`，指令在該根目錄執行。
+[Grok Build 途徑](#grok-build)則把本儲存庫加入為 marketplace。
+這些途徑與 Claude Code marketplace 是僅有的受支援安裝途徑。project sync 與自訂的 AGY installer 已移除（ADR-0045）。
 其中任一項的殘留安裝可能讓同一名稱列出兩次；見
 [最後可解除安裝的版本](#last-release-with-uninstall)。
 
 只有當 `manifests/native-route-evidence.json` 中的紀錄為 `PASS` 時，該途徑才算支援。
-`node scripts/maintainer/native-route-probe.js --host <codex|agy> --write`
-會以已登入的 client 在 disposable home 中重做檢查，並記錄 client 版本、套件版本、
-各項 check 與結果。它不在 CI 執行。`UNAVAILABLE` 或 `NOT_RUN` 不會覆蓋先前的 `PASS`。
+`node scripts/maintainer/native-route-probe.js --host <codex|agy|grok> --write`
+會在 disposable home 中重做檢查（Codex 與 AGY 使用已登入的 client，Grok Build 不需要登入），
+並記錄 client 版本、套件版本、各項 check 與結果。它不在 CI 執行。`UNAVAILABLE` 或 `NOT_RUN` 不會覆蓋先前的 `PASS`。
 
 <a id="native-codex"></a>
 
@@ -328,11 +329,41 @@ probe 以 `dist/plugin` 的絕對路徑執行安裝指令。
 probe 未執行：更新與移除指令。AGY 不會把 explicit-only skill 列給模型。
 
 <a id="grok-build"></a>
+<a id="native-grok"></a>
 
 ### Grok Build
 
-Grok Build 不需要另外安裝 dhpk。它會自行找到 Claude Code 安裝的 dhpk plugin，
-因此請依上文為 Claude Code 安裝 dhpk。以下列指令確認 Grok Build 載入了什麼：
+這是 Grok Build 的支援的原生途徑：
+
+```bash
+grok plugin marketplace add hmj1026/dhpk
+grok plugin install dhpk --trust
+```
+
+需要 stack modules 時，另執行 `grok plugin install dhpk-stacks --trust`。subagents 需要
+0.107.0 之後的版本：已發布的 0.107.0 沒有 `.grok-plugin` manifest，不會註冊任何 dhpk agent。
+若使用 checkout，改用 `grok plugin marketplace add <checkout>` 加入本機副本。此時 marketplace
+以該目錄名稱命名，移除時請使用該名稱。
+
+更新（stack modules 另執行 `grok plugin update dhpk-stacks`）：
+
+```bash
+grok plugin update dhpk
+```
+
+移除。移除 marketplace 也會解除安裝來自它的 `dhpk-stacks`：
+
+```bash
+grok plugin uninstall dhpk
+grok plugin marketplace remove dhpk
+```
+
+probe 以 checkout 形式執行兩個安裝指令，再把 `grok inspect --json` 與套件比對。它不啟動
+session，也不送出 prompt。probe 未執行：更新與移除指令。在 probe 之外，2026-12-25 有一個
+真實 session 從 develop 套件的 marketplace 安裝派出 `dhpk:doc-reviewer`，並得到正確答案。
+
+Grok Build 也會找到 Claude Code 安裝的 dhpk plugin；兩個副本同時存在時，使用 Grok Build
+的副本。以下列指令確認 Grok Build 載入了什麼：
 
 ```bash
 grok inspect
