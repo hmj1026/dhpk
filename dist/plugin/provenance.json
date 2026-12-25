@@ -884,7 +884,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/plugin-settings.js",
-      "sha256": "3e96d6759020fc6447bd1cbff3fbbac68116dbe0873d8cdecd2448ae7fbe975e"
+      "sha256": "02503e5676f587cdd41c1395fa58fe102bd8c7c3a1002373d06bb49c58ee301a"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/portable-skill-metadata.js",
@@ -1248,7 +1248,7 @@
     },
     {
       "path": "scripts/lib/plugin-settings.js",
-      "sha256": "3e96d6759020fc6447bd1cbff3fbbac68116dbe0873d8cdecd2448ae7fbe975e"
+      "sha256": "02503e5676f587cdd41c1395fa58fe102bd8c7c3a1002373d06bb49c58ee301a"
     },
     {
       "path": "skills/change-verdict/SKILL.md",

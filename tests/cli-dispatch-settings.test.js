@@ -250,7 +250,7 @@ test('the Codex time-out keys ship no manifest default, and a dispatch without a
   assertDeadline(dispatch(box), 360, 'default');
 }));
 
-test('CLAUDE_CONFIG_DIR holds the global settings when it is set and not empty',() => withBox((box) => {
+test('CLAUDE_CONFIG_DIR holds the global settings when it is set and not empty', () => withBox((box) => {
   const configDir = path.join(box.root, 'config');
   write(path.join(configDir, 'settings.json'), settingsBody({ codex_timeout_secs: '700' }));
   write(box.globalFile, settingsBody({ codex_timeout_secs: '900' }));

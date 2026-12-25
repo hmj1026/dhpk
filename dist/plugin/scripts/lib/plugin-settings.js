@@ -136,7 +136,7 @@ function assertSessionProject(value) {
   }
 }
 
-const dispatchOptions = (read) =>Object.freeze(Object.fromEntries(DISPATCH_SETTING_KEYS
+const dispatchOptions = (read) => Object.freeze(Object.fromEntries(DISPATCH_SETTING_KEYS
   .filter((key) => read.status === 'read' && Object.prototype.hasOwnProperty.call(read.options, key))
   .map((key) => [key, read.options[key]])));
 
