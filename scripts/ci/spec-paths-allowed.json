@@ -34,9 +34,6 @@
     "reason": "retired Codex-only authoring source, named to state that it does not exist",
     "specs": ["openspec/specs/codex-agent-role-parity/spec.md"]
   },
-  "docs/design": "local notes, ignored by Git",
-  "docs/evidence": "local evidence, ignored by Git",
-  "docs/knowledge": "legacy local notes, ignored by Git",
   "openspec/changes": "local change proposals, ignored by Git",
   "plugins/dhpk": {
     "reason": "retired Codex package path, named for its retirement and for the legacy binding that status reports",

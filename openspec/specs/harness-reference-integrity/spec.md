@@ -2,8 +2,7 @@
 
 ## Purpose
 
-Keep shipped harness references resolvable and maintained documentation free
-of predecessor-brand strings while excluding local development records.
+Keep shipped harness references resolvable.
 
 ## Requirements
 
@@ -27,7 +26,7 @@ Every `/dhpk:<name>` reference in shipped harness markdown SHALL resolve to a re
 
 #### Scenario: Docs reference a command name that does not resolve
 
-- **WHEN** shipped markdown references `/dhpk:harness-setup` and no registered command or skill named `setup` exists
+- **WHEN** shipped markdown references `/dhpk:<name>` and no registered command or skill of that name exists
 - **THEN** the reference-integrity check reports the dangling reference and exits non-zero
 
 #### Scenario: An intentional example is whitelisted
@@ -40,11 +39,6 @@ Every `/dhpk:<name>` reference in shipped harness markdown SHALL resolve to a re
 - **WHEN** a workflow says to invoke `compact-save` but no skill or command with that canonical name is registered
 - **THEN** validation reports the line and requires a supported replacement or an explicit optional-capability gate
 
-#### Scenario: A legacy alias has a canonical replacement
-
-- **WHEN** a workflow names `opsx-post-obs` and the registry defines `dhpk-opsx-post-observation`
-- **THEN** validation requires the canonical name or an alias-map entry that resolves to it
-
 ### Requirement: Script path references resolve
 
 Explicit path references of the form `${CLAUDE_PLUGIN_ROOT}/<path>` in shipped harness markdown SHALL resolve to existing files in the repository. The check SHALL fail on such a reference whose target does not exist; placeholders and consumer-side paths are skipped. A bare `scripts/…` or `hooks/…` mention in prose is not resolved.
@@ -53,30 +47,6 @@ Explicit path references of the form `${CLAUDE_PLUGIN_ROOT}/<path>` in shipped h
 
 - **WHEN** shipped markdown references `${CLAUDE_PLUGIN_ROOT}/<path>` and that file has been removed
 - **THEN** the reference-integrity check reports the dangling path and exits non-zero
-
-### Requirement: Shipped assets carry no predecessor-brand strings
-
-Shipped harness assets (`skills/`, `commands/`, `agents/`, `rules/`, `modules/*/**`, and maintained `docs/`) SHALL NOT contain the predecessor brand on a `sd0x` word boundary (covering `sd0x-dev-flow`, `.sd0x`, and `sd0x_version`). The reference-integrity check SHALL exclude local `docs/design/`, `docs/evidence/`, and legacy `docs/knowledge/` records. It SHALL fail on such occurrences in shipped assets except enumerated intentional back-compat legacy-read references (the installer reads the pre-rename manifest path/key once for migration). CHANGELOG history SHALL remain exempt.
-
-#### Scenario: A command still names the pre-rename plugin
-
-- **WHEN** a shipped command globs `~/.claude/plugins/**/sd0x-dev-flow/...` or writes `.sd0x/install-state.json`
-- **THEN** the reference-integrity check reports the file, line, and brand string, and exits non-zero
-
-#### Scenario: History and local development records are exempt
-
-- **WHEN** `CHANGELOG.md` or an artifact under `docs/design/`, `docs/evidence/`, or legacy `docs/knowledge/` records the historical `sd0x-dev-flow` name
-- **THEN** the check treats it as whitelisted and does not fail
-
-#### Scenario: Maintained documentation remains checked
-
-- **WHEN** a document under `docs/contracts/` carries the historical `sd0x-dev-flow` name without an enumerated legacy-read exception
-- **THEN** the check reports the brand string and exits non-zero
-
-#### Scenario: An enumerated back-compat legacy-read is exempt
-
-- **WHEN** a shipped installer skill reads the legacy `.sd0x/install-state.json` / `sd0x_version` for one-time migration and that line is listed in the guard's back-compat whitelist
-- **THEN** the check treats it as whitelisted and does not fail
 
 ### Requirement: Reference integrity is wired into the test suite
 

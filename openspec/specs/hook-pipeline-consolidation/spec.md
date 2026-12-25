@@ -6,7 +6,7 @@ TBD - created by archiving change consolidate-hooks-delegation-verdicts. Update 
 
 ## Requirements
 
-### Requirement: PreToolUse Bash gates merge into one warn-only git-gate script
+### Requirement: PreToolUse Bash gates merge into one branch-safety git gate
 
 The `PreToolUse` `Bash` matcher in `hooks/hooks.json` SHALL run `scripts/hooks/pre-bash-dispatch.sh`, which runs the security guard and then one Git branch-safety gate, `scripts/hooks/pretool-git-gate.sh`. The gate SHALL warn by default, SHALL take the command from the payload with a single `extract_tool_input command` call, and SHALL NOT replace the guard's hard blocks for destructive commands.
 
@@ -102,7 +102,7 @@ The four scripts superseded by this consolidation — `pretool-sentinel-gate.sh`
 
 ### Requirement: Default-off Stop advisory hooks merge into one gated dispatcher
 
-The three default-off async Stop hooks (`stop-completion-evidence.sh`, `stop-graduation-scan.sh`, `stop-dispatch.sh`) SHALL merge into a single async gated dispatcher `scripts/hooks/stop-advisory-dispatch.sh` that evaluates each advisory's existing enable-gate and runs only the enabled ones. `hooks/hooks.json` Stop wiring SHALL shrink accordingly (`stop-review-reminder.sh` stays separate as the sync sentinel reminder). Each merged advisory's kill-switch SHALL remain independently settable; superseded scripts SHALL be deleted with every reference (wiring, tests, docs) retargeted and no dangling filename references remaining.
+The completion-evidence, graduation-scan and module Stop advisories SHALL run from a single dispatcher, `scripts/hooks/stop-advisory-dispatch.sh`, that evaluates each advisory's enable-gate and runs only the enabled ones. The dispatcher is not wired by default; a consumer may register it on `Stop` (see `docs/hook-extension.md`). Each advisory's gate SHALL remain independently settable, and the separate per-advisory scripts it replaced SHALL NOT return.
 
 #### Scenario: All-off default emits nothing
 
@@ -113,8 +113,3 @@ The three default-off async Stop hooks (`stop-completion-evidence.sh`, `stop-gra
 
 - **WHEN** only the graduation-scan gate is enabled
 - **THEN** the dispatcher runs the graduation scan and skips the other two advisories entirely
-
-#### Scenario: No dangling references to superseded Stop scripts
-
-- **WHEN** this change is complete
-- **THEN** `hooks/hooks.json`, tests, and docs contain no reference to the three superseded Stop script filenames, and each advisory's behavior has a retargeted test
