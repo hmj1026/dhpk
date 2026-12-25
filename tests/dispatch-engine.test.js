@@ -1896,7 +1896,6 @@ test('T7 explicit null Model cannot fall back to a static default without curren
 // Codex deadline on the dispatch path (#2581). Layers are listed lowest first,
 // as the launcher receives them: global before project.
 {
-  const { mergeConfigLayers } = require('../scripts/lib/dispatch-config');
   const { buildContext } = require('../scripts/cli-dispatch/dispatch-runtime/build-cli-dispatch-context');
 
   const SHARED = 'codex_timeout_secs';
@@ -1927,7 +1926,7 @@ test('T7 explicit null Model cannot fall back to a static default without curren
   }, { writeFile });
 
   const deadline = (layers, options) => {
-    const result = dispatch(mergeConfigLayers(layers), options);
+    const result = dispatch(layers, options);
     assert.strictEqual(result.status, 'READY', result.reason);
     return [result.context.timeout_secs, result.legacyReport.timeout_source];
   };
@@ -1960,12 +1959,19 @@ test('T7 explicit null Model cannot fall back to a static default without curren
     assert.deepStrictEqual(deadline(layers), [20, SHARED]);
   });
 
-  test('merging config layers keeps later-layer precedence for every other key and mutates no input', () => {
-    const low = { worker_target: 'agy/base', agy_worker_timeout_secs: 90, codex_worker_timeout_secs: 30 };
-    const high = { worker_target: 'agy/task', [SHARED]: 20 };
+  test('config layers keep later-layer precedence for every other key and mutate no input', () => {
+    const low = { worker_target: 'codex-cli/base', codex_worker_timeout_secs: 30 };
+    const high = { worker_target: 'codex-cli/task', [SHARED]: 20 };
     const snapshot = JSON.stringify([low, high]);
-    assert.deepStrictEqual({ ...mergeConfigLayers([low, high]) }, { worker_target: 'agy/task', agy_worker_timeout_secs: 90, [SHARED]: 20 });
+    const result = dispatch([low, high]);
+    assert.strictEqual(result.context.requested_model, 'task', result.reason);
     assert.strictEqual(JSON.stringify([low, high]), snapshot);
+  });
+
+  test('a removed key in any config layer blocks', () => {
+    const result = dispatch([{ codex_fast_worker_timeout_secs: 30 }, { [SHARED]: 20 }]);
+    assert.strictEqual(result.status, 'BLOCKED');
+    assert.match(result.reason, /removed config key codex_fast_worker_timeout_secs/);
   });
 
   test('the value 0 is kept as the deadline', () => {
@@ -1980,7 +1986,7 @@ test('T7 explicit null Model cannot fall back to a static default without curren
         // Project level (over a valid global value) and global level.
         for (const layers of [[lower, { [key]: value }], [{ [key]: value }]]) {
           const writes = [];
-          const result = dispatch(mergeConfigLayers(layers), { writeFile: (...args) => writes.push(args) });
+          const result = dispatch(layers, { writeFile: (...args) => writes.push(args) });
           const label = `${key}=${JSON.stringify(value)} in ${layers.length} layer(s)`;
           assert.strictEqual(result.status, 'BLOCKED', label);
           assert.ok(result.reason.startsWith(`${key} must be an integer number of seconds >= 0`), `${label}: ${result.reason}`);
@@ -1998,6 +2004,11 @@ test('T7 explicit null Model cannot fall back to a static default without curren
       assert.strictEqual(result.status, 'BLOCKED', role);
       assert.match(result.reason, /resolved timeout_secs/, role);
     }
+    // A later shared key leaves the key that the bare worker role reads on AGY.
+    const layered = dispatch([{ worker_target: 'codex-cli/some-model', codex_worker_timeout_secs: 30 }, { [SHARED]: 900 }],
+      { role: 'worker', provider: 'agy' });
+    assert.strictEqual(layered.status, 'READY', layered.reason);
+    assert.strictEqual(layered.context.timeout_secs, 30);
     const own = dispatch({ worker_target: 'agy/some-model', agy_worker_timeout_secs: 90, [SHARED]: 'nope' }, { role: 'agy-worker', provider: 'agy' });
     assert.strictEqual(own.status, 'READY', own.reason);
     assert.strictEqual(own.context.timeout_secs, 90);
