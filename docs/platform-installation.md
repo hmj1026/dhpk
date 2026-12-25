@@ -36,7 +36,6 @@ callable only after the named consumer probe discovers the projected content.
 | Cursor standard Agent Plugin (`dhpk-agent`) | Retired: no new local install or update | [Remove the directory by hand](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | Retired by ADR-0045; no supported native route: see [the unverified local package](#native-cursor) |
 | Cursor Plugin (`dhpk-cursor`) | Retired: no new local install or update | [Remove the directory by hand](#cursor-local-package-upgrade) | `dhpk-install cursor status` | Retired by ADR-0045; no supported native route: see [the unverified local package](#native-cursor) |
 | Cursor project-local sync | Removed | No command in this release; see [the last release with the uninstall](#last-release-with-uninstall) | `dhpk-install cursor status --project-root <dir>` | Removed (ADR-0045); no supported native route: see [the unverified local package](#native-cursor) |
-| Cursor CLI launch-scoped probe | `cursor-agent --plugin-dir dist/plugin` after login | No persistent CLI install; update the checkout, then start a new session | `cursor-agent --version`, `cursor-agent status`, and a read-only `--mode ask` probe | Experimental/conditional: CLI help exposes the flag, but official CLI docs do not establish plugin component discovery |
 | AGY native plugin | Removed: the custom receipt-owned installer | Back up the directory and move it away, or see [the last release with the uninstall](#last-release-with-uninstall) | `dhpk-install agy-plugin status` | Removed (ADR-0045); use [the native route](#native-agy) |
 
 <a id="cross-host-installation-matrix"></a>
@@ -89,7 +88,6 @@ result; do not infer a runtime `PASS` from a package check.
 | Standard Agent Plugin | Agent Plugins 1.0.0 schema consumer; minimum client version not established | Client-supported OS; package validation is performed from a POSIX shell | A verified Agent Plugin loader; Node.js for structural validation | Run both package commands, then record client discovery evidence |
 | Cursor standard Agent Plugin | Cursor desktop/plugin loader that accepts the portable package; record Cursor version; minimum version not established | A Cursor-supported desktop OS; local path is `~/.cursor/plugins/local/` | Cursor Customize → Plugins or its local loader; Node.js for validation only | Observe discovered skills/MCP after reload; no loader is `UNAVAILABLE` or `BLOCKED` |
 | Cursor Plugin (local package, not verified) | Cursor plugin loader supporting `.cursor-plugin/plugin.json`; record Cursor version; minimum version not established | A Cursor-supported desktop OS; local path is `~/.cursor/plugins/local/` | Cursor reload/UI, local filesystem, and secret-free variable configuration; compare shared IDs with Agent provenance | Observe each selected native component and hook behavior after reload; an explicit matrix overlay is the only reason for a Cursor `skills/` directory |
-| Cursor CLI launch-scoped probe | `cursor-agent` available on `PATH`; record `cursor-agent --version`; authenticate with `cursor-agent login`; minimum version not established | Linux, macOS, or WSL POSIX shell | `cursor-agent`, `--plugin-dir`, a logged-in Cursor session, and verified bubblewrap on Linux; Node.js only for package validation | Experimental/conditional: run `cursor-agent status`, then a read-only probe; unauthenticated output is `BLOCKED`, missing CLI/sandbox is `UNAVAILABLE`/`BLOCKED`, and discovery must be recorded separately; API-key-only auth is not accepted |
 | AGY native plugin | `agy` version and supported AGY model/tool enum are not pinned; record `agy --version` when available; AGY 1.5.32 has been observed loading the canonical path `~/.gemini/config/plugins/dhpk/`, and AGY 1.4.12 loaded the legacy path `~/.gemini/antigravity-cli/plugins/dhpk/` | Linux, macOS, or WSL POSIX shell; install root is user-scoped | Node.js, `git`, generated package, and optional `agy` CLI | Run structural validation first; `agy plugins list` is import-only and isolated `agy agents` is native load; runtime remains `NOT_RUN` without an applicable explicitly requested native probe |
 
 The Claude Bash gate requires `python3`; if it is unavailable, the gate blocks with
@@ -1375,62 +1373,7 @@ Only `dhpk-install agent-plugin status` and
 [removal by hand](#cursor-local-package-upgrade) remain.
 
 Cursor desktop GUI, **Customize → Plugins**, the desktop `cursor` binary, and
-project-local `.cursor/` files are separate installation paths and are not
-`cursor-agent` runtime proof.
-
-## Cursor CLI (launch-scoped probe)
-
-The Cursor CLI is a separate consumer surface from the Cursor desktop plugin
-loader. In this guide, **launch-scoped** means that `--plugin-dir` supplies
-packages to one `cursor-agent` invocation; it does not install or register a
-persistent plugin. The current CLI help exposes `--plugin-dir`, but official
-CLI documentation does not establish plugin component discovery, so this route
-is experimental/conditional until a versioned consumer probe succeeds. Its
-`plugin` subcommand does not provide a non-interactive `plugin install` command.
-Do not describe `cursor-agent plugin marketplace add` as an installation of
-dhpk; it only adds or updates a marketplace index.
-
-Prerequisites: a recorded `cursor-agent --version`, an already logged-in
-Cursor CLI session, and the committed package `dist/plugin/` of a checkout.
-API-key-only authentication is not consumer-runtime proof. Check authentication
-before the probe:
-
-```bash
-cursor-agent --version
-cursor-agent status
-cursor-agent login  # only when status reports Not logged in
-```
-
-For a launch-scoped, read-only probe, give the committed package to the
-client:
-
-```bash
-cursor-agent \
-  --plugin-dir dist/plugin \
-  --mode ask \
-  --trust \
-  -p <smoke-prompt> \
-  --output-format stream-json \
-  --stream-partial-output
-```
-
-`--trust` stops the workspace confirmation prompt. `--plugin-dir` with
-`--mode ask` starts a full session that can hang, so set a time limit on the
-command. `scripts/release/cursor-agent-probe.js` reads the two retired
-packages. No command of this release builds them.
-
-Record the exact CLI version, authentication status, package path, and probe
-output. A successful package check proves structure and provenance only.
-Runtime `PASS` needs the logged-in `cursor-agent` CLI to discover the package
-content; until then keep the CLI route `NOT_RUN` or `BLOCKED`. If the CLI
-reports `Authentication required`, the evidence is `BLOCKED` until you log in.
-If `cursor-agent` is missing, or it has no `--plugin-dir`, record
-`UNAVAILABLE`. The Cursor desktop GUI, **Customize → Plugins**, the desktop
-`cursor` binary, and project-local `.cursor/` files are setup evidence only.
-They do not replace the `cursor-agent` runtime proof.
-
-Do not keep a persistent local copy or link of `dhpk-agent` or `dhpk-cursor`
-under `~/.cursor/plugins/local/`: those local packages are retired.
+project-local `.cursor/` files are separate installation paths.
 
 ## Cursor Plugin (Retired local package)
 
@@ -1450,6 +1393,9 @@ offers no command that deletes them. Remove each one by hand; for a symbolic
 link, remove the link only, not its target. Then run `dhpk-install status --all`
 again. This release has no supported native route for Cursor; see
 [the unverified local package](#native-cursor).
+
+Do not keep a persistent local copy or link of `dhpk-agent` or `dhpk-cursor`
+under `~/.cursor/plugins/local/`: those local packages are retired.
 
 ## AGY / Antigravity CLI plugin
 

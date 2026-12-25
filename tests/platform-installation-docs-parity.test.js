@@ -140,7 +140,7 @@ test('EN and zh-TW platform-installation SSOT share matrix rows, anchors, and co
 
   const enSurfaceRows = extractMatrixRows(en, 'Surface matrix');
   const zhSurfaceRows = extractMatrixRows(zh, 'Surface matrix');
-  assert.strictEqual(enSurfaceRows.length, 14, 'EN Surface matrix should cover all 14 rows including dhpk-lite');
+  assert.strictEqual(enSurfaceRows.length, 13, 'EN Surface matrix should cover all 13 rows including dhpk-lite');
   assert.strictEqual(zhSurfaceRows.length, enSurfaceRows.length, 'zh-TW Surface matrix row count must match EN');
 
   const enHostRows = extractMatrixRows(en, 'Cross-Host installation and verification matrix');

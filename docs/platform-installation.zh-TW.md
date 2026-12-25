@@ -33,7 +33,6 @@ projection 內容後，才能宣稱 client 可呼叫。
 | Cursor standard Agent Plugin（`dhpk-agent`） | 已退役：不再進行本機安裝或更新 | [手動移除目錄](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | 依 ADR-0045 退役；沒有受支援的 native 途徑：見[未驗證的本機套件](#native-cursor) |
 | Cursor Plugin（`dhpk-cursor`） | 已退役：不再進行本機安裝或更新 | [手動移除目錄](#cursor-local-package-upgrade) | `dhpk-install cursor status` | 依 ADR-0045 退役；沒有受支援的 native 途徑：見[未驗證的本機套件](#native-cursor) |
 | Cursor project-local sync | 已移除 | 本版沒有指令；見[最後可解除安裝的版本](#last-release-with-uninstall) | `dhpk-install cursor status --project-root <dir>` | 依 ADR-0045 移除；沒有受支援的 native 途徑：見[未驗證的本機套件](#native-cursor) |
-| Cursor CLI launch-scoped probe | 登入後執行 `cursor-agent --plugin-dir dist/plugin` | CLI 沒有 persistent install；更新 checkout 後重開 session | `cursor-agent --version`、`cursor-agent status` 與 read-only `--mode ask` probe | Experimental/conditional：CLI help 有此 flag，但官方 CLI 文件尚未建立 plugin component discovery |
 | AGY native plugin | 已移除：自訂的 receipt-owned installer | 備份目錄並移走，或見[最後可解除安裝的版本](#last-release-with-uninstall) | `dhpk-install agy-plugin status` | 依 ADR-0045 移除；請用 [native 途徑](#native-agy) |
 
 <a id="cross-host-installation-matrix"></a>
@@ -85,7 +84,6 @@ projection 內容後，才能宣稱 client 可呼叫。
 | Standard Agent Plugin | 實作 Agent Plugins 1.0.0 schema 的 consumer；最低 client version 尚未建立 | client 支援的 OS；package validation 從 POSIX shell 執行 | 已驗證的 Agent Plugin loader；Node.js 僅供結構驗證 | 執行兩個 package 命令，再記錄 client discovery evidence |
 | Cursor standard Agent Plugin | 接受 portable package 的 Cursor desktop/plugin loader；記錄 Cursor version；最低版本尚未建立 | Cursor 支援的 desktop OS；local path 為 `~/.cursor/plugins/local/` | Cursor Customize → Plugins 或 local loader；Node.js 僅供 validation | reload 後觀察 discovered skills/MCP；無 loader 為 `UNAVAILABLE` 或 `BLOCKED` |
 | Cursor Plugin（本機套件，未驗證） | 支援 `.cursor-plugin/plugin.json` 的 Cursor plugin loader；記錄 Cursor version；最低版本尚未建立 | Cursor 支援的 desktop OS；local path 為 `~/.cursor/plugins/local/` | Cursor reload/UI、local filesystem、無 secret 的 variable 設定；以 Agent provenance 比對 shared IDs | reload 後觀察每個 selected native component 與 hook 行為；只有明確 matrix overlay 才能有 Cursor `skills/` |
-| Cursor CLI launch-scoped probe | `cursor-agent` 在 `PATH`；記錄 `cursor-agent --version`；使用 `cursor-agent login` 驗證；最低版本尚未建立 | Linux、macOS 或 WSL POSIX shell | `cursor-agent`、`--plugin-dir`、已登入 Cursor session，以及 Linux 上已驗證的 bubblewrap；Node.js 僅供 package validation | Experimental/conditional：先執行 `cursor-agent status` 再做 read-only probe；未登入為 `BLOCKED`、缺 CLI／sandbox 為 `UNAVAILABLE`／`BLOCKED`，discovery 另行記錄；只提供 API key 不接受 |
 | AGY native plugin | `agy` version 與 AGY model/tool enum 尚未鎖定；可用時記錄 `agy --version`；已觀察 AGY 1.5.32 從 canonical path `~/.gemini/config/plugins/dhpk/` 載入，AGY 1.4.12 從 legacy path `~/.gemini/antigravity-cli/plugins/dhpk/` 載入 | Linux、macOS 或 WSL POSIX shell；install root 為 user scope | Node.js、`git`、generated package，以及 optional `agy` CLI | 先做 structural validation；`agy plugins list` 只列 import，隔離 HOME 的 `agy agents` 才是 native load；未執行適用且明確請求的 native probe 時，runtime 保持 `NOT_RUN` |
 
 Claude Bash gate 需要 `python3`；缺少時 gate 以 exit 2 阻擋。範圍與受控擷取見
@@ -1128,57 +1126,7 @@ receipt 完整性。英文版的 [復原程序](platform-installation.md#recover
 只保留 `dhpk-install agent-plugin status` 與[手動移除](#cursor-local-package-upgrade)。
 
 Cursor desktop GUI、**Customize → Plugins**、desktop
-`cursor` binary 與 project-local `.cursor/` 檔案是不同安裝路徑，不是
-`cursor-agent` runtime proof。
-
-## Cursor CLI（launch-scoped probe）
-
-Cursor CLI 是獨立於 Cursor desktop plugin loader 的 consumer surface。本指南
-中的 **launch-scoped** 是指 `--plugin-dir` 只把 package 傳給單次
-`cursor-agent` invocation；它不會安裝或註冊 persistent plugin。目前 CLI help
-提供 `--plugin-dir`，但官方 CLI 文件尚未建立 plugin component discovery，
-所以在有 versioned consumer probe 成功前，這條 route 是
-experimental/conditional。`plugin` subcommand 也沒有 non-interactive
-`plugin install` 命令。不可把 `cursor-agent plugin marketplace add` 說成
-dhpk 安裝；它只會加入或更新 marketplace index。
-
-Prerequisites：記錄 `cursor-agent --version`、已登入的 Cursor CLI session，
-以及 checkout 中已提交的套件 `dist/plugin/`。只使用 API key 不構成 consumer-runtime
-proof。先確認 authentication：
-
-```bash
-cursor-agent --version
-cursor-agent status
-cursor-agent login  # 只有 status 顯示 Not logged in 時才執行
-```
-
-執行 launch-scoped、read-only probe 時，把已提交的套件傳給 client：
-
-```bash
-cursor-agent \
-  --plugin-dir dist/plugin \
-  --mode ask \
-  --trust \
-  -p <smoke-prompt> \
-  --output-format stream-json \
-  --stream-partial-output
-```
-
-`--trust` 會略過 workspace 確認提示。`--plugin-dir` 加上 `--mode ask` 會啟動可能掛起的
-完整 session，所以請替指令設定時間上限。`scripts/release/cursor-agent-probe.js`
-讀取兩個已退役的套件。本版沒有任何指令建置它們。
-
-記錄 exact CLI version、authentication status、package path 與 probe output。
-套件檢查通過只證明 structure 與 provenance。runtime `PASS` 必須由已登入的
-`cursor-agent` CLI 實際 discover 套件內容；在此之前 CLI route 維持 `NOT_RUN` 或
-`BLOCKED`。若 CLI 回報 `Authentication required`，在你登入前證據是 `BLOCKED`。
-若缺少 `cursor-agent`，或它沒有 `--plugin-dir`，記錄 `UNAVAILABLE`。
-Cursor desktop GUI、**Customize → Plugins**、desktop `cursor` binary 與
-project-local `.cursor/` 檔案只屬於 setup evidence，不能替代 `cursor-agent` 的
-runtime proof。
-
-不要在 `~/.cursor/plugins/local/` 保留 `dhpk-agent` 或 `dhpk-cursor` 的常駐副本或
-連結：這兩個本機套件已退役。
+`cursor` binary 與 project-local `.cursor/` 檔案是不同安裝路徑。
 
 ## Cursor Plugin（Retired 本機套件）
 
@@ -1194,6 +1142,9 @@ status 會列出找到的每個退役目錄：`~/.cursor/plugins/local/dhpk-agen
 `~/.cursor/plugins/local/dhpk-cursor` 與 `~/.agents/plugins/dhpk-agent`。dhpk 不提供刪除它們的
 指令。請逐一手動移除；若是符號連結，只移除連結、不動其目標。接著再執行
 `dhpk-install status --all`。本版 Cursor 沒有受支援的 native 途徑，見[未驗證的本機套件](#native-cursor)。
+
+不要在 `~/.cursor/plugins/local/` 保留 `dhpk-agent` 或 `dhpk-cursor` 的常駐副本或
+連結：這兩個本機套件已退役。
 
 ## AGY／Antigravity CLI plugin
 
