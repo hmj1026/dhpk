@@ -113,14 +113,14 @@ publication artifact SHALL NOT satisfy this requirement.
 
 - **WHEN** Codex reports the plugin installed but one or more expected skills
   are absent, dangling, or symlink-dependent in the installed cache
-- **THEN** the probe reports FAIL without blocking the release, and native
-  support is not graduated
+- **THEN** the probe reports FAIL without blocking the release, and the support
+  tier is unchanged
 
 #### Scenario: Codex consumer tooling is unavailable
 
 - **WHEN** the required Codex CLI or clean-install environment is unavailable
-- **THEN** the probe reports BLOCKED or UNAVAILABLE, never PASS, and native
-  support remains Experimental
+- **THEN** the probe reports BLOCKED or UNAVAILABLE, never PASS, and the
+  support tier is unchanged
 
 ### Requirement: Native support graduation is explicit
 

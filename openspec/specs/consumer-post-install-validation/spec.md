@@ -42,14 +42,16 @@ The consumer validation stage SHALL run `claude plugin validate <manifest> --str
 
 `scripts/ci/check-codex-discovery.js` SHALL compare the entries of a leftover
 project-local Codex projection and its receipt with the native package entries,
-using the discovery of `scripts/release/consumer-gate.js`. A public name that
-both providers expose while `dhpk@dhpk` is enabled SHALL be `BLOCKED` with
-`DUPLICATE_CODEX_PROVIDER`. The report SHALL retain the providers, paths,
+using the discovery of `scripts/release/consumer-gate.js`. An invokable skill
+name that both providers expose while `dhpk@dhpk` is enabled SHALL be `BLOCKED`
+with `DUPLICATE_CODEX_PROVIDER`. A name that both sides hold with identical
+content SHALL be `BLOCKED` when one provider is stale or unowned, also when the
+native plugin is not enabled. The report SHALL retain the providers, paths,
 fingerprints, and the integrity verdict separately from the runtime verdict.
 
 #### Scenario: Native and leftover entries share a name
 
-- **WHEN** the native plugin is enabled and a leftover project-local entry exposes the same public name
+- **WHEN** the native plugin is enabled and a leftover project-local entry exposes the same invokable skill name
 - **THEN** the report is `BLOCKED` with `DUPLICATE_CODEX_PROVIDER` and lists the name
 
 #### Scenario: Native and leftover content differ
@@ -64,8 +66,13 @@ fingerprints, and the integrity verdict separately from the runtime verdict.
 
 #### Scenario: The native plugin is not enabled
 
-- **WHEN** an overlapping name exists and the native plugin is not enabled
+- **WHEN** an overlapping invokable skill name exists and the native plugin is not enabled
 - **THEN** the name is listed as an inactive duplicate and is not a duplicate provider
+
+#### Scenario: An identical entry is stale or unowned
+
+- **WHEN** both sides hold a name with identical content, one provider is stale or unowned, and the native plugin is not enabled
+- **THEN** the report is `BLOCKED`
 
 #### Scenario: Activation cannot be determined
 

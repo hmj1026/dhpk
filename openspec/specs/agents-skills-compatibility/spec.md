@@ -44,7 +44,7 @@ The projection SHALL materialize `.agents/skills/<public-name>/SKILL.md` package
 
 ### Requirement: Projection ownership and regeneration are safe
 
-The generator SHALL write a versioned receipt containing the inventory revision, selected stable IDs, source digests, generated digests, and managed relative paths. Regeneration SHALL preserve foreign entries, SHALL replace only receipt-owned entries, and SHALL fail closed on an invalid or conflicting prior receipt.
+The generator SHALL write a versioned receipt containing the inventory revision, selected stable IDs, source digests, generated digests, and managed relative paths. Regeneration SHALL preserve foreign entries, SHALL replace only receipt-owned entries, and SHALL fail closed on an invalid or conflicting prior receipt. The publisher SHALL read project receipts of schema `dhpk.project-agent-projection-receipt.v1`, `.v2`, and `.v3`.
 
 #### Scenario: Deterministic regeneration
 

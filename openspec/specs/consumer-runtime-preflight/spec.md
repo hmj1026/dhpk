@@ -69,10 +69,11 @@ the covered capability.
 
 #### Scenario: One capability proof does not verify the whole Host
 
-- **WHEN** a fixed native adapter proves one exact role or package-loader
-  capability
-- **THEN** only that requirement may be runtime-verified, while unrelated Host
-  capabilities and preflight statuses retain their own results
+- **WHEN** the consumer gate, which has no native adapter, evaluates a declared
+  native requirement
+- **THEN** the requirement stays BLOCKED and marks no Host capability
+  runtime-verified, while other requirements and preflight statuses retain their
+  own results
 
 ### Requirement: Preflight evidence excludes credentials and host overlays
 

@@ -220,7 +220,7 @@ The repository SHALL contain exactly one persisted directory-tree recipe, `tree-
 
 ### Requirement: Persisted records without a recognized marker fail closed
 
-Every verifier of a persisted tree fingerprint SHALL fail closed when the record that carries it lacks its algorithm field or holds a value other than `tree-merkle-v1`. The record kinds are: `provenance.json` `fingerprintAlgorithm` of the Agent and Cursor packages (a missing `provenance.json` is a missing marker); the agents-skills receipt; and the project projection receipt and manifest. The diagnostic SHALL name the field and the observed value (or its absence) and SHALL state the 0.70.0 version boundary: this release accepts only records written by 0.69.x or later, and the two remediation paths are to upgrade through 0.69.x and run one install or update, or to uninstall and reinstall. A verifier SHALL NOT try another recipe. The agents-skills receipt precondition in `agents-skills-compatibility` is the only marker-less record that is read.
+Every verifier of a persisted tree fingerprint SHALL fail closed when the record that carries it lacks its algorithm field or holds a value other than `tree-merkle-v1`. The record kinds are: `provenance.json` `fingerprintAlgorithm` of the Agent and Cursor packages (a missing `provenance.json` is a missing marker); the agents-skills receipt; and the project projection receipt and manifest. The diagnostic SHALL name the field and the observed value (or its absence) and SHALL state the 0.70.0 version boundary: this release accepts only records written by 0.69.x or later, and the two remediation paths are to upgrade through 0.69.x and run one install or update, or to uninstall and reinstall. A verifier SHALL NOT try another recipe. The only marker-less records that are read are the agents-skills receipt of the precondition in `agents-skills-compatibility` and, by the publisher, a `2.0.0` project receipt on uninstall or adopt and a `1.1.0` projection manifest on explicit adopt.
 
 #### Scenario: Package without provenance fails
 
@@ -229,12 +229,12 @@ Every verifier of a persisted tree fingerprint SHALL fail closed when the record
 
 #### Scenario: Old generator version fails
 
-- **WHEN** the agents-skills generator reads a receipt with version `1.0.0`, or the publisher reads a receipt with version `2.0.0`
+- **WHEN** the agents-skills generator reads a receipt with version `1.0.0`, or the publisher reads a receipt with version `2.0.0` outside its uninstall and adopt paths
 - **THEN** it fails with the version-boundary diagnostic
 
 ### Requirement: Read gates accept only the current generator version
 
-The `agents-skills-package` and `project-agent-projection-publisher` generators SHALL accept only their `GENERATOR_VERSION` in their read gates.
+The `agents-skills-package` and `project-agent-projection-publisher` generators SHALL accept only their `GENERATOR_VERSION` in their read gates, except for the two publisher paths that "Persisted records without a recognized marker fail closed" names.
 
 #### Scenario: Another generator version is read
 
