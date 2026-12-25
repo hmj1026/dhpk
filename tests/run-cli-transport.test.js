@@ -372,10 +372,71 @@ test('an assigned regular file that the run replaces stays in scope', () => {
       'printf approved > allowed.tmp; mv allowed.tmp allowed.txt; mkdir new-dir; printf new > new-dir/new.txt'));
     const result = invoke(root, request);
     const receipt = JSON.parse(fs.readFileSync(request.receipt_path, 'utf8'));
-    // The new directory is not an assigned name, as before this change.
-    assert.strictEqual(result.status, 1, result.stderr);
-    assert.deepStrictEqual(receipt.out_of_scope_paths, ['new-dir']);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.deepStrictEqual(receipt.out_of_scope_paths, []);
   });
+});
+
+// Runs `script` in place of the provider's write and returns the receipt.
+function runWithAssigned(assigned, script, arrange = () => {}) {
+  let outcome;
+  withRequest(({ root, request, writeProvider }) => {
+    request.assigned_files = [assigned];
+    arrange(root);
+    writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt", script));
+    const result = invoke(root, request);
+    outcome = { result, receipt: JSON.parse(fs.readFileSync(request.receipt_path, 'utf8')) };
+  });
+  return outcome;
+}
+
+test('a new directory that leads to an assigned file is in scope', () => {
+  for (const [label, script] of [
+    ['file created', 'mkdir -p new/deep; printf new > new/deep/file.txt'],
+    ['only the directory created', 'mkdir -p new/deep'],
+  ]) {
+    const { result, receipt } = runWithAssigned('new/deep/file.txt', script);
+    assert.strictEqual(result.status, 0, `${label}: ${result.stderr}`);
+    assert.strictEqual(receipt.status, 'SUCCEEDED', label);
+    assert.deepStrictEqual(receipt.out_of_scope_paths, [], label);
+  }
+});
+
+test('other entries around the new directories of an assigned file stay out of scope', () => {
+  for (const [label, script, expected] of [
+    ['second file', 'mkdir -p new/deep; printf new > new/deep/file.txt; printf no > new/other.txt', ['new/other.txt']],
+    ['directory without an assigned file', 'mkdir -p new/deep new/empty; printf new > new/deep/file.txt', ['new/empty']],
+    ['parent created as a symlink', 'ln -s bin new', ['new']],
+    ['parent created as a file', 'printf no > new', ['new']],  ]) {
+    const { result, receipt } = runWithAssigned('new/deep/file.txt', script);
+    assert.strictEqual(result.status, 1, `${label}: ${result.stderr}`);
+    assert.strictEqual(receipt.status, 'FAILED', label);
+    assert.deepStrictEqual(receipt.out_of_scope_paths, expected, label);
+  }
+});
+
+test('an existing parent of an assigned file that is removed or replaced stays out of scope', () => {
+  for (const [label, script] of [
+    ['removed', 'rmdir new'],
+    ['replaced by a file', 'rmdir new; printf no > new'],
+    ['replaced by a symlink', 'rmdir new; ln -s bin new'],
+    ['replaced by another directory', 'mkdir fresh; rmdir new; mv fresh new'],
+  ]) {
+    const { result, receipt } = runWithAssigned('new/file.txt', script, (root) => fs.mkdirSync(path.join(root, 'new')));
+    assert.strictEqual(result.status, 1, `${label}: ${result.stderr}`);
+    assert.deepStrictEqual(receipt.out_of_scope_paths, ['new'], label);
+  }
+});
+
+test('an assigned name in a non-normal form allows no new directory', () => {
+  for (const [assigned, script, expected] of [
+    ['./new/a.txt', 'mkdir new; printf new > new/a.txt', ['new', 'new/a.txt']],
+    ['new/', 'mkdir new', ['new']],
+  ]) {
+    const { result, receipt } = runWithAssigned(assigned, script);
+    assert.strictEqual(result.status, 1, `${assigned}: ${result.stderr}`);
+    assert.deepStrictEqual(receipt.out_of_scope_paths, expected, assigned);
+  }
 });
 
 test('an assigned file that is reached through a link blocks before provider launch', () => {
