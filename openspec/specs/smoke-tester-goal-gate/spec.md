@@ -46,7 +46,7 @@ The orchestrator, not `dhpk:smoke-tester`, SHALL construct the scenario dispatch
 
 #### Scenario: Orchestrator derives the scenario from the change
 
-- **WHEN** the orchestrator prepares a `dhpk:smoke-tester` dispatch for a goal session
+- **WHEN** the orchestrator prepares a `dhpk:smoke-tester` dispatch for a change
 - **THEN** the scenario's setup/trigger/expected-observable are derived from the active change's claimed user-visible behavior, not authored ad hoc by the agent
 
 #### Scenario: Agent does not expand scope
