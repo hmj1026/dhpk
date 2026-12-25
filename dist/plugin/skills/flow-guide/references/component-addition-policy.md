@@ -11,4 +11,3 @@ Before adding a reviewer agent or hook, document in the relevant INDEX (or hook 
 
 Removal is symmetric: delete its INDEX row and every reference and count claim
 in the same change.
-`$PROJECT_DIR/scripts/ci/catalog.js` enforces the mechanical integrity.

@@ -195,8 +195,8 @@ _dhpk_codex_timeout_outer_status() {
 }
 
 # _dhpk_codex_timeout_role <requested-role> [mode]
-# Translate the one-release aliases at the timeout boundary. The bridge alias
-# has no fixed authority, so it requires an explicit mode rather than guessing.
+# Accept the canonical Codex roles at the timeout boundary and check a given
+# mode against the role's authority. A retired role name fails with its successor.
 _dhpk_codex_timeout_role() {
     local _requested="${1:-}" _mode="${2:-}" _effective="" _authority=""
     case "$_requested" in
@@ -212,16 +212,6 @@ _dhpk_codex_timeout_role() {
         codex-worker) _effective='codex-worker'; _authority='workspace-write' ;;
         codex-reasoner) _effective='codex-reasoner'; _authority='read-only' ;;
         codex-reviewer) _effective='codex-reviewer'; _authority='read-only' ;;
-        codex-bridge)
-            case "$_mode" in
-                read-only) _effective='codex-reviewer'; _authority='read-only' ;;
-                workspace-write) _effective='codex-worker'; _authority='workspace-write' ;;
-                *)
-                    printf 'runtime-config: codex-bridge requires an explicit mode (read-only or workspace-write)\n' >&2
-                    return 78
-                    ;;
-            esac
-            ;;
         *)
             printf 'runtime-config: unknown Codex role %s; refusing to guess a timeout budget\n' "${_requested:-<empty>}" >&2
             return 78

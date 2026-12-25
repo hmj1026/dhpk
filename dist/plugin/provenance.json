@@ -636,7 +636,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/learning-db.sh",
-      "sha256": "d05d78938a92f16eb053eff4d4912a46d207938fa16b8299218fcd67d3794284"
+      "sha256": "c16dd6ab97c3f623ef97f980f0ac4a87575874ad0d3ea6ddba232c533d7a8c26"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/load-project-config.sh",
@@ -672,7 +672,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/runtime-config.sh",
-      "sha256": "380f5a2586bdf7dd7f76fd78f8f6b7485a8e153322d6d28c3c5074463a257115"
+      "sha256": "33e67d71b1640adae4b3a73c559b2757ffb36b0459cc08f0dab5a1ef966eede3"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/session-env.sh",
@@ -1620,7 +1620,7 @@
     },
     {
       "path": "skills/flow-guide/references/component-addition-policy.md",
-      "sha256": "5fe1962030185138341d3847f78cf91a5fb8d30437a524ede899586883fdd78e"
+      "sha256": "4e8c602d8d5fae448c2a8f485841f919cfc238d9cbade5c11edc6fa3622765ec"
     },
     {
       "path": "skills/flow-guide/references/delivery-core.md",

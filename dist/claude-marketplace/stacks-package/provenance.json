@@ -1123,7 +1123,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/runtime-config.sh",
-      "sha256": "380f5a2586bdf7dd7f76fd78f8f6b7485a8e153322d6d28c3c5074463a257115"
+      "sha256": "33e67d71b1640adae4b3a73c559b2757ffb36b0459cc08f0dab5a1ef966eede3"
     },
     {
       "destination": "scripts/hooks/_lib/session-env.sh",

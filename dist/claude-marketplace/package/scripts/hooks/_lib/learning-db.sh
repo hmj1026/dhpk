@@ -5,7 +5,7 @@
 # Why this exists
 # ---------------
 # dhpk hooks observe signals worth remembering across sessions: a reviewer
-# passed, a subagent failed, a session stopped with pending sentinels. Without
+# passed, a subagent failed, a session stopped with work left open. Without
 # persistence each session starts blind. This lib gives the hooks a tiny,
 # dependency-light store so SessionStart can surface "what we've learned" and
 # Phase 2.2's graduation flow can promote stable patterns into real rules.
