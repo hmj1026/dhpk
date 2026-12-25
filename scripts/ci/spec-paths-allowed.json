@@ -1,5 +1,4 @@
 {
-  ".agents/.dhpk-installed.json": "receipt of the shared projection in a consumer project",
   ".agents/skills": "shared projection root that a run writes; ignored in this repository",
   ".claude/agents": "agent directory of a consumer project",
   ".claude/artifacts/": "run-time output of skills and hooks",
@@ -10,7 +9,15 @@
   "agent-traps/frontend-reviewer": "named to state that the directory is not required",
   "agents/README.md": "example navigation file beside the agent definitions of a Host",
   "agents/openai.yaml": "path relative to a skill directory",
-  "commands": "directory of a plugin package or of an earlier layout, named mostly to state that none ships",
+  "commands": {
+    "reason": "directory of a plugin package or of an earlier layout, named mostly to state that none ships",
+    "specs": [
+      "openspec/specs/command-skill-disposition/spec.md",
+      "openspec/specs/harness-reference-integrity/spec.md",
+      "openspec/specs/plugin-source-review-coverage/spec.md",
+      "openspec/specs/portable-core-package/spec.md"
+    ]
+  },
   "docs/design": "local notes, ignored by Git",
   "docs/evidence": "local evidence, ignored by Git",
   "docs/knowledge": "legacy local notes, ignored by Git",

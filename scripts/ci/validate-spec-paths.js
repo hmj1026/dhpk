@@ -6,13 +6,15 @@
 //
 // A word of a backtick text is such a path when it has a "/" and starts with a
 // top-level directory of the repository, present or removed. Globs and
-// placeholders are not paths. A ":line" or "#anchor" suffix is not part of one.
+// placeholders are not paths. A path ends before the first ":" or "#".
+// Not seen: a path after "=" or an unspaced shell operator, behind a variable,
+// placeholder or "..", or in a fenced block.
 //
 // spec-paths-allowed.json gives a reason for each path that exists only at run
 // time, in a consumer project or in a built package; a key that ends in "/"
 // also allows what is below it, and an entry can name the only specs it applies
-// to. spec-paths-baseline.json lists the other known
-// cases by spec and path, and it only shrinks. Spec text is only matched: no
+// to. An entry that allows nothing fails. spec-paths-baseline.json lists the
+// other known cases by spec and path, and it only shrinks. Spec text is only matched: no
 // path from it is opened or run.
 //
 // Usage:
@@ -33,8 +35,7 @@ const PATTERN = /[*?{}<>[\]$|…]|\.\.\./;
 function toPath(word) {
   return word
     .replace(/^["'(]+|["'.,;)]+$/g, '')
-    .replace(/#.*$/, '')
-    .replace(/:\d[\d,:-]*$/, '')
+    .replace(/[:#].*$/, '')
     .replace(/^\.\//, '')
     .replace(/\/+$/, '');
 }
@@ -87,10 +88,10 @@ function specFiles(root) {
 }
 
 // A value is the reason, or { reason, specs } to allow the path in those specs only.
-function isAllowed(spec, name, allowed) {
-  return Object.entries(allowed).some(([entry, value]) => (
+function allowingEntries(spec, name, allowed) {
+  return Object.keys(allowed).filter((entry) => (
     (entry.endsWith('/') ? `${name}/`.startsWith(entry) : name === entry)
-      && (!value.specs || value.specs.includes(spec))
+      && (!allowed[entry].specs || allowed[entry].specs.includes(spec))
   ));
 }
 
@@ -100,14 +101,20 @@ function checkSpecPaths(root) {
   const baseline = readJson(root, BASELINE);
   const allowed = readJson(root, ALLOWED);
   const { tracked, topLevel } = trackedPaths(root);
-  const unknown = files.flatMap((spec) => namedPaths(fs.readFileSync(path.join(root, spec), 'utf8'), topLevel)
-    .filter(({ name }) => !tracked.has(name) && !isAllowed(spec, name, allowed))
-    .map(({ name, line }) => ({ spec, name, line, key: `${spec} ${name}` })));
+  const untracked = files.flatMap((spec) => namedPaths(fs.readFileSync(path.join(root, spec), 'utf8'), topLevel)
+    .filter(({ name }) => !tracked.has(name))
+    .map(({ name, line }) => ({
+      spec, name, line, key: `${spec} ${name}`, entries: allowingEntries(spec, name, allowed),
+    })));
+  const unknown = untracked.filter(({ entries }) => entries.length === 0);
+  const used = new Set(untracked.flatMap(({ entries }) => entries));
   const known = new Set(baseline);
   const current = new Set(unknown.map(({ key }) => key));
   return [
     ...Object.entries(allowed).filter(([, value]) => !(typeof value === 'string' ? value : value.reason))
       .map(([entry]) => `${ALLOWED}: '${entry}' has no reason`),
+    ...Object.keys(allowed).filter((entry) => !used.has(entry))
+      .map((entry) => `${ALLOWED}: '${entry}' allows nothing; remove the entry`),
     ...unknown.filter(({ key }) => !known.has(key)).map(({ spec, name, line }) => (
       `${spec}:${line}: '${name}' is not a tracked file or directory; correct the spec, or add a path that exists only outside the repository to ${ALLOWED} with its reason`
     )),

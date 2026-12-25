@@ -57,6 +57,7 @@ test('tracked paths, patterns, placeholders and other texts pass', () => {
       '`scripts/lib/tracked.js` `scripts/lib/` `./scripts/lib/tracked.js#usage` `scripts/lib/tracked.js:3-9`.',
       '`scripts/*.js` `scripts/<name>.js` `scripts/{a,b}.js` `scripts/$NAME` `scripts/...` `scripts/[id]`.',
       '`~/.gemini/config/plugins/dhpk/` `/dhpk:do` `name/description` `gone.js`.',
+      '`scripts/lib/tracked.js:` `scripts/lib/tracked.js::name` `scripts/lib/tracked.js:fn`.',
     ].join('\n'),
   });
   assert.strictEqual(result.status, 0, result.stderr);
@@ -78,6 +79,17 @@ test('an allow entry that names specs allows the path in those specs only', () =
   const other = validateRepo({ spec, allowed: entry(['openspec/specs/other/spec.md']) });
   assert.strictEqual(other.status, 1, other.stdout);
   assert.match(other.stderr, /openspec\/specs\/sample\/spec\.md:1: 'plugins\/dhpk'/);
+  assert.match(other.stderr, /spec-paths-allowed\.json: 'plugins\/dhpk' allows nothing/);
+});
+
+test('an allow entry that allows nothing fails', () => {
+  const result = validateRepo({
+    spec: '`scripts/lib/tracked.js`\n',
+    allowed: { 'scripts/verify.env': 'consumer file', 'scripts/lib/tracked.js': 'tracked' },
+  });
+  assert.strictEqual(result.status, 1, result.stdout);
+  assert.match(result.stderr, /spec-paths-allowed\.json: 'scripts\/verify\.env' allows nothing; remove the entry/);
+  assert.match(result.stderr, /spec-paths-allowed\.json: 'scripts\/lib\/tracked\.js' allows nothing/);
 });
 
 test('an allow entry without a reason fails', () => {
