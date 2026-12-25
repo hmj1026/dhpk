@@ -412,10 +412,27 @@ def linked_assigned_files(workdir, assigned):
 
 
 def changed_outside_scope(before, after, assigned):
-    """Changed names that are not assigned, or that changed into or as a link."""
+    """Changed names that are not assigned, or that changed into or as a link.
+
+    A directory that the run creates to lead to an assigned name is in scope.
+    A name in a non-normal form matches nothing, so it allows no directory.
+    """
     allowed = set(assigned)
+    parents = set()
+    for name in allowed:
+        parent = os.path.dirname(name) if name == os.path.normpath(name) else ""
+        while parent:
+            parents.add(parent)
+            parent = os.path.dirname(parent)
+
+    def in_scope(name):
+        detail = after.get(name)
+        if name in parents and name not in before and detail[0] == "directory":
+            return True
+        return name in allowed and not is_link(detail)
+
     return sorted(name for name in set(before) | set(after)
-                  if before.get(name) != after.get(name) and (name not in allowed or is_link(after.get(name))))
+                  if before.get(name) != after.get(name) and not in_scope(name))
 
 
 def read_attested_context(request):
