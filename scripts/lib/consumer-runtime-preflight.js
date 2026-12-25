@@ -453,7 +453,7 @@ function collectRunnerCapabilities({
     ? capability('PASS', 'READY', commandVersion(bwrap, ['--version'], env))
     : capability('UNAVAILABLE', 'SANDBOX_UNAVAILABLE');
   capabilities.network = process.platform === 'linux' && bwrap
-    ? capability('PASS', 'READY', null, null, { mode: 'shared' })
+    ? capability('PASS', 'READY', null, null, { mode: 'disabled' })
     : capability('UNAVAILABLE', 'SANDBOX_UNAVAILABLE', null, 'controlled bubblewrap network namespace is unavailable');
 
   const agy = resolveExecutable('agy', pathValue);

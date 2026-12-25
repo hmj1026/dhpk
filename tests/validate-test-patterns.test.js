@@ -39,6 +39,18 @@ const PAST_2601_NODE = ['while (!fs.exists', 'Sync(readyFile) && Date.now() < de
 const PAST_2601_SH = ["'while [ ! ", '-f "$5" ]; do pause; done\','].join('');
 const POLL_EXISTS = ['poll', 'Until(() => fs.existsSync(marker))'].join('');
 const UNTIL_EXISTS = ['until [ ', '-e "$1" ]; do pause; done'].join('');
+// Ordinary forms that the first version of the check missed.
+const OTHER_EXISTENCE_WAITS = [
+  ["while (!require('node:fs').exists", 'Sync(ready)) {}'],
+  ['while (!require(\\"node:fs\\").exists', 'Sync(ready)) {}'],
+  ['poll', "Until(() => require('node:fs').existsSync(ready))"],
+  ['for (let i = 0; i < 9 && !fs.exists', 'Sync(file); i += 1) {}'],
+  ['while test ! ', '-f "$1"; do pause; done'],
+  ['while ! test ', '-f "$1"; do pause; done'],
+  ['while ! [ ', '-f "$1" ]; do pause; done'],
+  ['until test ', '-f "$1"; do pause; done'],
+  ['until [[ ', '-e "$1" ]]; do pause; done'],
+].map((parts) => parts.join(''));
 
 const entry = (kind, count, reason = 'specific reason, #2107') => ({ [kind]: { count, reason } });
 
@@ -130,7 +142,7 @@ test('files under fixtures are not scanned, and _lib is not scanned for waits', 
 });
 
 test('a wait that only checks existence is rejected and names the helper', () => {
-  for (const line of [PAST_2601_NODE, PAST_2601_SH, POLL_EXISTS, UNTIL_EXISTS]) {
+  for (const line of [PAST_2601_NODE, PAST_2601_SH, POLL_EXISTS, UNTIL_EXISTS, ...OTHER_EXISTENCE_WAITS]) {
     withRoot({ 'a.test.js': line }, {}, (root) => {
       const errors = validateTestPatterns(root);
       assert.strictEqual(errors.length, 1, line);
@@ -147,6 +159,11 @@ test('a wait for content or for removal, and a single existence check, are allow
     ['poll', 'Until(() => !fs.existsSync(lock))'].join(''),
     'while (fs.existsSync(lock)) {',
     'reached: () => fs.existsSync(started),',
+    'while (!fs.existsSync(current)) current = path.dirname(current);',
+    "for (const name of names) if (!fs.existsSync(name)) missing.push(name);",
+    'while [ -f "$lock" ]; do pause; done',
+    'until [ ! -f "$lock" ]; do pause; done',
+    ['poll', "Until(() => !require('node:fs').existsSync(lock))"].join(''),
   ].join('\n');
   withRoot({ 'a.test.js': content }, {}, (root) => assert.deepStrictEqual(validateTestPatterns(root), []));
 });
