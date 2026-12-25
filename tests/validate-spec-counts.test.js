@@ -41,6 +41,12 @@ test('reports exact inventory counts in digits and in words', () => {
     'all 16 direct roles are present',
     '12 generated roles',
     'all twenty-one catalog entries',
+    'fifteen common public entries',
+    'Sixty-five skills are published',
+    'exactly **65** skills',
+    'exactly `65` skills',
+    'all 37 stable identifiers',
+    'all 37 stable ids',
   ];
   const result = validateSpec(statements.join('\n\n'));
   assert.strictEqual(result.status, 1, result.stdout);
@@ -63,6 +69,18 @@ test('leaves limits, structural numbers, identifiers and closed historical sets 
     'a `1.1.0` receipt entry',
     'the historical 21-ID ledger',
     'exit 64. Skills are kept',
+    'a maximum of 8 roles',
+    'a minimum of 8 skills',
+    'the run exceeds 8 entries',
+    'the first 10 entries',
+    'keeps the last 20 entries',
+    'between 2 and 5 skills',
+    '1. **Given** 2 entries with the same id',
+    'when 2 roles share a name',
+    'Node 24 runs skill scripts',
+    'Python 3 helper skills',
+    'HTTP 404 role',
+    'the command ends with exit status 2\nSkill loading continues',
   ];
   const result = validateSpec(statements.join('\n\n'));
   assert.strictEqual(result.status, 0, result.stderr);
@@ -85,6 +103,18 @@ test('a missing specs directory fails with a clear message', () => {
   const result = validateSpec();
   assert.strictEqual(result.status, 1, result.stdout);
   assert.match(result.stderr, /openspec\/specs is missing/);
+});
+
+test('a specs directory without a spec file fails with a clear message', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-spec-counts-'));
+  try {
+    fs.mkdirSync(path.join(root, 'openspec', 'specs', 'empty'), { recursive: true });
+    const result = validate(root);
+    assert.strictEqual(result.status, 1, result.stdout);
+    assert.match(result.stderr, /openspec\/specs has no spec file/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('the repository specs state no inventory count', () => {

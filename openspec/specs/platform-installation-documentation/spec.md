@@ -268,7 +268,7 @@ headings, examples, or line snapshots.
 
 ### Requirement: Marketplace preparation does not retire current installation routes
 
-The bilingual guides SHALL distinguish the portable OpenAI submission candidate from a published daily installation route. They SHALL identify the candidate as unpublished until platform publication is verified, preserve current compatibility installation instructions, and disclose that the replacement cutover executor and legacy-route retirement remain unimplemented. Local developer installation and static package validation MUST NOT imply platform approval or publication.
+The bilingual guides SHALL distinguish the portable OpenAI submission candidate from a published daily installation route. They SHALL identify the candidate as unpublished until platform publication is verified, preserve current compatibility installation instructions, and disclose that no one-time legacy-installation cutover executor has shipped. Local developer installation and static package validation MUST NOT imply platform approval or publication.
 
 #### Scenario: A consumer follows the guide before publication
 
