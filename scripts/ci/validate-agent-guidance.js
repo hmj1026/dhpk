@@ -492,6 +492,17 @@ function sectionPathCandidates(line) {
   return candidates.sort((left, right) => left.start - right.start);
 }
 
+// Headings cited beside a file without a section sign: `x.md` (`## H`), `## H` in `x.md`, `x.md` → *H*.
+const QUOTED_HEADING_POINTERS = Object.freeze([
+  /`(?<filePath>[^`\n]+?\.md)`(?:\s*(?:的|中的?|→|\()\s*|\s+)`(?<heading>#{1,6} [^`\n]+)`/g,
+  /`(?<heading>#{1,6} [^`\n]+)`\s+(?:in|of)\s+`(?<filePath>[^`\n]+?\.md)`/g,
+  /`(?<filePath>[^`\n]+?\.md)`\s*→\s*\*(?<heading>[^*\n]+)\*/g,
+]);
+
+function quotedHeadingPointers(line) {
+  return QUOTED_HEADING_POINTERS.flatMap((pattern) => [...line.matchAll(pattern)].map(({ groups }) => groups));
+}
+
 function sectionPointerTexts(line, pointerAt) {
   const pointers = [];
   let start = pointerAt + 1;
@@ -580,6 +591,32 @@ function checkSectionPointers(root, cache = readCache()) {
   for (const dir of SECTION_POINTER_DIRS) collectMarkdownFiles(root, dir, cache, files, errors);
   const rootAbs = path.resolve(root);
   const headingsByPath = new Map();
+  const check = (sourceRel, lineNumber, { filePath, linkTarget }, shown, text) => {
+    const target = resolveSectionPointerTarget(rootAbs, sourceRel, filePath, linkTarget);
+    if (target.skipped) return;
+    if (target.unavailable) {
+      errors.push(`${target.displayPath}: unable to read Markdown target: ${target.error.message}`);
+      return;
+    }
+    const error = `${sourceRel}:${lineNumber}: section pointer '${shown}' matches no heading in ${target.displayPath || filePath}; cite an existing heading of that file`;
+    if (target.outside || target.missing) {
+      errors.push(error);
+      return;
+    }
+    let headings = headingsByPath.get(target.path);
+    if (!headings) {
+      try {
+        headings = collectSectionHeadings(cache.read(target.path)).map(normalizeSectionText).filter(Boolean);
+        headingsByPath.set(target.path, headings);
+      } catch (readError) {
+        errors.push(`${target.displayPath}: unable to read Markdown target: ${readError.message}`);
+        return;
+      }
+    }
+    const pointer = normalizeSectionText(text);
+    const matches = pointer && headings.some((heading) => heading.startsWith(pointer) || pointer.startsWith(heading));
+    if (!matches) errors.push(error);
+  };
   for (const sourceRel of files.sort()) {
     const sourceAbs = path.join(rootAbs, sourceRel);
     let content;
@@ -607,34 +644,11 @@ function checkSectionPointers(root, cache = readCache()) {
           pointerAt = nextPointer[0].length - 1;
         }
         for (const pointer of sectionPointerTexts(pointerLine, pointerAt)) {
-          const target = resolveSectionPointerTarget(rootAbs, sourceRel, candidate.filePath, candidate.linkTarget);
-          if (target.skipped) continue;
-          if (target.unavailable) {
-            errors.push(`${target.displayPath}: unable to read Markdown target: ${target.error.message}`);
-            continue;
-          }
-          const targetRel = target.displayPath || candidate.filePath;
-          const error = `${sourceRel}:${pointerLineNumber}: section pointer '§${pointer.text}' matches no heading in ${targetRel}; cite an existing heading of that file`;
-          if (target.outside || target.missing) {
-            errors.push(error);
-            continue;
-          }
-          let headings = headingsByPath.get(target.path);
-          if (!headings) {
-            try {
-              headings = collectSectionHeadings(cache.read(target.path)).map(normalizeSectionText).filter(Boolean);
-              headingsByPath.set(target.path, headings);
-            } catch (readError) {
-              errors.push(`${target.displayPath}: unable to read Markdown target: ${readError.message}`);
-              continue;
-            }
-          }
-          const normalizedPointer = normalizeSectionText(pointer.text);
-          const matches = normalizedPointer && headings.some((heading) => (
-            heading === normalizedPointer || heading.startsWith(normalizedPointer) || normalizedPointer.startsWith(heading)
-          ));
-          if (!matches) errors.push(error);
+          check(sourceRel, pointerLineNumber, candidate, `§${pointer.text}`, pointer.text);
         }
+      }
+      for (const { filePath, heading } of quotedHeadingPointers(lines[index])) {
+        check(sourceRel, index + 1, { filePath, linkTarget: null }, heading, heading.replace(/^#+ /, ''));
       }
     }
   }
