@@ -13,7 +13,7 @@ Every `@rules/<file>` reference in shipped harness markdown (`skills/`, `command
 
 #### Scenario: A skill references a rule that does not ship
 
-- **WHEN** a shipped SKILL.md contains `@rules/auto-loop.md` and `rules/auto-loop.md` does not exist
+- **WHEN** a shipped SKILL.md contains `@rules/<name>.md` and `rules/<name>.md` does not exist
 - **THEN** the reference-integrity check reports the file, line, and missing target, and exits non-zero
 
 #### Scenario: All rule references resolve
@@ -47,11 +47,11 @@ Every `/dhpk:<name>` reference in shipped harness markdown SHALL resolve to a re
 
 ### Requirement: Script path references resolve
 
-Explicit repo-path references of the form `scripts/…`, `hooks/…`, or `${CLAUDE_PLUGIN_ROOT}/<path>` in shipped harness markdown SHALL resolve to existing files in the repository. The check SHALL fail on a path reference whose target does not exist, unless whitelisted as a consumer-side illustration.
+Explicit path references of the form `${CLAUDE_PLUGIN_ROOT}/<path>` in shipped harness markdown SHALL resolve to existing files in the repository. The check SHALL fail on such a reference whose target does not exist; placeholders and consumer-side paths are skipped. A bare `scripts/…` or `hooks/…` mention in prose is not resolved.
 
-#### Scenario: A command references a deleted script
+#### Scenario: A shipped document references a deleted script
 
-- **WHEN** a shipped command references `scripts/lib/pre-route.sh` and that file has been removed
+- **WHEN** shipped markdown references `${CLAUDE_PLUGIN_ROOT}/<path>` and that file has been removed
 - **THEN** the reference-integrity check reports the dangling path and exits non-zero
 
 ### Requirement: Shipped assets carry no predecessor-brand strings

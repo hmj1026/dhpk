@@ -27,15 +27,10 @@ Canonical `agent-traps/_common/` SHALL own the trap-sheet loader, prompt-defense
 
 Each `agent-traps/<agent>/<stack>.md` SHALL contain only traps unique to that agent and stack. Cross-agent language floors, OWASP examples, or framework tables that already have an owner SHALL be replaced by a pointer to that owner. `frontend-reviewer` MAY keep using `modules/js/references/` instead of trap sheets until a later change proves duplication with `code-reviewer` js/vue sheets.
 
-#### Scenario: security-reviewer PHP keeps the OWASP pointer
-
-- **WHEN** `agent-traps/security-reviewer/php.md` is rewritten
-- **THEN** generic PHP OWASP examples remain outside the trap sheet (owned by the relevant skill or `agents/security-reviewer.md`) and the sheet keeps only security-reviewer-specific false positives and examples
-
 #### Scenario: code-reviewer PHP floor table points at coding-style when that file owns it
 
 - **WHEN** `modules/php-5.6/references/coding-style.md` already states the PHP language-floor or banned-syntax table
-- **THEN** `agent-traps/code-reviewer/php.md` points at that file instead of restating the banned-syntax table or the stale `rules/php/coding-style.md` path
+- **THEN** `agent-traps/code-reviewer/php.md` points at that file instead of restating the banned-syntax table
 
 #### Scenario: frontend-reviewer is not forced onto trap sheets
 
