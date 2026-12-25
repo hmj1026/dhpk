@@ -321,12 +321,9 @@ test('DHPK_HOOK_PROFILE env one-shot override wins over settings file', () => {
     }
   });
 
-  test('retired worker labels block while mode-qualified bridge timeouts retain canonical precedence', () => {
+  test('retired worker labels block and the removed bridge alias is an unknown role', () => {
     const root = tmpRoot();
-    settings(root, {
-      codex_worker_timeout_secs: '1200', codex_fast_worker_timeout_secs: '30',
-      codex_reviewer_timeout_secs: '600', codex_bridge_timeout_secs: '15',
-    });
+    settings(root, { codex_worker_timeout_secs: '1200', codex_fast_worker_timeout_secs: '30' });
     const worker = sh(root,
       'dhpk_codex_timeout_export codex-fast-worker');
     assert.strictEqual(worker.status, 78, worker.stderr);
@@ -335,19 +332,11 @@ test('DHPK_HOOK_PROFILE env one-shot override wins over settings file', () => {
     assert.match(worker.stderr, /0\.66\.1/);
     assert.strictEqual(worker.stdout, '');
 
-    const reviewer = sh(root,
-      'dhpk_codex_timeout_export codex-bridge read-only; printf "%s|%s|%s" "$DHPK_CODEX_TIMEOUT_SECS" "$DHPK_CODEX_TIMEOUT_SOURCE" "$DHPK_CODEX_ROLE"');
-    assert.strictEqual(reviewer.status, 0, reviewer.stderr);
-    assert.strictEqual(reviewer.stdout, '600|project:codex_reviewer_timeout_secs|codex-reviewer');
-
-    const bridgeWorker = sh(root,
-      'dhpk_codex_timeout_export codex-bridge workspace-write; printf "%s|%s|%s" "$DHPK_CODEX_TIMEOUT_SECS" "$DHPK_CODEX_TIMEOUT_SOURCE" "$DHPK_CODEX_ROLE"');
-    assert.strictEqual(bridgeWorker.status, 0, bridgeWorker.stderr);
-    assert.strictEqual(bridgeWorker.stdout, '1200|project:codex_worker_timeout_secs|codex-worker');
-
-    const missingMode = sh(root, 'dhpk_codex_timeout_export codex-bridge');
-    assert.notStrictEqual(missingMode.status, 0);
-    assert.ok(missingMode.stderr.includes('explicit mode'), missingMode.stderr);
+    for (const mode of ['', 'read-only', 'workspace-write']) {
+      const bridge = sh(root, `dhpk_codex_timeout_export codex-bridge ${mode}`);
+      assert.strictEqual(bridge.status, 78, bridge.stderr);
+      assert.match(bridge.stderr, /unknown Codex role codex-bridge/);
+    }
   });
 
   test('propagated timeout identity cannot retain a prior alias identity', () => {
