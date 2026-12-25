@@ -184,7 +184,7 @@ or Cursor native execution is available.
 
 ### Requirement: Cursor rule activation follows a fixed map
 
-The Cursor native and Cursor sync rule projections SHALL take each rule's `alwaysApply` value and `description` from a fixed map, keyed by canonical rule path. They SHALL NOT derive these from the rule's first heading.
+The Cursor native rule projection SHALL take each rule's `alwaysApply` value and `description` from a fixed map, keyed by canonical rule path. It SHALL NOT derive these from the rule's first heading.
 
 The map SHALL classify the execution-policy kernel as `alwaysApply: true`, and each other mapped rule as `alwaysApply: false` with a description that states when to request it.
 

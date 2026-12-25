@@ -122,11 +122,11 @@ cutover.
 
 ### Requirement: Capability-family projection parity includes ownership identity
 
-Every generated surface SHALL derive successor-family and external-package membership from the same inventory revision. Parity evidence SHALL compare stable ID, emitted public name, invocation class, source ownership, usage contract/fingerprint, content fingerprint, and retirement state before reporting equivalence. For this inventory revision the canonical catalog SHALL contain exactly 65 skills, exactly 9 live `portable-family` entries, and exactly 56 live entries whose public name retains the `dhpk-` prefix. The shared Agent Plugin, Cursor Plugin, AGY Plugin, and Cursor Sync surfaces SHALL each contain exactly 37 selected stable IDs and retain all six protected GitNexus stable IDs without content or identity changes.
+Every generated surface SHALL derive successor-family and external-package membership from the same inventory revision. Parity evidence SHALL compare stable ID, emitted public name, invocation class, source ownership, usage contract/fingerprint, content fingerprint, and retirement state before reporting equivalence. For this inventory revision the canonical catalog SHALL contain exactly 65 skills, exactly 9 live `portable-family` entries, and exactly 56 live entries whose public name retains the `dhpk-` prefix. The shared Agent Plugin, Cursor Plugin, and AGY Plugin surfaces SHALL each contain exactly 37 selected stable IDs and retain all six protected GitNexus stable IDs without content or identity changes.
 
 #### Scenario: Shared surfaces project the consolidated inventory
 
-- **WHEN** Agent Plugin, Cursor Plugin, AGY Plugin, and Cursor Sync compile the approved inventory
+- **WHEN** Agent Plugin, Cursor Plugin, and AGY Plugin compile the approved inventory
 - **THEN** each contains exactly 37 selected stable IDs, reports the same inventory/usage/provenance fingerprints for equivalent entries, and retains the six GitNexus stable IDs unchanged
 
 #### Scenario: One surface adapts an external skill

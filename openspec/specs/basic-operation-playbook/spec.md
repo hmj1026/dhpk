@@ -24,7 +24,7 @@ Define paired basic-operation guides that route installation, maintenance, verif
 
 ### Requirement: The basic-operation guide presents a surface-first decision path
 
-The paired `docs/basic-operations.md` and `docs/basic-operations.zh-TW.md` guides SHALL distinguish Claude marketplace, `--plugin-dir` development, `scripts/install.sh` convenience installation, supported project-local Codex sync, Cursor sync, and experimental native Codex and AGY adapters. The guide SHALL lead readers from install and verification to the correct invocation surface instead of treating management commands as skill execution, and SHALL name the exact four-capability clean-install default.
+The paired `docs/basic-operations.md` and `docs/basic-operations.zh-TW.md` guides SHALL distinguish Claude marketplace, `--plugin-dir` development, `scripts/install.sh` convenience installation, supported project-local Codex sync, and experimental native Codex and AGY adapters. The guide SHALL lead readers from install and verification to the correct invocation surface instead of treating management commands as skill execution, and SHALL name the exact four-capability clean-install default.
 
 #### Scenario: New user installs dhpk
 
