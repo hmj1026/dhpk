@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # stop-advisory-dispatch.sh — single async Stop dispatcher folding three formerly
 # separate default-off advisory hooks (completion-evidence, graduation-scan, and
-# the module Stop dispatcher) into ONE hooks.json wiring entry. Each advisory keeps
-# its OWN independent enable-gate — evaluated inside its block — so only enabled
-# advisories emit. The Stop payload is read once and piped to each block's stdin.
+# the module Stop dispatcher) into one script. The hook is not wired by default; a
+# consumer may register it (docs/hook-extension.md). Each advisory keeps its OWN
+# independent enable-gate — evaluated inside its block — so only enabled advisories
+# emit. The Stop payload is read once and piped to each block's stdin.
 # Advisory only: always exits 0, never blocks Stop.
 set -o pipefail
 
@@ -29,8 +30,6 @@ printf '%s' "$_advisory_payload" | (
     # Design:
     # - stdin payload → transcript_path → scan the last N assistant messages
     # - completion-claim keyword match (English + Traditional Chinese)
-    # - if any review sentinel is active, stop-review-reminder.sh already owns the
-    #   warning — skip to avoid double output
     # - compare `git diff --name-only HEAD`: code changes without test changes →
     #   warn; doc-only / .claude/ / openspec/ changes are exempt (no test needed)
     #

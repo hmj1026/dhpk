@@ -756,7 +756,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/stop-advisory-dispatch.sh",
-      "sha256": "5012f88d88e3b460649295be20a2f18c3e9ddc70c39d2a303c7f15b4772e97d0"
+      "sha256": "b4084d0af9cf5fe451392534d6342a8a5a06b74e9372233bb17bd9190766bfe0"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-verify.sh",
@@ -1788,7 +1788,7 @@
     },
     {
       "path": "skills/flow-guide/references/task-modes.md",
-      "sha256": "703a4285ac7966167ba36dcee8bcf510de5f540fc8024ba69cbb7d10e6615367"
+      "sha256": "f75fc6645d817544b15fe045a5819fd96acb39da72cf5374dc67bbcc02cf629a"
     },
     {
       "path": "skills/flow-guide/references/testing-policy.md",
