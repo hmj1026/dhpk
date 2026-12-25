@@ -198,6 +198,58 @@ test('a work directory in another repository reads the settings of the session p
   assert.strictEqual(result.context.requested_model, 'session-model');
 }));
 
+function assertProjectDirBlock(result, label) {
+  assert.strictEqual(result.status, 65, `${label}: ${result.stderr}`);
+  assert.match(result.stderr, /BLOCKED: CLAUDE_PROJECT_DIR .*give the project root or leave/, label);
+  assert.deepStrictEqual([result.context, result.argv], [null, null], label);
+}
+
+test('a CLAUDE_PROJECT_DIR that names no directory blocks before the client starts', () => withBox((box) => {
+  const session = path.join(box.root, 'session');
+  fs.mkdirSync(session);
+  const file = path.join(box.root, 'a-file');
+  write(file, '');
+  const values = {
+    placeholder: '<session-project-root>',
+    file,
+    'below a file': path.join(file, 'below'),
+    missing: path.join(box.root, 'missing'),
+    'relative path to a directory': path.relative(process.cwd(), session),
+  };
+  for (const [label, value] of Object.entries(values)) {
+    assertProjectDirBlock(dispatch(box, { env: { CLAUDE_PROJECT_DIR: value } }), label);
+    fs.rmSync(path.join(box.project, '.dhpk'), { recursive: true });
+  }
+}));
+
+test('a CLAUDE_PROJECT_DIR that cannot be inspected blocks', () => withBox((box) => {
+  // Root and Windows ignore the mode, so the directory stays inspectable there.
+  if (process.platform === 'win32' || process.getuid() === 0) return;
+  const closed = path.join(box.root, 'closed');
+  fs.mkdirSync(path.join(closed, 'session'), { recursive: true });
+  fs.chmodSync(closed, 0o000);
+  try {
+    assertProjectDirBlock(dispatch(box, { env: { CLAUDE_PROJECT_DIR: path.join(closed, 'session') } }), 'closed');
+  } finally {
+    fs.chmodSync(closed, 0o755);
+  }
+}));
+
+test('an empty CLAUDE_PROJECT_DIR leaves the repository of the work directory', () => withBox((box) => {
+  write(box.projectFile, settingsBody({ codex_timeout_secs: '900' }));
+  assertDeadline(dispatch(box, { env: { CLAUDE_PROJECT_DIR: '' } }), 900, 'project:codex_timeout_secs');
+}));
+
+test('the Codex time-out keys ship no manifest default, and a dispatch without a key gets 360', () => withBox((box) => {
+  const { userConfig } = JSON.parse(readText('.claude-plugin', 'plugin.json'));
+  for (const name of ['', '_worker', '_reasoner', '_reviewer']) {
+    const key = `codex${name}_timeout_secs`;
+    assert.ok(!('default' in userConfig[key]), `${key} must have no default`);
+    assert.match(userConfig[key].description, /360 seconds apply when no .*key is set/, key);
+  }
+  assertDeadline(dispatch(box), 360, 'default');
+}));
+
 test('CLAUDE_CONFIG_DIR holds the global settings when it is set and not empty', () => withBox((box) => {
   const configDir = path.join(box.root, 'config');
   write(path.join(configDir, 'settings.json'), settingsBody({ codex_timeout_secs: '700' }));

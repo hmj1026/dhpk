@@ -150,26 +150,22 @@
     "codex_timeout_secs": {
       "type": "string",
       "title": "Codex shared timeout (seconds)",
-      "description": "Shared wrapper backstop for codex-worker, codex-reasoner, and codex-reviewer. Must be an integer number of seconds >= 0; 0 intentionally disables the wrapper backstop. Precedence is project role-specific > project shared > global role-specific > global shared > this shipped default. Invalid values fail closed before dispatch. This does not control Claude's external tool wait. Default '360'.",
-      "default": "360"
+      "description": "Shared wrapper backstop for codex-worker, codex-reasoner, and codex-reviewer. Must be an integer number of seconds >= 0; 0 intentionally disables the wrapper backstop. Precedence is project role-specific > project shared > global role-specific > global shared > built-in default. Invalid values fail closed before dispatch. This does not control Claude's external tool wait. 360 seconds apply when no time-out key is set."
     },
     "codex_worker_timeout_secs": {
       "type": "string",
       "title": "codex-worker timeout (seconds)",
-      "description": "Timeout for codex-worker; it takes precedence over the shared codex_timeout_secs of the same scope.",
-      "default": "360"
+      "description": "Timeout for codex-worker; it takes precedence over the shared codex_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
     },
     "codex_reasoner_timeout_secs": {
       "type": "string",
       "title": "codex-reasoner timeout (seconds)",
-      "description": "Timeout for codex-reasoner; it takes precedence over the shared codex_timeout_secs of the same scope.",
-      "default": "360"
+      "description": "Timeout for codex-reasoner; it takes precedence over the shared codex_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
     },
     "codex_reviewer_timeout_secs": {
       "type": "string",
       "title": "codex-reviewer timeout (seconds)",
-      "description": "Timeout for codex-reviewer; it takes precedence over the shared codex_timeout_secs of the same scope.",
-      "default": "360"
+      "description": "Timeout for codex-reviewer; it takes precedence over the shared codex_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
     },
     "review_trigger_extra_paths": {
       "type": "string",

@@ -121,6 +121,21 @@ function findProjectRoot(workdir) {
   }
 }
 
+// A named project must be there: otherwise both of its settings files would
+// count as absent. A dispatch blocks; the config report does not call this.
+function assertSessionProject(value) {
+  if (!value) return;
+  let usable = false;
+  try {
+    usable = path.isAbsolute(value) && fs.statSync(value).isDirectory();
+  } catch {
+    // Absent or not inspectable: not usable either.
+  }
+  if (!usable) {
+    throw new Error('CLAUDE_PROJECT_DIR is not the absolute path of a directory that can be inspected; give the project root or leave the variable out');
+  }
+}
+
 const dispatchOptions = (read) => Object.freeze(Object.fromEntries(DISPATCH_SETTING_KEYS
   .filter((key) => read.status === 'read' && Object.prototype.hasOwnProperty.call(read.options, key))
   .map((key) => [key, read.options[key]])));
@@ -132,6 +147,7 @@ const dispatchOptions = (read) => Object.freeze(Object.fromEntries(DISPATCH_SETT
  * @returns {{ unreadable?: { reason?: string, path?: string }, scopes?: readonly string[], layers?: readonly object[] }}
  */
 function readDispatchSettings({ environment = process.env, workdir } = {}) {
+  assertSessionProject(environment.CLAUDE_PROJECT_DIR);
   const roots = resolveRoots(environment, { projectRoot: environment.CLAUDE_PROJECT_DIR || findProjectRoot(workdir) });
   const reads = [readPluginOptions(roots.globalSettingsPath), readProjectLayer(roots.projectRoot)];
   const unreadable = reads.find((read) => read.status === 'unreadable');
