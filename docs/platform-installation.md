@@ -323,7 +323,16 @@ cp -R dist/plugin ~/.cursor/plugins/local/dhpk   # update only
 ```
 
 The install, update and remove commands ran on 2026-12-24 as printed, from a
-checkout with a temporary `HOME`; no Cursor session ran in that check.
+checkout with a temporary `HOME`.
+
+By hand on 2026-12-25, the desktop app 3.36.4 on Windows (it now names itself
+Grok Build) loaded a probe copy of the package from
+`.cursor/plugins/local/dhpk-portable-probe`. The `dhpk` directory of the
+commands above was not checked in the app. The counts recorded in
+[#2549](https://github.com/hmj1026/dhpk/issues/2549) are 21 skills, 30
+subagents and 5 rules. No subagent ran in that check. The Windows app reads
+`.cursor/plugins/local/` in the Windows home, not in the home of a WSL
+distribution.
 
 <a id="native-agy"></a>
 

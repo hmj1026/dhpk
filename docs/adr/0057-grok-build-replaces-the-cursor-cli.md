@@ -13,11 +13,12 @@ The Cursor CLI is retired. On the maintainer's machine, `cursor-agent` and
 native route evidence dates from 2026-12-24 and cannot be renewed, and the
 release gate refuses a record that is older than 30 days.
 
-Grok Build 2.0.25 does not discover `~/.cursor/plugins/local/dhpk`, the
+The Grok Build CLI 2.0.25 does not discover `~/.cursor/plugins/local/dhpk`, the
 directory that the Cursor route fills. It loads a plugin from its own install
 registry or from an enabled Claude Code plugin. When both hold `dhpk`, the Grok
 Build install wins, the skills are listed once, and the other copy is not
-reported.
+reported. The desktop app differs; see the `com.cursor/` item under the
+decision.
 
 The closed defects of the Cursor surface share four causes:
 
@@ -45,8 +46,10 @@ The closed defects of the Cursor surface share four causes:
   `update --all`.
 - **The `cursor/` project projection and its `cursor-sync` surface are deleted.**
   Nothing has installed them since the project sync was removed.
-- **`com.cursor/` and `.cursor-plugin/` stay** until one recorded check in the
-  Cursor desktop app shows if it loads them (#2549). No gate depends on them.
+- **`com.cursor/` and `.cursor-plugin/` stay**, because the Cursor desktop app
+  3.36.4 loads `com.cursor/` through `.cursor-plugin/plugin.json`. A check on
+  2026-12-25 used a probe copy and listed the skills, subagents and rules
+  (#2549). No release gate verifies them.
 - **Status asks the Host.** The `grok` surface reads `grok inspect --json` and
   the manifests at the path that Grok Build reports. dhpk holds no path of a
   Grok Build directory. A missing or foreign client is `UNAVAILABLE`, never
@@ -76,7 +79,7 @@ The closed defects of the Cursor surface share four causes:
 | Grok Build registry row, evidence record and guide | #2544 | delivered |
 | Removal of the probe scripts of the retired CLI | #2547 | delivered |
 | Host signal of a Grok Build session | #2548 | closed, no change needed |
-| Check in the Cursor desktop app | #2549 | open |
+| Check in the Cursor desktop app | #2549 | delivered |
 
 The evidence record of Grok Build comes from the probe, which installs from a
 checkout. Checks by hand on 2026-12-25 with Grok Build 2.0.25, in disposable
