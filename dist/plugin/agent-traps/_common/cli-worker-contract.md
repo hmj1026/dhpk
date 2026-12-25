@@ -56,8 +56,11 @@ itself names, write `<run-dir>/request.json` with those keys and pass it as
 `agy/<model>`. A Codex role without a deadline gets 360 seconds. AGY has no time-out
 setting: its role file passes `agy_worker_timeout_secs` in `request.json`.
 
-`BLOCKED` from the launcher is final for the attempt: quote it. The transport refuses a
-work directory that holds a symlink or a hard link.
+`BLOCKED` from the launcher is final for the attempt: quote it. A symlink or a hard link
+that the work directory already holds is allowed; a link that the run adds or changes
+fails the run. The transport refuses an assigned file that is a symlink, has a second hard
+link, or is below a symlinked directory. The scope check does not see a write through an
+existing link to a place outside the work directory.
 
 For `codex`, use the named `codex`, `python3`, and `bash` runtime entries recorded in the
 context. For `agy`, the wrapper uses its fixed `/usr/bin/python3` transport runtime and

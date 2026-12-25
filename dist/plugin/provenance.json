@@ -32,7 +32,7 @@
     },
     {
       "path": "agent-traps/_common/cli-worker-contract.md",
-      "sha256": "14a64c6397bc54a0c4ace626fda2debbbe6204a0616c40ad2f593bb6af34e8d4"
+      "sha256": "0d731000ad6266f7762e409e75e2cd778ea2dea2dc2d25a5fc67400e66a99466"
     },
     {
       "path": "agent-traps/_common/prompt-defense.md",
@@ -192,7 +192,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/cli-worker-contract.md",
-      "sha256": "14a64c6397bc54a0c4ace626fda2debbbe6204a0616c40ad2f593bb6af34e8d4"
+      "sha256": "0d731000ad6266f7762e409e75e2cd778ea2dea2dc2d25a5fc67400e66a99466"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/prompt-defense.md",
@@ -516,7 +516,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/transport/run-cli-transport.py",
-      "sha256": "025d9bdd8a820e49d7b0be0f5d217d6f7cd2ef84770c7be13cb110eff4916995"
+      "sha256": "c08bb2a7c4ef8cc467efadd9d9e9c941900b760e5c3cfe2b7d01e120d9f6b160"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/verify-handoff.js",
@@ -992,7 +992,7 @@
     },
     {
       "path": "com.cursor/agent-traps/_common/cli-worker-contract.md",
-      "sha256": "14a64c6397bc54a0c4ace626fda2debbbe6204a0616c40ad2f593bb6af34e8d4"
+      "sha256": "0d731000ad6266f7762e409e75e2cd778ea2dea2dc2d25a5fc67400e66a99466"
     },
     {
       "path": "com.cursor/agent-traps/_common/prompt-defense.md",
@@ -1220,7 +1220,7 @@
     },
     {
       "path": "scripts/cli-dispatch/transport/run-cli-transport.py",
-      "sha256": "025d9bdd8a820e49d7b0be0f5d217d6f7cd2ef84770c7be13cb110eff4916995"
+      "sha256": "c08bb2a7c4ef8cc467efadd9d9e9c941900b760e5c3cfe2b7d01e120d9f6b160"
     },
     {
       "path": "scripts/cli-dispatch/verify-handoff.js",
@@ -1472,7 +1472,7 @@
     },
     {
       "path": "skills/dhpk-setup/data/codex-agents.json",
-      "sha256": "ade90b8a6a708e51bc60eb6958c8d87a322afa92da2ece309f1c12386dc7583e"
+      "sha256": "19fcc1d3d05871495ede50cd5f8a0874c6afe71b60b6736b3c312b21cf492c09"
     },
     {
       "path": "skills/dhpk-setup/scripts/codex-agents.js",
