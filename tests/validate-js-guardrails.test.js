@@ -414,6 +414,9 @@ test('comments, strings and regular expressions inside the call do not hide the 
     `fs.${COPY_SYNC}('http://host/x', 'a/*', { dereference: true }); /* end */`,
     `fs.${COPY_SYNC}(a, b, { filter: (s) => !/[/'")]/.test(s), dereference: true });`,
     `fs.${COPY_SYNC}(a, b, { filter: (s) => { return /[)}]/.test(s); }, dereference: true });`,
+    // A property or a longer name that ends in "return" is a value: its slash divides.
+    `${COPY}(a, b, { n: obj.return/2, dereference: true }); foo(c / d);`,
+    `${COPY}(a, b, { n: $return/2, dereference: true }); foo(c / d);`,
     `fs.${COPY_SYNC}(\`\${a}//\${b(\`)\`)}\`, c, { dereference: true });`,
     `fs.${COPY_SYNC}(a, b, { filter: (s) => { count(); return s; }, dereference: true });`,
   ]) {

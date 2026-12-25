@@ -25,13 +25,13 @@ const RESOURCE_LEDGER = 'manifests/skill-resource-copies.json';
 /**
  * The generated skill resource files: both manifests, each copy that the ledger of the worktree
  * lists, and each copy of the base ledger that the worktree no longer has.
- * @param {string} root
+ * @param {string} root @param {string} baseSha the merge base that the changed list starts from
  */
-function skillResourceFiles(root) {
+function skillResourceFiles(root, baseSha) {
   const copiesOf = (/** @type {string} */ ledger) => Object.keys(JSON.parse(ledger).files);
   const ledger = path.join(root, RESOURCE_LEDGER);
   const managed = fs.existsSync(ledger) ? copiesOf(fs.readFileSync(ledger, 'utf8')) : [];
-  const base = spawnSync('git', ['show', 'origin/develop:' + RESOURCE_LEDGER], { cwd: root, encoding: 'utf8' });
+  const base = spawnSync('git', ['show', baseSha + ':' + RESOURCE_LEDGER], { cwd: root, encoding: 'utf8' });
   const removed = base.status === 0 ? copiesOf(base.stdout).filter(file => !fs.existsSync(path.join(root, file))) : [];
   return new Set([RESOURCE_MAP, RESOURCE_LEDGER, ...managed, ...removed]);
 }
@@ -160,9 +160,11 @@ function run({ action, root, evidence, extra, values }) {
     if (values['--head'] && values['--head'].toLowerCase() !== headSha) {
       throw new Error('HEAD differs from reported ' + values['--head']);
     }
+    const baseSha = git('base', 'merge-base', 'origin/develop', 'HEAD');
+    // The last step before the scope check: a scope failure is reported under it.
     const changed = git('assigned', 'diff', '--name-only', '--no-renames', '-z', 'origin/develop...HEAD')
       .split('\0').filter(Boolean);
-    notes = checkScope(changed, values, extra, evidence, skillResourceFiles(root));
+    notes = checkScope(changed, values, extra, evidence, skillResourceFiles(root, baseSha));
     const journeysPath = path.join(root, 'scripts/maintainer/journeys.json');
     if (fs.statSync(journeysPath, { throwIfNoEntry: false })?.isFile()) {
       const journeys = JSON.parse(fs.readFileSync(journeysPath, 'utf8'));

@@ -263,6 +263,19 @@ accepts('a removed managed copy needs no name', {
     context.write(LEDGER, ledgerOf());
   },
 });
+accepts('a removed copy that develop stopped managing after the branch point', {
+  change: context => {
+    baseCopy(context);
+    const git = (...args) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...args], { cwd: context.cwd });
+    git('checkout', '-q', 'develop');
+    context.write(LEDGER, ledgerOf());
+    git('commit', '-qam', 'develop moves the copy');
+    git('update-ref', 'refs/remotes/origin/develop', 'HEAD');
+    git('checkout', '-q', 'feature');
+    fs.unlinkSync(path.join(context.cwd, COPY));
+    context.write(LEDGER, ledgerOf());
+  },
+});
 rejects('a file beside a managed copy', {
   change: ({ write }) => {
     write(LEDGER, ledgerOf(COPY));
