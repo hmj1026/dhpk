@@ -202,6 +202,7 @@ test('AGY validator accepts plugin-relative traps and rejects a Claude-only root
       'scripts/lib/dispatch-config.js',
       'scripts/lib/dispatch-contract.js',
       'scripts/lib/dispatch-engine.js',
+      'scripts/lib/plugin-settings.js',
       'manifests/host-profiles.json',
       'manifests/provider-model-catalog.json',
     ];

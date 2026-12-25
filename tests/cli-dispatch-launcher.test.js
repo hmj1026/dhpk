@@ -12,6 +12,10 @@ const SOURCE_CODEX_BRIDGE = path.join(ROOT, 'scripts', 'cli-dispatch', 'adapters
 const SOURCE_AGY_WORKER = path.join(ROOT, 'scripts', 'cli-dispatch', 'adapters');
 const SOURCE_TRANSPORT = path.join(ROOT, 'scripts', 'cli-dispatch', 'transport');
 
+// The launcher reads the plugin settings; no test here may see those of this machine.
+process.env.DHPK_DISPATCH_GLOBAL_SETTINGS = path.join(os.tmpdir(), 'dhpk-no-such-settings.json');
+delete process.env.CLAUDE_PROJECT_DIR;
+
 function writeJson(filePath, value) {
   fs.writeFileSync(filePath, JSON.stringify(value));
 }
@@ -26,8 +30,8 @@ function projectedPackage() {
   // The resolver's transitive require closure, laid out as in a generated package.
   for (const file of [
     'scripts/lib/dispatch-capability-evidence.js', 'scripts/lib/dispatch-config.js', 'scripts/lib/dispatch-contract.js',
-    'scripts/lib/dispatch-engine.js', 'manifests/provider-model-catalog.json',
-  ]) {
+    'scripts/lib/dispatch-engine.js', 'scripts/lib/plugin-settings.js', 'manifests/provider-model-catalog.json',
+  ].filter((name) => fs.existsSync(path.join(__dirname, '..', name)))) {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     fs.copyFileSync(path.join(__dirname, '..', file), path.join(root, file));
   }

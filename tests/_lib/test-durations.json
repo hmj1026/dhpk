@@ -42,6 +42,7 @@
   "claude-settings-chain-reader.test.js": 0.1,
   "cli-adapter-fixture.test.js": 2.7,
   "cli-dispatch-launcher.test.js": 0.4,
+  "cli-dispatch-settings.test.js": 1.9,
   "cli-role-resolver.test.js": 0.1,
   "cli-worker-send-advisory-hook.test.js": 0.9,
   "codemaps-generate.test.js": 0.3,
