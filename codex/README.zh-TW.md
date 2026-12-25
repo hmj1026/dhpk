@@ -37,8 +37,8 @@ Skill invocation 是 chat syntax，不是 plugin-management command。每個 ski
 
 主要流程的 Codex 入口是 `$flow-drive <task>`（該 family 被發現時），只分類可用
 `$flow-guide route <task>`。Codex 沒有 `/dhpk:do` command。若 `$flow-drive`
-未被發現，使用 `guidance.md` 的 instruction routing 與明確 `openspec-*` skill；不要虛構可呼叫
-的 `/dhpk:do`。
+未被發現，把 task 交給目前的 session，或在已安裝時使用明確的 `openspec-*` skill；不要虛構
+可呼叫的 `/dhpk:do`。
 
 ## Agent roles
 
@@ -56,8 +56,9 @@ agent 檔都不設定 `model`：每個 dhpk agent 都會使用你在 Codex 設�
 頂層 `model` 或 `[agents]` 預設值），`validate_codex` gate 會拒絕任何 `model` key。Agent 定義
 僅使用 TOML；plugin 的 `validate_codex` gate 會強制驗證這份靜態 metadata 契約。
 
-Codex 只在它信任的專案中註冊 project-local role；未受信任的專案會略過專案的 `.codex/` 層
-（見 [Codex 設定文件](https://developers.openai.com/codex/config-advanced)）。
+Codex 只有在你信任專案時才載入專案的 `.codex/` 層（見
+[Codex 設定文件](https://developers.openai.com/codex/config-advanced)），因此不要預期未受信任的
+專案會有 project role。該頁面沒有點名 role 檔案。
 
 靜態 validation 與 current receipt 不等於可派發。必須啟動 fresh Codex session
 並實際派發一個非內建 custom role；內建 `explorer` 不能作為 custom registry

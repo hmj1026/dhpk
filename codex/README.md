@@ -37,9 +37,9 @@ family or `dhpk-*` trigger resolves.
 
 The explicit main-flow Codex entry is `$flow-drive <task>` when that family is
 discovered; use `$flow-guide route <task>` for classification only.
-Codex has no `/dhpk:do` command. If `$flow-drive` is not discovered, use
-instruction routing in `guidance.md` and explicit `openspec-*` skills; do not invent a
-callable `/dhpk:do`.
+Codex has no `/dhpk:do` command. If `$flow-drive` is not discovered, give the
+task to the current session or use explicit `openspec-*` skills where they are
+installed; do not invent a callable `/dhpk:do`.
 
 ## Agent roles
 
@@ -47,7 +47,7 @@ callable `/dhpk:do`.
 
 Every `codex/agents/*.toml` file must declare non-empty `name`, `description`, `model_reasoning_effort`, and `developer_instructions` for Codex's documented project-local discovery path. No agent file sets `model`: every dhpk agent runs on the default model you configure for Codex (top-level `model` or `[agents]` defaults in your own `config.toml`), and the `validate_codex` gate rejects a `model` key. Agent definitions use TOML only; the plugin's `validate_codex` gate enforces the static metadata contract.
 
-Codex registers project-local roles only in a project that it trusts: in an untrusted project it skips the project `.codex/` layers ([Codex configuration documentation](https://developers.openai.com/codex/config-advanced)).
+Codex loads a project's `.codex/` layers only when you trust the project ([Codex configuration documentation](https://developers.openai.com/codex/config-advanced)), so do not expect project roles in an untrusted one. The page does not name the role files.
 
 Static validation and a current receipt do not prove callability. Start a fresh
 Codex session and dispatch a non-built-in custom role; built-in `explorer`
