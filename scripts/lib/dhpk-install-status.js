@@ -38,6 +38,7 @@ const {
   readNativeAgyPackage,
 } = require('./agy-plugin-install');
 const { inspectGrokSurface } = require('./dhpk-install-status-grok');
+const { NATIVE_HOSTS } = require('./native-hosts');
 
 const STATUS_SCHEMA = 'dhpk.install-status.v1';
 const MAX_READ_BYTES = 4 * 1024 * 1024;
@@ -1467,7 +1468,7 @@ function inspectCodexNativeSurface({
   diagnostics.push(...codexRoleFileDiagnostics(projectRoot, codexHome));
   if (effectivePaths.some((entry) => entry.exists && entry.legacyReason === RETIRED_CODEX_PACKAGE_REASON)) {
     remediation.push(...planBoundary.manualRemediation(
-      'Reinstall dhpk from dist/plugin by running `codex plugin add dhpk@dhpk` from the repository marketplace.',
+      `Reinstall dhpk from dist/plugin by running \`${NATIVE_HOSTS.codex.install[1]}\` from the repository marketplace.`,
     ));
   }
 

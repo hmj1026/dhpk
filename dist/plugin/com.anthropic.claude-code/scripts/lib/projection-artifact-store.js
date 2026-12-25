@@ -371,7 +371,7 @@ function processIsAlive(pid) {
 // are refused rather than guessed.  Only backups tagged with THIS publish
 // root's tag are candidates.  Backups tagged for another root belong to that
 // root's store, and legacy untagged backups cannot be attributed to any root
-// (a shared store root such as cursor/ would restore one into the wrong
+// (a shared store root such as dist/ would restore one into the wrong
 // subdirectory); both are left in place and never restored or removed.
 //
 // Limitations of the PID liveness check: a PID is meaningful only inside its

@@ -832,7 +832,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/distribution-projection-contract.js",
-      "sha256": "7d2e031eebadf29806577c2e6c931549c6c9648091817d2aeec37c42aa5c2276"
+      "sha256": "f7867d5d20bd7b3ad1027db48543381ffc0337e1fe2b79adfb86e58afbf5e5e8"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/distribution-projection-parity.js",
@@ -896,7 +896,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/projection-artifact-store.js",
-      "sha256": "331b7d769a163edab94dcb98398f13370d2c305235db2542fca1f9846d86971e"
+      "sha256": "87f2ff921dd4790a71557bb6847a6dd7bcddb3f6d296247f0dbe54de9055355a"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/projection-journal.js",
@@ -932,7 +932,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/skill-usage.js",
-      "sha256": "b2ae7260f621c58e0a69fc005157842931f3c3a3047dd1597d9f8ab5871be787"
+      "sha256": "b98b39741d7097e0969335d57577fe0fe8d14322a37fdfefcf9f8fd6dc838a2b"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/standalone-skill-dependencies.js",
@@ -1844,7 +1844,7 @@
     },
     {
       "path": "skills/flow-guide/scripts/_lib/skill-usage.js",
-      "sha256": "b2ae7260f621c58e0a69fc005157842931f3c3a3047dd1597d9f8ab5871be787"
+      "sha256": "b98b39741d7097e0969335d57577fe0fe8d14322a37fdfefcf9f8fd6dc838a2b"
     },
     {
       "path": "skills/flow-guide/scripts/action-runner.js",
@@ -1852,7 +1852,7 @@
     },
     {
       "path": "skills/flow-guide/scripts/analyze.js",
-      "sha256": "05bf3fec962a271974c5c51430582e40ecd084613dc534061bb6080ddf4ab65e"
+      "sha256": "a5475308eb3df1ac467441e89e39f7400188096421adac5267ac6d6ad8f1c1c9"
     },
     {
       "path": "skills/flow-guide/scripts/openspec_gate_check.py",

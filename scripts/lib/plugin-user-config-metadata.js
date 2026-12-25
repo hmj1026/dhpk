@@ -258,7 +258,6 @@ module.exports = {
   generateUserConfigMetadata,
   measureUserConfigMetadata,
   rollbackUserConfigMetadata,
-  contractEntries,
   digest,
   loadAuthoritativeMetadata,
   safeRegularPath,

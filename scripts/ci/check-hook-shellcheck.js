@@ -160,7 +160,6 @@ if (require.main === module) {
 
 module.exports = {
   main,
-  hookScripts,
   SHELLCHECK_VERSION,
   SHELLCHECK_LINUX_SHA256,
 };

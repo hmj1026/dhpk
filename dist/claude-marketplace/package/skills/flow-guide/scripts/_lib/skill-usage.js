@@ -974,7 +974,6 @@ module.exports = {
   CATALOG_SCHEMA,
   deriveArgumentHint,
   INVOCATION_CLASSES,
-  LEGACY_KEYS,
   USAGE_SCHEMA,
   compileSkillUsageCatalog,
   fingerprint,

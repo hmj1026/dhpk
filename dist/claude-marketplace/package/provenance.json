@@ -2377,7 +2377,7 @@
       "sourcePath": "skills/flow-guide/scripts/_lib/skill-usage.js",
       "destination": "skills/flow-guide/scripts/_lib/skill-usage.js",
       "kind": "entry",
-      "sha256": "b2ae7260f621c58e0a69fc005157842931f3c3a3047dd1597d9f8ab5871be787"
+      "sha256": "b98b39741d7097e0969335d57577fe0fe8d14322a37fdfefcf9f8fd6dc838a2b"
     },
     {
       "skillId": "flow-guide",
@@ -2393,7 +2393,7 @@
       "sourcePath": "skills/flow-guide/scripts/analyze.js",
       "destination": "skills/flow-guide/scripts/analyze.js",
       "kind": "entry",
-      "sha256": "05bf3fec962a271974c5c51430582e40ecd084613dc534061bb6080ddf4ab65e"
+      "sha256": "a5475308eb3df1ac467441e89e39f7400188096421adac5267ac6d6ad8f1c1c9"
     },
     {
       "skillId": "flow-guide",

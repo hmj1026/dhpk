@@ -478,7 +478,6 @@ if (require.main === module) {
 
 module.exports = {
   SCHEMA,
-  CAPABILITY_MATRIX_SCHEMA,
   HOSTS,
   buildBaseline,
   normalizeRuntimeRows,

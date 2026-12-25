@@ -579,7 +579,6 @@ module.exports = {
   VERDICTS,
   SYMLINK_POLICIES,
   EXTERNAL_SKILL_PACKAGE_FIELDS,
-  canonicalize,
   canonicalMetadata,
   fingerprint,
   normalizeExternalSkillPackages,
