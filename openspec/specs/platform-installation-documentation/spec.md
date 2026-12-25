@@ -35,19 +35,12 @@ contradictory command list.
   exact surface, prerequisites, install route, verification, update, and
   rollback steps
 
-#### Scenario: A package README has surface-specific instructions
-
-- **WHEN** `plugins/dhpk-agent/README*` or `plugins/dhpk-cursor/README*`
-  describes installation
-- **THEN** it names only its own surface, links to the canonical guide, and
-  does not imply that a static manifest proves runtime support
-
 ### Requirement: Claude clean installation selects the common collection
 
 The bilingual installation guide SHALL document `bash scripts/install.sh` as
 the recommended Claude clean-install route and identify the existing
 `dhpk@dhpk` marketplace plugin as the main installation. Its default selection
-SHALL be the 15 public entries in `common`. The guide SHALL state that
+SHALL be the public entries in `common`. The guide SHALL state that
 `minimal`, `full`, and `compat-v1` are not public selection choices and
 that the retired public `--profile` option is rejected. It SHALL keep structural
 generation evidence separate from fresh-session consumer discovery.
@@ -62,7 +55,7 @@ not be automatically migrated or materialized.
 #### Scenario: Claude clean install is documented
 
 - **WHEN** a user follows the recommended Claude route
-- **THEN** the guide identifies `dhpk@dhpk`, the common 15-entry selection, dry-run, install, and fresh-session verification
+- **THEN** the guide identifies `dhpk@dhpk`, the `common` selection, dry-run, install, and fresh-session verification
 - **AND** unobserved runtime evidence remains `NOT_RUN`
 
 #### Scenario: A historical named-profile receipt is inspected or removed
@@ -82,101 +75,38 @@ not be automatically migrated or materialized.
 
 ### Requirement: Codex installation paths are explicit and evidence-scoped
 
-The canonical guide SHALL document three distinct Codex-related routes:
-Supported project-local sync through `install-codex-skills.sh`; Experimental
-marketplace installation of the Portable Core package `dist/plugin/` through
-`.agents/plugins/marketplace.json` and the verified `codex plugin` route; and
-the standard Agent Plugin package as a separate interoperability artifact whose
-Codex install command remains `BLOCKED` or `UNAVAILABLE` until a real client
-probe proves it. The guide SHALL state that `plugins/dhpk` is a retired path
-and name `dist/plugin` as its replacement. Each route SHALL document
-prerequisites, exact command syntax, copy/symlink and receipt behavior,
-update/uninstall/rollback, discovery verification, and the support tier.
+The canonical guide SHALL document the native Codex route: marketplace
+installation of the Portable Core package `dist/plugin/` through
+`.agents/plugins/marketplace.json` with `codex plugin marketplace add` and
+`codex plugin add dhpk@dhpk`, then `$dhpk-setup` for the subagents. It SHALL
+document prerequisites, exact command syntax, update and removal, discovery
+verification, and the support tier. It SHALL state that the Codex project sync
+is removed (ADR-0045) and point to the last release that can uninstall it.
 
-A new project-local sync install SHALL use the 15-entry `common` selection.
-The guides SHALL state that retired public profile choices and the public
-`--profile` option are unavailable. Historical named-profile receipts SHALL
-retain exact stored IDs and metadata, including retired IDs, for read-only plan,
-uninstall, and recovery; update SHALL return `BLOCKED` before mutation for
-those receipts. Current common receipts and the existing unannotated structural
-route SHALL retain their ordinary receipt-owned update behavior. No automatic
-profile migration or retired-ID materialization is allowed.
+#### Scenario: Native Codex setup is documented
 
-Project-local sync SHALL use hybrid materialization: skills and supporting
-assets follow the selected top-level symlink/copy mode, while agent TOMLs are
-always physical files. The guides SHALL direct current common and unannotated
-structural receipts to ordinary `--update` and distinguish installation,
-discovery, and named-role runtime evidence. They SHALL retain existing
-`--migrate` guidance for structural receipt migration, but SHALL NOT present it
-as a way to change a retired profile selection.
-
-For project-local sync, the guide SHALL show the checkout invocation
-`bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh`. The guide SHALL
-state that an installed Claude plugin cannot supply `codex/` or `cursor/`.
-
-#### Scenario: Project-local Codex setup is documented
-
-- **WHEN** a user selects the Supported Codex route
-- **THEN** the guide gives the project-root command, `--copy`, `--update`,
-  structural `--migrate`, `--uninstall`, guarded `--force`, schema-v3
-  receipt, collision-preservation, verification, and rollback instructions
-
-#### Scenario: Historical named-profile receipt remains readable
-
-- **WHEN** plan, uninstall, or recovery reads a receipt from a retired named-profile install
-- **THEN** it preserves the exact stored IDs and metadata, including retired IDs, without recreating those IDs
-
-#### Scenario: Historical named-profile update is blocked
-
-- **WHEN** update targets a receipt from a retired named-profile install
-- **THEN** it returns `BLOCKED` before any filesystem mutation
-
-#### Scenario: Existing unannotated structural receipt updates safely
-
-- **WHEN** an operator runs ordinary `--update` for the existing unannotated structural route
-- **THEN** the guide preserves the current receipt-owned update and collision-handling instructions
+- **WHEN** a user follows the Codex route in the guide
+- **THEN** the route installs `dist/plugin/` and the guide gives the `$dhpk-setup` step, the update commands, and the removal commands
 
 #### Scenario: Native Codex CLI is unavailable
 
 - **WHEN** the user cannot run the real `codex` CLI or the marketplace route is
   not supported by that version
-- **THEN** the guide marks the native result `UNAVAILABLE`/`BLOCKED`, keeps the
-  project-local sync fallback visible, and does not claim installation success
-
-#### Scenario: Static standard package is mistaken for Codex runtime support
-
-- **WHEN** `plugins/dhpk-agent/plugin.json` passes schema validation but no
-  Codex consumer probe has run
-- **THEN** the guide reports structural conformance separately and does not
-  publish an unverified Codex install command as Supported
-
-#### Scenario: Existing symlink consumer updates safely
-
-- **WHEN** an operator updates a current common or unannotated receipt-owned project-local Codex projection
-- **THEN** the guide directs them to ordinary `--update`, explains that managed
-  agent links become physical files, and retains collision/adoption guidance
+- **THEN** the guide marks the native result `UNAVAILABLE`/`BLOCKED` and does
+  not claim installation success
 
 #### Scenario: Runtime has not been observed
 
-- **WHEN** installer and static validation pass but no named-role probe ran
+- **WHEN** package validation passes but no named-role probe ran
 - **THEN** the guide labels runtime `NOT_RUN` rather than claiming PASS
 
-#### Scenario: A reader looks for the retired Codex package path
+### Requirement: Cursor installation is documented as unverified
 
-- **WHEN** a reader follows a Codex marketplace route in the guide
-- **THEN** the route installs `dist/plugin/` and the guide marks `plugins/dhpk` as retired with `dist/plugin` as its replacement
-
-### Requirement: Cursor standard and Cursor-native installation are separate
-
-The canonical guide SHALL document both Cursor routes: installing the root
-`plugin.json` Agent Plugin for portable skills/MCP, and installing the
-`.cursor-plugin/plugin.json` Cursor Plugin for rules, agents, commands, hooks,
-and variables. The native route SHALL state that it reuses the standard
-package's portable skill store by default and only carries skills/MCP when an
-explicit environment-specific overlay is selected. Each route SHALL include local development from
-`~/.cursor/plugins/local`, reload/update/remove behavior, marketplace or
-`.cursor-plugin/marketplace.json` discovery where applicable, component
-verification, and the boundary between portable and native support.
+The canonical guide SHALL state that this release has no supported native route
+for Cursor. It SHALL describe the local package copied from `dist/plugin/` to
+`~/.cursor/plugins/local` as not verified by a release gate, with its
+reload, update, and removal steps, and SHALL say how to remove the retired
+`dhpk-agent` and `dhpk-cursor` directories by hand.
 
 The canonical status taxonomy SHALL be shared by all installation sections:
 `PASS`, `FAIL`, `NOT_RUN`, `NOT_CONFIGURED`, `SKIP_INCOMPATIBLE`, `BLOCKED`,
@@ -184,43 +114,38 @@ and `UNAVAILABLE`. Definitions SHALL distinguish a failed applicable check,
 an unexecuted check, an absent configuration, a policy-backed incompatibility,
 and unavailable tooling.
 
-#### Scenario: Cursor loads the portable package locally
+#### Scenario: Cursor local package is documented
 
-- **WHEN** the user places `plugins/dhpk-agent/` under
-  `~/.cursor/plugins/local/dhpk-agent` and reloads Cursor
-- **THEN** the guide tells the user how to verify discovered skills/MCP and
-  states that Cursor rules/agents/commands/hooks are not included in this path
+- **WHEN** a user follows the Cursor link in the guide
+- **THEN** the guide gives the copy, reload, update, and removal steps and states that the route is not verified
 
-#### Scenario: Cursor-native package is configured
+#### Scenario: A retired Cursor package is installed
 
-- **WHEN** the user loads `plugins/dhpk-cursor/` locally or from a reviewed
-  marketplace source
-- **THEN** the guide covers `.cursor-plugin/plugin.json`, component discovery,
-  variable configuration without committed secrets, hook safety, refresh,
-  update, remove, shared-skill ownership, and Cursor-owned rollback
+- **WHEN** a `dhpk-agent` or `dhpk-cursor` directory is still installed
+- **THEN** the guide tells the user to remove it by hand
 
 ### Requirement: AGY installation and evidence boundaries are documented
 
-The bilingual canonical guides SHALL document the inventory-owned AGY package,
-its `~/.gemini/config/plugins/dhpk/` install/update/uninstall/rollback route,
-receipt ownership and collision behavior, prerequisites, and exact structural
-and consumer commands. The guides SHALL keep package validation, `agy plugins
+The bilingual canonical guides SHALL document the native AGY route,
+`agy plugin install dist/plugin`, with its update and removal commands, the
+`~/.gemini/config/plugins/dhpk/` target, prerequisites, and exact verification
+commands. The guides SHALL state that the custom AGY installer is removed
+(ADR-0045). The guides SHALL keep package validation, `agy plugins
 list`, `agy agents`, and bounded read-only Subagent runtime evidence separate,
 and SHALL use `UNAVAILABLE`/`NOT_RUN` rather than claiming runtime support when
 the AGY CLI is absent or the probe was not executed.
 
-#### Scenario: AGY package is installed without the CLI
+#### Scenario: The AGY CLI is unavailable
 
-- **WHEN** a maintainer validates and installs `plugins/dhpk-agy/` but `agy`
-  is unavailable
+- **WHEN** a maintainer validates the package but `agy` is unavailable
 - **THEN** the guide records structural evidence separately and labels consumer
   discovery `UNAVAILABLE` and runtime `NOT_RUN`
 
-#### Scenario: AGY ownership collision is encountered
+#### Scenario: The AGY target already holds files
 
-- **WHEN** a user-owned file collides with the receipt-owned AGY destination
-- **THEN** the guide instructs the user to stop, preserve the file, and use
-  rollback/uninstall only for matching AGY-owned fingerprints
+- **WHEN** a custom AGY install or the user's own files are at the target
+- **THEN** the guide instructs the user to back up the directory and move it
+  away before the native install, which replaces it without a question
 
 ### Requirement: Installation docs disclose prerequisites and status vocabulary
 
@@ -268,7 +193,7 @@ headings, examples, or line snapshots.
 
 ### Requirement: Marketplace preparation does not retire current installation routes
 
-The bilingual guides SHALL distinguish the portable OpenAI submission candidate from a published daily installation route. They SHALL identify the candidate as unpublished until platform publication is verified, preserve current compatibility installation instructions, and disclose that the replacement cutover executor and legacy-route retirement remain unimplemented. Local developer installation and static package validation MUST NOT imply platform approval or publication.
+The bilingual guides SHALL distinguish the portable OpenAI submission candidate from a published daily installation route. They SHALL identify the candidate as unpublished until platform publication is verified, preserve current compatibility installation instructions, and disclose that no one-time legacy-installation cutover executor has shipped. Local developer installation and static package validation MUST NOT imply platform approval or publication.
 
 #### Scenario: A consumer follows the guide before publication
 

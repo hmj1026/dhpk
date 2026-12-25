@@ -1,7 +1,8 @@
 'use strict';
 
 // Remediation contract for `dhpk-install status` (#1620). Every drift or
-// blocked diagnostic must leave its surface with at least one remediation
+// blocked diagnostic, and the `cursor` `CACHE_DRIFT` notice, must leave its
+// surface with at least one remediation
 // entry that names a next step: a command that works today or a documentation
 // section. Entries reuse the plan-boundary shape (kind, summary, command).
 //
@@ -16,6 +17,8 @@
 //   says dhpk cannot refresh or remove that cache and names the
 //   Plugins/Marketplace UI action. It is not the `VERSION_DRIFT` update route.
 // - Status never offers a command that deletes user-owned content.
+// - Cursor has no supported native route: a drifted local `dhpk` package gets
+//   the guide section, never a command (#2542).
 
 const planBoundary = require('./plan-boundary-envelope');
 const {
@@ -42,6 +45,7 @@ const DOC_SECTIONS = Object.freeze({
   agy: { file: PLATFORM_DOC, anchor: 'agy-install-path-contract' },
   troubleshooting: { file: BASIC_OPS_DOC, anchor: 'install-troubleshooting' },
   sharedSkillsRecovery: { file: PLATFORM_DOC, anchor: 'recover-receipt-owned-shared-skills' },
+  grok: { file: PLATFORM_DOC, anchor: 'grok-build' },
 });
 
 // AGY target classifications that block status; shared with the AGY surface.
@@ -53,24 +57,13 @@ const AGY_BLOCKED_CLASSIFICATIONS = Object.freeze([
 const WARNING_ONLY_CODES = Object.freeze([
   'CODEX_PROBE_TIMEOUT', 'CLAUDE_SCOPE_UNATTRIBUTED',
   'CODEX_CLI_NOT_FOUND', 'CODEX_CLI_LISTED_NO_DHPK', 'CODEX_PROBE_NOT_RUN',
-  'CANONICAL_CHECKOUT_OVERLAP', 'PROJECTION_PRESENT',
+  'CANONICAL_CHECKOUT_OVERLAP', 'PROJECTION_PRESENT', 'GROK_UNAVAILABLE',
 ]);
 
 const CLAUDE_HOST_UPDATE = 'In Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`.';
 
-// CACHE_DRIFT owner per status surface. `host-ui` means the host owns the
-// cache and only its UI can refresh it. `update-route` uses the surface's
-// VERSION_DRIFT route. A name missing from this table behaves as `update-route`.
-const CACHE_OWNER_BY_SURFACE = Object.freeze({
-  claude: 'update-route',
-  'codex-native': 'update-route',
-  'agent-plugin': 'update-route',
-  cursor: 'host-ui',
-  'agy-plugin': 'update-route',
-});
-
 // The user-level Cursor packages that status reads at
-// `~/.cursor/plugins/local/<name>`. `dhpk` is the native package, a copy of
+// `~/.cursor/plugins/local/<name>`. `dhpk` is the current package, a copy of
 // `dist/plugin`, and status compares its version; the others are retired.
 const CURSOR_LOCAL_PACKAGES = Object.freeze([
   Object.freeze({ name: 'dhpk', manifest: Object.freeze(['.cursor-plugin', 'plugin.json']) }),
@@ -82,10 +75,13 @@ function docRef(section) {
   return `${section.file}#${section.anchor}`;
 }
 
-// The replacement of the native Cursor package.
+// The replacement of the local Cursor `dhpk` package.
+function cursorPackageStep() {
+  return pointToDoc('Replace the local `dhpk` package by hand; no release gate verifies its commands.', DOC_SECTIONS.nativeCursor);
+}
+
 function cursorPackageAction() {
-  const { summary, command } = nativeUpdateRemediation('cursor');
-  return `${summary} \`${command}\`. See ${docRef(DOC_SECTIONS.nativeCursor)}.`;
+  return cursorPackageStep().summary;
 }
 
 function inspect(summary, command = null) {
@@ -119,7 +115,7 @@ function inspectFile(section) {
 // A retired AGY install or retired Cursor packages (ADR-0045).
 function retiredInstall(diag, ctx) {
   if (ctx.surfaceName === 'agy-plugin') return agyNativeSteps(diag.affectedPaths || []);
-  return packageRemediation(diag.affectedPaths, ctx.env);
+  return packageRemediation(diag.affectedPaths);
 }
 
 function docAndVerify(lead, section) {
@@ -152,18 +148,24 @@ function cursorMarketplaceCacheDrift(diag, ctx) {
 }
 
 function cacheDrift(diag, ctx) {
-  if (CACHE_OWNER_BY_SURFACE[ctx.surfaceName] === 'host-ui') {
-    return cursorMarketplaceCacheDrift(diag, ctx);
-  }
+  if (ctx.surfaceName === 'cursor') return cursorMarketplaceCacheDrift(diag, ctx);
   return surfaceUpdateOrDoc(diag, ctx);
 }
 
 function versionDrift(diag, ctx) {
   if (ctx.surfaceName === 'cursor' && diag.packageName === 'dhpk') {
-    return [nativeUpdateRemediation('cursor'), verifyAgain(ctx)];
+    return [cursorPackageStep(), verifyAgain(ctx)];
   }
   if (ctx.surfaceName === 'agy-plugin') return [nativeUpdateRemediation('agy-plugin'), verifyAgain(ctx)];
+  if (ctx.surfaceName === 'grok' && ctx.surface.nextStep) return grokFinding(diag, ctx);
   return surfaceUpdateOrDoc(diag, ctx);
+}
+
+// The `grok` report names the step of the copy that Grok Build loads.
+function grokFinding(diag, ctx) {
+  const step = ctx.surface.codeSteps?.[diag.code] || ctx.surface.nextStep;
+  if (!step) return docAndVerify('Check what Grok Build loaded.', DOC_SECTIONS.grok)(diag, ctx);
+  return [step, verifyAgain(ctx)];
 }
 
 function surfaceUpdateOrDoc(diag, ctx) {
@@ -245,6 +247,9 @@ const REMEDIATION_BY_CODE = Object.freeze({
   CODEX_MARKETPLACE_SNAPSHOT_INVALID: hostCommand('codex plugin marketplace upgrade dhpk',
     'Refresh the dhpk marketplace snapshot, then re-run status.', DOC_SECTIONS.status),
   VERSION_DRIFT: versionDrift,
+  PLUGIN_DISABLED: grokFinding,
+  PLUGIN_UNTRUSTED: grokFinding,
+  AGENTS_MISSING: grokFinding,
   CACHE_DRIFT: cacheDrift,
   SOURCE_MISMATCH: docAndVerify('Compare the text, JSON and registry evidence in this report.', DOC_SECTIONS.status),
   ENABLED_STATE_MISMATCH: docAndVerify('Compare the text and JSON evidence in this report.', DOC_SECTIONS.status),
@@ -268,15 +273,17 @@ function generatedFor(diag, ctx) {
 }
 
 function needsRemediation(diag) {
-  return diag.severity === 'drift' || diag.severity === 'blocked';
+  if (diag.severity === 'drift' || diag.severity === 'blocked') return true;
+  // Only `cursor` reports this notice; its step is in the Cursor UI.
+  return diag.severity === 'notice' && diag.code === 'CACHE_DRIFT';
 }
 
 /**
  * @param {object} report
- * @param {{ projectRoot: string, root: string, env?: NodeJS.ProcessEnv }} options
+ * @param {{ projectRoot: string, root: string }} options
  */
-function completeSurfaceRemediation(report, { projectRoot, root, env }) {
-  const ctx = { surface: report, surfaceName: report.surface, projectRoot, root, env };
+function completeSurfaceRemediation(report, { projectRoot, root }) {
+  const ctx = { surface: report, surfaceName: report.surface, projectRoot, root };
   const generated = [];
   const diagnostics = (report.diagnostics || []).map((diag) => {
     if (!needsRemediation(diag) || (diag.remediation || []).length > 0) return diag;
@@ -293,12 +300,10 @@ function completeSurfaceRemediation(report, { projectRoot, root, env }) {
 
 module.exports = {
   AGY_BLOCKED_CLASSIFICATIONS,
-  CACHE_OWNER_BY_SURFACE,
   CURSOR_LOCAL_PACKAGES,
   cursorPackageAction,
   DOC_SECTIONS,
   REMEDIATION_BY_CODE,
   WARNING_ONLY_CODES,
   completeSurfaceRemediation,
-  docRef,
 };

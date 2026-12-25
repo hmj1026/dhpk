@@ -228,6 +228,21 @@ const ABSENT_CASES = [
   { name: 'probe not run (offline)', opts: { offline: true, onPluginList: listsNothing }, cwd: false, status: 'NOT_RUN', code: 'CODEX_PROBE_NOT_RUN', message: /offline/ },
 ];
 
+function assertNoDhpkNotice(surface) {
+  const notice = surface.diagnostics.find((d) => d.code === 'CODEX_CLI_LISTED_NO_DHPK');
+  assert.strictEqual(notice?.severity, 'notice',
+    `cli=${surface.cli?.status} diagnostics=${surface.diagnostics.map((d) => d.code).join(',')}`);
+  return notice;
+}
+
+test('a stub without timeoutMs may answer late and still be read (#2535)', () => {
+  const env = setup('slow-stub');
+  stubCodex(env);
+  const stub = path.join(env.binDir, 'codex');
+  fs.writeFileSync(stub, fs.readFileSync(stub, 'utf8').replace('\n', '\n/bin/sleep 0.3\n'));
+  assertNoDhpkNotice(runLifecycle(env, ['codex-native', 'status']).surfaces['codex-native']);
+});
+
 for (const receipt of ['missing', 'present']) {
   test(`ABSENT native plugin is named with a leftover project sync receipt ${receipt}`, () => {
     const env = setup('native-notice');
@@ -244,8 +259,7 @@ for (const receipt of ['missing', 'present']) {
       const surface = report.surfaces['codex-native'];
       assert.strictEqual(surface.state, receipt === 'present' ? 'DRIFT' : 'ABSENT');
       assert.strictEqual(surface.installed, false);
-      const notice = surface.diagnostics.find((d) => d.code === 'CODEX_CLI_LISTED_NO_DHPK');
-      assert.strictEqual(notice?.severity, 'notice');
+      const notice = assertNoDhpkNotice(surface);
       assert.match(notice.message, /codex plugin add dhpk@dhpk/);
       assert.doesNotMatch(notice.message, /codex-sync|invalid-receipt/);
     }

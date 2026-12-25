@@ -2,81 +2,46 @@
 
 ## Purpose
 
-TBD - created by archiving change deepen-review-lifecycle-identity. Update Purpose after archive.
+Define the identity that dispatch and review evidence carries, as stated by the
+implementation-dispatch reference.
 
 ## Requirements
 
-### Requirement: Review lifecycle identity has one canonical record
+### Requirement: Dispatch identity separates task and attempt
 
-The review lifecycle SHALL construct, parse, canonicalize, serialize, and compare identity through one source-only record module. The canonical record MUST distinguish `task_id` from `attempt_id` and MUST represent the current scope, diff, session, dispatch identity tuple `(session_id, dispatch_attempt, dispatch_id)`, wave, producer, adapter, stage, plan fingerprint, and artifact fingerprint when those fields are available.
+Every dispatch and handoff SHALL record one durable `task_id`. A retry of that
+task SHALL keep the `task_id` and receive a new `attempt_id`; an unrelated scope,
+session, or work item SHALL receive a new task identity. The lifecycle envelope
+MAY also carry `producer`, `wave`, evidence `scope`, `adapter`, `stage`, and
+`plan_fingerprint` / `artifact_fingerprint` fields.
 
 #### Scenario: Retry preserves task identity
 
 - **WHEN** a task is retried under a new attempt
-- **THEN** the canonical record retains the same `task_id`, assigns a distinct `attempt_id`, and links both attempts without treating the retry as a second task completion
+- **THEN** it keeps the same `task_id` and gets a distinct `attempt_id`
 
-#### Scenario: Equivalent aliases canonicalize identically
+### Requirement: Supplied identity that does not match fails closed
 
-- **WHEN** records use aliases such as `scope`/`scope_id`, `wave`/`wave_id`, `adapter`/`adapter_id`, or `stage`/`verification_stage`
-- **THEN** canonicalization maps them to the same named fields before equality or freshness checks
+Older scope/diff-only records SHALL remain readable. A supplied new identity that
+is absent or mismatched SHALL fail closed.
 
-### Requirement: Identity binding classes are explicit
+#### Scenario: Scope and diff only record
 
-The canonical identity module SHALL classify `task_id`, `attempt_id`, `scope_id`, `diff_id`, `session_id`, and the dispatch identity tuple `(session_id, dispatch_attempt, dispatch_id)` as strong bindings. Producer, wave, adapter, stage, plan fingerprint, and artifact fingerprint SHALL be context-bound fields whose applicability is evaluated by the consuming obligation.
+- **WHEN** an older record holds only scope and diff identity
+- **THEN** it can still be read
 
-#### Scenario: Strong binding differs
+#### Scenario: Foreign or stale identity
 
-- **WHEN** a declared artifact identity has a different task, attempt, scope, diff, session, or dispatch binding from the current obligation
-- **THEN** identity comparison fails closed and the evidence cannot satisfy the obligation
+- **WHEN** a record supplies a new identity that does not match the current task
+- **THEN** it does not satisfy the current review obligation
 
-#### Scenario: Context-bound field is not applicable
+### Requirement: A lifecycle event is not a verdict
 
-- **WHEN** a legacy record does not declare a context-bound field that the current obligation does not require
-- **THEN** canonicalization preserves the missing field as not applicable rather than inventing a value
+A message, aggregate `EvidenceResult`, or terminal lifecycle event alone SHALL NOT
+count as completion and SHALL NOT be copied into the identity fields as a
+verdict.
 
-### Requirement: Identity serialization remains compatibility-preserving
+#### Scenario: Lifecycle ends without a verdict
 
-The canonical record MUST preserve existing external TSV/frontmatter formats, field order, artifact paths, and shell invocation boundaries during the first migration wave. Existing positional APIs SHALL remain available through compatibility shims, and the module MUST NOT require a new external runtime dependency.
-
-#### Scenario: Legacy shell caller uses positional arguments
-
-- **WHEN** an existing lifecycle or stop hook invokes its positional API
-- **THEN** the compatibility shim produces the same serialized record and lifecycle-visible result as the characterized legacy path
-
-#### Scenario: Canonical record is round-tripped
-
-- **WHEN** a record is serialized and parsed by the canonical module
-- **THEN** its normalized fields and stable field ordering round-trip without losing empty optional values or delimiter-safe content
-
-### Requirement: Legacy and malformed artifacts fail according to declared identity
-
-An artifact with no new identity fields SHALL remain eligible for the existing legacy compatibility path. Once an artifact declares any new identity field, strong-binding mismatches MUST fail closed; context-bound mismatches MUST remain visible as stale or unresolved evidence and MUST NOT clear a review obligation. Malformed or actionable verdicts SHALL remain separate from lifecycle completion.
-
-#### Scenario: Legacy artifact has no identity fields
-
-- **WHEN** a pre-migration artifact contains no new identity fields
-- **THEN** the consuming path uses the existing compatibility behavior and records that the legacy path was used
-
-#### Scenario: New artifact has a foreign session
-
-- **WHEN** an artifact declares a session identity that differs from the current obligation
-- **THEN** reconciliation leaves the obligation and Sentinel gate unresolved and reports the foreign binding
-
-#### Scenario: Context fingerprint is stale
-
-- **WHEN** an artifact's declared plan or artifact fingerprint differs from the candidate being accepted
-- **THEN** the result is stale/unresolved and cannot satisfy the current review obligation
-
-### Requirement: Identity records do not perform enforcement
-
-The identity module SHALL only construct, parse, normalize, serialize, and compare records. It MUST NOT clear sentinels, mark orchestration tasks complete, or convert a `BLOCK`/`FAIL` verdict into approval. Sentinel clearance, evidence eligibility, and review approval remain owned by their existing enforcement boundaries.
-
-#### Scenario: Identity comparison succeeds
-
-- **WHEN** a canonical record matches the current obligation
-- **THEN** the comparison becomes eligible input to reconciliation but does not itself clear a sentinel or complete the task
-
-#### Scenario: Lifecycle completes with an actionable verdict
-
-- **WHEN** a lifecycle path records a `BLOCK` or `FAIL` artifact that is otherwise identity-bound
-- **THEN** lifecycle bookkeeping may complete according to its existing rules while review approval and unresolved evidence remain unsatisfied
+- **WHEN** a dispatch reaches a terminal lifecycle event and nothing else
+- **THEN** review approval stays unsatisfied

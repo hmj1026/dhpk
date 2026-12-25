@@ -13,7 +13,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { writeVersionManifests } = require('./_lib/release-manifest-fixtures');
-const { STACKS_SHARED_HOOK_LIBS, compileStacksPackage, check: checkClaudePackage } = require('../scripts/ci/gen-claude-marketplace-package');
+const { stacksSharedHookLibraries, compileStacksPackage, check: checkClaudePackage } = require('../scripts/ci/gen-claude-marketplace-package');
 const { check: checkPortableCore } = require('../scripts/build/build');
 
 const ROOT = path.join(__dirname, '..');
@@ -40,7 +40,7 @@ function seedPackageSources(root) {
     'distribution/stacks-plugin/README.md', 'distribution/stacks-plugin/hooks/hooks.json',
     'distribution/stacks-plugin/scripts/hooks/stacks-pre-bash-dispatch.sh',
     'distribution/stacks-plugin/scripts/hooks/stacks-session-start.sh',
-    ...STACKS_SHARED_HOOK_LIBS.map((library) => `scripts/hooks/_lib/${library}`),
+    ...stacksSharedHookLibraries(ROOT).map((library) => `scripts/hooks/_lib/${library}`),
   ]) copy(relative);
 }
 
@@ -64,6 +64,14 @@ function mkRepo({ branch = 'develop' } = {}) {
       agents: ['./agents/sample.md'],
     }, null, 2)}\n`);
     seedPackageSources(root);
+    // dhpk-stacks names its agent directory in the Grok manifest, so it needs one agent.
+    const stacksManifestPath = path.join(root, 'distribution', 'stacks-plugin', 'plugin.json');
+    fs.writeFileSync(stacksManifestPath, `${JSON.stringify({
+      ...JSON.parse(fs.readFileSync(stacksManifestPath, 'utf8')),
+      agents: ['./modules/sample/agents/stack-sample.md'],
+    }, null, 2)}\n`);
+    fs.mkdirSync(path.join(root, 'modules', 'sample', 'agents'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'modules', 'sample', 'agents', 'stack-sample.md'), '---\nname: stack-sample\ndescription: Sample stack agent\n---\n');
     fs.writeFileSync(path.join(root, 'CHANGELOG.md'), '# Changelog\n\n## [Unreleased]\n\n## 1.0.0 — 2026-01-01 — Prior\n\nPrior notes.\n');
     fs.writeFileSync(path.join(root, 'skills/tdd-workflow', 'SKILL.md'), '---\nname: tdd-workflow\ndescription: Sample TDD skill\n---\n');
     fs.writeFileSync(path.join(root, 'agents', 'sample.md'), [

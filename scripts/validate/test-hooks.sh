@@ -127,13 +127,8 @@ if [ "$RC" -eq 0 ] && [ ! -s "$STDOUT_F" ]; then ok "no handoff doc → silent n
 echo ""
 echo "== 4. subagent-stop-verify.sh =="
 repo="$(make_repo)"
-s="$(sess_dir "$repo")"; mkdir -p "$s"
-printf 'line\tdhpk:fast-worker\n' > "$s/.active-fast-worker"
-run_hook "$repo" subagent-stop-verify.sh '{"agent_type":"dhpk:fast-worker"}'
-if [ "$RC" -eq 0 ] && [ ! -f "$s/.active-fast-worker" ]; then ok "fast-worker stop clears its active-liveness marker"; else fail "active-fast-worker marker not cleared (rc=$RC)"; fi
-
 run_hook "$repo" subagent-stop-verify.sh '{"agent_type":"dhpk:architect"}'
-if [ "$RC" -eq 0 ] && [ ! -s "$STDOUT_F" ]; then ok "non-fast-worker agent → silent no-op"; else fail "non-fast-worker agent not silent (rc=$RC, $(cat "$STDOUT_F"))"; fi
+if [ "$RC" -eq 0 ] && [ ! -s "$STDOUT_F" ]; then ok "uninterrupted subagent stop → silent"; else fail "subagent stop not silent (rc=$RC, $(cat "$STDOUT_F"))"; fi
 
 echo ""
 echo "== 7. pretool-git-gate.sh — protected-branch slot =="
@@ -184,10 +179,11 @@ echo "== 9. stop-advisory-dispatch.sh (Phase 2.2) =="
 repo="$(make_repo)"
 gmem="$(mktemp -d)"; TMP_DIRS+=("$gmem")
 gout="$(mktemp -d)"; TMP_DIRS+=("$gout")
-gtx="$(mktemp)";     TMP_DIRS+=("$gtx")
+gtxd="$(mktemp -d)"; TMP_DIRS+=("$gtxd")
 printf '# trap example\n' > "$gmem/trap_foo_example.md"
-printf 'see memory/trap_foo_example.md here\n' > "$gtx"
 for _r in 1 2 3; do
+    gtx="$gtxd/session-$_r.jsonl"
+    printf 'see memory/trap_foo_example.md here\n' > "$gtx"
     (
         cd "$repo" || exit 1
         export CLAUDE_PROJECT_DIR="$repo" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" \

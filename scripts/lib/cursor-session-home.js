@@ -1,7 +1,6 @@
 'use strict';
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 
 const CURSOR_SESSION_ALLOWLIST = Object.freeze([
@@ -67,24 +66,7 @@ function cloneCursorSessionFiles({ hostHome = process.env.HOME, probeHome } = {}
   return { copiedFiles };
 }
 
-function createCursorSessionHome({ hostHome = process.env.HOME } = {}) {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cursor-home-'));
-  let session;
-  try {
-    session = cloneCursorSessionFiles({ hostHome, probeHome: home });
-  } catch (error) {
-    fs.rmSync(home, { recursive: true, force: true });
-    throw error;
-  }
-  return {
-    home,
-    copiedFiles: session.copiedFiles,
-    cleanup: () => fs.rmSync(home, { recursive: true, force: true }),
-  };
-}
-
 module.exports = {
   CURSOR_SESSION_ALLOWLIST,
   cloneCursorSessionFiles,
-  createCursorSessionHome,
 };

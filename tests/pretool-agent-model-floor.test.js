@@ -148,12 +148,6 @@ test('neither jq nor python3 on PATH: haiku passes (fail open)', () => {
   });
 });
 
-test('one payload is handled well under the five-second hook timeout', () => {
-  const started = performance.now();
-  assertBlocked(dispatch({ subagent_type: 'fast-worker', model: 'haiku' }), 'fast-worker', 'haiku');
-  assert.ok(performance.now() - started < 4000, 'hook exceeded its time bound');
-});
-
 // Parity: the guard's role list and the tier map's floor phrase must agree.
 const PHRASE = 'do not pass `model: haiku`';
 

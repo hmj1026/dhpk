@@ -34,7 +34,7 @@ Each surface that composes a prompt for an external model SHALL carry a load dir
 - **WHEN** `agy-worker` reaches its prompt-composition step
 - **THEN** the directive loads the baseline's Shared and Gemini sections and not the GPT-5.x section
 
-#### Scenario: codex-bridge is wired at the skill, not the agent
+#### Scenario: The retired codex-bridge composition route stays absent
 
 - **WHEN** the historical bridge skill/agent composition route is examined after its earlier retirement
 - **THEN** both retired files remain absent, no load directive is added to either, and the old wiring is not restored

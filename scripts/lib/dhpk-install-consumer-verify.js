@@ -8,7 +8,7 @@ const { PLAN_VERDICTS, shellWord, uniqueRemediation } = require('./plan-boundary
 
 const CONSUMER_VERIFY_SCHEMA = 'dhpk.consumer-verify.v1';
 const PROJECT_SURFACES = Object.freeze(['claude']);
-const ALL_SURFACES = Object.freeze(['claude', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
+const ALL_SURFACES = Object.freeze(['claude', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin', 'grok']);
 const UPGRADE_PLAN_PHASES = Object.freeze(['user-scope', 'host-side', 'verify']);
 const UPGRADE_PHASE_BY_SURFACE = Object.freeze({
   cursor: 'user-scope',
@@ -16,9 +16,12 @@ const UPGRADE_PHASE_BY_SURFACE = Object.freeze({
   claude: 'host-side',
   'codex-native': 'host-side',
   'agent-plugin': 'host-side',
+  grok: 'host-side',
 });
 const [PLAN_READY, PLAN_CHANGES_PENDING, PLAN_BLOCKED] = PLAN_VERDICTS;
-const STATUS_RECHECK = /^dhpk-install [a-z-]+ status(?: |$)/;
+// The status command of the same surface only repeats the check; the status
+// command of another surface is a step.
+const STATUS_RECHECK = /^dhpk-install ([a-z-]+) status(?: |$)/;
 const INSTALL_WRITE = /^(?:dhpk-install [a-z-]+|node (?:[^'\\\s]|'[^']*'|\\')+) (?:install|update|uninstall|rollback)(?: |$)/;
 const UPGRADE_DIAGNOSTIC_CODES = new Set([
   'ASSET_RECEIPT_STALE',
@@ -27,6 +30,7 @@ const UPGRADE_DIAGNOSTIC_CODES = new Set([
   'SOURCE_MISMATCH',
   'LEGACY_MIGRATED_LINK',
   'RETIRED_ROUTE',
+  'AGENTS_MISSING',
 ]);
 const SEVERITY_CLASSIFICATION = Object.freeze({
   notice: Object.freeze({ bucket: 'expectedNotices', exitEffect: 'none' }),
@@ -39,6 +43,11 @@ const UNKNOWN_SEVERITY_CLASSIFICATION = Object.freeze({
   bucket: 'policyViolations',
   exitEffect: 'drift',
 });
+
+// The `cursor` CACHE_DRIFT notice asks for no upgrade: no dhpk command repairs it.
+function isUpgradeFinding({ code, severity }) {
+  return UPGRADE_DIAGNOSTIC_CODES.has(code) && !(code === 'CACHE_DRIFT' && severity === 'notice');
+}
 
 function classifySeverity(severity) {
   return Object.hasOwn(SEVERITY_CLASSIFICATION, severity)
@@ -93,7 +102,7 @@ function buildUpgradePlan(statusReport) {
 
 function planFromVerification(statusReport, violations, exitCode) {
   const { surfaces = {}, diagnostics = [], projectRoot } = statusReport;
-  const upgradeFindings = diagnostics.filter(({ code }) => UPGRADE_DIAGNOSTIC_CODES.has(code));
+  const upgradeFindings = diagnostics.filter(isUpgradeFinding);
   const blockedFindings = [...violations, ...upgradeFindings.filter(({ severity }) => severity === 'blocked')];
   const blockedSurfaces = new Set(blockedFindings.map(({ surface }) => surface ?? null));
   for (const surface of ALL_SURFACES) {
@@ -126,7 +135,7 @@ function planFromVerification(statusReport, violations, exitCode) {
         .filter((finding) => finding.surface === surface)
         .flatMap((finding) => finding.remediation || []));
       for (const entry of entries) {
-        if (!STATUS_RECHECK.test(entry.command || '')) steps.push(upgradeStep(surface, phase, entry));
+        if (STATUS_RECHECK.exec(entry.command || '')?.[1] !== surface) steps.push(upgradeStep(surface, phase, entry));
       }
     }
   }
@@ -156,7 +165,7 @@ function consumerVerifyReport(statusReport, { expectProjectSurfaces = [], upgrad
       && finding.code === 'VERSION_DRIFT' && finding.driftKind === 'REGISTRY_BEHIND_FOLDER') {
       pendingConsumerActions.push(finding);
       exemptCodes.add(finding.code);
-    } else if (UPGRADE_DIAGNOSTIC_CODES.has(diagnostic.code)) {
+    } else if (isUpgradeFinding(diagnostic)) {
       upgradeRequired.push(finding);
     } else if (classifySeverity(diagnostic.severity).bucket === 'expectedNotices') {
       expectedNotices.push(finding);
@@ -286,7 +295,6 @@ function formatConsumerVerifyReport(report) {
 }
 
 module.exports = {
-  CONSUMER_VERIFY_SCHEMA,
   PROJECT_SURFACES,
   ALL_SURFACES,
   SEVERITY_CLASSIFICATION,

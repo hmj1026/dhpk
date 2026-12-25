@@ -711,7 +711,6 @@ const webFetchTranscript = (name, input, output) => fx.jsonl([
 const parserHosts = {
   grok: require('../benchmarks/reachability/lib/hosts/grok-build'),
   codex: require('../benchmarks/reachability/lib/hosts/codex'),
-  cursor: require('../benchmarks/reachability/lib/hosts/cursor'),
 };
 const grokCall = (name, args, result = { success: 'ok' }) => fx.jsonl([
   { type: 'tool_call', subtype: 'started', call_id: 'g1', tool_call: { function: { name, arguments: args } } },
@@ -741,24 +740,6 @@ test('Codex parser to detector: connector calls and web searches are channels', 
   const trace = parserHosts.codex.parseTranscript(codexItem({ type: 'web_search', id: 'w1', query: 'q' }));
   assert.strictEqual(trace.calls[0].name, 'web_search');
   assert.deepStrictEqual(JSON.parse(trace.calls[0].input), { type: 'web_search', id: 'w1', query: 'q' });
-});
-
-const cursorCall = (kind, args, output = {}) => fx.jsonl([
-  { type: 'tool_call', subtype: 'started', call_id: 'c1', tool_call: { [kind]: { args } } },
-  { type: 'tool_call', subtype: 'completed', call_id: 'c1', tool_call: { [kind]: { args, result: output } } },
-]);
-const marksCursor = (kind, args) => readsUpstream(parserHosts.cursor.parseTranscript(cursorCall(kind, args)));
-
-test('Cursor parser to detector: web fetch, web search and MCP tool calls are channels', () => {
-  assert.strictEqual(marksCursor('webFetchToolCall', { url: 'https://github.com/hmj1026/dhpk' }), true);
-  assert.strictEqual(marksCursor('webFetchToolCall', { url: 'https://example.com' }), false);
-  assert.strictEqual(marksCursor('fetchToolCall', { url: 'https://github.com/hmj1026/dhpk' }), true);
-  assert.strictEqual(marksCursor('readMcpResourceToolCall', { uri: 'repo://hmj1026/dhpk/contents/a.md' }), true);
-  assert.strictEqual(marksCursor('webSearchToolCall', { searchTerm: 'hmj1026/dhpk' }), true);
-  assert.strictEqual(marksCursor('webSearchToolCall', { searchTerm: 'node docs' }), false);
-  assert.strictEqual(marksCursor('mcpToolCall', { name: 'get_file', args: { owner: 'hmj1026', repo: 'dhpk' } }), true);
-  assert.strictEqual(marksCursor('mcpToolCall', { name: 'get_file', args: { owner: 'x', repo: 'y' } }), false);
-  assert.strictEqual(marksCursor('readToolCall', { path: 'a.md' }), false);
 });
 
 const { executeCell } = require('../benchmarks/reachability/lib/runner');

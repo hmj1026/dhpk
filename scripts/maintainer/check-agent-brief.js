@@ -574,6 +574,19 @@ function effectiveBrief(repo, issue) {
   return { original: trusted[index].body.replace(/\r\n/g, '\n'), corrections, messages };
 }
 
+// The repository paths under Key interfaces of an effective brief and its corrections.
+function keyInterfacePaths({ original, corrections }) {
+  const linesOf = (text) => findSection(text.replace(/\r\n/g, '\n'))?.lines ?? [];
+  const fields = [
+    ...parseFields(linesOf(original)),
+    ...corrections.flatMap((comment) => correctionFields(linesOf(comment.body))),
+  ];
+  const spans = fields
+    .filter((field) => actionFieldBase(field.name) === 'key interfaces')
+    .flatMap((field) => pathSpans([field.inline, ...field.body].join('\n')));
+  return [...new Set(spans.map((span) => path.posix.normalize(span)))];
+}
+
 function readSource(options) {
   if (options.repo) return effectiveBrief(options.repo, options.issue);
   try {
@@ -609,4 +622,4 @@ function main(argv = process.argv.slice(2)) {
 }
 
 if (require.main === module) process.exitCode = main();
-module.exports = { REQUIRED_FIELDS, checkBrief, checkEffectiveBrief, effectiveBrief, OperationalError, UsageError, parseFields, fieldBullets, main };
+module.exports = { REQUIRED_FIELDS, checkBrief, checkEffectiveBrief, effectiveBrief, keyInterfacePaths, OperationalError, UsageError, main };

@@ -29,34 +29,6 @@
         }
       ]
     },
-    "cursor": {
-      "result": "PASS",
-      "clientVersion": "2026.12.15-99da7c2",
-      "date": "2026-12-24",
-      "packageVersion": "0.104.1",
-      "checks": [
-        {
-          "name": "install",
-          "result": "PASS"
-        },
-        {
-          "name": "names-listed",
-          "result": "PASS"
-        },
-        {
-          "name": "added-by-package",
-          "result": "PASS"
-        },
-        {
-          "name": "listed-once",
-          "result": "PASS"
-        },
-        {
-          "name": "invented-name",
-          "result": "PASS"
-        }
-      ]
-    },
     "agy": {
       "result": "PASS",
       "clientVersion": "1.6.3",
@@ -77,6 +49,38 @@
         },
         {
           "name": "invented-name",
+          "result": "PASS"
+        }
+      ]
+    },
+    "grok": {
+      "result": "PASS",
+      "clientVersion": "2.0.25",
+      "date": "2026-12-25",
+      "packageVersion": "0.107.0",
+      "checks": [
+        {
+          "name": "install",
+          "result": "PASS"
+        },
+        {
+          "name": "inspect",
+          "result": "PASS"
+        },
+        {
+          "name": "plugin-enabled",
+          "result": "PASS"
+        },
+        {
+          "name": "package-version",
+          "result": "PASS"
+        },
+        {
+          "name": "skills-listed",
+          "result": "PASS"
+        },
+        {
+          "name": "agents-listed",
           "result": "PASS"
         }
       ]

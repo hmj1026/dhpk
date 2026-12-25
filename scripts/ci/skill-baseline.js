@@ -411,7 +411,6 @@ function hostForSurface(surface) {
     'claude-module': 'Claude Code',
     'codex-sync': 'Codex CLI',
     'codex-native': 'Codex CLI',
-    'cursor-sync': 'Cursor',
     'cursor-plugin': 'Cursor',
     'agent-plugin': 'Agent Plugin consumer',
     'agy-plugin': 'AGY CLI',
@@ -642,15 +641,8 @@ if (require.main === module) {
 module.exports = {
   SCHEMA,
   buildBaseline,
-  collectPackageAssets,
-  extractLocalLinks,
   hostForSurface,
   normalizeRuntimeRows,
-  collectTestReuseCandidates,
-  dispositionRecord,
-  readSkillContract,
   parseArgs,
-  profileMemberships,
-  gitTree,
   verifyRootMatchesCommit,
 };

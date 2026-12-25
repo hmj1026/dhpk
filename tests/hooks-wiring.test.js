@@ -67,15 +67,6 @@ test('PostToolUse wires context reset advice and validation diagnostics', () => 
   const parsed = JSON.parse(raw);
   assert.deepStrictEqual(parsed.hooks.PostToolUse, [
     {
-      matcher: 'Agent|Task',
-      hooks: [{
-        type: 'command',
-        command: 'bash',
-        args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/posttool-agent-writer-advisory.sh'],
-        timeout: 5,
-      }],
-    },
-    {
       hooks: [{
         type: 'command',
         command: 'node',
@@ -121,7 +112,7 @@ test('Edit|Write|MultiEdit wires the protected-path guard and the diagnostics ga
   }]);
 });
 
-test('Bash safety, writer advisory, and all SubagentStop handlers are wired', () => {
+test('Bash safety and all SubagentStop handlers are wired', () => {
   const parsed = JSON.parse(raw);
   const bash = parsed.hooks.PreToolUse.find((entry) => entry.matcher === 'Bash');
   assert.ok(bash, 'missing Bash PreToolUse entry');
@@ -178,6 +169,60 @@ test('SessionStart wires only module activation', () => {
       'PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'SessionStart', 'SubagentStop',
     ]);
     assert.ok(defaults.optionalEvents.includes('UserPromptSubmit'));
+  });
+}
+
+// Every script that hooks.json wires is named, with its event, by the hook guides.
+const wired = Object.entries(JSON.parse(raw).hooks).flatMap(([event, entries]) => entries
+  .flatMap((entry) => entry.hooks)
+  .flatMap((hook) => [hook.command, ...(hook.args || [])].join(' ').match(/[\w.-]+\.(?:sh|js|py)\b/g) || [])
+  .map((script) => ({ event, script })));
+
+const readDoc = (name) => fs.readFileSync(path.join(ROOT, name), 'utf8');
+
+test('the wired script list is read from command and args', () => {
+  assert.ok(wired.some(({ event, script }) => event === 'SessionEnd' && script === 'context-reset-advisory.js'));
+  assert.ok(wired.every(({ script }) => !script.includes('/')));
+});
+
+// The (event, script) pairs that a document states. A guide has one table row
+// per pair; a README has one Hooks row where each event name opens its group.
+const guidePairs = (text) => text.split('\n')
+  .map((line) => line.match(/^\| `(\w+)[^`]*`[^|]*\| `([^`]+)` \|/))
+  .filter(Boolean)
+  .map(([, event, script]) => `${event} ${script}`);
+
+const readmePairs = (text) => {
+  const row = text.split('\n').find((line) => line.startsWith('| Hooks |')) || '';
+  // The whole word is one part, so PostToolUseFailure never counts as PostToolUse.
+  const events = [...new Set(wired.map(({ event }) => event))];
+  const parts = row.split(new RegExp(`\\b(${events.join('|')})\\b`));
+  return parts.flatMap((part, index) => (index % 2 === 0 ? []
+    : [...parts[index + 1].matchAll(/`([^`]+)`/g)].map(([, script]) => `${part} ${script}`)));
+};
+
+const documents = [
+  ['docs/hook-extension.md', guidePairs],
+  ['docs/hook-extension.zh-TW.md', guidePairs],
+  ['README.md', readmePairs],
+  ['README.zh-TW.md', readmePairs],
+];
+
+for (const [name, pairsOf] of documents) {
+  test(`${name} names every wired script under its event`, () => {
+    const stated = new Set(pairsOf(readDoc(name)));
+    const missing = wired.map(({ event, script }) => `${event} ${script}`).filter((pair) => !stated.has(pair));
+    assert.deepStrictEqual(missing, []);
+  });
+}
+
+for (const guide of ['docs/hook-extension.md', 'docs/hook-extension.zh-TW.md']) {
+  test(`${guide} names each wired event that the manifest calls optional`, () => {
+    const { optionalEvents } = JSON.parse(readDoc('hooks/default-events.json'));
+    const intro = readDoc(guide).split('\n|')[0];
+    const events = [...new Set(wired.map(({ event }) => event))];
+    const unexplained = events.filter((event) => optionalEvents.includes(event) && !intro.includes(`\`${event}\``));
+    assert.deepStrictEqual(unexplained, []);
   });
 }
 

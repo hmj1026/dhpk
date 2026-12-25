@@ -101,4 +101,4 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) process.exit(main());
 
-module.exports = { DEFAULT_DIR, validateDirectoryPlugin, main };
+module.exports = { validateDirectoryPlugin, main };

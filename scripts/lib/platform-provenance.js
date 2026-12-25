@@ -24,7 +24,6 @@ const RECEIPT_SCHEMA = 'dhpk.platform-provenance.v1';
 const SURFACE_OWNERS = Object.freeze({
   'agent-plugin': 'plugins/dhpk-agent',
   'cursor-plugin': 'plugins/dhpk-cursor',
-  'cursor-sync': '.cursor/.dhpk-installed.json',
   'agy-plugin': 'plugins/dhpk-agy',
   'codex-sync': '.codex/.dhpk-installed.json',
   'claude-core': '.claude-plugin',
@@ -450,12 +449,6 @@ function resolveGeneratedFromTree(root, commit) {
   }
 }
 
-function assertRollbackOwnership(receipt, targetSurface) {
-  const checked = validateSurfaceReceipt(receipt, targetSurface);
-  if (!checked.ok) throw new Error(`rollback ownership check failed: ${checked.errors.join('; ')}`);
-  return true;
-}
-
 // --- Package Receipt -------------------------------------------------------
 // provenance.json + fingerprints.json shipped inside a generated Host package.
 // This table is the only place that decides a surface's inventory-digest
@@ -659,7 +652,6 @@ function packageFingerprintAlgorithm(packageRoot) {
 }
 
 module.exports = {
-  PACKAGE_RECEIPT_FILES,
   PACKAGE_RECEIPT_SURFACES,
   packageInventoryDigest,
   serializePackageReceipt,
@@ -677,5 +669,4 @@ module.exports = {
   listDirtyCheckoutPaths,
   assertCleanSourceCheckout,
   validateSurfaceReceipt,
-  assertRollbackOwnership,
 };

@@ -11,7 +11,6 @@ const {
   CI_WORKFLOW_PATH,
   projectJobEvidence,
   classifyJobOutcome,
-  evaluateRunnerRecovery,
   loadCiRunnerEvidence,
 } = require('../scripts/lib/ci-runner-recovery');
 
@@ -71,18 +70,6 @@ function aggregateFailure(overrides = {}) {
     steps: [{ name: 'Verify plan-bound required jobs' }],
     ...overrides,
   };
-}
-
-function recoveryDecision({ run = runFixture(), jobs = [cancelledWithoutRunner(), aggregateFailure()], ...overrides } = {}) {
-  return evaluateRunnerRecovery({
-    run,
-    jobs,
-    pullRequestNumber: 1726,
-    pullRequestHeadSha: 'head-sha',
-    newerRunExists: false,
-    currentRunPresent: true,
-    ...overrides,
-  });
 }
 
 function fullPlan() {
@@ -239,29 +226,18 @@ test('queue wait threshold is 14 minutes to absorb ~15m hosted-runner drop jitte
     completed_at: new Date(start + (14 * 60 + 55) * 1000).toISOString(),
   });
   assert.strictEqual(classifyJobOutcome(dropAt14m55s, { superseded: false }), 'never_started');
-  assert.strictEqual(recoveryDecision({ jobs: [dropAt14m55s, aggregateFailure()] }).eligible, true);
 
   const dropAt14m00s = cancelledWithoutRunner();
   assert.strictEqual(classifyJobOutcome(dropAt14m00s, { superseded: false }), 'never_started');
-  const decision = recoveryDecision();
-  assert.strictEqual(decision.eligible, true);
-  assert.strictEqual(decision.classification, 'never_started');
 
   const earlyCancel = cancelledWithoutRunner({
     completed_at: new Date(start + MINIMUM_RUNNER_WAIT_MS - 1000).toISOString(),
   });
   assert.strictEqual(classifyJobOutcome(earlyCancel, { superseded: false }), 'cancelled_before_start');
-  assert.strictEqual(recoveryDecision({ jobs: [earlyCancel, aggregateFailure()] }).eligible, false);
 });
 
 test('a newer PR head or newer run classifies runnerless cancellation as superseded', () => {
   assert.strictEqual(classifyJobOutcome(cancelledWithoutRunner(), { superseded: true }), 'superseded');
-  const newerHead = recoveryDecision({ pullRequestHeadSha: 'new-head-sha' });
-  assert.strictEqual(newerHead.eligible, false);
-  assert.strictEqual(newerHead.classification, 'superseded');
-  const newerRun = recoveryDecision({ newerRunExists: true });
-  assert.strictEqual(newerRun.eligible, false);
-  assert.strictEqual(newerRun.classification, 'superseded');
   const inRunResult = verifyCiResults(fullPlan(), {
     preflight: 'success', tests: 'success', validate: 'success',
     'macos-installer': 'cancelled', 'release-rehearsal': 'skipped', lint: 'success',
@@ -282,45 +258,14 @@ test('a macOS job that ran and failed or any other job failure cannot trigger re
     steps: [{ name: 'Run installer tests', conclusion: 'failure' }],
   });
   assert.strictEqual(classifyJobOutcome(ranAndFailed, { superseded: false }), 'failed');
-  assert.strictEqual(recoveryDecision({ jobs: [ranAndFailed, aggregateFailure()] }).eligible, false);
   const failedResult = verifyCiResults(fullPlan(), {
     preflight: 'success', tests: 'success', validate: 'success',
     'macos-installer': 'failure', 'release-rehearsal': 'skipped', lint: 'success',
   }, {}, { superseded: false, jobs: { 'macos-installer': ranAndFailed } });
   assert.ok(failedResult.errors.some((error) => error.includes('REQUIRED_JOB_RAN_AND_FAILED')));
-
-  const anotherJobFailed = { name: 'Preflight', conclusion: 'failure', runner_id: 9, runner_name: 'ubuntu-26.04', steps: [{ name: 'Validate' }] };
-  assert.strictEqual(recoveryDecision({ jobs: [cancelledWithoutRunner(), anotherJobFailed, aggregateFailure()] }).eligible, false);
 });
 
-test('evaluateRunnerRecovery rejects non-ci.yml workflow paths and duplicate aggregate job names', () => {
-  const wrongPath = recoveryDecision({ run: runFixture({ path: '.github/workflows/other.yml' }) });
-  assert.strictEqual(wrongPath.eligible, false);
-  assert.strictEqual(wrongPath.classification, 'unknown');
-
-  const duplicateFailedAggregate = recoveryDecision({
-    jobs: [cancelledWithoutRunner(), aggregateFailure(), aggregateFailure({ conclusion: 'cancelled' })],
-  });
-  assert.strictEqual(duplicateFailedAggregate.eligible, false);
-  assert.strictEqual(duplicateFailedAggregate.classification, 'failed');
-
-  const duplicateMixedAggregate = recoveryDecision({
-    jobs: [
-      cancelledWithoutRunner(),
-      aggregateFailure(),
-      { name: 'Validate harness assets', conclusion: 'success', steps: [{ name: 'ok' }] },
-    ],
-  });
-  assert.strictEqual(duplicateMixedAggregate.eligible, false);
-  assert.strictEqual(duplicateMixedAggregate.classification, 'failed');
-});
-
-test('recovery is blocked at and after attempt three and the required job remains failed', () => {
-  for (const runAttempt of [3, 4]) {
-    const decision = recoveryDecision({ run: runFixture({ run_attempt: runAttempt }) });
-    assert.strictEqual(decision.eligible, false);
-    assert.strictEqual(decision.classification, 'attempt_cap');
-  }
+test('a never-started required job leaves the required job failed', () => {
   const result = verifyCiResults(fullPlan(), {
     preflight: 'success', tests: 'success', validate: 'success',
     'macos-installer': 'cancelled', 'release-rehearsal': 'skipped', lint: 'success',

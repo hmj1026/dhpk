@@ -473,7 +473,7 @@ test('renamed shipped skill preserves stable identity and routes its old public 
       capabilityId: 'dhpk.skill.software-architecture',
       name: 'module-design',
       path: 'skills/module-design',
-      surfaces: ['claude-core', 'cursor-sync'],
+      surfaces: ['claude-core'],
       retainsLegacyName: true,
       oldPublicNameIsNotLegacy: true,
     },

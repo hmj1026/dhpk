@@ -29,7 +29,6 @@ const PROJECT_AGENT_SURFACES = Object.freeze([
   'codex-native',
   'agent-plugin',
   'cursor-plugin',
-  'cursor-sync',
   'agy-plugin',
 ]);
 
@@ -697,10 +696,6 @@ module.exports = {
   DIRECTORY_SHAPE,
   DIRECT_FILE_SHAPE,
   AGY_DIRECT_FILE_TRANSFORM_ID,
-  PROJECT_AGENT_PROJECTION_SCHEMA,
-  PROJECT_AGENT_PROFILE_ID,
-  PROJECT_AGENT_HOST_IDS,
-  PROJECT_AGENT_EVIDENCE_SOURCES,
   validateProjectAgentProjection,
   compileProjectAgentProjection,
 };

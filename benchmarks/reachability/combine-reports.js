@@ -220,4 +220,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { parseArgs, discoverReportFiles, combineVerdict, combineReports, renderCombinedMarkdown };
+module.exports = { parseArgs, combineVerdict, combineReports, renderCombinedMarkdown };

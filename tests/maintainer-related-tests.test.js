@@ -333,13 +333,13 @@ test('deriveTerms handles normal and generic file names without mutating input',
 });
 
 test('repository modules select their consumers', () => {
-  const topology = ['skill', 'topology'].join('-');
+  const support = ['native-agent', 'support'].join('-');
   const status = ['dhpk-install', 'status'].join('-');
   const result = runCli(path.dirname(__dirname), [
-    `scripts/lib/${topology}.js`, `scripts/lib/${status}-remediation.js`,
+    `scripts/lib/${support}.js`, `scripts/lib/${status}-remediation.js`,
   ]);
   assert.strictEqual(result.status, 0, result.stderr);
-  for (const name of [topology, status]) {
+  for (const name of [support, status]) {
     assert.ok(result.stdout.split('\n').includes(`tests/${name}.test.js`), name);
   }
 });

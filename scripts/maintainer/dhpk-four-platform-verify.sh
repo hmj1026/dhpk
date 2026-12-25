@@ -5,20 +5,20 @@
 # Variables:
 #   PROJECT_ROOT  consumer project (default: current directory)
 #   SCRATCH       evidence directory (default: PROJECT_ROOT/.scratch/dhpk-verify-<date>)
-#   DHPK_ROOT     dhpk checkout for the Cursor probe (default: this script's checkout)
-#   DHPK_PROBE_TIMEOUT_SECONDS  limit for each load probe (default 180);
-#                 needs timeout or gtimeout
-#   DHPK_AGENT, DHPK_CURSOR_PKG  Cursor package directories
+#   DHPK_PROBE_TIMEOUT_SECONDS  limit for each load probe and each grok command
+#                 (default 180); needs timeout or gtimeout
 #
 # Output: "<STATUS> <check> <observed> <evidence path>" per check, then one
 # OVERALL line; the same text is in SCRATCH/00-verify-run.log. In the evidence,
 # <name> holds stdout, <name>.stderr stderr and <name>.exit the exit status.
 # A platform with no version file is not installed: its load probe is SKIP when
-# its CLI is missing too, and still runs when the CLI exists. Cursor is SKIP only
-# when neither package directory exists, and UNAVAILABLE when neither of its CLI
-# paths could run (probe exit 3). A dangling symlink is a broken install: FAIL.
+# its CLI is missing too, and still runs when the CLI exists. A dangling symlink
+# is a broken install: FAIL.
 # The claude, codex and agy load probes show that the CLI starts and answers in
 # the project, not that dhpk content was loaded.
+# version-grok and load-grok come from one `grok inspect --json`, which sends no
+# prompt: SKIP with no grok or no dhpk plugin, UNAVAILABLE when the grok on PATH
+# is not Grok Build.
 # Evidence of an earlier run is removed first; evidence that cannot be written
 # is FAIL.
 #
@@ -26,17 +26,13 @@
 set -u
 unset CDPATH
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DHPK_ROOT="${DHPK_ROOT:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
 PROJECT_ROOT="${PROJECT_ROOT:-$PWD}"
 PROJECT_ROOT="$(cd "$PROJECT_ROOT" && pwd)" || exit 1
 PROJECT_PHYSICAL="$(cd "$PROJECT_ROOT" && pwd -P)"
 SCRATCH="${SCRATCH:-$PROJECT_ROOT/.scratch/dhpk-verify-$(date -u +%Y%m%d)}"
-mkdir -p "$SCRATCH/09-cursor-probe" || exit 1
+mkdir -p "$SCRATCH" || exit 1
 SCRATCH="$(cd "$SCRATCH" && pwd)"
 PROBE_LIMIT="${DHPK_PROBE_TIMEOUT_SECONDS:-180}"
-DHPK_AGENT="${DHPK_AGENT:-$HOME/.cursor/plugins/local/dhpk-agent}"
-DHPK_CURSOR_PKG="${DHPK_CURSOR_PKG:-$HOME/.cursor/plugins/local/dhpk-cursor}"
 
 SUMMARY="$SCRATCH/00-verify-run.log"
 ANY_FAIL=0
@@ -49,12 +45,11 @@ evidence_error() { # path
 }
 
 # Remove what an earlier run left, so that it can never decide this one. Only the
-# names this script and the Cursor probe write.
+# names this script writes.
 for name in 00-verify-run.log 01-upstream-release.txt 02-dhpk-cli-version.txt \
   02-version-manifests.txt 03-install-status-all.json 04-codex-sync-update.txt \
   05-install-status-after-fix.json 06-claude-load-probe.txt 07-codex-load-probe.txt \
-  08-agy-load-probe.txt 09-cursor-probe/probe.txt 09-cursor-probe/run.log \
-  09-cursor-probe/official-probe.json 09-cursor-probe/grok-smoke.txt; do
+  08-agy-load-probe.txt 09-grok-version.txt 10-grok-inspect.json; do
   file="$SCRATCH/$name"
   rm -f "$file" "$file.stderr" "$file.exit" "$file.reply" || evidence_error "$file"
 done
@@ -290,18 +285,90 @@ judge_probe() { # check cli installed marker evidence reply-file
   fi
 }
 
+# Reports both lines of Grok Build with one status.
+report_grok() { # status observed evidence
+  report "$1" version-grok "$2" "$3"
+  report "$1" load-grok "$2" "$3"
+}
+
+# Succeeds when the captured grok command ended with status 0.
+grok_answered() { # evidence command-label
+  local code
+  if ! code="$(exit_of "$1")"; then
+    report_grok FAIL "exit status not written" "$1"
+  elif [ "$code" = 124 ] || [ "$code" = 137 ]; then
+    report_grok FAIL "$2 timed out after ${PROBE_LIMIT}s" "$1"
+  elif [ "$code" != 0 ]; then
+    report_grok FAIL "$2 exit $code" "$1"
+  else
+    return 0
+  fi
+  return 1
+}
+
+# The answer of Grok Build is only data: it is never evaluated, and only the
+# manifest below the reported path is read.
+check_grok() {
+  local version_out="$SCRATCH/09-grok-version.txt" out="$SCRATCH/10-grok-inspect.json"
+  local pattern='^grok [0-9]+\.[0-9]+\.[0-9]+' entry plugin_path manifest version=""
+  if ! has grok; then
+    report_grok SKIP "not installed" -
+    return
+  fi
+  if [ -z "$TIMEOUT_BIN" ]; then
+    report_grok UNAVAILABLE "neither timeout nor gtimeout on PATH" -
+    return
+  fi
+  capture "$version_out" in_project "$TIMEOUT_BIN" -k 5 "$PROBE_LIMIT" grok --version
+  grok_answered "$version_out" "grok --version" || return
+  if [[ ! "$(cat "$version_out")" =~ $pattern ]]; then
+    report_grok UNAVAILABLE "grok on PATH is not Grok Build" "$version_out"
+    return
+  fi
+  capture "$out" in_project "$TIMEOUT_BIN" -k 5 "$PROBE_LIMIT" grok inspect --json
+  grok_answered "$out" "grok inspect" || return
+  if ! entry="$(read_json "$out" '
+      if (.plugins | type) != "array" then error("no plugins list")
+      else [.plugins[] | objects | select(.name == "dhpk")][0] end
+      | if . == null then "absent" else "\(.enabled == true) \(.trusted == true)" end')"; then
+    report_grok FAIL "no plugins list in output" "$out"
+    return
+  fi
+  if [ "$entry" = absent ]; then
+    report_grok SKIP "not installed" "$out"
+    return
+  fi
+  plugin_path="$(read_json "$out" '[.plugins[] | objects | select(.name == "dhpk")][0].path | strings')"
+  manifest="$plugin_path/.grok-plugin/plugin.json"
+  if [[ "$plugin_path" == /* ]] && [ -f "$manifest" ]; then
+    # A line break would split the version into two records of judge_versions.
+    version="$(read_json "$manifest" '.version | strings | select(test("\n") | not)')" || version=""
+  fi
+  judge_versions version-grok "$out" "|$version"
+  case "$entry" in
+    "true true") report PASS load-grok "listed, enabled, trusted" "$out" ;;
+    "false "*) report FAIL load-grok "disabled" "$out" ;;
+    *) report FAIL load-grok "not trusted" "$out" ;;
+  esac
+}
+
 if ! has jq; then
   report UNAVAILABLE jq "jq not on PATH" -
   finish
+fi
+
+TIMEOUT_BIN=""
+if has timeout; then
+  TIMEOUT_BIN="timeout"
+elif has gtimeout; then
+  TIMEOUT_BIN="gtimeout"
 fi
 
 check_release
 check_cli_version
 check_claude_version
 file_version version-codex "$PROJECT_ROOT/.codex/.dhpk-installed.json" .plugin_version
-file_version version-cursor-sync "$PROJECT_ROOT/.cursor/.dhpk-installed.json" .plugin_version
-file_version version-cursor-agent "$DHPK_AGENT/plugin.json" .version
-file_version version-cursor-package "$DHPK_CURSOR_PKG/.cursor-plugin/plugin.json" .version
+check_grok
 # Canonical and legacy AGY paths, as in scripts/lib/agy-path-contract.js.
 AGY_CANONICAL="$HOME/.gemini/config/plugins/dhpk/plugin.json"
 AGY_LEGACY="$HOME/.gemini/antigravity-cli/plugins/dhpk/plugin.json"
@@ -318,17 +385,9 @@ if present "$AGY_CANONICAL" || present "$AGY_LEGACY"; then
   AGY_INSTALLED=1
 fi
 
-TIMEOUT_BIN=""
-if has timeout; then
-  TIMEOUT_BIN="timeout"
-elif has gtimeout; then
-  TIMEOUT_BIN="gtimeout"
-fi
-
 CLAUDE_OUT="$SCRATCH/06-claude-load-probe.txt"
 CODEX_OUT="$SCRATCH/07-codex-load-probe.txt"
 AGY_OUT="$SCRATCH/08-agy-load-probe.txt"
-CURSOR_DIR="$SCRATCH/09-cursor-probe"
 
 # The prompts never contain the marker, so an echoed prompt cannot pass.
 if [ -n "$TIMEOUT_BIN" ]; then
@@ -341,26 +400,10 @@ if [ -n "$TIMEOUT_BIN" ]; then
   has agy && capture "$AGY_OUT" in_project "$TIMEOUT_BIN" -k 5 "$PROBE_LIMIT" agy \
     -p "Reply with one line: the words DHPK AGY SMOKE OK joined by underscores." &
 fi
-(
-  export SCRATCH="$CURSOR_DIR" DHPK_ROOT DHPK_AGENT DHPK_CURSOR_PKG
-  capture "$CURSOR_DIR/probe.txt" "$BASH" "$SCRIPT_DIR/dhpk-cursor-probe.sh"
-) &
 wait
 
 judge_probe load-claude claude "$CLAUDE_INSTALLED" DHPK_CLAUDE_SMOKE_OK "$CLAUDE_OUT" "$CLAUDE_OUT"
 judge_probe load-codex codex "$CODEX_INSTALLED" DHPK_CODEX_SMOKE_OK "$CODEX_OUT" "$CODEX_OUT.reply"
 judge_probe load-agy agy "$AGY_INSTALLED" DHPK_AGY_SMOKE_OK "$AGY_OUT" "$AGY_OUT"
-
-if ! CURSOR_EXIT="$(exit_of "$CURSOR_DIR/probe.txt")"; then
-  report FAIL load-cursor "exit status not written" "$CURSOR_DIR"
-elif [ "$CURSOR_EXIT" = 0 ]; then
-  report PASS load-cursor "probe OK" "$CURSOR_DIR"
-elif [ "$CURSOR_EXIT" = 2 ] && ! present "$DHPK_AGENT" && ! present "$DHPK_CURSOR_PKG"; then
-  report SKIP load-cursor "not installed" "$CURSOR_DIR"
-elif [ "$CURSOR_EXIT" = 3 ]; then
-  report UNAVAILABLE load-cursor "no Cursor CLI path could run" "$CURSOR_DIR"
-else
-  report FAIL load-cursor "probe exit $CURSOR_EXIT" "$CURSOR_DIR"
-fi
 
 finish

@@ -10,7 +10,7 @@ set -o pipefail
 . "$(dirname "$0")/_lib/payload.sh" 2>/dev/null || exit 0
 
 batch_gate_main() {
-    local payload file_path root rel session safe_session sess counter count now
+    local payload file_path root rel session safe_session sess counter count
     payload="$(dhpk_read_payload)"
     file_path="$(extract_tool_input file_path "$payload")"
     [ -n "$file_path" ] || return 0
@@ -35,14 +35,6 @@ batch_gate_main() {
     esac
 
     sess="$(dhpk_sessions_dir "$root")"
-    if [ -s "$sess/$DHPK_SIDECAR_FAST_WORKER_ACTIVE" ]; then
-        now="$(date +%s 2>/dev/null)" || return 0
-        if awk -v now="$now" '$1 ~ /^[0-9]+$/ && now-$1 <= 3600 {live=1} END {exit live ? 0 : 1}' \
-            "$sess/$DHPK_SIDECAR_FAST_WORKER_ACTIVE" 2>/dev/null; then
-            return 0
-        fi
-    fi
-
     session="$(extract_top_field session_id "$payload")"
     [ -n "$session" ] || session="default-session"
     safe_session="$(printf '%s' "$session" | tr -c 'A-Za-z0-9._-' '_')" || return 0

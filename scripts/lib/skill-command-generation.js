@@ -85,4 +85,4 @@ function runCommandGenerator(kind, options = {}) {
   } catch (error) { stderr.write(`FAIL [${kind}]: ${error.message}\n`); return { status: 1 }; }
 }
 
-module.exports = { commandDeclarations, compileDispositions, runCommandGenerator };
+module.exports = { runCommandGenerator };

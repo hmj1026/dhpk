@@ -21,6 +21,7 @@ const {
   resolveAgyInstallPaths,
 } = require('./agy-path-contract');
 const planBoundary = require('./plan-boundary-envelope');
+const { NATIVE_HOSTS } = require('./native-hosts');
 const { LAST_UNINSTALL_RELEASE, agyUninstallRemediation, nativeRemediation, nativeUpdateRemediation } = require('./retired-install-routes');
 
 const SURFACE = 'agy-plugin';
@@ -236,7 +237,7 @@ function agyRemovalRemediation(roots) {
   }
   if (roots.every((root) => readNativeAgyPackage(root))) {
     return [planBoundary.remediation('uninstall', 'Remove the native dhpk package with the AGY client.', {
-      command: 'agy plugin uninstall dhpk',
+      command: NATIVE_HOSTS.agy.remove.join(' && '),
     })];
   }
   return [planBoundary.remediation('manual-inspection',

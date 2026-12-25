@@ -286,149 +286,6 @@ test('DHPK_HOOK_PROFILE env one-shot override wins over settings file', () => {
     }
   });
 
-  test('codex timeout selection is scope-first and role-specific within a scope', () => {
-    const root = tmpRoot();
-    settings(root, { codex_timeout_secs: '900', codex_worker_timeout_secs: '1200', codex_fast_worker_timeout_secs: '30' });
-    const res = sh(root,
-      'dhpk_codex_timeout_export codex-worker; printf "%s|%s|%s" "$DHPK_CODEX_TIMEOUT_SECS" "$DHPK_CODEX_TIMEOUT_SOURCE" "$DHPK_CODEX_ROLE"',
-      {
-        CLAUDE_PLUGIN_OPTION_CODEX_TIMEOUT_SECS: '1800',
-        CLAUDE_PLUGIN_OPTION_CODEX_WORKER_TIMEOUT_SECS: '2400',
-      });
-    assert.strictEqual(res.status, 0, res.stderr);
-    assert.strictEqual(res.stdout, '1200|project:codex_worker_timeout_secs|codex-worker');
-  });
-
-  test('removed per-role timeout keys are never applied from project or global scope', () => {
-    for (const [role, removedKey, upperRemoved] of [
-      ['codex-worker', 'codex_fast_worker_timeout_secs', 'CODEX_FAST_WORKER_TIMEOUT_SECS'],
-      ['codex-reasoner', 'codex_deep_reasoner_timeout_secs', 'CODEX_DEEP_REASONER_TIMEOUT_SECS'],
-      ['codex-reviewer', 'codex_bridge_timeout_secs', 'CODEX_BRIDGE_TIMEOUT_SECS'],
-    ]) {
-      const projectRoot = tmpRoot();
-      settings(projectRoot, { [removedKey]: '45' });
-      const project = sh(projectRoot,
-        `dhpk_codex_timeout_export ${role}; printf "%s|%s" "$DHPK_CODEX_TIMEOUT_SECS" "$DHPK_CODEX_TIMEOUT_SOURCE"`);
-      assert.strictEqual(project.status, 0, project.stderr);
-      assert.strictEqual(project.stdout, '360|default', `${removedKey} must not be applied from project scope`);
-
-      const globalRoot = tmpRoot();
-      const global = sh(globalRoot,
-        `dhpk_codex_timeout_export ${role}; printf "%s|%s" "$DHPK_CODEX_TIMEOUT_SECS" "$DHPK_CODEX_TIMEOUT_SOURCE"`,
-        { [`CLAUDE_PLUGIN_OPTION_${upperRemoved}`]: '45' });
-      assert.strictEqual(global.status, 0, global.stderr);
-      assert.strictEqual(global.stdout, '360|default', `${removedKey} must not be applied from global scope`);
-    }
-  });
-
-  test('retired worker labels block while mode-qualified bridge timeouts retain canonical precedence', () => {
-    const root = tmpRoot();
-    settings(root, {
-      codex_worker_timeout_secs: '1200', codex_fast_worker_timeout_secs: '30',
-      codex_reviewer_timeout_secs: '600', codex_bridge_timeout_secs: '15',
-    });
-    const worker = sh(root,
-      'dhpk_codex_timeout_export codex-fast-worker');
-    assert.strictEqual(worker.status, 78, worker.stderr);
-    assert.match(worker.stderr, /codex-worker/);
-    assert.match(worker.stderr, /0\.66\.2/);
-    assert.match(worker.stderr, /0\.66\.1/);
-    assert.strictEqual(worker.stdout, '');
-
-    const reviewer = sh(root,
-      'dhpk_codex_timeout_export codex-bridge read-only; printf "%s|%s|%s" "$DHPK_CODEX_TIMEOUT_SECS" "$DHPK_CODEX_TIMEOUT_SOURCE" "$DHPK_CODEX_ROLE"');
-    assert.strictEqual(reviewer.status, 0, reviewer.stderr);
-    assert.strictEqual(reviewer.stdout, '600|project:codex_reviewer_timeout_secs|codex-reviewer');
-
-    const bridgeWorker = sh(root,
-      'dhpk_codex_timeout_export codex-bridge workspace-write; printf "%s|%s|%s" "$DHPK_CODEX_TIMEOUT_SECS" "$DHPK_CODEX_TIMEOUT_SOURCE" "$DHPK_CODEX_ROLE"');
-    assert.strictEqual(bridgeWorker.status, 0, bridgeWorker.stderr);
-    assert.strictEqual(bridgeWorker.stdout, '1200|project:codex_worker_timeout_secs|codex-worker');
-
-    const missingMode = sh(root, 'dhpk_codex_timeout_export codex-bridge');
-    assert.notStrictEqual(missingMode.status, 0);
-    assert.ok(missingMode.stderr.includes('explicit mode'), missingMode.stderr);
-  });
-
-  test('propagated timeout identity cannot retain a prior alias identity', () => {
-    const res = sh(tmpRoot(), [
-      'dhpk_codex_timeout_export codex-fast-worker',
-      'dhpk_codex_timeout_export_resolved codex-reviewer 600 upstream',
-      'printf "%s|%s|%s" "${DHPK_CODEX_REQUESTED_ROLE-unset}" "$DHPK_CODEX_EFFECTIVE_ROLE" "$DHPK_CODEX_ROLE"',
-    ].join('; '));
-    assert.strictEqual(res.status, 0, res.stderr);
-    assert.strictEqual(res.stdout, 'unset|codex-reviewer|codex-reviewer');
-  });
-
-  test('project shared timeout wins over a more specific global role timeout', () => {
-    const root = tmpRoot();
-    settings(root, { codex_timeout_secs: '900' });
-    const res = sh(root,
-      'dhpk_codex_timeout_export codex-worker; printf "%s|%s" "$DHPK_CODEX_TIMEOUT_SECS" "$DHPK_CODEX_TIMEOUT_SOURCE"',
-      { CLAUDE_PLUGIN_OPTION_CODEX_WORKER_TIMEOUT_SECS: '1800' });
-    assert.strictEqual(res.status, 0, res.stderr);
-    assert.strictEqual(res.stdout, '900|project:codex_timeout_secs');
-  });
-
-  test('global role timeout wins over global shared timeout and default is 360', () => {
-    const root = tmpRoot();
-    const globalRole = sh(root,
-      'dhpk_codex_timeout_export codex-reasoner; printf "%s|%s" "$DHPK_CODEX_TIMEOUT_SECS" "$DHPK_CODEX_TIMEOUT_SOURCE"',
-      {
-        CLAUDE_PLUGIN_OPTION_CODEX_TIMEOUT_SECS: '900',
-        CLAUDE_PLUGIN_OPTION_CODEX_REASONER_TIMEOUT_SECS: '1200',
-      });
-    assert.strictEqual(globalRole.status, 0, globalRole.stderr);
-    assert.strictEqual(globalRole.stdout, '1200|global:codex_reasoner_timeout_secs');
-
-    const shipped = sh(root,
-      'dhpk_codex_timeout_export codex-reviewer; printf "%s|%s" "$DHPK_CODEX_TIMEOUT_SECS" "$DHPK_CODEX_TIMEOUT_SOURCE"');
-    assert.strictEqual(shipped.status, 0, shipped.stderr);
-    assert.strictEqual(shipped.stdout, '360|default');
-  });
-
-  test('legacy CODEX_WRAP_TIMEOUT_SECS override is highest precedence and zero disables', () => {
-    const root = tmpRoot();
-    settings(root, { codex_timeout_secs: '900', codex_worker_timeout_secs: '1200' });
-    const override = sh(root,
-      'dhpk_codex_timeout_export codex-worker; printf "%s|%s|%s" "$DHPK_CODEX_TIMEOUT_SECS" "$DHPK_CODEX_TIMEOUT_SOURCE" "$DHPK_CODEX_TIMEOUT_DISABLED"',
-      { CODEX_WRAP_TIMEOUT_SECS: '42' });
-    assert.strictEqual(override.status, 0, override.stderr);
-    assert.strictEqual(override.stdout, '42|env:CODEX_WRAP_TIMEOUT_SECS|false');
-
-    const disabled = sh(root,
-      'dhpk_codex_timeout_export codex-worker; printf "%s|%s" "$DHPK_CODEX_TIMEOUT_SECS" "$DHPK_CODEX_TIMEOUT_DISABLED"',
-      { CODEX_WRAP_TIMEOUT_SECS: '0' });
-    assert.strictEqual(disabled.status, 0, disabled.stderr);
-    assert.strictEqual(disabled.stdout, '0|true');
-  });
-
-  test('malformed and unknown Codex timeout inputs fail closed with a clear error', () => {
-    for (const value of ['', '-1', '1.5', 'nope']) {
-      const res = sh(tmpRoot(), 'dhpk_codex_timeout_export codex-worker', {
-        CODEX_WRAP_TIMEOUT_SECS: value,
-      });
-      assert.notStrictEqual(res.status, 0, `expected invalid value to fail: ${JSON.stringify(value)}`);
-      assert.ok(res.stderr.includes('invalid Codex timeout'), `missing invalid-value error for ${JSON.stringify(value)}: ${res.stderr}`);
-    }
-
-    const unknown = sh(tmpRoot(), 'dhpk_codex_timeout_export unknown-role');
-    assert.notStrictEqual(unknown.status, 0);
-    assert.ok(unknown.stderr.includes('unknown Codex role'), unknown.stderr);
-  });
-
-  test('outer budget diagnostics are explicit when absent or too short', () => {
-    const unknown = sh(tmpRoot(),
-      'dhpk_codex_timeout_export codex-reviewer; printf "%s" "$DHPK_CODEX_OUTER_BUDGET_STATUS"');
-    assert.strictEqual(unknown.status, 0, unknown.stderr);
-    assert.strictEqual(unknown.stdout, 'outer_budget=unknown');
-
-    const warning = sh(tmpRoot(),
-      'dhpk_codex_timeout_export codex-reviewer; printf "%s" "$DHPK_CODEX_OUTER_BUDGET_STATUS"',
-      { CODEX_WRAP_TIMEOUT_SECS: '10', DHPK_OUTER_BUDGET_SECS: '10' });
-    assert.strictEqual(warning.status, 0, warning.stderr);
-    assert.strictEqual(warning.stdout, 'outer_budget=10 warning=outer_budget_not_longer_than_inner');
-  });
 }
 
 {
@@ -516,13 +373,13 @@ test('DHPK_HOOK_PROFILE env one-shot override wins over settings file', () => {
 
   test('sidecar basename registry constants are defined', () => {
     const res = sh(
-      'printf "%s\\n%s" "$DHPK_SIDECAR_MODULE_FINDINGS" "$DHPK_SIDECAR_FAST_WORKER_ACTIVE"',
+      'printf "%s\\n%s" "$DHPK_SIDECAR_MODULE_FINDINGS" "$DHPK_SIDECAR_SUBAGENT_LOG"',
       {}
     );
     assert.strictEqual(res.status, 0, res.stderr);
     assert.deepStrictEqual(res.stdout.split('\n'), [
       '.module-findings',
-      '.active-fast-worker',
+      'subagent-dispatch.jsonl',
     ]);
   });
 
@@ -541,7 +398,7 @@ test('DHPK_HOOK_PROFILE env one-shot override wins over settings file', () => {
         'test "$before_files" = "$after_files"',
         'test "$before_pwd" = "$PWD"',
         'test "$DHPK_SIDECAR_MODULE_FINDINGS" = ".module-findings"',
-        'test "$DHPK_SIDECAR_FAST_WORKER_ACTIVE" = ".active-fast-worker"',
+        'test "$DHPK_SIDECAR_SUBAGENT_LOG" = "subagent-dispatch.jsonl"',
         'printf ok',
       ].join('; '), { cwd: scratch, projectDir: scratch, sourceLib: false });
       assert.strictEqual(res.status, 0, res.stderr);

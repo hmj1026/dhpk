@@ -9,10 +9,11 @@ const {
   ROOT, CLI, childTest, reportSkipped, makeFixture, cleanup, commandArgs, runStart, runStartAsync,
   findRecordPath, readRecord,
 } = require('./_lib/verification-run-fixture');
+const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 function overview(fixture, ledgerPath, expectSuccess = true) {
   const result = spawnSync(process.execPath, [CLI, 'overview', '--ledger', ledgerPath], {
-    cwd: ROOT, encoding: 'utf8', timeout: 5000,
+    cwd: ROOT, encoding: 'utf8', timeout: ANSWER_LIMIT_MS,
   });
   if (expectSuccess) assert.strictEqual(result.status, 0, result.stderr || result.stdout);
   let response;
@@ -25,7 +26,7 @@ function writeLedger(fixture, entries, ledgerPath = path.join(fixture.tmp, 'ledg
   return ledgerPath;
 }
 
-async function waitForRecordPath(fixture, timeoutMs = 3000) {
+async function waitForRecordPath(fixture, timeoutMs = ANSWER_LIMIT_MS) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const recordPath = findRecordPath(fixture);

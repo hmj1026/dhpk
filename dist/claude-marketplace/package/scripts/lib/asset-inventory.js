@@ -182,11 +182,9 @@ function collectInventory(root) {
 
 module.exports = {
   CODEX_MCP_COMMAND_NAMES,
-  CODEX_MCP_TOOL_NAMES,
   collectInventory,
   hasCodexMcpAllowedTool,
   listAgentFiles,
-  listDirectories,
   readJson,
   relativePosix,
   walkFiles,

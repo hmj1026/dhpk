@@ -10,14 +10,15 @@ const {
   ROOT, CLI, RECORD_DIR, childTest, reportSkipped, git, makeFixture, cleanup, commandArgs, runStart,
   runStartAsync, findRecordPath, readRecord,
 } = require('./_lib/verification-run-fixture');
+const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 function status(recordPath) {
   return spawnSync(process.execPath, [CLI, 'status', '--record', recordPath], {
-    cwd: ROOT, encoding: 'utf8', timeout: 5000,
+    cwd: ROOT, encoding: 'utf8', timeout: ANSWER_LIMIT_MS,
   });
 }
 
-async function waitForStatus(fixture, recordPath, expected, timeoutMs = 3000) {
+async function waitForStatus(fixture, recordPath, expected, timeoutMs = ANSWER_LIMIT_MS) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const result = status(recordPath);
@@ -377,11 +378,12 @@ childTest('source drift during a successful command becomes unknown and cannot b
     fs.writeFileSync(source, 'BAD');
     git(fixture.repo, 'add', 'source.txt');
     git(fixture.repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'source');
+    // Half the answer limit: the child ends by itself before runStartAsync gives up on the CLI.
     const args = [process.execPath, '-e',
-      'const fs = require("node:fs"); fs.writeFileSync(process.argv[1], "ready"); setTimeout(() => process.exit(fs.readFileSync(process.argv[2], "utf8") === "GOOD" ? 0 : 8), 250);',
-      ready, source];
+      'const fs = require("node:fs"); fs.writeFileSync(process.argv[1], "ready"); const deadline = Date.now() + Number(process.argv[3]); const poll = () => { if (fs.readFileSync(process.argv[2], "utf8") === "GOOD") process.exit(0); if (Date.now() >= deadline) process.exit(8); setTimeout(poll, 10); }; poll();',
+      ready, source, String(ANSWER_LIMIT_MS / 2)];
     const pending = runStartAsync(fixture, { args });
-    const deadline = Date.now() + 3000;
+    const deadline = Date.now() + ANSWER_LIMIT_MS;
     while (!fs.existsSync(ready) && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
@@ -402,7 +404,7 @@ childTest('source drift during a successful command becomes unknown and cannot b
 
 test('requiring verification-run exports readRecord without running the CLI', () => {
   const source = `const api = require(${JSON.stringify(CLI)}); process.stdout.write(JSON.stringify({ readRecord: typeof api.readRecord }));`;
-  const result = spawnSync(process.execPath, ['-e', source], { cwd: ROOT, encoding: 'utf8', timeout: 5000 });
+  const result = spawnSync(process.execPath, ['-e', source], { cwd: ROOT, encoding: 'utf8', timeout: ANSWER_LIMIT_MS });
   assert.strictEqual(result.status, 0, result.stderr);
   assert.strictEqual(result.stdout, '{"readRecord":"function"}');
   assert.strictEqual(result.stderr, '');
@@ -422,7 +424,7 @@ test('preflight CLI serializes real helper stages and propagates a checker failu
     }
     const result = spawnSync(process.execPath, [CLI, 'preflight', '--root', fixture.repo,
       '--base', git(fixture.repo, 'rev-parse', 'HEAD'), '--base-ref', 'develop'], {
-      cwd: ROOT, encoding: 'utf8', timeout: 5000,
+      cwd: ROOT, encoding: 'utf8', timeout: ANSWER_LIMIT_MS,
     });
     assert.strictEqual(result.status, 7, result.stderr || result.stdout);
     const response = JSON.parse(result.stdout.trim());
@@ -457,7 +459,7 @@ else process.exit(92);
 `, { mode: 0o755 });
     const result = spawnSync(process.execPath, [CLI, 'ci-watch', '--repo', 'acme/widget',
       '--pr', '42', '--head', head, '--log', log, '--wait-seconds', '0'], {
-      cwd: ROOT, encoding: 'utf8', timeout: 5000,
+      cwd: ROOT, encoding: 'utf8', timeout: ANSWER_LIMIT_MS,
       env: { ...process.env, PATH: `${bin}${path.sep === '/' ? ':' : ';'}${process.env.PATH}` },
     });
     assert.strictEqual(result.status, 2, result.stderr || result.stdout);
@@ -478,7 +480,7 @@ test('an unsupported platform refuses to launch the child and records why (#1257
     fs.writeFileSync(preload, "Object.defineProperty(process, 'platform', { value: 'freebsd' });\n");
     const result = spawnSync(process.execPath, ['-r', preload, CLI, 'start', '--root', fixture.repo,
       '--task', 'task-a', '--attempt', 'attempt-a', '--key', 'phpunit-fast', '--', ...commandArgs(fixture, { delay: 20 })], {
-      cwd: ROOT, encoding: 'utf8', timeout: 5000,
+      cwd: ROOT, encoding: 'utf8', timeout: ANSWER_LIMIT_MS,
     });
     assert.strictEqual(result.status, 2, result.stderr || result.stdout);
     assert.match(result.stderr, /^verification-run: process identity unavailable on freebsd; refusing to start /m);

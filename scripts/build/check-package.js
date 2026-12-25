@@ -22,12 +22,16 @@ const FORBIDDEN_ROOT_ENTRIES = Object.freeze([
   'mcp_config.json',
 ]);
 
+const CLAUDE_MANIFEST = '.claude-plugin/plugin.json';
+const GROK_MANIFEST = '.grok-plugin/plugin.json';
 const MANIFESTS = Object.freeze([
-  '.claude-plugin/plugin.json',
+  CLAUDE_MANIFEST,
   '.codex-plugin/plugin.json',
   '.cursor-plugin/plugin.json',
   '.antigravity-plugin/plugin.json',
+  GROK_MANIFEST,
 ]);
+const STACKS_MANIFESTS = Object.freeze([CLAUDE_MANIFEST, GROK_MANIFEST]);
 
 // Manifest fields whose string values are package-relative component paths.
 const COMPONENT_FIELDS = Object.freeze([
@@ -140,9 +144,9 @@ function packageLocations(entries) {
   return locations;
 }
 
-function checkManifestFiles(entries) {
+function checkManifestFiles(entries, manifests) {
   const present = new Set(entries.map((entry) => entry.path));
-  return MANIFESTS.filter((manifest) => !present.has(manifest))
+  return manifests.filter((manifest) => !present.has(manifest))
     .map((manifest) => violation(manifest, 'manifest-missing', `package must carry the Host manifest ${manifest}`));
 }
 
@@ -173,22 +177,70 @@ function checkManifest(entry, locations) {
   return violations;
 }
 
-function checkManifests(entries) {
+function checkManifests(entries, manifests) {
   const locations = packageLocations(entries);
-  return entries.filter((entry) => MANIFESTS.includes(entry.path) && !entry.symlink)
+  return entries.filter((entry) => manifests.includes(entry.path) && !entry.symlink)
     .flatMap((entry) => checkManifest(entry, locations));
+}
+
+// The parsed manifest, or null; checkManifestFiles and checkManifest report why.
+function readManifest(entries, manifestPath) {
+  const entry = entries.find((candidate) => candidate.path === manifestPath && !candidate.symlink);
+  if (!entry) return null;
+  try {
+    const manifest = JSON.parse(entry.read().toString('utf8'));
+    return manifest && typeof manifest === 'object' && !Array.isArray(manifest) ? manifest : null;
+  } catch {
+    return null;
+  }
+}
+
+const FRONTMATTER = /^\uFEFF?---\r?\n/;
+
+// Grok Build reads `agents` as one directory and takes every Markdown file with
+// frontmatter in it for a role, so only the Claude agents may carry any.
+function checkGrokAgents(entries) {
+  const grok = readManifest(entries, GROK_MANIFEST);
+  if (!grok) return [];
+  const invalid = [violation(GROK_MANIFEST, 'grok-agents-directory',
+    `${GROK_MANIFEST} agents must be one directory of the package that directly holds every agent of ${CLAUDE_MANIFEST}, found: ${JSON.stringify(grok.agents)}`)];
+  if (typeof grok.agents !== 'string') return invalid;
+  const directory = `${path.posix.normalize(grok.agents).replace(/\/+$/, '')}/`;
+  const members = entries.filter((entry) => entry.path.startsWith(directory) && !entry.symlink);
+  const claude = readManifest(entries, CLAUDE_MANIFEST);
+  const listed = new Set([(claude && claude.agents) || []].flat().map((agent) => path.posix.normalize(String(agent))));
+  const outside = [...listed].some((agent) => `${path.posix.dirname(agent)}/` !== directory);
+  if (members.length === 0 || listed.size === 0 || outside) return invalid;
+  return members
+    .filter((entry) => entry.path.endsWith('.md') && !listed.has(entry.path)
+      && FRONTMATTER.test(entry.read().toString('utf8')))
+    .map((entry) => violation(entry.path, 'grok-unlisted-agent',
+      `${entry.path} has frontmatter in the Grok agent directory but is not an agent of ${CLAUDE_MANIFEST}`));
+}
+
+function checkEntries(entries, manifests) {
+  return [
+    ...checkSymlinks(entries),
+    ...checkManifestFiles(entries, manifests),
+    ...checkManifests(entries, manifests),
+    ...checkGrokAgents(entries),
+  ];
 }
 
 function checkPackage(input) {
   const entries = listEntries(input);
   const violations = [
     ...checkForbiddenRoot(entries),
-    ...checkSymlinks(entries),
     ...checkSkillsTree(entries),
     ...checkNestedSkillEntries(entries),
-    ...checkManifestFiles(entries),
-    ...checkManifests(entries),
+    ...checkEntries(entries, MANIFESTS),
   ];
+  return { ok: violations.length === 0, violations };
+}
+
+// dhpk-stacks ships hooks/ at its root and only the Claude and Grok manifests.
+function checkStacksPackage(input) {
+  const violations = checkEntries(listEntries(input), STACKS_MANIFESTS);
   return { ok: violations.length === 0, violations };
 }
 
@@ -267,4 +319,4 @@ function validatePortableCoreProvenance(directory, expectedVersion) {
   return { ok: errors.length === 0, errors, provenance };
 }
 
-module.exports = { FORBIDDEN_ROOT_ENTRIES, checkPackage, validatePortableCoreProvenance };
+module.exports = { FORBIDDEN_ROOT_ENTRIES, checkPackage, checkStacksPackage, validatePortableCoreProvenance };

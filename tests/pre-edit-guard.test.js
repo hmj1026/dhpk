@@ -223,21 +223,6 @@ test('tool_input without a file_path key is a silent no-op (exit 0)', () => {
     } finally { rmRepo(repo); }
   });
 
-  test('a live fast-worker marker bypasses the gate WITHOUT counting', () => {
-    const repo = mkRepo({ prefix: 'dhpk-edit-batch-' });
-    try {
-      const env = { DHPK_ORCHESTRATION_DISPATCH: 'on' };
-      const counter = path.join(sessionsDir(repo), '.edit-batch-batch.files');
-      fs.mkdirSync(sessionsDir(repo), { recursive: true });
-      const active = path.join(sessionsDir(repo), '.active-fast-worker');
-      fs.writeFileSync(active, `${Math.floor(Date.now() / 1000)} fast-worker pid=1\n`);
-      assert.strictEqual(edit(repo, 'src/worker.js', { env }).status, 0);
-      fs.rmSync(active);
-      assert.ok(!fs.existsSync(counter) || !fs.readFileSync(counter, 'utf8').includes('src/worker.js'),
-        'an edit made while a fast-worker is live must not enter the distinct-file counter');
-    } finally { rmRepo(repo); }
-  });
-
   // Issue #80 regression: DHPK_INLINE_BATCH_OK suppresses the advisory but the
   // file remains recorded for the Stop-time observation.
   test('explicit acceptance suppresses the advisory but still counts for the dispatch audit', () => {

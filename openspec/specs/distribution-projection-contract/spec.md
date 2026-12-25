@@ -63,12 +63,12 @@ A `DistributionPlan` SHALL carry its schema/compiler version, input and inventor
 
 ### Requirement: Materialization is isolated behind ProjectionArtifactStore
 
-The distribution layer SHALL expose `materializeDistribution(plan, adapter, artifactStore) -> DistributionArtifact`. `ProjectionArtifactStore` SHALL be the only projection-pipeline port permitted to create directories, write files, create permitted links, stage outputs, replace generated roots, or calculate post-write filesystem observations for managed projection trees that dhpk generates into its own checkout. Install-time writes into a consumer project remain owned by the Projection Receipt lifecycle owner and are outside this port. The materializer MUST follow the plan exactly, MUST NOT perform inventory selection, consumer verification, or active-root replacement, and MUST return a complete staged candidate for a separate activation gate to evaluate. The built plugin and stack trees under `dist/`, the Claude marketplace package, the Claude profile bundles, Cursor sync, and the in-checkout local skills sync SHALL publish only through this port.
+The distribution layer SHALL expose `materializeDistribution(plan, adapter, artifactStore) -> DistributionArtifact`. `ProjectionArtifactStore` SHALL be the only projection-pipeline port permitted to create directories, write files, create permitted links, stage outputs, replace generated roots, or calculate post-write filesystem observations for managed projection trees that dhpk generates into its own checkout. Install-time writes into a consumer project remain owned by the Projection Receipt lifecycle owner and are outside this port. The materializer MUST follow the plan exactly, MUST NOT perform inventory selection or consumer verification, and MUST replace the store's publish root only with a complete staged tree that matches the plan. The built plugin and stack trees under `dist/`, the Claude marketplace package, the Claude profile bundles, and the in-checkout local skills sync SHALL publish only through this port.
 
 #### Scenario: Plan materializes successfully
 
 - **WHEN** the adapter renders every planned output and the artifact store confirms the staged writes match the plan
-- **THEN** materialization returns a staged `DistributionArtifact` bound to the plan and selection fingerprints and containing the physical output manifest and observed fingerprints without changing the active root
+- **THEN** the store activates the staged tree as its publish root, and materialization returns a `DistributionArtifact` bound to the plan and selection fingerprints and containing the physical output manifest and observed fingerprints
 
 #### Scenario: Adapter emits an unplanned output
 
@@ -80,19 +80,14 @@ The distribution layer SHALL expose `materializeDistribution(plan, adapter, arti
 - **WHEN** a write, link, digest, receipt, or atomic replacement fails in the staging area
 - **THEN** the previously accepted generated surface and active receipt remain intact and the result identifies the failed planned output
 
-#### Scenario: Activation waits for required evidence
-
-- **WHEN** a staged artifact has not yet received `PASS` evidence for every inventory-declared required runtime surface
-- **THEN** the separate activation gate leaves the prior active root and receipt unchanged and reports the missing or non-pass surface rows
-
 #### Scenario: Build-time generator has no private writer
 
-- **WHEN** the AGY, cursor-sync, or Claude marketplace package generator produces its tree
+- **WHEN** the AGY or Claude marketplace package generator produces its tree
 - **THEN** every directory, file, and link in that tree is created by the artifact store session and the generator holds no private stage, backup, or rename code
 
 ### Requirement: Symlink behavior is explicit and fail-closed
 
-Every projection SHALL declare a symlink policy in inventory-owned projection rules. The default policy SHALL be `forbid`. The closed policy vocabulary SHALL be `forbid`, `contained-relative`, and `declared-source-relative`. A `contained-relative` link MUST resolve within the declared artifact ownership root. A `declared-source-relative` link MUST be owned by the destination root, MUST resolve its target relative to the link's own directory at its final published location, and MUST land within the canonical source root bound to the plan; this mode is used by the `codex-sync` and `cursor-sync` checkout-to-project routes. Every permitted link MUST be relative, MUST have a stable source/output identity, and MUST be represented in both `DistributionPlan` and `DistributionArtifact`; absolute links, escaping targets, ambient links discovered during traversal, and undeclared dereferencing MUST be rejected after the current absolute-link behavior is characterized.
+Every projection SHALL declare a symlink policy in inventory-owned projection rules. The default policy SHALL be `forbid`. The closed policy vocabulary SHALL be `forbid`, `contained-relative`, and `declared-source-relative`. A `contained-relative` link MUST resolve within the declared artifact ownership root. A `declared-source-relative` link MUST be owned by the destination root, MUST resolve its target relative to the link's own directory at its final published location, and MUST land within the canonical source root bound to the plan; this mode is used by the `codex-sync` checkout-to-project route. Every permitted link MUST be relative, MUST have a stable source/output identity, and MUST be represented in both `DistributionPlan` and `DistributionArtifact`; absolute links, escaping targets, ambient links discovered during traversal, and undeclared dereferencing MUST be rejected after the current absolute-link behavior is characterized.
 
 #### Scenario: Projection contains an undeclared symlink
 
@@ -111,7 +106,7 @@ Every projection SHALL declare a symlink policy in inventory-owned projection ru
 
 #### Scenario: Source-relative link resolves from its own directory
 
-- **WHEN** a `declared-source-relative` link at `cursor/skills/<name>` has target `../../skills/<name>` and the plan-bound source root is the repository root
+- **WHEN** a `declared-source-relative` link at `codex/skills/<name>` has target `../../skills/<name>` and the plan-bound source root is the repository root
 - **THEN** the store accepts the link because the target resolved from the link's directory lands inside the source root
 
 #### Scenario: Stage root and publish root differ in depth
@@ -274,7 +269,7 @@ The compiler SHALL reject retired stable IDs, retired version-specific aliases, 
 
 #### Scenario: Non-generated siblings of an owned subdirectory survive
 
-- **WHEN** a surface publishes owned subdirectories under a directory that also holds tracked non-generated files (such as `cursor/AGENTS.md` and `cursor/guidance.md`)
+- **WHEN** a surface publishes owned subdirectories under a directory that also holds tracked non-generated files (such as `codex/AGENTS.md` and `codex/guidance.md`)
 - **THEN** only the owned subdirectories are replaced and the sibling files are unchanged
 
 #### Scenario: First publish has no existing root
@@ -345,7 +340,7 @@ The `artifactFingerprint` computed by the store SHALL be independent of emission
 
 ### Requirement: Migrated build-time outputs are byte-identical
 
-Moving AGY, cursor-sync, or the Claude marketplace package behind the store SHALL NOT change any generated byte, file mode, link target, or fingerprint. Receipt files (`fingerprints.json`, `provenance.json`) SHALL remain rendered by the Host Adapter through the platform-provenance module as planned outputs using fingerprints the store computed at stage time; the store SHALL NOT know Host receipt schemas.
+Moving AGY or the Claude marketplace package behind the store SHALL NOT change any generated byte, file mode, link target, or fingerprint. Receipt files (`fingerprints.json`, `provenance.json`) SHALL remain rendered by the Host Adapter through the platform-provenance module as planned outputs using fingerprints the store computed at stage time; the store SHALL NOT know Host receipt schemas.
 
 #### Scenario: Generator check is unchanged
 
@@ -449,7 +444,7 @@ The in-checkout branch of `materializeAgentsSkillsProjection` SHALL publish `.ag
 
 ### Requirement: Host Adapters expose the operations that have a caller
 
-A Host Adapter SHALL expose an operation only where it has a caller. The Cursor plugin adapter SHALL expose `compile`. The AGY adapter SHALL expose `compile` and is verified by `validateAgyPluginPackage`. The Cursor sync, Claude marketplace, and Claude capability bundle adapters SHALL expose `compile`, `materialize`, and `verify`, and the Claude projection adapter SHALL expose `compile` and `verify`. The Agent Plugin keeps only package validation. `render` and `validate` are consumed by `materializeDistribution`. The Claude compile, skill-root generation, and verify operations SHALL live in a Claude Host Adapter module outside `scripts/lib/distribution-inventory.js`, with unchanged behavior for existing callers.
+A Host Adapter SHALL expose an operation only where it has a caller. The Cursor plugin adapter SHALL expose `compile`. The AGY adapter SHALL expose `compile` and is verified by `validateAgyPluginPackage`. The Claude marketplace adapter SHALL expose `compile`, `materialize`, and `verify`, the Claude capability bundle adapter SHALL expose `compile` and `materialize`, and the Claude projection adapter SHALL expose `compile` and `verify`. The Agent Plugin keeps only package validation. `render` and `validate` are consumed by `materializeDistribution`. The Claude compile, skill-root generation, and verify operations SHALL live in a Claude Host Adapter module outside `scripts/lib/distribution-inventory.js`, with unchanged behavior for existing callers.
 
 #### Scenario: Adapter lacks an operation
 

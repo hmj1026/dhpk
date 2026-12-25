@@ -48,15 +48,6 @@ function ghAdapter() {
   };
 }
 
-function memoryAdapter({ json = {}, bytes = {} } = {}) {
-  const read = (table, endpoint) => {
-    if (!Object.hasOwn(table, endpoint)) throw new Error(`gh command failed: api ${endpoint}`);
-    if (table[endpoint] instanceof Error) throw table[endpoint];
-    return table[endpoint];
-  };
-  return { json: (endpoint) => read(json, endpoint), bytes: (endpoint) => read(bytes, endpoint) };
-}
-
 // Any throw from an adapter call becomes the one named failure.
 function guarded(github) {
   const call = (method) => (endpoint) => {
@@ -310,4 +301,4 @@ function releaseEvidence({ repo, commit, root, github: adapter }) {
   }
 }
 
-module.exports = { ciRunForHead, releaseEvidence, ghAdapter, memoryAdapter, gitEnvironment, REJECTION_REASONS };
+module.exports = { ciRunForHead, releaseEvidence, ghAdapter,gitEnvironment, REJECTION_REASONS };

@@ -444,6 +444,7 @@ test('release rehearsal uses shared host-cli-probe runner and integrates with re
   copyFromRoot(repo, 'scripts/release/extract-notes.sh');
   copyFromRoot(repo, 'scripts/release/release-rehearsal.js');
   copyFromRoot(repo, 'scripts/lib/release-rehearsal.js');
+  copyFromRoot(repo, 'scripts/lib/copy-dereferenced.js');
   writeFile(path.join(repo, 'CHANGELOG.md'), '# Changelog\n\n## 1.1.0 — 2026-11-27 — fixture\n\n- note\n');
   writeFile(path.join(repo, 'scripts', 'release', 'verify-publication-bundle.js'), '// stub\n');
   writeFile(path.join(repo, 'scripts', 'ci', 'verify-release-parity.js'), '// stub\n');

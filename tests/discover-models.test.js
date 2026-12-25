@@ -5,9 +5,11 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const {
+  COMMANDS,
   SCHEMA,
   discoverModels,
   loadObservation,
+  parseArgs,
   parseModelIds,
   statusForObservation,
 } = require('../scripts/ci/discover-models');
@@ -19,26 +21,31 @@ test('model list parser keeps exact ids and removes headings/duplicates', () => 
 test('discovery records source, version, time, ids, and explicit status', () => {
   const calls = [];
   const result = discoverModels({
-    agent: 'cursor', executable: 'cursor-agent', listArgs: ['models'], versionArgs: ['--version'], now: new Date('2026-09-16T00:00:00.000Z'),
+    agent: 'agy', executable: 'agy', listArgs: ['models'], versionArgs: ['--version'], now: new Date('2026-09-16T00:00:00.000Z'),
     runner(command, args) {
       calls.push([command, args]);
       return args[0] === 'models'
         ? { status: 0, stdout: 'Available models\nfoo-1 - Foo\nbar-2\n', stderr: '' }
-        : { status: 0, stdout: 'cursor-agent 1.0.0\n', stderr: '' };
+        : { status: 0, stdout: 'agy 1.0.0\n', stderr: '' };
     },
   });
   assert.strictEqual(result.schema, SCHEMA);
   assert.strictEqual(result.status, 'AVAILABLE');
-  assert.strictEqual(result.agent, 'cursor');
-  assert.strictEqual(result.executable, 'cursor-agent');
-  assert.strictEqual(result.source, 'cursor-agent models');
+  assert.strictEqual(result.agent, 'agy');
+  assert.strictEqual(result.executable, 'agy');
+  assert.strictEqual(result.source, 'agy models');
   assert.strictEqual(result.observed_at, '2026-09-16T00:00:00.000Z');
   assert.deepStrictEqual(result.model_ids, ['foo-1', 'bar-2']);
-  assert.strictEqual(result.client_version, 'cursor-agent 1.0.0');
+  assert.strictEqual(result.client_version, 'agy 1.0.0');
   assert.deepStrictEqual(calls, [
-    ['cursor-agent', ['models']],
-    ['cursor-agent', ['--version']],
+    ['agy', ['models']],
+    ['agy', ['--version']],
   ]);
+});
+
+test('the retired Cursor CLI is refused as an unknown agent', () => {
+  assert.deepStrictEqual(Object.keys(COMMANDS), ['claude', 'codex', 'agy']);
+  assert.throws(() => parseArgs(['--agent', 'cursor']), /unsupported agent 'cursor'/);
 });
 
 test('missing observation is NOT_RUN and denied client is BLOCKED', () => {

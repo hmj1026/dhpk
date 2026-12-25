@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { parseArgs, namespaceFor } = require('../scripts/release/parallel-consumer-probes');
+const { ANSWER_LIMIT_MS, OUTER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'release', 'parallel-consumer-probes.js');
@@ -14,7 +15,7 @@ function runStubbedProbe(execution, {
   worker = false,
   currentAcceptance = false,
   childExitCode = 'none',
-  timeoutMs = 3000,
+  timeoutMs = ANSWER_LIMIT_MS,
   hangMs = null,
 } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-parallel-probe-contract-'));
@@ -68,7 +69,7 @@ function runStubbedProbe(execution, {
   try {
     return spawnSync(process.execPath, worker ? workerArgs : batchArgs, {
       encoding: 'utf8',
-      timeout: 15000,
+      timeout: OUTER_LIMIT_MS,
       env: {
         ...process.env,
         NODE_OPTIONS: `${originalNodeOptions} --require "${preload}"`.trim(),
@@ -209,12 +210,12 @@ test('coordinator runs isolated child probes and reports each surface result', (
       '--repo-root', root,
       '--surfaces', surfaces.join(','),
       '--concurrency', '2',
-      '--timeout-ms', '3000',
+      '--timeout-ms', String(ANSWER_LIMIT_MS),
       '--task-id', 'issue-660',
       '--attempt-id', 'attempt-a1',
     ], {
       encoding: 'utf8',
-      timeout: 15000,
+      timeout: OUTER_LIMIT_MS,
       env: {
         ...process.env,
         NODE_OPTIONS: `${originalNodeOptions} --require "${preload}"`.trim(),
@@ -231,7 +232,7 @@ test('coordinator runs isolated child probes and reports each surface result', (
     const batch = JSON.parse(res.stdout);
     assert.strictEqual(batch.schema, 'dhpk.release-consumer-probe-batch.v1');
     assert.strictEqual(batch.concurrency, 2);
-    assert.strictEqual(batch.timeoutMs, 3000);
+    assert.strictEqual(batch.timeoutMs, ANSWER_LIMIT_MS);
     assert.deepStrictEqual(batch.surfaces, surfaces);
     assert.strictEqual(batch.results.length, surfaces.length);
 
@@ -333,13 +334,13 @@ test('current probe with no consumer gate fails transport without reaching legac
       '--repo-root', root,
       '--surfaces', 'codex-native',
       '--concurrency', '2',
-      '--timeout-ms', '3000',
+      '--timeout-ms', String(ANSWER_LIMIT_MS),
       '--task-id', 'current-no-gate',
       '--attempt-id', 'attempt-a1',
       '--current-acceptance',
     ], {
       encoding: 'utf8',
-      timeout: 15000,
+      timeout: OUTER_LIMIT_MS,
       env: {
         ...process.env,
         CI: 'true',

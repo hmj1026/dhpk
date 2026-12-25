@@ -157,7 +157,6 @@ test('Next.js 15.5 is not described as ending at v15.5.19', () => {
     'manifests/module-catalog.json',
     'skills/harness-setup/data/module-catalog.json',
     'codex/supporting/manifests/module-catalog.json',
-    'cursor/dhpk/manifests/module-catalog.json',
   ]) {
     assert.match(read(relative), /after v15\.5\.19/, relative);
   }

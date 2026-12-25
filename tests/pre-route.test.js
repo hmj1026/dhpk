@@ -10,6 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'skills', 'flow-guide', 'scripts', 'pre-route.sh');
@@ -141,7 +142,7 @@ test('testPreRoute_explicitEmptyArgWithOpenStdin_returnsNoQueryWithoutBlocking',
     timedOut = true;
     child.stdin.destroy();
     child.kill('SIGKILL');
-  }, 5000);
+  }, ANSWER_LIMIT_MS);
   const result = await new Promise((resolve, reject) => {
     child.once('error', reject);
     child.once('close', (status, signal) => resolve({ status, signal }));

@@ -949,34 +949,6 @@ function classifyHostBinding(host, options = {}) {
   }
 }
 
-function isPassingCursorConsumerProbe(evidence) {
-  return isPassingHostConsumerProbe('cursor', evidence);
-}
-
-function classifyCursorConsumerEvidence(raw) {
-  return classifyHostConsumerEvidence('cursor', raw);
-}
-
-function loadCursorConsumerEvidence(options = {}) {
-  return loadHostConsumerEvidence('cursor', options);
-}
-
-function classifyCursorHostBinding(options = {}) {
-  return classifyHostBinding('cursor', options);
-}
-
-function classifyCodexConsumerEvidence(raw) {
-  return classifyHostConsumerEvidence('codex', raw);
-}
-
-function loadCodexConsumerEvidence(options = {}) {
-  return loadHostConsumerEvidence('codex', options);
-}
-
-function classifyCodexHostBinding(options = {}) {
-  return classifyHostBinding('codex', options);
-}
-
 const NATIVE_SHARED_SKILL_HOSTS = Object.freeze(['codex', 'cursor']);
 
 function readInventory(sourceRoot) {
@@ -1290,51 +1262,22 @@ module.exports = {
   validateReceiptBindingState,
   validateReceiptBindings,
   validateLegacyUnboundFlag,
-  PROJECT_AGENT_PROVIDER_ADAPTER_SCHEMA,
-  PROJECT_AGENT_PROVIDER_ADAPTER_VERSION,
   DIRECTORY_SHAPE,
   DIRECT_FILE_SHAPE,
-  DIRECTORY_KIND,
-  DIRECT_FILE_KIND,
   AGY_DIRECT_FILE_TRANSFORM_ID,
-  DIRECTORY_OUTPUT_TRANSFORM,
   AGY_PROJECT_PROBE_PRODUCER,
   AGY_PROJECT_PROBE_ADAPTER,
   AGY_PROJECT_PROBE_CLAIMS,
-  CLAUDE_PROJECT_DISCOVERY_ADAPTER_ID,
-  CLAUDE_PROJECT_DISCOVERY_ADAPTER_VERSION,
-  CLAUDE_PROJECT_DISCOVERY_SOURCE_ROOT,
   CLAUDE_PROJECT_DISCOVERY_DESTINATION_ROOT,
-  CURSOR_PROJECT_DISCOVERY_ADAPTER_ID,
-  CURSOR_PROJECT_DISCOVERY_ADAPTER_VERSION,
   CURSOR_PROJECT_DISCOVERY_DESTINATION_ROOT,
-  CODEX_PROJECT_DISCOVERY_ADAPTER_ID,
-  CODEX_PROJECT_DISCOVERY_ADAPTER_VERSION,
   CODEX_PROJECT_DISCOVERY_DESTINATION_ROOT,
-  CURSOR_PROJECT_PROBE_PRODUCER,
-  CURSOR_PROJECT_PROBE_ADAPTER,
-  CURSOR_PROJECT_PROBE_CLAIMS,
-  CURSOR_PROJECT_PROBE_SURFACE,
-  CODEX_PROJECT_PROBE_PRODUCER,
-  CODEX_PROJECT_PROBE_ADAPTER,
-  CODEX_PROJECT_PROBE_CLAIMS,
-  CODEX_PROJECT_PROBE_SURFACE,
   createClaudeProjectDiscoveryAdapter,
   createCursorProjectDiscoveryAdapter,
   createCodexProjectDiscoveryAdapter,
   createProjectAgentProviderAdapters,
-  isPassingAgyConsumerProbe,
   renderAgyDirectFile,
-  isPassingCursorConsumerProbe,
-  classifyCursorConsumerEvidence,
-  classifyCursorHostBinding,
-  loadCursorConsumerEvidence,
-  classifyCodexConsumerEvidence,
-  classifyCodexHostBinding,
-  loadCodexConsumerEvidence,
   classifyHostBinding,
   recoverSharedProjection,
-  NATIVE_SHARED_SKILL_HOSTS,
   syncHostSkillBindings,
   unbindHostSkills,
 };

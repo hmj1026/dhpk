@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## 0.108.0 — 2026-12-25 — Grok Build is a supported native route, Cursor is retired, and the Codex and AGY command line roles apply the user's dispatch settings
+
+- **feat(package)** — The native Grok Build install is now a supported route (`grok plugin marketplace add hmj1026/dhpk`, then `grok plugin install dhpk --trust`), and the release gate asks a `PASS` record for it; the dhpk subagents in Grok Build need a release after 0.107.0 (#2544).
+- **feat(install)** — `dhpk-install grok status` and `status --all` now report what Grok Build says it loaded, including a disabled or untrusted plugin, another version and unregistered agents, so `status --strict` fails on these findings (#2543).
+- **fix(delivery)** — `delivery-run verify` no longer asks for a name for managed skill resource copies and their manifests and says to write a root file as `./NAME`, `delivery-run --help` names the Simplification Pass report `simplify.md`, and the JavaScript guardrail finds a raw copy call whose argument has a regular expression after `return` (#2569).
+- **fix(codex)** — The Codex discovery check no longer points to a removed installer option for a leftover entry; it says to inspect the entry and remove it by hand (#2575).
+- **fix(hooks)** — The graduation scan counts each session once, so repeated Stop runs no longer raise an entry's count and confidence or decay an orphan entry again (#2577).
+- **fix(install)** — Explicit adopt of a project projection manifest now refuses a `fingerprint_algorithm` that is present and not recognized, and changes no file; the unused active fast-worker marker and its handling are removed from the hooks (#2578).
+- **fix(dispatch)** — The CLI dispatch launcher reads the role targets and Codex time-outs set for the plugin in the global and project settings, the Codex and AGY worker agents say how to run it, `codex_timeout_secs` and the 360-second default apply, and the uncalled shell resolver with its `CODEX_WRAP_TIMEOUT_SECS` override is removed; a removed key in the settings blocks every launcher dispatch (#2581).
+- **fix(dispatch)** — The contained CLI transport runs in a work directory that already holds symlinks or hard links, fails a run that adds or changes one, and blocks an assigned file that is a link or is reached through one (#2584).
+- **fix(dispatch)** — A contained CLI transport run no longer fails because it creates the new directories that lead to its assigned files; other entries in them stay out of scope (#2585).
+- **fix(dispatch)** — The CLI dispatch launcher blocks when `CLAUDE_PROJECT_DIR` is set and is not the absolute path of an inspectable directory, and the four Codex time-out keys ship no manifest default that a client could save into the settings over a time-out the user chose; 360 seconds still apply when no key is set, and a value that is already saved still applies until the user removes it (#2587).
+- **fix(delivery)** — `delivery-run verify` now takes `--repo` and `--issue` in place of `--assigned-file` and fails on a changed file that the trusted Agent Brief does not name, unless `--extra-file <path>=<reason>` records it (#2529).
+- **fix(release)** — The release rehearsal, consumer gate and release preparation now replace symlinks at every depth on Node versions before 26, and stop with an error on a symlink cycle (#2550).
+- **fix(install)** — A stale Cursor marketplace cache is now a `CACHE_DRIFT` notice, so it no longer fails `status --strict` or gives `update --all` a reason, and a cache alone no longer counts as an installed `cursor` surface (#2545).
+- **fix(status)** — `dhpk-install status` reports an unreadable shared projection receipt as a notice when the Codex plugin is installed but disabled.
+- **fix(build)** — The package check now rejects a Grok agent directory unless the Claude manifest lists at least one agent and every listed agent is directly in that directory (#2534).
+- **fix(package)** — Grok Build now registers the `dhpk` and `dhpk-stacks` subagents, through a generated `.grok-plugin/plugin.json` that names the agent directory, and the packaged copy of `agents/INDEX.md` there has no frontmatter (#2527).
+- **fix(status)** — `dhpk-install status` no longer reports the user-level Codex config as a project config when `HOME`, `CODEX_HOME` or the project root is a symlink, and the auto-scroll trap of `e2e-runner` now states that the offsets differ only when the element is not already fully in view (#2530).
+- **fix(cursor)** — Cursor is no longer a supported native route, so a release no longer needs a `cursor` evidence record; the retired `cursor` and `agent-plugin` routes print one step without a command, and the native-route probe, model discovery and reachability benchmark refuse `cursor` (#2542).
+- **fix(hooks)** — Removed the writer advisory hook on `PostToolUse(Agent|Task)`, which ran when a writer was launched and could report a dirty coordinator checkout as the result of that writer; check committed delivery with `verify-handoff.js --require-committed` (#2538).
+- **refactor(cursor)** — The `cursor/` tree and the `cursor-sync` surface are removed, so an installer from 0.105.0 or older now refuses this checkout as `--source` for `cursor status` and `cursor uninstall` with `INVALID_SOURCE`; run those commands without `--source`.
+
 ## 0.107.0 — 2026-12-24 — Install status reports leftover Codex roles and a shared projection beside a native package
 
 - **feat(release)** — The release gate over `manifests/native-route-evidence.json` refuses a Host record that is more than 30 days old or has no valid date; `node scripts/maintainer/native-route-probe.js --host <host> --write` records a new one.

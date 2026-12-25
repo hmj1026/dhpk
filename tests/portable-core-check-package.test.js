@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { FORBIDDEN_ROOT_ENTRIES, checkPackage, validatePortableCoreProvenance } = require('../scripts/build/check-package');
+const { FORBIDDEN_ROOT_ENTRIES, checkPackage, checkStacksPackage, validatePortableCoreProvenance } = require('../scripts/build/check-package');
 
 function file(content = '{}') {
   return { content: Buffer.from(content), mode: 0o644 };
@@ -27,8 +27,15 @@ function cleanPackage() {
       hooks: './com.anthropic.claude-code/hooks.json',
       skills: './skills/',
     }))],
+    ['.grok-plugin/plugin.json', file(JSON.stringify({
+      name: 'dhpk',
+      skills: './skills/',
+      hooks: './com.anthropic.claude-code/hooks.json',
+      agents: './com.anthropic.claude-code/agents/',
+    }))],
     ['com.anthropic.claude-code/icon.png', file('png')],
-    ['com.anthropic.claude-code/agents/one.md', file('agent')],
+    ['com.anthropic.claude-code/agents/one.md', file('---\nname: one\n---\n')],
+    ['com.anthropic.claude-code/agents/INDEX.md', file('# Index\n')],
     ['com.anthropic.claude-code/hooks.json', file('{}')],
     ['agents/one.md', file('agent')],
   ]);
@@ -144,6 +151,9 @@ test('checkPackage reads a directory and detects real symlinks', () => {
       fs.mkdirSync(path.join(dir, manifest));
       fs.writeFileSync(path.join(dir, manifest, 'plugin.json'), JSON.stringify({ name: 'dhpk', skills: './skills/' }));
     }
+    fs.mkdirSync(path.join(dir, '.grok-plugin'));
+    fs.writeFileSync(path.join(dir, '.grok-plugin', 'plugin.json'), JSON.stringify({ name: 'dhpk', agents: './skills/alpha/' }));
+    fs.writeFileSync(path.join(dir, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'dhpk', agents: ['./skills/alpha/SKILL.md'] }));
     assert.deepStrictEqual(checkPackage(dir).violations, []);
     fs.symlinkSync('skills', path.join(dir, 'alias'));
     fs.writeFileSync(path.join(dir, 'hooks.json'), '{}');
@@ -156,7 +166,7 @@ test('checkPackage reads a directory and detects real symlinks', () => {
   }
 });
 
-for (const manifest of ['.claude-plugin', '.codex-plugin', '.cursor-plugin', '.antigravity-plugin']) {
+for (const manifest of ['.claude-plugin', '.codex-plugin', '.cursor-plugin', '.antigravity-plugin', '.grok-plugin']) {
   test(`checkPackage fails when the ${manifest} Host manifest is absent`, () => {
     const files = cleanPackage();
     files.delete(`${manifest}/plugin.json`);
@@ -179,6 +189,73 @@ test('checkPackage fails when the Claude icon, an agent entry, or the hooks file
     assert.ok(result.violations.some((violation) => violation.rule === 'manifest-path-missing'
       && violation.entry === '.claude-plugin/plugin.json' && violation.message.includes(removed)), field);
   }
+});
+
+const GROK = '.grok-plugin/plugin.json';
+
+function assertViolation(result, rule, text) {
+  assert.strictEqual(result.ok, false);
+  assert.ok(result.violations.some((violation) => violation.rule === rule && violation.message.includes(text)),
+    JSON.stringify(result.violations));
+}
+
+test('checkPackage fails on a Grok manifest whose agents is not one directory', () => {
+  for (const agents of [['./com.anthropic.claude-code/agents/one.md'], './com.anthropic.claude-code/agents/one.md', './none/', undefined]) {
+    const files = manifestWith(cleanPackage(), GROK, { agents });
+    assertViolation(checkPackage(files), 'grok-agents-directory', 'agents');
+  }
+});
+
+test('checkPackage fails on a Grok agent directory that is an existing directory without agents', () => {
+  const files = manifestWith(cleanPackage(), GROK, { agents: './agents/' });
+  assertViolation(checkPackage(files), 'grok-agents-directory', './agents/');
+});
+
+test('checkPackage fails on a Grok agent directory that is a parent of the agent directory', () => {
+  const files = manifestWith(cleanPackage(), GROK, { agents: './com.anthropic.claude-code/' });
+  assertViolation(checkPackage(files), 'grok-agents-directory', './com.anthropic.claude-code/');
+});
+
+test('checkPackage fails on a Grok agent directory when the Claude manifest lists no agent or one outside it', () => {
+  const directory = './com.anthropic.claude-code/agents/';
+  for (const agents of [undefined, [], ['./com.anthropic.claude-code/agents/one.md', './agents/one.md']]) {
+    const files = manifestWith(cleanPackage(), '.claude-plugin/plugin.json', { agents });
+    assertViolation(checkPackage(files), 'grok-agents-directory', directory);
+  }
+});
+
+test('checkPackage fails on a Grok manifest path that is not in the package', () => {
+  const files = manifestWith(cleanPackage(), GROK, { hooks: './none.json' });
+  assertViolation(checkPackage(files), 'manifest-path-missing', './none.json');
+});
+
+test('checkPackage fails on a frontmatter document that the Claude manifest does not list as an agent', () => {
+  for (const name of ['two.md', 'INDEX.md']) {
+    for (const content of ['---\nname: two\n---\n', '\uFEFF---\r\nname: two\r\n---\r\n']) {
+      const files = cleanPackage();
+      files.set(`com.anthropic.claude-code/agents/${name}`, file(content));
+      assertViolation(checkPackage(files), 'grok-unlisted-agent', `com.anthropic.claude-code/agents/${name}`);
+    }
+  }
+});
+
+function cleanStacksPackage() {
+  return new Map([
+    ['.claude-plugin/plugin.json', file(JSON.stringify({ name: 'dhpk-stacks', agents: ['./modules/a/agents/one.md'] }))],
+    [GROK, file(JSON.stringify({ name: 'dhpk-stacks', agents: './modules/a/agents/' }))],
+    ['modules/a/agents/one.md', file('---\nname: one\n---\n')],
+  ]);
+}
+
+test('checkStacksPackage passes a clean package and fails an absent or invalid Grok manifest', () => {
+  assert.deepStrictEqual(checkStacksPackage(cleanStacksPackage()).violations, []);
+  const absent = cleanStacksPackage();
+  absent.delete(GROK);
+  assertViolation(checkStacksPackage(absent), 'manifest-missing', GROK);
+  const listed = manifestWith(cleanStacksPackage(), GROK, { agents: ['./modules/a/agents/one.md'] });
+  assertViolation(checkStacksPackage(listed), 'grok-agents-directory', 'agents');
+  const missing = manifestWith(cleanStacksPackage(), GROK, { agents: './modules/b/agents/' });
+  assertViolation(checkStacksPackage(missing), 'grok-agents-directory', './modules/b/agents/');
 });
 
 test('validatePortableCoreProvenance rejects version, missing-file, and extra-file drift', () => {

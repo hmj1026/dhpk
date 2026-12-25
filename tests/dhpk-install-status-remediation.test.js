@@ -11,7 +11,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { makeTempDir } = require('./_lib/temp-dir');
 const {
-  AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, DOC_SECTIONS, REMEDIATION_BY_CODE, WARNING_ONLY_CODES, completeSurfaceRemediation,
+  AGY_BLOCKED_CLASSIFICATIONS, DOC_SECTIONS, REMEDIATION_BY_CODE, WARNING_ONLY_CODES, completeSurfaceRemediation,
 } = require('../scripts/lib/dhpk-install-status-remediation');
 const { pluginFixture, generate, writeSkill } = require('./_lib/claude-plugin-fixture');
 const { ALL_SURFACES } = require('../scripts/lib/dhpk-install-status');
@@ -20,7 +20,7 @@ const { nativeRemediation, nativeUpdateRemediation } = require('../scripts/lib/r
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
 // The status sources that emit diagnostic codes.
-const STATUS_SOURCE = ['dhpk-install-status.js', 'shared-projection-status.js']
+const STATUS_SOURCE = ['dhpk-install-status.js', 'dhpk-install-status-grok.js', 'shared-projection-status.js']
   .map((name) => fs.readFileSync(path.join(ROOT, 'scripts', 'lib', name), 'utf8'))
   .join('\n');
 const SOURCE_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -54,9 +54,8 @@ function docAnchors(file) {
 }
 
 // The native steps of the retired surfaces, as status prints them.
-const NATIVE_COMMANDS = ['agy-plugin', 'cursor'].flatMap((surface) => [
-  ...nativeRemediation(surface), nativeUpdateRemediation(surface),
-].map((entry) => entry.command));
+const NATIVE_COMMANDS = [...nativeRemediation('agy-plugin'), nativeUpdateRemediation('agy-plugin')]
+  .map((entry) => entry.command);
 
 function assertSupportedCommand(command) {
   const tokens = command.split(' ');
@@ -303,6 +302,16 @@ test('a native Cursor package manifest without a version string is drift with an
   }
 });
 
+// #2542: no release gate verifies a Cursor command, so the drift names the guide.
+test('a drifted native Cursor package points to the native-cursor section without a command', () => {
+  const item = diag('VERSION_DRIFT', 'cursor', { packageName: 'dhpk' });
+  assertRemediationJson(completed('cursor', [item]).remediation, [{
+    summary: 'Replace the local `dhpk` package by hand; no release gate verifies its commands. See docs/platform-installation.md#native-cursor.',
+    command: null,
+    kind: 'manual-inspection',
+  }, statusVerify('cursor')]);
+});
+
 test('CANONICAL_CHECKOUT_OVERLAP is in WARNING_ONLY_CODES', () => {
   assert.ok(WARNING_ONLY_CODES.includes('CANONICAL_CHECKOUT_OVERLAP'));
 });
@@ -392,6 +401,7 @@ test('the status remediation map documents the Cursor CACHE_DRIFT host action', 
   const row = section.split('\n').find((line) => line.startsWith('| `CACHE_DRIFT` (`cursor`)'));
   assert.match(row, /Plugins\/Marketplace UI, then reload or restart Cursor/);
   assert.doesNotMatch(row, /--reset|--purge|dhpk-install cursor (?!status\b)/);
+  assert.match(row, /notice/);
   assert.match(section, /`VERSION_DRIFT`, `CACHE_DRIFT` \(`claude`\)/);
   assert.match(section, /\/plugin marketplace update dhpk/);
 });
@@ -503,6 +513,22 @@ const PRECHANGE_DRIFT_REMEDIATION = Object.freeze({
     CACHE_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('agy-plugin')],
     VERSION_DRIFT: [AGY_NATIVE_UPDATE_ENTRY, statusVerify('agy-plugin')],
   },
+  // Without the client's answer about the owner of the copy.
+  grok: {
+    CACHE_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('grok')],
+    VERSION_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('grok')],
+  },
+});
+
+test('a grok finding takes the step that its report names', () => {
+  const nextStep = { kind: 'native-route', summary: 'Update the plugin.', command: 'grok plugin update dhpk' };
+  for (const code of ['PLUGIN_DISABLED', 'PLUGIN_UNTRUSTED', 'VERSION_DRIFT', 'AGENTS_MISSING']) {
+    const { remediation } = completeSurfaceRemediation(
+      { surface: 'grok', state: 'DRIFT', nextStep, diagnostics: [diag(code, 'grok')], remediation: [] },
+      { projectRoot: PROJECT, root: ROOT },
+    );
+    assertRemediationJson(remediation, remediationShape([nextStep]).concat(statusVerify('grok')), code);
+  }
 });
 
 const UNKNOWN_SURFACE_CACHE_DRIFT = Object.freeze([
@@ -521,18 +547,11 @@ test('CACHE_DRIFT and VERSION_DRIFT remediation stays byte-identical on every st
   }
 });
 
-test('the cache-owner table names every status surface', () => {
-  assert.ok(CACHE_OWNER_BY_SURFACE, 'CACHE_OWNER_BY_SURFACE must be exported');
-  assert.ok(Object.isFrozen(CACHE_OWNER_BY_SURFACE));
-  assert.deepStrictEqual(
-    Object.keys(CACHE_OWNER_BY_SURFACE).slice().sort(),
-    [...ALL_SURFACES].slice().sort(),
-  );
-  assert.strictEqual(CACHE_OWNER_BY_SURFACE.cursor, 'host-ui');
-  for (const surface of ALL_SURFACES) {
-    if (surface === 'cursor') continue;
-    assert.strictEqual(CACHE_OWNER_BY_SURFACE[surface], 'update-route', surface);
-  }
+test('the CACHE_DRIFT notice keeps its step and other notices get none', () => {
+  const cache = completed('cursor', [diag('CACHE_DRIFT', 'cursor', { severity: 'notice' })]);
+  assertRemediationJson(cache.diagnostics[0].remediation, PRECHANGE_DRIFT_REMEDIATION.cursor.CACHE_DRIFT);
+  const link = completed('codex-native', [diag('BROKEN_LINK', 'codex-native', { severity: 'notice' })]);
+  assert.deepStrictEqual(link.remediation, []);
 });
 
 test('CACHE_DRIFT with absent or empty affectedPaths keeps the pre-change output', () => {

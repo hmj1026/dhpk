@@ -8,8 +8,8 @@ TBD - created by archiving change refine-opsx-orchestration-governance. Update P
 >
 > Retired compatibility note: sentinel/liveness and post-edit routing clauses
 > below describe the former hook-backed workflow. Current lifecycle hooks cover
-> safety, module activation, and fast-worker liveness cleanup; Review Gate
-> obligations are orchestrator-owned.
+> safety, module activation, validation diagnostics, Context Reset advice, and
+> the subagent dispatch record; Review Gate obligations are orchestrator-owned.
 >
 ### Requirement: Hook triggers are classified by safety purpose
 

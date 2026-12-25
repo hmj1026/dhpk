@@ -2,7 +2,7 @@
 
 <!-- GENERATED: inventory-owned Usage Grammar. Do not edit manually. -->
 
-Source inventory revision: `sha256:b93141cd9cd9e40a8571bc9f2d474a5fb72b59237af9f655d8c3e7210bbc5ea3`. Use `$flow-guide help` for read-only progressive usage cards.
+Source inventory revision: `sha256:2a619d728e2f336420df5a87c78d9a855e1e7e1dadfe97c05ae832b84a361b8b`. Use `$flow-guide help` for read-only progressive usage cards.
 
 ## Available skills
 

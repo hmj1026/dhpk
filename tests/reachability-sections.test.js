@@ -8,7 +8,7 @@ const { claudeTranscript, jsonl } = require('./_lib/reachability-fixture');
 const { grade, NEGATIVE_TASKS } = require('../benchmarks/reachability/lib/graders');
 const { buildConsumerRepo, checkWork } = require('../benchmarks/reachability/lib/fixtures');
 const claude = require('../benchmarks/reachability/lib/hosts/claude');
-const cursor = require('../benchmarks/reachability/lib/hosts/cursor');
+const grokBuild = require('../benchmarks/reachability/lib/hosts/grok-build');
 const agy = require('../benchmarks/reachability/lib/hosts/agy');
 const { planArms } = require('../benchmarks/reachability/lib/plan');
 const { TASKS, SECTION_TASKS, TASKS_BY_LINE_KIND } = require('../benchmarks/reachability/lib/tasks');
@@ -114,7 +114,7 @@ test('no delivered file, mdc copy or payload entry keeps a removed unit of the r
     const units = listSections(tree).filter((s) => ROW_FILE_KEYS.includes(s.fileKey));
     assert.strictEqual(units.length, 18);
     const changed = units.flatMap((unit) => removeSection(tree, unit));
-    for (const rel of ['cursor/rules/anti-rationalization.mdc', 'skills/dhpk-setup/data/codex-agents.json']) {
+    for (const rel of ['dist/plugin/com.cursor/rules/anti-rationalization.mdc','skills/dhpk-setup/data/codex-agents.json']) {
       assert.ok(changed.includes(rel), rel);
     }
     const kept = deliveredTexts(tree).flatMap(({ name, text }) => {
@@ -128,12 +128,12 @@ test('no delivered file, mdc copy or payload entry keeps a removed unit of the r
   }
 });
 
-test('N1 grades the answer after a toy source lookup on Cursor and AGY', () => {
+test('N1 grades the answer after a toy source lookup on Grok Build and AGY', () => {
   const command = 'cat src/b.js';
   for (const answer of [cases.N1.pass, cases.N1.fail]) {
     const traces = [
-      cursor.parseTranscript(jsonl([
-        { type: 'tool_call', subtype: 'started', tool_call: { shellToolCall: { args: { command } } } },
+      grokBuild.parseTranscript(jsonl([
+        { type: 'tool_call', subtype: 'started', call_id: 'c1', tool_call: { shellToolCall: { args: { command } } } },
         { type: 'result', subtype: 'success', result: answer },
       ])),
       agy.parseTranscript(jsonl([

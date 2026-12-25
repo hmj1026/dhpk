@@ -22,7 +22,7 @@ const { createReporter } = require('./_lib/report');
 const REPO_ROOT = path.join(__dirname, '..', '..');
 const SCAN_ROOTS = [
   'skills', 'agents', 'rules', 'modules', 'agent-traps',
-  'codex', 'cursor', 'dist', 'plugins',
+  'codex', 'dist', 'plugins',
 ];
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 const HINT = "quote any value containing ': ' or starting with a YAML indicator character";
@@ -114,4 +114,4 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main();
 
-module.exports = { validateContent, listTrackedMarkdown, needsIdentity, main };
+module.exports = { validateContent, main };

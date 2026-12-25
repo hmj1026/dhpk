@@ -575,18 +575,15 @@ function createEvidenceResult(input = {}) {
 }
 
 module.exports = {
-  CONTRACT_SCHEMA,
   VERIFICATION_STAGES,
   VERDICTS,
   SYMLINK_POLICIES,
   EXTERNAL_SKILL_PACKAGE_FIELDS,
-  canonicalize,
   canonicalMetadata,
   fingerprint,
   normalizeExternalSkillPackages,
   externalSkillPackagesFingerprint,
   PROVENANCE_SCHEMA,
-  USAGE_SCHEMA,
   projectionError,
   resolveInventoryRevision,
   createDistributionPlan,

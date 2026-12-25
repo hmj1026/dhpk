@@ -11,7 +11,7 @@ The release workflow follows one explicit identity chain:
 `tag checkout → SOURCE/PACKAGE gates → trusted artifact manifest → immutable GitHub Release → manifest download → exact target/provenance/bytes/modes verification → consumer evidence`
 
 Before the manifest, the `native-routes` stage of `release-verify.sh` requires
-`PASS` for `codex`, `cursor`, and `agy` in
+`PASS` for `codex`, `agy`, and `grok` in
 `manifests/native-route-evidence.json` (`native-route-gate.js`) and a committed
 package that matches its source (`build.js --check`). A record dated more than
 30 days ago fails; `node scripts/maintainer/native-route-probe.js --host <host> --write`

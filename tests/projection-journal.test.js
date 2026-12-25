@@ -214,6 +214,20 @@ function scopeFor(projectRoot) {
   return { transient, isOwned: (absolute) => absolute.startsWith(path.join(projectRoot, '.agents') + path.sep) };
 }
 
+// The reversible mkdir and rename records of the transaction below.
+function recordParents(journal, target) {
+  const missing = [];
+  for (let current = path.dirname(target); current !== journal.projectRoot && !fs.existsSync(current); current = path.dirname(current)) {
+    missing.unshift(path.relative(journal.projectRoot, current));
+  }
+  journal.effect('mkdir', { paths: missing }, { kind: 'remove', args: { paths: missing.slice().reverse(), mode: 'empty' } });
+}
+
+function recordRename(journal, source, target) {
+  const [from, to] = [source, target].map((absolute) => path.relative(journal.projectRoot, absolute));
+  journal.effect('rename', { from, to }, { kind: 'rename', args: { from: to, to: from } });
+}
+
 function runTransaction(projectRoot, afterStep) {
   const at = (relative) => path.join(projectRoot, relative);
   const journal = ProjectionJournal.begin({ projectRoot, journalPath: at(JOURNAL), afterStep, journal: { schema: 'test.v1', phase: 'prepared' } });
@@ -221,12 +235,13 @@ function runTransaction(projectRoot, afterStep) {
   // Writes inside the recorded stage are covered by its record.
   fs.writeFileSync(at('.agents/.stage/new.md'), 'new\n', { mode: 0o644 });
   journal.setPhase('publishing');
-  journalCore.recordRename(journal, at('.agents/managed/old.md'), at('.agents/.stage/backup/old.md'));
-  journalCore.recordParents(journal, at('.agents/managed/deep/new.md'), at('.agents/managed'));
+  recordParents(journal, at('.agents/.stage/backup/old.md'));
+  recordRename(journal, at('.agents/managed/old.md'), at('.agents/.stage/backup/old.md'));
+  recordParents(journal, at('.agents/managed/deep/new.md'));
   const digestNew = digest('new\n');
   journal.effect('copy-tree', { from: '.agents/.stage/new.md', to: '.agents/managed/deep/new.md', digest: digestNew }, { kind: 'remove', args: { paths: ['.agents/managed/deep/new.md'], mode: 'file', digest: digestNew } });
   journal.effect('chmod', { path: '.agents/managed/deep/new.md', mode: 0o600 }, { kind: 'chmod', args: { path: '.agents/managed/deep/new.md', mode: 0o644 } });
-  journalCore.recordParents(journal, at('.codex/skills/new'), projectRoot);
+  recordParents(journal, at('.codex/skills/new'));
   journal.effect('symlink', { path: '.codex/skills/new', target: '../../.agents/managed/deep' }, { kind: 'remove', args: { paths: ['.codex/skills/new'], mode: 'link', target: '../../.agents/managed/deep' } });
   journal.publish([{ kind: 'remove', args: { paths: ['.agents/.stage'], mode: 'tree' } }]);
   journal.finish();

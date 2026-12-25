@@ -333,7 +333,7 @@ function compileDistribution(inputs = {}) {
   return createDistributionPlan(planInput);
 }
 
-function materializeDistribution(plan, adapter, artifactStore, { activate = true, activationGate = null } = {}) {
+function materializeDistribution(plan, adapter, artifactStore) {
   if (!plan || typeof plan !== 'object' || !plan.planFingerprint) {
     return { ok: false, error: projectionError('INVALID_PLAN', 'materialize', 'a compiled plan is required') };
   }
@@ -424,15 +424,7 @@ function materializeDistribution(plan, adapter, artifactStore, { activate = true
     }
     const staged = typeof session.stage === 'function' ? session.stage() : session.publish();
     let published = staged;
-    if (activationGate) {
-      const gate = activationGate({ plan, staged, session });
-      if (!gate || gate.ok !== true) {
-        const error = new Error(gate && gate.error ? gate.error.message : 'candidate activation gate rejected the staged artifact');
-        error.projectionCode = gate && gate.error && gate.error.code || 'ACTIVATION_BLOCKED';
-        throw error;
-      }
-    }
-    if (activate && typeof session.activate === 'function') published = session.activate();
+    if (typeof session.activate === 'function') published = session.activate();
     const artifact = createDistributionArtifact({
       planFingerprint: plan.planFingerprint,
       adapter: rendered.adapter || adapter.identity || { id: 'unknown', version: 'unknown' },
@@ -516,5 +508,4 @@ module.exports = {
   materializeDistribution,
   verifyDistribution,
   inventoryEntries,
-  resolveSelectionIds,
 };

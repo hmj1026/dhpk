@@ -6,6 +6,7 @@
 // blocked case below must stay blocked through both entry scripts.
 const { test, run, assert } = require('./_lib/tinytest');
 const { mkRepo, rmRepo, runHook, ROOT } = require('./_lib/hookharness');
+const { timedScript, parseCpuMs } = require('./_lib/cpu-time');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -468,12 +469,12 @@ assert command_shapes.wildcard_match('a?c', 'abc')
 assert not command_shapes.wildcard_match('a?c', 'ac')
 assert command_shapes.wildcard_match('*.MD', 'x.md')
 pattern = '*a' * 9 + '*b'
-start = time.monotonic()
+start = time.process_time()
 assert not command_shapes.wildcard_match(pattern, 'a' * 150)
 shape = command_shapes.match_shape('cat ' + pattern, fx)
 assert shape is not None
 assert command_shapes.shape_allows(shape, []) is False
-elapsed = (time.monotonic() - start) * 1000
+elapsed = (time.process_time() - start) * 1000
 # Backstop only: the structural result above is the assertion; this bound just catches exponential backtracking.
 assert elapsed < 2000, elapsed
 print('ok')
@@ -497,16 +498,11 @@ print('ok')
 // Linear-time bounds, measured as the hook's own CPU time like tests/hook-differential.test.js.
 function hookCpu(command) {
   const wrapper = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-shapes-cpu-')), 'timed.sh');
-  fs.writeFileSync(
-    wrapper,
-    `TIMEFORMAT='DHPK_CPU %3U %3S'\ntime bash "${path.join(ROOT, 'scripts', 'hooks', 'pre-bash-dispatch.sh')}"\n`
-  );
+  fs.writeFileSync(wrapper, timedScript(path.join(ROOT, 'scripts', 'hooks', 'pre-bash-dispatch.sh')));
   try {
     const res = at(wrapper, command, { timeout: 60000 });
     assert.strictEqual(res.signal, null, `killed by ${res.signal}`);
-    const m = /DHPK_CPU (\d+)\.(\d+) (\d+)\.(\d+)/.exec(String(res.stderr));
-    assert.ok(m, `no DHPK_CPU line in stderr: ${String(res.stderr).slice(-200)}`);
-    return { status: res.status, ms: Number(`${m[1]}${m[2]}`) + Number(`${m[3]}${m[4]}`) };
+    return { status: res.status, ms: parseCpuMs(res.stderr) };
   } finally {
     fs.rmSync(path.dirname(wrapper), { recursive: true, force: true });
   }

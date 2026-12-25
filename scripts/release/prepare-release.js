@@ -27,6 +27,7 @@ const { buildPackageFiles, buildStacksFiles, publish: publishPortableCore, publi
 const { readFragments, validateFragments, promote } = require('../lib/changelog-fragments');
 const { materialize } = require('../ci/gen-claude-marketplace-package');
 const { lstatOrNull, isInside } = require('../lib/bounded-filesystem');
+const { copyDereferenced } = require('../lib/copy-dereferenced');
 
 // Only the generator-declared version-sync manifests (and package.json, the
 // version source) are field-patched. Every other declared manifest is generated
@@ -262,7 +263,7 @@ function applyReleaseTransaction(replacements, { backupRoot = null, operationKey
       state.temp = `${replacement.target}.dhpk-release-stage-${process.pid}-${state.index}`;
       if (lstatOrNull(state.temp)) fs.rmSync(state.temp, { recursive: true, force: true });
       const sourceStat = lstatOrNull(replacement.source);
-      if (sourceStat.isDirectory()) fs.cpSync(replacement.source, state.temp, { recursive: true, dereference: true });
+      if (sourceStat.isDirectory()) copyDereferenced(replacement.source, state.temp);
       else fs.copyFileSync(replacement.source, state.temp);
       fs.renameSync(state.temp, replacement.target);
       state.temp = null;

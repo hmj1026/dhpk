@@ -115,9 +115,8 @@ returning the report at the dispatcher-declared control-plane path
 `.claude/artifacts/sessions/.partial-cli-batch-<backend>-<session-id>-<dispatch-id>.json`.
 The marker SHALL record backend, session/dispatch identity, assigned,
 confirmed, remaining, unconfirmed, both timeout observations, and next action.
-The marker SHALL NOT match `.pending-*`, SHALL NOT be counted as a product
-edited-file result, and SHALL remain until a human or orchestrator explicitly
-reconciles it.
+The marker SHALL NOT be counted as a product edited-file result, and SHALL remain
+until a human or orchestrator explicitly reconciles it.
 
 #### Scenario: PARTIAL state is durable
 
@@ -125,11 +124,11 @@ reconciles it.
 - **THEN** the marker exists after the worker returns, remains visible across
   session boundaries, and is reported separately as a control-plane output
 
-#### Scenario: Marker is not a reviewer sentinel
+#### Scenario: Marker is not a review verdict
 
-- **WHEN** the existing reviewer sentinel or push-time stray-sentinel sweep
-  runs
-- **THEN** it does not clear, approve, or reinterpret the PARTIAL marker
+- **WHEN** a reviewer finishes while a PARTIAL marker is unresolved
+- **THEN** the marker stays for the human or orchestrator to reconcile and counts
+  as neither a reviewer verdict nor an approval
 
 #### Scenario: BLOCKED with no confirmed file writes no partial marker
 

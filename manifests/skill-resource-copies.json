@@ -88,7 +88,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-config.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/dispatch-config.js",
-      "sha256": "sha256:0edc242249991018c32a6a35d4d5e5268cb09f92d6d517f28d6ddad9689d7649",
+      "sha256": "sha256:802adbe8d541b70a28d483c0353560c0e0af1354bab8d34f7b5542b86ef7cca5",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-contract.js": {
@@ -124,7 +124,7 @@
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md": {
       "skill_id": "flow-guide",
       "source": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "sha256:4e1e3c4d012f066fb947ea44eb7cc36da0fb7e6b3d2ca42050579e8a74c26d33",
+      "sha256": "sha256:7f87ff6654c10bec6e8a32511d7c48ff5aba851821a7445c4e35995bfab22da4",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-precedence.md": {
@@ -142,13 +142,13 @@
     "skills/flow-guide/scripts/_lib/feature-resolver.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/feature-resolver.js",
-      "sha256": "sha256:8a3ba85f1381877a61d3b65f5382977916ed884547fbc5c4d5465c97fd60062d",
+      "sha256": "sha256:cae84f959be3e0100ef79535f98bab070e4e634d44359479a676cb0f6ee1cbc1",
       "mode": "0644"
     },
     "skills/flow-guide/scripts/_lib/frontmatter.js": {
       "skill_id": "flow-guide",
       "source": "scripts/ci/_lib/frontmatter.js",
-      "sha256": "sha256:c5e6ce0c517c68e0f74920b5adbdac6dc02d95d0098c536d4e3b1f54ee3b4c45",
+      "sha256": "sha256:88610df005d357443c5c92e00f1d91ff208053f480b3dbda3862bd41ef751fa9",
       "mode": "0644"
     },
     "skills/flow-guide/scripts/_lib/runner-utils.js": {
@@ -166,7 +166,7 @@
     "skills/flow-guide/scripts/_lib/skill-usage.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/skill-usage.js",
-      "sha256": "sha256:94bf27bbb8620dad52dca7befc6744999f42b2388df10b84ad8fe418fe101730",
+      "sha256": "sha256:b98b39741d7097e0969335d57577fe0fe8d14322a37fdfefcf9f8fd6dc838a2b",
       "mode": "0644"
     },
     "skills/harness-setup/data/module-catalog.json": {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Ratchet for three test-writing patterns in tests/**/*.test.js. Each file's
+// Ratchet for four test-writing patterns in tests/**/*.test.js. Each file's
 // count per kind must equal the committed allowlist
 // (tests/_lib/test-pattern-allowlist.json): above it fails (a new hit), below
 // it fails (lower the count or delete the entry), so the totals only shrink.
@@ -9,7 +9,9 @@
 // Scanned: every *.test.js under tests/ at any depth, except directories named
 // `fixtures` or `_lib`. tests/on-demand is scanned although run-all.js skips
 // it. A directory symlink is not followed. A symlinked *.test.js is rejected
-// because run-all.js would run it but this scan would not read it.
+// because run-all.js would run it but this scan would not read it. The one
+// exception is short-time-limit, which also reads every *.js under a `_lib`
+// directory, because shared stubs and fixtures carry limits for many cases.
 //
 // One hit is one line. A line matching several rules of one kind counts once;
 // a line may count for several kinds. The scan is line based: calls split
@@ -35,6 +37,14 @@
 //     Fix: assert structure through a parser or a small fixture instead of the
 //     shipped file, per skills/flow-guide/references/testing-policy.md (do not
 //     test shipped wording).
+//   short-time-limit: a line without `assert` that gives a numeric literal
+//     under 10000 ms (seconds converted) to a name ending in timeout,
+//     timeoutMs, timeout_secs, _TIMEOUT_MS or _TIMEOUT_SECONDS (also as a
+//     `=`, `??` or `||` default), to '--timeout' or '--timeout-ms', to
+//     run_with_timeout, or to a `Date.now() +` deadline. Zero, products such as
+//     `20 * 60`, and a bare `timeout` under 60 (seconds in hook and workflow
+//     fixtures) do not count.
+//     Fix: ANSWER_LIMIT_MS or runUntilKilled in tests/_lib/run-until-killed.js.
 //
 // Exemptions live only in the allowlist file; no inline comment is supported.
 
@@ -43,7 +53,8 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ALLOWLIST_REL = 'tests/_lib/test-pattern-allowlist.json';
-const SKIPPED_DIRS = new Set(['fixtures', '_lib']);
+const SKIPPED_DIRS = new Set(['fixtures']);
+const LIB_PATH = /(?:^|\/)_lib\//;
 
 const MARKDOWN_POLICY = 'skills/flow-guide/references/testing-policy.md';
 
@@ -60,7 +71,37 @@ const KINDS = {
     fix: `assert structure through a parser or a small fixture instead of the shipped file, per ${MARKDOWN_POLICY} (do not test shipped wording)`,
     matches: (line) => MARKDOWN_READ.test(line) && REPO_PATH.test(line) && !line.includes('fixtures'),
   },
+  'short-time-limit': {
+    fix: 'machine load reaches a short limit: a case that expects an answer uses ANSWER_LIMIT_MS, and a case that expects a kill uses runUntilKilled (both in tests/_lib/run-until-killed.js)',
+    matches: (line) => !/\bassert\b/.test(line) && hasShortTimeLimit(line),
+    scansLib: true,
+  },
 };
+
+const MIN_TIME_LIMIT_MS = 10000;
+// Digits with an optional unit; not a fraction and not the first factor of a product.
+const LIMIT_VALUE = String.raw`['"]?(\d[\d_]*)(m?s)?(?![\w.]|\s*\*)`;
+// Each pattern captures the name the limit is given to, the digits and the unit.
+const TIME_LIMITS = [
+  new RegExp(String.raw`(?<![\w-])(\w*timeout(?:_?ms|_?secs?|_?seconds)?)['"]?\s*(?:[:=]|\?\?|\|\|)\s*(?:[\w.]+\s*(?:\?\?|\|\|)\s*)?` + LIMIT_VALUE, 'gi'),
+  new RegExp(String.raw`['"]--(timeout(?:-ms)?)['"],\s*` + LIMIT_VALUE, 'g'),
+  new RegExp(String.raw`\b(run_with_timeout)\s+` + LIMIT_VALUE, 'g'),
+  new RegExp(String.raw`(\bDate\.now\(\))\s*\+\s*` + LIMIT_VALUE, 'g'),
+];
+const SECONDS_NAME = /(?:secs?|seconds)$|^run_with_timeout$/i;
+
+function toMilliseconds(name, digits, unit) {
+  const value = Number(digits.replace(/_/g, ''));
+  if (!unit && value < 60 && /^timeout$/i.test(name)) return Infinity;
+  return unit === 's' || (!unit && SECONDS_NAME.test(name)) ? value * 1000 : value;
+}
+
+function hasShortTimeLimit(line) {
+  return TIME_LIMITS.some((pattern) => [...line.matchAll(pattern)].some(([, name, digits, unit]) => {
+    const ms = toMilliseconds(name, digits, unit);
+    return ms > 0 && ms < MIN_TIME_LIMIT_MS;
+  }));
+}
 
 const FIXED_WAIT = [
   /\bAtomics\.wait\(/,
@@ -77,7 +118,11 @@ function isTestFileName(name) {
   return name.endsWith('.test.js');
 }
 
-// Returns { files: [relative paths of regular test files], problems }.
+function isScannedPath(rel) {
+  return LIB_PATH.test(rel) ? rel.endsWith('.js') : isTestFileName(rel);
+}
+
+// Returns { files: [relative paths of regular test and _lib files], problems }.
 function listTestFiles(testsDir) {
   const files = [];
   const problems = [];
@@ -93,12 +138,12 @@ function listTestFiles(testsDir) {
     for (const entry of entries) {
       const rel = relDir ? `${relDir}/${entry.name}` : entry.name;
       if (entry.isSymbolicLink()) {
-        if (isTestFileName(entry.name)) {
+        if (isTestFileName(entry.name) && !LIB_PATH.test(rel)) {
           problems.push(`symlinked test file ${rel} is run by tests/run-all.js but not scanned; replace it with the real file`);
         }
       } else if (entry.isDirectory()) {
         if (!SKIPPED_DIRS.has(entry.name)) walk(path.join(dir, entry.name), rel);
-      } else if (isTestFileName(entry.name)) {
+      } else if (isScannedPath(rel)) {
         files.push(rel);
       }
     }
@@ -107,10 +152,11 @@ function listTestFiles(testsDir) {
   return { files, problems };
 }
 
-function countLines(text) {
+function countLines(text, inLib) {
   const counts = {};
+  const rules = Object.entries(KINDS).filter(([, rule]) => !inLib || rule.scansLib);
   for (const line of text.split('\n')) {
-    for (const [kind, rule] of Object.entries(KINDS)) {
+    for (const [kind, rule] of rules) {
       if (rule.matches(line)) counts[kind] = (counts[kind] || 0) + 1;
     }
   }
@@ -131,15 +177,10 @@ function scan(root) {
       problems.push(`cannot read ${rel}: ${error.code || error.message}`);
       continue;
     }
-    const fileCounts = countLines(text);
+    const fileCounts = countLines(text, LIB_PATH.test(rel));
     if (Object.keys(fileCounts).length > 0) counts[rel] = fileCounts;
   }
   return { counts, problems, files: new Set(listed.files) };
-}
-
-function countTestPatterns(root = ROOT) {
-  const { counts, problems } = scan(root);
-  return { counts, problems };
 }
 
 function isPlainObject(value) {
@@ -170,7 +211,7 @@ function badKeyProblem(key) {
   if (key.includes('\\')) return `allowlist key ${JSON.stringify(key)} must not contain a backslash`;
   if (key.includes('..')) return `allowlist key ${JSON.stringify(key)} must not contain ..`;
   if (path.posix.isAbsolute(key) || /^[A-Za-z]:/.test(key)) return `allowlist key ${JSON.stringify(key)} must be a relative path`;
-  if (!isTestFileName(key)) return `allowlist key ${JSON.stringify(key)} must be a relative *.test.js path`;
+  if (!isScannedPath(key)) return `allowlist key ${JSON.stringify(key)} must be a relative *.test.js path, or a *.js path under _lib`;
   return null;
 }
 
@@ -230,7 +271,7 @@ function validateTestPatterns(root = ROOT) {
     const entry = readEntry(key, loaded.allowlist[key]);
     problems.push(...entry.problems);
     if (!files.has(key)) {
-      problems.push(`stale allowlist entry ${key}: not a scanned test file`);
+      problems.push(`stale allowlist entry ${key}: not a scanned file`);
       continue;
     }
     allowedByFile[key] = entry.allowed;
@@ -257,4 +298,4 @@ if (require.main === module) {
   process.exitCode = errors.length === 0 ? 0 : 1;
 }
 
-module.exports = { validateTestPatterns, countTestPatterns };
+module.exports = { validateTestPatterns };

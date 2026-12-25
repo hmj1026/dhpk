@@ -46,7 +46,7 @@ test('dhpk-install refuses each write and plan of the AGY and Agent Plugin surfa
   }
 });
 
-test('the help of the AGY and Agent Plugin surfaces lists status and the native route only', () => {
+test('the help of the AGY and Agent Plugin surfaces lists status and the route of the Host only', () => {
   for (const surface of PACKAGE_SURFACES) {
     const env = setup('retired-package-help');
     const { status, stdout } = runCli([surface, '--help'], env);
@@ -54,7 +54,8 @@ test('the help of the AGY and Agent Plugin surfaces lists status and the native 
     assert.match(stdout, /^actions: status$/m);
     assert.match(stdout, surface === 'agy-plugin'
       ? /native route of Antigravity CLI[\s\S]*agy plugin install /
-      : /native route of Cursor[\s\S]*cp -R/);
+      : /no supported native route for Cursor/);
+    if (surface === 'agent-plugin') assert.doesNotMatch(stdout, /cp -R|Use the native route/);
     assert.doesNotMatch(stdout, /\b(plan|install|update) \||--reset|uninstall|project sync/);
   }
 });

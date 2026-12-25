@@ -7,7 +7,11 @@
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "1e9ecb2c1cf160d989a89e82f9743a9b91877aba0002360f2ee965d4f5362319"
+      "sha256": "a3e617d104c593302fdf9c0f80e336be7df267a1277d3132396ddd68c9c77371"
+    },
+    {
+      "path": ".grok-plugin/plugin.json",
+      "sha256": "adebb653f7ebfe2ecb7c02850834458a95573cd429aad49dc750c456b44accc6"
     },
     {
       "path": "LICENSE",
@@ -1031,7 +1035,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "ceb2e1520f18825678a03cfd5440cd7868bee1f0b4aad39af4391153a2c93fc6"
+      "sha256": "9799d22331029a0f3ef072417d20bc1e717c9730cfd28aab677820e4fc6fa8fb"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1103,7 +1107,7 @@
     },
     {
       "path": "scripts/hooks/_lib/load-project-config.sh",
-      "sha256": "75d8b08e4010e25e195861adb2c92b1343aa0a89e3b797ee548c3864db35d525"
+      "sha256": "66bc52714ee85f1057fad378a4f7047b01d832b8a9e973ecb2163d3f86a7f368"
     },
     {
       "path": "scripts/hooks/_lib/modules.sh",
@@ -1127,11 +1131,11 @@
     },
     {
       "path": "scripts/hooks/_lib/runtime-config.sh",
-      "sha256": "380f5a2586bdf7dd7f76fd78f8f6b7485a8e153322d6d28c3c5074463a257115"
+      "sha256": "160301d293d55075f62987b4e9281a4494180438da25c6d71e1bd672301374aa"
     },
     {
       "path": "scripts/hooks/_lib/session-env.sh",
-      "sha256": "a22a06a80422da692ef5d769c35a769c2e4ad5a679b30c8b89de05daa4669079"
+      "sha256": "773add6ba9823c79b79cc1850fe194272db583643eac27c7b386cda3ed023f80"
     },
     {
       "path": "scripts/hooks/_lib/writer-roles.txt",
@@ -1283,7 +1287,7 @@
     },
     {
       "path": "skills/php/references/static-checks.md",
-      "sha256": "18df04d4952971d48f2735634fac267210d7dc69e24f86e57b1164041e871032"
+      "sha256": "3f96336a28128cbd2f09a3362eb7f8d7681ed5ba0911bce96c84e7560223abca"
     },
     {
       "path": "skills/php/references/testing-quality.md",

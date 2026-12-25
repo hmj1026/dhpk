@@ -170,8 +170,6 @@ function layoutPublicPlugin({ files, manifest, counts }) {
 
 module.exports = {
   REFERENCE_ENTRY,
-  ASSETS_DIR,
-  isInternalMetadataFile,
   isNestedSkillMarkdown,
   layoutPublicPlugin,
   remapBundleProvenance,

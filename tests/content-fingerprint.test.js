@@ -13,6 +13,8 @@ const { test, run, assert } = require('./_lib/tinytest');
 const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 const fingerprint = require('../scripts/lib/content-fingerprint');
 
+const treeNodeFingerprint = (entries, prefix) => fingerprint.treeNodeFingerprints(entries, [prefix]).get(prefix);
+
 const ROOT = path.resolve(__dirname, '..');
 // 原 fixture 的 B.txt 與 b.txt 在大小寫不敏感檔案系統衝突，磁碟路徑改為獨立名稱。
 const ADVERSARIAL = path.join(__dirname, 'fixtures', 'content-fingerprint', 'adversarial');
@@ -181,7 +183,7 @@ test('Cursor fingerprints.json entries are reproduced from the package on disk',
   assert.ok(keys.length > 0);
   const entries = fingerprint.collectDirectoryEntries(path.join(builtPackage('cursor-plugin')), { skipBytecode: true });
   for (const key of keys) {
-    assert.strictEqual(fingerprint.treeNodeFingerprint(filesOnly(entries), key), recorded[key], `cursor entry ${key}`);
+    assert.strictEqual(treeNodeFingerprint(filesOnly(entries), key), recorded[key], `cursor entry ${key}`);
   }
 });
 
@@ -301,8 +303,8 @@ test('tree fingerprint reproduces the pinned writer values on the adversarial tr
   try {
     const files = filesOnly(fingerprint.collectDirectoryEntries(dir, { skipBytecode: true }));
     assert.strictEqual(fingerprint.treeFingerprint(files), ADVERSARIAL_WRITER.merkleFilesOnlyRoot);
-    assert.strictEqual(fingerprint.treeNodeFingerprint(files, 'sub'), ADVERSARIAL_WRITER.merkleSub);
-    assert.strictEqual(fingerprint.treeNodeFingerprint(files, 'empty'), '');
+    assert.strictEqual(treeNodeFingerprint(files, 'sub'), ADVERSARIAL_WRITER.merkleSub);
+    assert.strictEqual(treeNodeFingerprint(files, 'empty'), '');
     const all = fingerprint.collectDirectoryEntries(dir, { skipBytecode: true });
     assert.strictEqual(fingerprint.treeFingerprint(all), ADVERSARIAL_WRITER.merkleFilesOnlyRoot);
   } finally {
@@ -312,9 +314,9 @@ test('tree fingerprint reproduces the pinned writer values on the adversarial tr
 
 test('tree node fingerprint of an absent prefix is empty and of a single file hashes file bytes', () => {
   const files = [{ path: 'rules/a.mdc', type: 'file', content: Buffer.from('hello') }];
-  assert.strictEqual(fingerprint.treeNodeFingerprint(files, 'missing'), '');
+  assert.strictEqual(treeNodeFingerprint(files, 'missing'), '');
   assert.strictEqual(
-    fingerprint.treeNodeFingerprint(files, 'rules/a.mdc'),
+    treeNodeFingerprint(files, 'rules/a.mdc'),
     fingerprint.sha256Hex(Buffer.concat([Buffer.from('file\0'), Buffer.from('hello')])),
   );
 });
@@ -331,7 +333,7 @@ test('multi-prefix tree fingerprints equal one single-prefix call per prefix', (
   assert.ok(digests instanceof Map);
   assert.deepStrictEqual([...digests.keys()], ['skills', 'rules', 'hooks/hooks.json', 'missing', '']);
   for (const prefix of prefixes) {
-    assert.strictEqual(digests.get(prefix), fingerprint.treeNodeFingerprint(files, prefix), `prefix '${prefix}'`);
+    assert.strictEqual(digests.get(prefix), treeNodeFingerprint(files, prefix), `prefix '${prefix}'`);
   }
   assert.strictEqual(digests.get('missing'), '');
   assert.strictEqual(digests.get(''), fingerprint.treeFingerprint(files));

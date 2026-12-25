@@ -190,6 +190,39 @@ test('the Bash gate still imports and runs when writer-roles.txt is missing', ()
   }
 });
 
+test('the Bash guard ignores CRLF, padding, blank and comment lines in writer-roles.txt', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-normalized-writer-roles-'));
+  const hooksDir = path.join(root, 'scripts', 'hooks');
+  const repo = mkRepo({ prefix: 'dhpk-normalized-writer-roles-repo-' });
+  try {
+    fs.cpSync(path.join(ROOT, 'scripts', 'hooks'), hooksDir, { recursive: true });
+    fs.writeFileSync(path.join(hooksDir, '_lib', 'writer-roles.txt'),
+      'fast-worker\r\n\r\n  zz-writer  \r\n#comment-role\r\n');
+
+    for (const [role, isWriter] of [
+      ['fast-worker', true],
+      ['zz-writer', true],
+      ['#comment-role', false],
+      ['outside-role', false],
+    ]) {
+      const result = runHookRaw(path.join(hooksDir, 'pre-bash-guard.sh'), {
+        payload: { agent_type: role, cwd: repo, tool_input: { command: 'printf x > tracked.txt' } },
+        cwd: repo,
+        projectDir: repo,
+      });
+      assert.strictEqual(result.status, isWriter ? 2 : 0, `${role}: ${result.stderr}`);
+      if (isWriter) assert.match(result.stderr, /Edit\/Write/);
+      else assert.strictEqual(result.stderr, '');
+    }
+  } finally {
+    rmRepo(repo);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('every packaged command_worker_write.py ships its writer-roles.txt file', () => {
   const fs = require('node:fs');
   const path = require('node:path');

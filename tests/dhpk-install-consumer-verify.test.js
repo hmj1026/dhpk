@@ -135,7 +135,7 @@ test('testConsumerVerify_AllCurrent_PassesWithNotRunProbe', () => {
   assert.match(humanRes.stdout, /CURRENT/);
 });
 
-// The user-level install that stays current: the native Cursor package.
+// The user-level install that stays current: the local Cursor package.
 function writeNativeCursor(home) {
   writeJson(path.join(home, '.cursor', 'plugins', 'local', 'dhpk', '.cursor-plugin', 'plugin.json'), {
     name: 'dhpk',
@@ -359,7 +359,10 @@ function runUpgradePlan(fixture, ...options) {
   return runInstallCli(['verify', '--project-root', fixture.project, '--offline', '--upgrade-plan', ...options], fixture);
 }
 
-test('testUpgradePlan_LeftoverCursorReceipt_NamesTheNativeRouteAndBecomesReady', () => {
+// The one Cursor step has a summary and no command (#2542).
+const NO_CURSOR_ROUTE = /^This release has no supported native route for Cursor: /;
+
+test('testUpgradePlan_LeftoverCursorReceipt_SaysThereIsNoCursorRouteAndBecomesReady', () => {
   const fixture = setupLeftoverCursor('plan-cursor');
   const result = runUpgradePlan(fixture, '--json');
   assert.strictEqual(result.status, 1, result.stderr);
@@ -367,15 +370,18 @@ test('testUpgradePlan_LeftoverCursorReceipt_NamesTheNativeRouteAndBecomesReady',
   assert.strictEqual(upgradePlan.verdict, 'CHANGES_PENDING');
   assert.deepStrictEqual(upgradePlan.steps.map(({ order, phase, surface, kind }) => [order, phase, surface, kind]), [
     [1, 'user-scope', 'cursor', 'manual-inspection'],
-    [2, 'user-scope', 'cursor', 'native-route'],
+    [2, 'user-scope', 'cursor', 'manual-inspection'],
     [3, 'verify', null, 'verify'],
   ]);
   assert.strictEqual(upgradePlan.steps[0].command, null);
-  assert.match(upgradePlan.steps[1].command, /cp -R /);
+  assert.strictEqual(upgradePlan.steps[1].command, null);
+  assert.match(upgradePlan.steps[1].summary, NO_CURSOR_ROUTE);
   assert.match(upgradePlan.steps[2].command, /^dhpk-install verify --project-root /);
   const human = runUpgradePlan(fixture);
   assert.strictEqual(human.status, 1, human.stderr);
-  assert.match(human.stdout, /CHANGES_PENDING[\s\S]*cannot uninstall[\s\S]*cp -R[\s\S]*dhpk-install verify --project-root/);
+  assert.match(human.stdout, /CHANGES_PENDING[\s\S]*cannot uninstall[\s\S]*dhpk-install verify --project-root/);
+  // The step shows its summary, and no empty command line follows it.
+  assert.match(human.stdout, /^ {2}2\. cursor — This release has no supported native route for Cursor: [^\n]+\n {2}3\. verify — /m);
 
   fs.rmSync(path.join(fixture.project, '.cursor'), { recursive: true });
   const after = runUpgradePlan(fixture, '--json');
@@ -399,8 +405,8 @@ test('testUpgradePlan_BlockedAndStaleSurfaces_ListsBlockerAndKeepsStaleSteps', (
   assert.strictEqual(diagnostic?.severity, 'blocked');
   assert.strictEqual(report.upgradePlan.verdict, 'BLOCKED');
   assert.ok(report.upgradePlan.blockers.some(({ surface }) => surface === 'claude'), 'expected Claude blocker');
-  const native = report.upgradePlan.steps.find(({ surface, kind }) => surface === 'cursor' && kind === 'native-route');
-  assert.match(native?.command ?? '', /cp -R /);
+  const cursorStep = report.upgradePlan.steps.find(({ surface, summary }) => surface === 'cursor' && NO_CURSOR_ROUTE.test(summary));
+  assert.deepStrictEqual([cursorStep?.kind, cursorStep?.command], ['manual-inspection', null]);
   assert.strictEqual(result.status, 2, result.stderr);
   assert.strictEqual(snapshotTree(fixture.root), before, 'the project and home trees must be byte-identical');
 });
@@ -430,6 +436,18 @@ function upgradeStatus(diagnostics) {
   };
 }
 
+test('testBuildUpgradePlan_CacheDriftNotice_IsAnExpectedNoticeAndPlansNoChange', () => {
+  const status = upgradeStatus([
+    statusDiagnostic('cursor', 'CACHE_DRIFT', [remediation('manual-inspection', 'Use the Cursor UI.')], 'notice'),
+  ]);
+  const statusReport = { ...status, summary: { verdict: 'CURRENT' } };
+
+  assert.deepStrictEqual(buildUpgradePlan(statusReport), { verdict: 'READY', steps: [], blockers: [] });
+  const { classified } = consumerVerifyReport(statusReport);
+  assert.deepStrictEqual(classified.upgradeRequired, []);
+  assert.deepStrictEqual(classified.expectedNotices.map(({ code }) => code), ['CACHE_DRIFT']);
+});
+
 test('testBuildUpgradePlan_UnorderedStatus_EmitsSerializedUpdatesThenHostSteps', () => {
   const agyHint = 'Build with bin/dhpk distribution build agy-plugin first.';
   const claudeRecheck = remediation('manual-inspection', 'Check the result.', {
@@ -457,24 +475,29 @@ test('testBuildUpgradePlan_UnorderedStatus_EmitsSerializedUpdatesThenHostSteps',
 });
 
 test('testBuildUpgradePlan_StatusRemediationCommands_AllClassified', () => {
+  // `commanded` is false where status has no command to give: Cursor (#2542).
   const cases = [
-    ['cursor', 'RETIRED_ROUTE', null],
-    ['agy-plugin', 'RETIRED_ROUTE', null],
-    ['agy-plugin', 'VERSION_DRIFT', null],
-    ['claude', 'VERSION_DRIFT', 0],
+    ['cursor', 'RETIRED_ROUTE', null, false],
+    ['agy-plugin', 'RETIRED_ROUTE', null, true],
+    ['agy-plugin', 'VERSION_DRIFT', null, true],
+    ['claude', 'VERSION_DRIFT', 0, true],
   ];
-  for (const [surface, code, expectedExit] of cases) {
+  for (const [surface, code, expectedExit, commanded] of cases) {
     const { diagnostics, remediation: entries } = completeSurfaceRemediation({
       surface,
       diagnostics: [{ ...statusDiagnostic(surface, code, []), affectedPaths: ['/tmp/dhpk agy/plugins/dhpk'] }],
     }, {
       root: '/tmp/dhpk checkout',
       projectRoot: '/tmp/project with spaces',
-      env: { HOME: '/tmp/dhpk-absent-home' },
     });
     const { steps } = buildUpgradePlan(upgradeStatus(diagnostics));
     const commands = entries.map(({ command }) => command).filter(Boolean);
-    assert.ok(commands.length > 0, `${surface} ${code}: expected a status remediation command`);
+    assert.strictEqual(commands.length > 0, commanded, `${surface} ${code}: status remediation commands ${commands.join()}`);
+    // An entry without a command is a step too, with its summary.
+    for (const { summary } of entries.filter(({ command }) => !command)) {
+      const step = steps.find((candidate) => candidate.command === null && candidate.summary.startsWith(summary));
+      assert.ok(step, `${surface} ${code}: expected an upgrade step for: ${summary}`);
+    }
     for (const command of commands) {
       const step = steps.find((candidate) => candidate.command === command);
       const [executable, , action] = command.split(' ');
@@ -538,6 +561,8 @@ test('testUpgradePlan_ReadOnly_PreservesFixtureBytesAndLegacyJson', () => {
       pass: true,
       surfaces: {
         claude: absent, 'codex-native': absent, 'agent-plugin': absent, cursor: installed, 'agy-plugin': absent,
+        // Offline asks no client, so Grok Build is unknown and not absent.
+        grok: { state: 'UNAVAILABLE', installed: false, projectInstalled: false },
       },
       reasonCodes: [],
       blockedReasons: [],
@@ -553,6 +578,12 @@ test('testUpgradePlan_ReadOnly_PreservesFixtureBytesAndLegacyJson', () => {
         code: 'CODEX_PROBE_NOT_RUN',
         severity: 'notice',
         message: 'codex plugin list probe not run (offline), so dhpk@dhpk is reported ABSENT from the registry alone; re-run without --offline to query the CLI',
+      }, {
+        surface: 'grok',
+        scope: 'user',
+        code: 'GROK_UNAVAILABLE',
+        severity: 'warning',
+        message: '--offline starts no client, so Grok Build was not asked.',
       }],
     },
     consumerProbe: 'NOT_RUN',

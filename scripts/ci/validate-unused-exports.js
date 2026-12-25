@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 
-// Fails when a module exports a name that no production code uses: the name
-// occurs only in its own definition and export list. Tests do not count as
-// users, because a test keeps dead code alive after its last caller is deleted.
+// Fails when a module exports a name that no other production file names; a use
+// inside the module does not count. Tests do not count as users, because a test
+// keeps dead code alive after its last caller is deleted.
 // The test runner tests/run-all.js is a tool, so it counts.
 // Known entries are in unused-exports-baseline.json, which only shrinks.
 //
@@ -62,19 +62,24 @@ function readExports(source, today) {
 
 /** @param {Map<string, string>} sources production file path to content */
 function findUnusedExports(sources, today = new Date().toISOString().slice(0, 10)) {
-  const users = new Set();
+  const users = new Map(); // name to the files that use it
   const candidates = [];
   for (const [file, raw] of sources) {
     const source = /\.[cm]?js$/.test(file) ? raw.replace(COMMENTS, '') : raw;
     const { entries, rest } = EXPORTING_FILE.test(file) ? readExports(source, today) : { entries: [], rest: source };
     const counts = countNames(rest);
+    candidates.push(...entries.filter(({ excepted }) => !excepted).map(({ name }) => ({ file, name })));
     // One occurrence is the definition or the import of a name that is only passed on.
-    const idle = entries.filter(({ local }) => (counts.get(local) || 0) <= 1);
-    candidates.push(...idle.filter(({ excepted }) => !excepted).map(({ name }) => ({ file, name })));
-    const idleLocals = new Set(idle.map(({ local }) => local));
-    for (const name of counts.keys()) if (!idleLocals.has(name)) users.add(name);
+    const passedOn = new Set(entries.map(({ local }) => local).filter((local) => (counts.get(local) || 0) <= 1));
+    for (const name of counts.keys()) {
+      if (!passedOn.has(name)) users.set(name, (users.get(name) || new Set()).add(file));
+    }
   }
-  return [...new Set(candidates.filter(({ name }) => !users.has(name)).map(({ file, name }) => `${file} ${name}`))].sort();
+  // A generated copy has the content of its source, so it is the same module.
+  const usedElsewhere = ({ file, name }) => [...(users.get(name) || [])]
+    .some((user) => sources.get(user) !== sources.get(file));
+  const unused = candidates.filter((candidate) => !usedElsewhere(candidate));
+  return [...new Set(unused.map(({ file, name }) => `${file} ${name}`))].sort();
 }
 
 function readSources(root) {
@@ -98,7 +103,7 @@ function compare(unused, baseline) {
   return [
     ...unused.filter((entry) => !known.has(entry)).map((entry) => {
       const [file, name] = entry.split(' ');
-      return `${file}: export '${name}' has no production user; delete it with its tests, or test the behavior through the function that production code calls`;
+      return `${file}: export '${name}' has no production user; if the module uses the name itself, remove it from the export list and keep the code; otherwise delete it with its tests, or test the behavior through the function that production code calls`;
     }),
     ...baseline.filter((entry) => !current.has(entry)).map((entry) => (
       `${BASELINE}: '${entry}' is fixed; run node scripts/ci/validate-unused-exports.js --prune`

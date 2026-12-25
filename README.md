@@ -6,7 +6,7 @@
 >
 > Platform installation SSOT: [English](./docs/platform-installation.md) · [繁體中文](./docs/platform-installation.zh-TW.md)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE) [![Version](https://img.shields.io/github/v/tag/hmj1026/dhpk?label=version&sort=semver)](https://github.com/hmj1026/dhpk/tags) [![CI](https://img.shields.io/github/actions/workflow/status/hmj1026/dhpk/ci.yml?branch=main&label=CI)](https://github.com/hmj1026/dhpk/actions/workflows/ci.yml) [![Claude Code Plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.claude.com/en/docs/claude-code/plugins)[![Supported native route: Codex, Cursor and AGY](https://img.shields.io/badge/native%20routes-Codex%20%7C%20Cursor%20%7C%20AGY-brightgreen)](./docs/platform-installation.md#native-codex)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE) [![Version](https://img.shields.io/github/v/tag/hmj1026/dhpk?label=version&sort=semver)](https://github.com/hmj1026/dhpk/tags) [![CI](https://img.shields.io/github/actions/workflow/status/hmj1026/dhpk/ci.yml?branch=main&label=CI)](https://github.com/hmj1026/dhpk/actions/workflows/ci.yml) [![Claude Code Plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.claude.com/en/docs/claude-code/plugins)[![Supported native route: Codex, AGY and Grok Build](https://img.shields.io/badge/native%20routes-Codex%20%7C%20AGY%20%7C%20Grok%20Build-brightgreen)](./docs/platform-installation.md#native-codex)
 
 A generic, install-and-go Claude Code harness. It ships a **role-based agent roster** (root-level agents plus one module-scoped reviewer; see [`agents/INDEX.md`](./agents/INDEX.md)), skills invoked as `/dhpk:<skill-name>`, task-shaped portable capability families, a cross-session learning DB (opt-in), advisory reviewer dispatch (code / db / sec / frontend / doc / polyfill / migration), statusline, harness scripts, and **31 opt-in stack modules** across PHP, Yii, PHPUnit, Laravel, JavaScript, Vue, Laravel Mix, Next.js, React, Python, and iOS/Swift. Modules contribute hooks at runtime via the **wrapper-dispatch** model (see [`docs/hook-extension.md`](./docs/hook-extension.md)). A curated Codex CLI projection is included for dual-assistant projects.
 
@@ -46,13 +46,14 @@ install default in [`manifests/install-profiles.json`](./manifests/install-profi
 | Host | Recommended route | First verification | Evidence boundary |
 |---|---|---|---|
 | Claude Code | `/plugin marketplace add hmj1026/dhpk`, then `/plugin install dhpk@dhpk`; add `/plugin install dhpk-stacks@dhpk` for stack modules | Start a new session and run `/dhpk:flow-guide help` | The selected default is maintained in the install-profile SSOT; detailed routes and receipt behavior are in the [platform installation guide](./docs/platform-installation.md) |
-| Codex CLI | `codex plugin marketplace add <checkout>`, `codex plugin add dhpk@dhpk`, then `$dhpk-setup` ([commands](#native-routes-for-codex-cursor-and-agy)) | `$flow-guide help` | Supported native route for Codex; recorded in `manifests/native-route-evidence.json` |
-| Cursor | `cp -R dist/plugin ~/.cursor/plugins/local/dhpk` ([commands](#native-routes-for-codex-cursor-and-agy)) | Reload Cursor and check the dhpk skills and agents | Supported native route for Cursor; recorded in `manifests/native-route-evidence.json` |
-| AGY | `agy plugin install dist/plugin` ([commands](#native-routes-for-codex-cursor-and-agy)) | Ask a new session for the dhpk agents | Supported native route for AGY; recorded in `manifests/native-route-evidence.json` |
+| Codex CLI | `codex plugin marketplace add <checkout>`, `codex plugin add dhpk@dhpk`, then `$dhpk-setup` ([commands](#native-routes-for-codex-agy-and-grok-build)) | `$flow-guide help` | Supported native route for Codex; recorded in `manifests/native-route-evidence.json` |
+| Cursor | No supported native route in this release ([unverified local package](./docs/platform-installation.md#native-cursor)) | None | Not verified by a release gate |
+| AGY | `agy plugin install dist/plugin` ([commands](#native-routes-for-codex-agy-and-grok-build)) | Ask a new session for the dhpk agents | Supported native route for AGY; recorded in `manifests/native-route-evidence.json` |
+| Grok Build | `grok plugin marketplace add hmj1026/dhpk`, then `grok plugin install dhpk --trust` ([commands](#native-routes-for-codex-agy-and-grok-build)) | `grok inspect` | Supported native route for Grok Build; recorded in `manifests/native-route-evidence.json` |
 
-### Native routes for Codex, Cursor and AGY
+### Native routes for Codex, AGY and Grok Build
 
-Run these from the root of a checkout or release source archive.
+Run the Codex and AGY commands from the root of a checkout or release source archive.
 
 ```bash
 # Codex: install, then run $dhpk-setup in a session
@@ -63,18 +64,23 @@ codex plugin remove dhpk@dhpk && codex plugin add dhpk@dhpk
 # Codex: remove, after $dhpk-setup uninstall
 codex plugin remove dhpk@dhpk && codex plugin marketplace remove dhpk
 
-# Cursor: install (the target must not exist), update, remove
-mkdir -p ~/.cursor/plugins/local && cp -R dist/plugin ~/.cursor/plugins/local/dhpk
-rm -rf ~/.cursor/plugins/local/dhpk && cp -R dist/plugin ~/.cursor/plugins/local/dhpk
-rm -rf ~/.cursor/plugins/local/dhpk
-
 # AGY: install, update, remove
 agy plugin install dist/plugin
 agy plugin uninstall dhpk && agy plugin install dist/plugin
 agy plugin uninstall dhpk
+
+# Grok Build: install, update, remove
+grok plugin marketplace add hmj1026/dhpk && grok plugin install dhpk --trust
+grok plugin update dhpk
+grok plugin uninstall dhpk && grok plugin marketplace remove dhpk
 ```
 
-These are the only install routes for Codex, Cursor and AGY. The project sync and
+The Grok Build subagents need a release after 0.107.0. For the stack modules,
+`dhpk-stacks`, and the plugin of Claude Code that Grok Build also finds, see
+[Grok Build](./docs/platform-installation.md#grok-build).
+
+These are the only supported install routes for Codex, AGY and Grok Build; Cursor has none in
+this release. The project sync and
 the custom AGY installer are removed
 ([ADR-0045](./docs/adr/0045-one-portable-core-with-per-host-extensions.md)). If
 you still have one of their installs, see
@@ -118,8 +124,9 @@ committed directory is now `dist/`. Run `/plugin marketplace update dhpk`, then
 `/reload-plugins` or reinstall with `/plugin install dhpk@dhpk`.
 
 The local installs of `dhpk-agent`, `dhpk-cursor`, and `dhpk-agy` are retired
-(ADR-0045). Use the native route of [Cursor](./docs/platform-installation.md#native-cursor)
-or [AGY](./docs/platform-installation.md#native-agy) instead. No release after
+(ADR-0045). Use the native route of [AGY](./docs/platform-installation.md#native-agy)
+instead; Cursor has none, see
+[the unverified local package](./docs/platform-installation.md#native-cursor). No release after
 0.105.0 attaches their archives. An installed copy keeps working at its version
 and gets no update. See
 [the last release with the archives](./docs/platform-installation.md#last-release-with-archives).
@@ -139,7 +146,7 @@ Reconfigure any time with `/dhpk:harness-setup` (or `/dhpk:harness-setup --show`
 | Slash entries | Skills invoked as `/dhpk:<skill-name>`; no `commands/` directory. | `/dhpk:precommit`, `/dhpk:harness-setup`, `/dhpk:change-verdict pending`, `/dhpk:git-smart-commit`, `/dhpk:opsx-apply-resume`, `/dhpk:ui-ux-verify`, `/dhpk:diff-review` (Standards and Spec review of a commit range; `change-verdict --mode code` wraps it), `/dhpk:lesson-learn` (explicit-only retrospective over agent session logs), etc. |
 | Canonical skills | Inventory-owned packages | One named package per capability, rooted at `skills/<public-name>/`; non-family packages retain the `skills/dhpk-*/` contract; portable families provide consolidated interfaces. |
 | Stack modules | Opt-in stack modules | PHP, Yii, PHPUnit, Laravel, JavaScript, Vue, Laravel Mix, Next.js, React, Python, `library-author`, and iOS/Swift modules. |
-| Hooks | 5 events | PreToolUse (edit safety and combined Bash safety/Git branch-safety gate), PostToolUse/PostToolUseFailure (validation diagnostics), SessionStart (core dispatch guidance), SubagentStop (fast-worker liveness cleanup and dirty-writer advisory) |
+| Hooks | Default lifecycle | PreToolUse (`pretool-agent-model-floor.sh` model floor; `pre-edit-guard.sh` and `validation-diagnostics.js` edit safety; `pre-bash-dispatch.sh` shell and Git branch safety), PostToolUse (`context-reset-advisory.js` Context Reset advisory; `validation-diagnostics.js`), PostToolUseFailure (`validation-diagnostics.js`), SessionStart (`session-start.sh` dispatch guidance), SessionEnd (`context-reset-advisory.js` state cleanup), SubagentStop (`subagent-stop-verify.sh` dispatch record; `validation-diagnostics.js` state cleanup) |
 | Hook dispatchers | 1 | `pre-bash-dispatch.sh` combines deterministic shell and Git branch-safety gates |
 | Harness scripts | Repository-owned scripts | precommit-runner, verify-runner, codemap generator, dep-audit |
 | Codex distribution | Inventory-owned surfaces | The native plugin is the install route; the [distribution surfaces guide](./docs/distribution-surfaces.md) and [platform installation SSOT](./docs/platform-installation.md) document native packages and Host helpers. |
@@ -460,7 +467,7 @@ dhpk/
 │   ├── react-18/, react-19/             # React library (per-major)
 │   ├── library-author/{module.yaml, agents/, skills/, references/}
 │   └── swift/, swiftui/, ios-platform/, swift-testing/, xcode-tooling/  # iOS/Swift suite (xcode-tooling adds hooks/ + skill scripts)
-├── hooks/hooks.json              # PreToolUse / PostToolUse / PostToolUseFailure / SessionStart / SubagentStop wiring
+├── hooks/hooks.json              # PreToolUse / PostToolUse / PostToolUseFailure / SessionStart / SessionEnd / SubagentStop wiring
 ├── scripts/
 │   ├── hooks/                    # core hooks incl. pre-edit-guard.sh, pre-bash-dispatch.sh, session-start.sh, subagent-stop-verify.sh, _lib/{payload,portable-sed,portable-timeout}.sh
 │   ├── statusline/statusline.sh
@@ -474,11 +481,7 @@ dhpk/
 │   ├── hook-extension.md, hook-extension.zh-TW.md
 │   ├── recommended-permissions.md
 │   ├── docker-setup.md, docker-setup.zh-TW.md, subagent-prompt-template.md
-├── cursor/                       # Cursor project-local dual-track (Cursor does NOT auto-load this tree)
-│   ├── AGENTS.md                 # Cursor dual-route guidance
-│   ├── skills/                   # relative symlinks to canonical skills/
-│   ├── agents/, rules/*.mdc
-├── codex/                        # Codex CLI dual-track (Claude Code does NOT auto-load)
+├── codex/                        # Codex CLI projection (Claude Code does NOT auto-load)
 │   ├── AGENTS.md                 # Codex-specific guidance
 │   ├── README.md, README.zh-TW.md # how to install the Codex plugin
 │   ├── skills/                   # relative symlinks to canonical skills

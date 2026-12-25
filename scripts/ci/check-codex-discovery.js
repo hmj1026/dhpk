@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { discoverCodexSurfaces } = require('../release/consumer-gate');
 const { inspectCodexActivation } = require('../lib/host-observation');
+const { CODEX_PLUGIN_REMOVE } = require('../lib/native-hosts');
 const {
   CODEX_NATIVE_PLUGIN_ID,
   CODEX_PLUGIN_LIST_COMMAND,
@@ -115,9 +116,9 @@ function run(argv) {
     reasonCode = 'CODEX_ACTIVATION_UNKNOWN';
   }
   const nextAction = report.invalidProviders.length > 0
-    ? 'Use --update only for receipt-owned entries; unowned entries require manual inspect, repair, or removal.'
+    ? 'Inspect the leftover entry and remove it by hand; dhpk has no command that repairs it.'
     : report.duplicateInvokableNames.length > 0
-      ? 'Native Codex plugin dhpk@dhpk is enabled; run `codex plugin remove dhpk@dhpk` and start a new Codex session, or use a disposable isolated CODEX_HOME for the native experiment.'
+      ? `Native Codex plugin dhpk@dhpk is enabled; run \`${CODEX_PLUGIN_REMOVE}\` and start a new Codex session, or use a disposable isolated CODEX_HOME for the native experiment.`
       : reasonCode === 'CODEX_ACTIVATION_UNKNOWN'
         ? `Codex activation state is unknown; confirm with \`${CODEX_PLUGIN_LIST_COMMAND}\` that dhpk@dhpk is not enabled before relying on this PASS.`
         : null;
@@ -152,4 +153,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { compactReceipt, inferVersion, parseArgs, run };
+module.exports = { parseArgs, run };

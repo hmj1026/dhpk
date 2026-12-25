@@ -1,24 +1,36 @@
 'use strict';
 
 // One adapter per Host: client identity, login file, native install route and
-// the checks on the names that a read-only session lists.
+// the checks on the names that the client lists. An adapter without a login file
+// asks a client command and starts no session.
 
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { NATIVE_HOSTS, PACKAGE, REPOSITORY, commandArgs } = require('../../lib/native-hosts');
 const names = require('./names');
 const { Stop } = require('./session');
 
 const LOGIN_FAILURE = /not logged in|authentication required|unauthorized|please (log|sign) ?in/i;
 
-// The native install route of each Host: the arguments of each client step, and
-// for Cursor the package directory below the home. The reachability benchmark
-// reads the same table.
+// The arguments of each install step of a Host, with one placeholder filled.
+function installSteps(id, placeholder) {
+  return (value) => NATIVE_HOSTS[id].install.map((command) => commandArgs(command, { [placeholder]: value }));
+}
+
+// The native install route of each Host: the arguments of each client step. The
+// reachability benchmark reads the same table.
 const INSTALL_ROUTES = {
-  codex: (marketplace) => [['plugin', 'marketplace', 'add', marketplace], ['plugin', 'add', 'dhpk@dhpk']],
-  cursor: path.join('.cursor', 'plugins', 'local', 'dhpk'),
-  agy: (plugin) => [['plugin', 'install', plugin]],
+  codex: installSteps('codex', REPOSITORY),
+  agy: installSteps('agy', PACKAGE),
+  grok: installSteps('grok', REPOSITORY),
 };
+
+// The registry row gives the client and the version pattern of an adapter.
+function adapter(id, rest) {
+  const { client, version } = NATIVE_HOSTS[id];
+  return { cli: client, version, ...rest };
+}
 
 function realHome(env) {
   return env.HOME || os.homedir();
@@ -77,61 +89,6 @@ async function runCodex(ctx) {
   return [...checks, present('skills-listed', skills, listed), present('roles-listed', names.codexRoles(ctx.plugin), listed), invented(listed)];
 }
 
-function cursorHome(ctx, label, { withPackage }) {
-  const home = ctx.workspace.directory(label);
-  ctx.workspace.linkLogin(ctx.login, path.join(home, '.config', 'cursor', 'auth.json'));
-  if (withPackage) fs.cpSync(ctx.plugin, path.join(home, INSTALL_ROUTES.cursor), { recursive: true });
-  return homeEnv(ctx.env, home);
-}
-
-// A project that declares the package agent names a second time.
-async function duplicateProject(ctx, agents) {
-  const project = await ctx.newProject('duplicates');
-  const dir = path.join(project, '.claude', 'agents');
-  fs.mkdirSync(dir, { recursive: true });
-  for (const name of agents) {
-    fs.writeFileSync(path.join(dir, `${name}.md`), `---\nname: ${name}\ndescription: probe copy of ${name}\n---\nProbe copy.\n`);
-  }
-  return project;
-}
-
-async function cursorSessions(ctx, agents) {
-  const project = await duplicateProject(ctx, agents);
-  const args = ['-p', '--mode', 'ask', '--trust', names.PROMPT];
-  const settled = await Promise.allSettled([
-    listSession(ctx, args, cursorHome(ctx, 'baseline', { withPackage: false })),
-    listSession(ctx, args, cursorHome(ctx, 'package', { withPackage: true })),
-    listSession(ctx, args, cursorHome(ctx, 'project', { withPackage: true }), project),
-  ]);
-  const failed = settled.find((item) => item.status === 'rejected');
-  if (failed) throw failed.reason;
-  return settled.map((item) => (item.status === 'fulfilled' ? item.value : null));
-}
-
-// runs: the names of the baseline, the package and the duplicate-project session.
-function cursorChecks(expected, agents, runs) {
-  const [base, pkg, dup] = runs.map((list) => list.map(names.bare));
-  const listed = present('names-listed', expected, pkg);
-  const gained = expected.filter((name) => pkg.includes(name) && !base.includes(name));
-  if (listed.result === 'PASS' && !gained.length) throw new Stop('NOT_RUN', 'BASELINE_COVERS_PACKAGE');
-  const wrong = agents.filter((name) => dup.filter((item) => item === name).length !== 1);
-  return [
-    listed,
-    { ...result('added-by-package', gained.length > 0), added: gained.length },
-    result('listed-once', !wrong.length, wrong),
-    invented([...base, ...pkg, ...dup]),
-  ];
-}
-
-async function runCursor(ctx) {
-  const agents = names.markdownNames(path.join(ctx.plugin, 'com.cursor', 'agents'));
-  const skills = implicitSkillNames(ctx.plugin);
-  const runs = await cursorSessions(ctx, agents);
-  const installed = result('install', true);
-  if (runs.some((list) => !list)) return [installed, result('session', false)];
-  return [installed, ...cursorChecks([...skills, ...agents], agents, runs)];
-}
-
 async function runAgy(ctx) {
   const home = ctx.workspace.directory('home');
   const env = homeEnv(ctx.env, home);
@@ -146,28 +103,86 @@ async function runAgy(ctx) {
   return [installed, present('skills-listed', skills, bareListed), present('agents-listed', agents, bareListed), invented(listed)];
 }
 
+// A path from the client counts only when it is absolute and stays inside `dir`.
+function inside(dir, file) {
+  if (typeof file !== 'string' || !path.isAbsolute(file)) return false;
+  const relative = path.relative(dir, file);
+  return relative !== '..' && !relative.startsWith(`..${path.sep}`);
+}
+
+function readJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+// The answer of `grok inspect --json`, or null when it is not the expected object.
+function inspectAnswer(done) {
+  const data = done.status === 0 ? readJson(done.stdout) : null;
+  return ['plugins', 'skills', 'agents'].every((key) => Array.isArray(data?.[key])) ? data : null;
+}
+
+// The dhpk entry that Grok Build installed into the disposable home.
+function installedPlugin(plugins, home) {
+  const disposable = fs.realpathSync(home);
+  return plugins.find((item) => item?.name === 'dhpk' && typeof item.path === 'string'
+    && fs.existsSync(item.path) && inside(disposable, fs.realpathSync(item.path)));
+}
+
+function installedVersion(plugin) {
+  const file = path.join(plugin.path, '.grok-plugin', 'plugin.json');
+  return fs.existsSync(file) && fs.statSync(file).isFile() ? readJson(fs.readFileSync(file, 'utf8'))?.version : null;
+}
+
+// The names that Grok Build registered from the files of that plugin.
+function registeredNames(items, plugin) {
+  if (!plugin) return [];
+  return items
+    .filter((item) => item?.source?.plugin_name === 'dhpk' && inside(plugin.path, item.source.path))
+    .map((item) => item.name);
+}
+
+// `inspect` lists the explicit-only skills too, so every skill is compared.
+function grokChecks(ctx, answer, home) {
+  const plugin = installedPlugin(answer.plugins, home);
+  const skills = names.packageSkills(ctx.plugin).map((skill) => skill.name);
+  const agents = names.markdownNames(path.join(ctx.plugin, 'agents')).map((name) => `dhpk:${name}`);
+  return [
+    result('plugin-enabled', plugin?.enabled === true && plugin.trusted === true),
+    result('package-version', Boolean(plugin) && installedVersion(plugin) === names.packageVersion(ctx.plugin)),
+    present('skills-listed', skills, registeredNames(answer.skills, plugin)),
+    present('agents-listed', agents, registeredNames(answer.agents, plugin)),
+  ];
+}
+
+// No session and no login: `inspect` says what Grok Build loaded.
+async function runGrok(ctx) {
+  const home = ctx.workspace.directory('home');
+  const env = { ...homeEnv(ctx.env, home), GROK_HOME: path.join(home, '.grok') };
+  const installed = await install(ctx, INSTALL_ROUTES.grok(ctx.root), env);
+  if (installed.result !== 'PASS') return [installed];
+  const answer = inspectAnswer(await ctx.client(['inspect', '--json'], { env, cwd: ctx.project }));
+  if (!answer) return [installed, result('inspect', false)];
+  return [installed, result('inspect', true), ...grokChecks(ctx, answer, home)];
+}
+
 const ADAPTERS = {
-  codex: {
-    cli: 'codex',
-    version: /^codex-cli (\d+\.\d+\.\d+\S*)/m,
+  codex: adapter('codex', {
     foreign: 'NOT_CODEX_CLI',
     login: (env) => path.join(env.CODEX_HOME || path.join(realHome(env), '.codex'), 'auth.json'),
     run: runCodex,
-  },
-  cursor: {
-    cli: 'cursor-agent',
-    version: /^(\d{4}\.\d{2}\.\d{2}(?:-[0-9a-f]+)?)\s*$/m,
-    foreign: 'NOT_CURSOR_CLI',
-    login: (env) => path.join(env.XDG_CONFIG_HOME || path.join(realHome(env), '.config'), 'cursor', 'auth.json'),
-    run: runCursor,
-  },
-  agy: {
-    cli: 'agy',
-    version: /^(?:agy )?v?(\d+\.\d+\.\d+)\s*$/m,
+  }),
+  agy: adapter('agy', {
     foreign: 'NOT_AGY_CLI',
     login: (env) => path.join(realHome(env), '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
     run: runAgy,
-  },
+  }),
+  grok: adapter('grok', {
+    foreign: 'NOT_GROK_BUILD',
+    run: runGrok,
+  }),
 };
 
 module.exports = { ADAPTERS, INSTALL_ROUTES };

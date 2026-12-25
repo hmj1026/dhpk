@@ -75,7 +75,7 @@ Exit condition: each issue has its own worktree with its work confined to its as
 ## Handoff acceptance
 
 - Create an evidence directory outside the tracked files, for example under `.scratchpad`. Use that directory for verification and merge.
-- Require the writer's `RESULT: DONE`. Run `node scripts/maintainer/delivery-run.js verify --root <writer-repo> --head <writer-sha> --evidence <dir> --assigned-file <path> [--assigned-file <path> ...]` with all assigned files. On a committed branch, the SHA the writer reports binds the content, so the command builds the receipt and the writer does not write one. Verification checks cleanliness and the exact changed-file set, runs related tests into `<dir>/local.log`, then runs `npm run validate` and `npm run check:generated`.
+- Require the writer's `RESULT: DONE`. Run `node scripts/maintainer/delivery-run.js verify --root <writer-repo> --repo <owner/name> --issue <n> --head <writer-sha> --evidence <dir> [--extra-file <path>=<reason> ...]`. On a committed branch, the SHA the writer reports binds the content, so the command builds the receipt and the writer does not write one. The scope comes from the repository paths under Key interfaces of the issue's trusted Agent Brief and its corrections; a path that ends in `/` covers the files below it, a root file is written as `./NAME`, and `changelog.d/` files, generated paths, managed skill resource copies and their manifests need no name. For any other changed file, post a brief correction or pass `--extra-file` with the reason, which is recorded in `<dir>/scope.json`. Verification checks cleanliness and that scope, runs related tests into `<dir>/local.log`, then runs `npm run validate` and `npm run check:generated`.
 - For a dirty worktree without a commit, run `verify-handoff.js` with the [writer's receipt](../agent-guidance/verification-handoff.md).
 - The test list comes from `node scripts/maintainer/related-tests.js --base origin/develop` ([`scripts/maintainer/related-tests.js`](../../scripts/maintainer/related-tests.js)); `delivery-run verify` runs that selection before the repository validators.
 - Cross-check the worker's reported edited-file list against `git diff --name-only --no-renames origin/develop...HEAD` and the assigned files. Investigate any mismatch.
@@ -83,7 +83,7 @@ Exit condition: each issue has its own worktree with its work confined to its as
 - When a worker has stopped unfinished, the orchestrator sends one fix-spec to the worker that owns the change, or to a fresh `fast-worker` when that worker cannot be continued, with file pointers and the verification command. The orchestrator does not finish the change in its own context ([ADR-0050](../adr/0050-bound-the-main-context-edit-exception.md)). Only when the Host has no sub-agent tool or the role is unavailable does it do the step itself and mark it `inline`.
 - A CLI worker that reports a verified runner timeout on a multi-file dispatch gets at most one scoped retry for the remaining and unconfirmed files; a second timeout ends in `RESULT: PARTIAL` or `RESULT: BLOCKED` ([implementation dispatch](../../skills/flow-guide/references/implementation-dispatch.md)).
 
-Exit condition: `delivery-run verify` passes for the writer's committed HEAD, the changed and assigned file lists match, and the edited-file list matches the assigned list.
+Exit condition: `delivery-run verify` passes for the writer's committed HEAD, and the edited-file list matches the assigned list.
 
 ## Per-issue evidence
 

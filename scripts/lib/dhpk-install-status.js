@@ -1,7 +1,8 @@
 'use strict';
 
 // Read-only cross-scope and cross-Host installation inspection (#1586).
-// Performs zero filesystem writes; reuses plan-boundary-envelope (#1584),
+// dhpk writes nothing here (a Host client that it starts can write its own log
+// and cache); reuses plan-boundary-envelope (#1584),
 // duplicate-discovery (#1583), host-cli-probe (#1581), agy-plugin-install,
 // and project-agent-projection-publisher.
 
@@ -24,7 +25,7 @@ const {
 const planBoundary = require('./plan-boundary-envelope');
 const { ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const {
-  AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, CURSOR_LOCAL_PACKAGES, completeSurfaceRemediation,
+  AGY_BLOCKED_CLASSIFICATIONS, CURSOR_LOCAL_PACKAGES, completeSurfaceRemediation,
 } = require('./dhpk-install-status-remediation');
 const { REASON_CODE, RETIRED_PACKAGES, retiredRoute, leftoverReceiptRemediation } = require('./retired-install-routes');
 const { readSharedProjection, sharedProjectionDiagnostics } = require('./shared-projection-status');
@@ -36,6 +37,8 @@ const {
   observeAgyInstallCandidate,
   readNativeAgyPackage,
 } = require('./agy-plugin-install');
+const { inspectGrokSurface } = require('./dhpk-install-status-grok');
+const { CODEX_PLUGIN_ADD } = require('./native-hosts');
 
 const STATUS_SCHEMA = 'dhpk.install-status.v1';
 const MAX_READ_BYTES = 4 * 1024 * 1024;
@@ -1069,7 +1072,7 @@ function inspectClaudeSurface({
 }
 
 // The receipt that a retired project sync left: its presence only, never its content.
-function leftoverReceiptDiagnostic(surface, projectRoot, hostDir, env, { nativeActive = false } = {}) {
+function leftoverReceiptDiagnostic(surface, projectRoot, hostDir, { nativeActive = false } = {}) {
   const receiptPath = path.join(projectRoot, hostDir, '.dhpk-installed.json');
   if (!lstatOrNull(receiptPath)) return null;
   return {
@@ -1079,7 +1082,7 @@ function leftoverReceiptDiagnostic(surface, projectRoot, hostDir, env, { nativeA
     severity: 'drift',
     message: `A retired project sync left ${receiptPath} (ADR-0045).`,
     affectedPaths: [receiptPath],
-    remediation: leftoverReceiptRemediation(surface === 'cursor' ? 'cursor' : 'codex-sync', receiptPath, { env, nativeActive }),
+    remediation: leftoverReceiptRemediation(surface === 'cursor' ? 'cursor' : 'codex-sync', receiptPath, { nativeActive }),
   };
 }
 
@@ -1136,12 +1139,12 @@ function inspectCursorSurface({ projectRoot, home, sourceVersion, sourceCommitSh
       surface,
       scope: 'user',
       code: 'CACHE_DRIFT',
-      severity: 'drift',
+      severity: 'notice',
       message: `Cursor marketplace hash cache drift at ${warning.path} (cache=${warning.cache_version}, expected=${warning.ssot_versions.join(',')}). Cursor loads this stale cached marketplace copy, which can cause duplicate skills with mismatched content.`,
       affectedPaths: [warning.path],
     });
   }
-  const leftover = leftoverReceiptDiagnostic(surface, projectRoot, '.cursor', env);
+  const leftover = leftoverReceiptDiagnostic(surface, projectRoot, '.cursor');
   if (leftover) diagnostics.push(leftover);
 
   let userInstalled = false;
@@ -1172,25 +1175,23 @@ function inspectCursorSurface({ projectRoot, home, sourceVersion, sourceCommitSh
     diagnostics.push(retiredPackageDiagnostic(surface, retiredDirectories));
   }
 
-  const installed = userInstalled || caches.length > 0;
-  diagnostics.push(...sharedProjectionDiagnostics(projection, surface, installed));
+  diagnostics.push(...sharedProjectionDiagnostics(projection, surface, userInstalled));
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
   const driftDiagnostics = diagnostics.filter((d) => d.severity === 'drift');
-  // Drift that the Cursor UI or the user's own packages own is not a stale install,
+  // Drift that the user's own packages own is not a stale install,
   // and neither is a shared projection beside a package.
   const isHostOwned = (d) => d.code === 'PROJECTION_BESIDE_NATIVE'
-    || (d.scope === 'user' && (d.code === 'CACHE_DRIFT' || 'packageName' in d || 'retiredPackages' in d));
-  const onlyHostOwnedDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
-    && userInstalled && driftDiagnostics.length > 0 && driftDiagnostics.every(isHostOwned);
-  let state = installed ? 'CURRENT' : 'ABSENT';
+    || (d.scope === 'user' && ('packageName' in d || 'retiredPackages' in d));
+  const onlyHostOwnedDrift = userInstalled && driftDiagnostics.length > 0 && driftDiagnostics.every(isHostOwned);
+  let state = userInstalled ? 'CURRENT' : 'ABSENT';
   if (driftDiagnostics.length > 0) state = onlyHostOwnedDrift ? 'DRIFT' : 'STALE';
   if (hasBlocked) state = 'BLOCKED';
 
   return {
     surface,
     state,
-    installed,
-    enabled: installed ? true : null,
+    installed: userInstalled,
+    enabled: userInstalled ? true : null,
     source: { version: sourceVersion, commitSha: sourceCommitSha },
     scopes: {
       project: { installed: false, installedVersion: null, resolvedPath: null },
@@ -1275,7 +1276,7 @@ const ABSENT_PROBE_DIAGNOSTICS = Object.freeze({
   },
   AVAILABLE: {
     code: 'CODEX_CLI_LISTED_NO_DHPK',
-    message: (cwd) => `${CODEX_PLUGIN_LIST_COMMAND} (cwd ${cwd}) listed no dhpk@dhpk; run \`codex plugin add dhpk@dhpk\`, or re-run with --project-root set to the directory where Codex trusts the plugin`,
+    message: (cwd) => `${CODEX_PLUGIN_LIST_COMMAND} (cwd ${cwd}) listed no dhpk@dhpk; run \`${CODEX_PLUGIN_ADD}\`, or re-run with --project-root set to the directory where Codex trusts the plugin`,
   },
   NOT_RUN: {
     code: 'CODEX_PROBE_NOT_RUN',
@@ -1315,7 +1316,7 @@ const MAX_LISTED_ROLES = 20;
 function codexRoleFileDiagnostics(projectRoot, codexHome) {
   const configPath = path.join(projectRoot, '.codex', 'config.toml');
   // Status run from the home directory: this is the user-level config.
-  if (configPath === path.join(codexHome, 'config.toml')) return [];
+  if (normalizePathSafe(configPath) === normalizePathSafe(path.join(codexHome, 'config.toml'))) return [];
   const missing = findMissingRoleFiles(configPath, { maxBytes: MAX_READ_BYTES });
   if (missing.length === 0) return [];
   const roles = missing.slice(0, MAX_LISTED_ROLES)
@@ -1467,7 +1468,7 @@ function inspectCodexNativeSurface({
   diagnostics.push(...codexRoleFileDiagnostics(projectRoot, codexHome));
   if (effectivePaths.some((entry) => entry.exists && entry.legacyReason === RETIRED_CODEX_PACKAGE_REASON)) {
     remediation.push(...planBoundary.manualRemediation(
-      'Reinstall dhpk from dist/plugin by running `codex plugin add dhpk@dhpk` from the repository marketplace.',
+      `Reinstall dhpk from dist/plugin by running \`${CODEX_PLUGIN_ADD}\` from the repository marketplace.`,
     ));
   }
 
@@ -1491,13 +1492,13 @@ function inspectCodexNativeSurface({
   });
   diagnostics.push(...project.diagnostics);
   effectivePaths.push(...project.effectivePaths);
-  const leftover = leftoverReceiptDiagnostic('codex-native', projectRoot, '.codex', env, { nativeActive: cliStatus === 'ENABLED' });
+  const leftover = leftoverReceiptDiagnostic('codex-native', projectRoot, '.codex', { nativeActive: cliStatus === 'ENABLED' });
   if (leftover) {
     diagnostics.push(leftover);
     remediation.push(...leftover.remediation);
   }
   // A disabled plugin delivers nothing: the projection is then the only delivery.
-  diagnostics.push(...sharedProjectionDiagnostics(projection, 'codex-native', installed && cliStatus !== 'DISABLED'));
+  diagnostics.push(...sharedProjectionDiagnostics(projection, 'codex-native', installed, installed && cliStatus !== 'DISABLED'));
 
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
   const hasDrift = diagnostics.some((d) => d.severity === 'drift');
@@ -1729,7 +1730,7 @@ function retiredPackageDiagnostic(surface, directories) {
     code: 'RETIRED_ROUTE',
     severity: 'drift',
     message: `Retired Cursor packages are installed (ADR-0045): ${directories.join(', ')}. `
-      + 'Cursor takes dhpk through its native route.',
+      + 'This release has no supported native route for Cursor.',
     affectedPaths: directories,
     retiredPackages: true,
   };
@@ -1854,11 +1855,15 @@ function inspectStatus({
         sourceCommitSha,
         projection,
       });
+    } else if (surface === 'grok') {
+      surfaces.grok = inspectGrokSurface({
+        projectRoot, env: { ...env, HOME: home }, sourceVersion, sourceCommitSha, offline, spawn,
+      });
     } else {
       continue;
     }
     // Every drift or blocked diagnostic leaves its surface with a next step (#1620).
-    surfaces[surface] = completeSurfaceRemediation(surfaces[surface], { projectRoot, root, env });
+    surfaces[surface] = completeSurfaceRemediation(surfaces[surface], { projectRoot, root });
   }
 
   const diagnostics = [];
@@ -1894,9 +1899,11 @@ function inspectStatus({
     duplicates: duplicateDiagnostics.length,
   };
 
+  // A Grok Build that could not be asked is not an absent install.
+  const nothingInstalled = requestedSurface === 'grok' && counts.unavailable > 0 ? 'UNAVAILABLE' : 'ABSENT';
   const summaryVerdict = blockedDiagnostics.length > 0
     ? 'BLOCKED'
-    : (driftDiagnostics.length > 0 ? 'DRIFT' : (counts.installed > 0 ? 'CURRENT' : 'ABSENT'));
+    : (driftDiagnostics.length > 0 ? 'DRIFT' : (counts.installed > 0 ? 'CURRENT' : nothingInstalled));
   const lifecycleVerdict = blockedDiagnostics.length > 0 ? 'BLOCKED' : 'INSTALL_PASS';
 
   let exitCode = 0;
@@ -1946,6 +1953,10 @@ function formatStatusReport(report) {
   lines.push(`dhpk-install status (${label}) verdict=${report.summary.verdict} source=${report.source.version} (${sha}) project=${report.projectRoot}${report.offline ? ' [offline]' : ''}${report.strict ? ' [strict]' : ''}`);
   for (const [name, surface] of Object.entries(report.surfaces)) {
     lines.push(`- ${name}: state=${surface.state} installed=${surface.installed} enabled=${surface.enabled === null ? 'n/a' : surface.enabled}`);
+    if (name === 'grok' && surface.client) {
+      const agents = surface.agents ? ` agents=${surface.agents.registered}/${surface.agents.expected}` : '';
+      lines.push(`    grok=${surface.client.version}${agents}`);
+    }
     for (const [scopeName, scope] of Object.entries(surface.scopes || {})) {
       const parts = [`    scope=${scopeName}`, `installed=${scope.installed}`];
       if (scope.installedVersion) parts.push(`version=${scope.installedVersion}`);
@@ -1979,6 +1990,10 @@ function formatStatusReport(report) {
         }
       } else {
         lines.push(`    [${diag.code}] (${diag.severity}) ${diag.message}`);
+        // A notice with a step prints it: no other line of the text output does.
+        for (const entry of diag.severity === 'notice' ? diag.remediation || [] : []) {
+          lines.push(`      ${entry.summary}${entry.command ? ` \`${entry.command}\`` : ''}`);
+        }
       }
     }
   }
@@ -2123,9 +2138,7 @@ function listSurfaceResetCaches({ home, surface, targetVersion, loaded = [], isR
 }
 
 module.exports = {
-  STATUS_SCHEMA,
   ALL_SURFACES,
-  parseClaudeTextPluginList,
   inspectStatus,
   formatStatusReport,
   listSurfaceResetCaches,

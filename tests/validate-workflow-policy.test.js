@@ -85,7 +85,6 @@ test('daily CI reruns for a changed base branch and ignores the pull request bod
 test('light CI plans keep the generated-drift checks of the retained packages', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
   assert.match(workflow, /- name: Validate retained distribution packages\n        run: node scripts\/ci\/verify-platform-packages\.js\n/);
-  assert.match(workflow, /- name: Validate Cursor project-local sync\n        run: node scripts\/ci\/validate-cursor-sync\.js\n/);
 });
 
 test('release policy requires one repository-global, non-cancelling concurrency group', () => {
@@ -162,6 +161,31 @@ test('every setup-node step must configure the Node 26 baseline', () => {
   );
   const result = runInTemp({ 'custom.yml': workflow });
   assert.ok(result.errors.some((error) => /setup-node.*node-version/i.test(error)), result.errors.join('\n'));
+});
+
+test('only the copy tests setup at the end of ci.yml preflight may use the oldest supported Node', () => {
+  const rejected = (result) => result.errors.filter((error) => /CI Runtime Baseline must be Node 26; found '24'/.test(error));
+  const oldest = genericWorkflow({ nodeVersion: "'24'" });
+  const condition = "if: needs.plan.outputs.mode == 'full'\n        with:\n          node-version: '24'";
+  const copyStep = '      - name: Copy tests on the oldest supported Node\n';
+  assert.deepStrictEqual(rejected(realRepoResult()), []);
+  assert.strictEqual(rejected(runInTemp({ 'ci.yml': oldest })).length, 1, 'another ci.yml job');
+  assert.strictEqual(rejected(runInTemp({ 'release.yml': oldest.replace('\n  build:\n', '\n  preflight:\n') })).length, 1, 'another workflow');
+
+  for (const [label, from, to] of [
+    ['the light-mode setup', "mode == 'light'\n        with:\n          node-version: '26'", "mode == 'light'\n        with:\n          node-version: '24'"],
+    ['an earlier setup', '      - name: Validate workflow policy\n', "      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n        if: needs.plan.outputs.mode == 'full'\n        with:\n          node-version: '24'\n      - name: Validate workflow policy\n"],
+    ['another condition', condition, condition.replace("== 'full'", "!= 'light'")],
+    ['no condition', condition, condition.replace("if: needs.plan.outputs.mode == 'full'\n        ", '')],
+    ['a step after the copy tests', '\n  tests:\n', '\n      - run: node scripts/ci/validate-agents.js\n\n  tests:\n'],
+    ['a step before the copy tests', copyStep, `      - run: node scripts/ci/validate-agents.js\n${copyStep}`],
+  ]) {
+    const result = runWorkflowPolicy('ci.yml', (workflow) => {
+      assert.ok(workflow.includes(from), `${label}: fixture text`);
+      return workflow.replace(from, to);
+    });
+    assert.strictEqual(rejected(result).length, 1, `${label}: ${result.errors.join('\n')}`);
+  }
 });
 
 // CI and Release must run on the same Linux image: a tool present on one

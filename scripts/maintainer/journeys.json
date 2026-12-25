@@ -57,12 +57,11 @@
   {
     "id": "host-discovery",
     "contract": "Discovery probes distinguish verified Host listings from missing evidence using fixtures.",
-    "command": "node tests/run-all.js tests/consumer-platform-probe.test.js tests/check-codex-discovery.test.js tests/host-skill-listing.test.js tests/cursor-agent-probe.test.js",
+    "command": "node tests/run-all.js tests/consumer-platform-probe.test.js tests/check-codex-discovery.test.js tests/host-skill-listing.test.js",
     "suites": [
       "tests/consumer-platform-probe.test.js",
       "tests/check-codex-discovery.test.js",
-      "tests/host-skill-listing.test.js",
-      "tests/cursor-agent-probe.test.js"
+      "tests/host-skill-listing.test.js"
     ],
     "does_not_prove": "No real Host install or native discovery is observed."
   }

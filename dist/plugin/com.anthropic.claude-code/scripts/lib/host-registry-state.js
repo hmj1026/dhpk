@@ -481,8 +481,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  CLAUDE_PLUGIN_CATALOG_SCHEMA,
   isObject, isNonEmptyString, failure, recordAppliesToProject,
-  resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain, attributeClaudeTextEntries, inspectLocalMarketplaceFreshness,
-  evaluateVersionPins, inspectProjectVersionPins, readVerifiedClaudePluginCatalog, extractReceiptSkillNames,
+  resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain, attributeClaudeTextEntries,
+  evaluateVersionPins, readVerifiedClaudePluginCatalog, extractReceiptSkillNames,
 };

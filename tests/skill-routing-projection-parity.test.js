@@ -7,12 +7,10 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const {
   buildSkillRoutingProjection,
-  compareSkillRoutingProjections,
   normalizeSkillRoutingFamilies,
-  resolveSkillRoutingAlias,
-  resolveSkillRoutingReference,
   validateSkillRoutingFamilies,
 } = require('../scripts/lib/distribution-inventory');
+const { compareRoutingProjections } = require('../scripts/lib/distribution-projection-parity');
 const { generateClaudeSkillRoots } = require('../scripts/lib/claude-projection-adapter');
 const { inspectDiscoveryContext } = require('../scripts/ci/context-budget');
 
@@ -168,7 +166,7 @@ test('comparison reports missing, extra, and field drift with stable id and surf
 
   const expectedBefore = JSON.stringify(expected);
   const actualBefore = JSON.stringify(actual);
-  const result = compareSkillRoutingProjections({ expected, actual });
+  const result = compareRoutingProjections({ expected, actual });
   const diagnostics = result.diagnostics.join('\n');
 
   assert.strictEqual(result.ok, false);
@@ -180,18 +178,16 @@ test('comparison reports missing, extra, and field drift with stable id and surf
   assert.strictEqual(JSON.stringify(actual), actualBefore);
 });
 
-test('source and discovery budget drift are reported against the affected alias', () => {
+test('source drift is reported against the affected alias', () => {
   const expected = projection();
   const actual = projection({
     sourceFingerprints: { ...sourceFingerprints(), 'laravel-10-notes': 'source:changed' },
-    discoveryEntries: discoveryEntries().map((entry) => (entry.id === 'laravel-10-notes' ? { ...entry, wordBudget: entry.wordBudget + 1 } : entry)),
   });
-  const result = compareSkillRoutingProjections({ expected, actual });
+  const result = compareRoutingProjections({ expected, actual });
   const diagnostics = result.diagnostics.join('\n');
 
   assert.strictEqual(result.ok, false);
   assert.match(diagnostics, /laravel-10-notes.*claude-module.*sourceFingerprint/);
-  assert.match(diagnostics, /laravel-10-notes.*claude-module.*wordBudget/);
 });
 
 test('comparison does not mask duplicate stable IDs', () => {
@@ -200,7 +196,7 @@ test('comparison does not mask duplicate stable IDs', () => {
   const duplicateId = actual.entries[0].stableId;
   actual.entries.push({ ...actual.entries[0] });
 
-  const result = compareSkillRoutingProjections({ expected, actual });
+  const result = compareRoutingProjections({ expected, actual });
 
   assert.strictEqual(result.ok, false);
   assert.match(result.diagnostics.join('\n'), new RegExp(`${duplicateId}.*claude-module.*duplicated.*actual`));
@@ -313,19 +309,6 @@ test('normalizes family records into a deterministic immutable public view', () 
   assert.strictEqual(JSON.stringify(first), JSON.stringify(second));
   assertFrozenTree(first);
   assert.strictEqual(JSON.stringify(ROUTING_CONTRACT_INVENTORY.skill_routing_families), before);
-});
-
-test('resolves exactly one selector or stable alias and rejects ambiguous requests', () => {
-  const inventory = ROUTING_CONTRACT_INVENTORY;
-  const families = normalizeSkillRoutingFamilies({ inventory });
-  const resolve = (query) => resolveSkillRoutingReference({ inventory, families, ...query });
-
-  assert.strictEqual(resolve({ familyId: 'laravel', selector: '10' }), 'skills/dhpk-laravel/references/10.md');
-  assert.strictEqual(resolve({ id: 'laravel-9-notes' }), 'skills/dhpk-laravel/references/9.md');
-  assert.strictEqual(resolve({ familyId: 'phpunit', selector: '9' }), 'skills/dhpk-phpunit/references/9.md');
-  assert.strictEqual(resolve({ id: 'laravel-9-notes', selector: '10' }), null);
-  assert.strictEqual(resolve({ familyId: 'laravel', selector: '9.0' }), null);
-  assert.strictEqual(resolve({ familyId: 'missing', selector: '10' }), null);
 });
 
 // Consolidated from skill-routing-frontend-regression.test.js.
@@ -839,9 +822,6 @@ test('checked-in family IDs resolve selectors while retired version IDs remain a
       const reference = `skills/${contract.directory}/${contract.references[selector]}`;
 
       assert.strictEqual(family.selectors[selector], reference);
-      assert.strictEqual(resolveSkillRoutingReference({ inventory, families, familyId, selector }), reference);
-      assert.strictEqual(resolveSkillRoutingAlias({ families, id: legacyId }), null);
-      assert.strictEqual(resolveSkillRoutingReference({ inventory, families, id: legacyId }), null);
       const retired = inventory.retired_skills.find((entry) => entry.id === legacyId);
       assert.ok(retired, `${legacyId} must remain in the retirement ledger`);
       assert.deepStrictEqual(retired.replacements, [{ kind: 'skill', id: familyId, mode: selector }]);
@@ -882,7 +862,6 @@ test('routing validator rejects an alias that names no selector', () => {
   family.aliases[0].selector = 'missing';
   const result = validateRoutingFixture([family]);
   assert.ok(result.errors.some((error) => /ambiguous\/missing selector/.test(error)), result.errors.join('\n'));
-  assert.strictEqual(resolveSkillRoutingReference({ families: [family], familyId: 'laravel', selector: 'missing' }), null);
 });
 
 test('routing validator rejects invocation-class and surface drift on an alias', () => {
@@ -892,10 +871,9 @@ test('routing validator rejects invocation-class and surface drift on an alias',
   const result = validateRoutingFixture([family]);
   assert.ok(result.errors.some((error) => /conflicting invocation class/.test(error)), result.errors.join('\n'));
   assert.ok(result.errors.some((error) => /unsupported surface membership/.test(error)), result.errors.join('\n'));
-  assert.strictEqual(resolveSkillRoutingReference({ families: [family], id: 'laravel-8-notes' }), null);
 });
 
-test('routing resolver rejects unsafe references and duplicate alias identities', () => {
+test('routing validator rejects unsafe references and duplicate alias identities', () => {
   const unsafe = routingFixture();
   unsafe.selectors['8'] = '../outside/SKILL.md';
   const duplicate = routingFixture();
@@ -905,7 +883,6 @@ test('routing resolver rejects unsafe references and duplicate alias identities'
   const result = validateRoutingFixture(families);
   assert.ok(result.errors.some((error) => /safe relative path/.test(error)), result.errors.join('\n'));
   assert.ok(result.errors.some((error) => /duplicate alias/.test(error)), result.errors.join('\n'));
-  assert.strictEqual(resolveSkillRoutingReference({ families, id: 'laravel-8-notes' }), null);
 });
 
 run('skill-routing-projection-parity');

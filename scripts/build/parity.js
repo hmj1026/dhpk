@@ -182,4 +182,4 @@ function main(argv = process.argv.slice(2), io = console) {
 
 if (require.main === module) process.exit(main());
 
-module.exports = { compareParity, formatReport, main, readDirectory, readTracked };
+module.exports = { compareParity, formatReport, main, readDirectory };

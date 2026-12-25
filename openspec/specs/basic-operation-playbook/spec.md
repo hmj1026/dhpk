@@ -24,7 +24,7 @@ Define paired basic-operation guides that route installation, maintenance, verif
 
 ### Requirement: The basic-operation guide presents a surface-first decision path
 
-The paired `docs/basic-operations.md` and `docs/basic-operations.zh-TW.md` guides SHALL distinguish Claude marketplace, `--plugin-dir` development, `scripts/install.sh` convenience installation, supported project-local Codex sync, Cursor sync, and experimental native Codex and AGY adapters. The guide SHALL lead readers from install and verification to the correct invocation surface instead of treating management commands as skill execution, and SHALL name the exact four-capability clean-install default.
+The paired `docs/basic-operations.md` and `docs/basic-operations.zh-TW.md` guides SHALL distinguish Claude marketplace, `--plugin-dir` development, `scripts/install.sh` convenience installation, and the supported native routes of Codex, AGY, and Grok Build, and SHALL state that Cursor has no supported native route. The guide SHALL lead readers from install and verification to the correct invocation surface instead of treating management commands as skill execution, and SHALL name the `common` collection as the sole main installation default.
 
 #### Scenario: New user installs dhpk
 
@@ -34,7 +34,7 @@ The paired `docs/basic-operations.md` and `docs/basic-operations.zh-TW.md` guide
 #### Scenario: User already has Codex projection
 
 - **WHEN** a reader updates a project that has a project-local `.codex` receipt
-- **THEN** the guide tells the reader to update Claude first, use a persistent plugin root in a normal terminal, and choose `--migrate --update` when the receipt or names predate consolidation
+- **THEN** the guide states that the Codex project sync is removed (ADR-0045), tells the reader to update the native Codex plugin instead, and points to the last release that can uninstall the old sync
 
 ### Requirement: The guide reflects the evidence-backed daily dhpk workflow
 
@@ -57,7 +57,7 @@ The guide SHALL express the recommended sequence: inspect repository/session sta
 
 ### Requirement: Operational examples remain safe and current
 
-Operational examples SHALL not rely on an unset `CLAUDE_PLUGIN_ROOT` in a normal terminal, shall label snapshot-specific versions/counts as dated evidence or omit them, and shall state the current safety boundaries for official Claude validation, Codex ownership/collisions, copy/symlink updates, native Codex support, and ignored OpenSpec artifacts. The guide SHALL link behavior to the concrete SSOTs `rules/execution-policy.md`, `docs/configuration.md`, `docs/skill-platform-migration.md`, `manifests/distribution-inventory.json`, the relevant OpenSpec specs, and the installer scripts rather than restating their full implementation details.
+Operational examples SHALL not rely on an unset `CLAUDE_PLUGIN_ROOT` in a normal terminal, shall label snapshot-specific versions/counts as dated evidence or omit them, and shall state the current safety boundaries for official Claude validation, native Codex support, and ignored OpenSpec artifacts. The guide SHALL link behavior to the concrete SSOTs `rules/execution-policy.md`, `docs/configuration.md`, `docs/skill-platform-migration.md`, `manifests/distribution-inventory.json`, the relevant OpenSpec specs, and the installer scripts rather than restating their full implementation details.
 
 #### Scenario: Reader copies a normal-terminal Codex command
 
@@ -69,20 +69,15 @@ Operational examples SHALL not rely on an unset `CLAUDE_PLUGIN_ROOT` in a normal
 - **WHEN** repository validators pass but the official Claude validator or installed consumer surface has not been checked
 - **THEN** the guide identifies the missing evidence and does not claim the installation is fully verified
 
-#### Scenario: Reader encounters a collision or stale receipt
+#### Scenario: Reader has a leftover project sync
 
-- **WHEN** project-local Codex entries are edited, unowned, legacy, or ambiguous
-- **THEN** the guide tells the reader to preserve/report them and use the explicit migration/update path rather than silently overwriting them
-
-#### Scenario: Reader uses copy mode
-
-- **WHEN** the reader selects Codex copy mode and later changes canonical dhpk content
-- **THEN** the guide states that copy mode requires an explicit `--update` reconciliation and points to fingerprint/diff verification, while symlink mode follows the source path
+- **WHEN** a project still holds entries of the removed Codex project sync
+- **THEN** the guide tells the reader not to keep it active beside the native plugin and not to delete the whole `.codex/` directory
 
 #### Scenario: Reader sees native Codex installation success
 
 - **WHEN** `codex plugin` reports a native package installed
-- **THEN** the guide still labels native Codex as experimental and points to `install-codex-skills.sh` as the supported project-local path
+- **THEN** the guide labels native Codex as the supported native route and treats the management command as installation evidence only
 
 #### Scenario: Reader plans with ignored OpenSpec artifacts
 
@@ -105,7 +100,7 @@ The English and Traditional Chinese guides SHALL contain the same section struct
 
 ### Requirement: Marketplace preparation does not retire current installation routes
 
-The bilingual guides SHALL distinguish the portable OpenAI submission candidate from a published daily installation route. They SHALL identify the candidate as unpublished until platform publication is verified, preserve current compatibility installation instructions, and disclose that the replacement cutover executor and legacy-route retirement remain unimplemented. Local developer installation and static package validation MUST NOT imply platform approval or publication.
+The bilingual guides SHALL distinguish the portable OpenAI submission candidate from a published daily installation route. They SHALL identify the candidate as unpublished until platform publication is verified, preserve current compatibility installation instructions, and disclose that no one-time legacy-installation cutover executor has shipped. Local developer installation and static package validation MUST NOT imply platform approval or publication.
 
 #### Scenario: A consumer follows the guide before publication
 

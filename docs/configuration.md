@@ -136,10 +136,10 @@ for the selection rule.
 | `context_reset_advisory_tokens` | integer | `400000` | integer `>= 0`; `0` disables | Main-session prompt proxy threshold for the Context Reset advisory. Invalid values fall back to `400000`; the advisory runs under `standard` and `strict` profiles. |
 | `validation_failure_mode` | string | `advisory` | `advisory` \| `block` | After repeated failures, `block` denies Edit/Write/MultiEdit while retaining reads until correlated targeted read-only recovery records premise, observation, proposed change, and the original target rerun plan. A pass of the same target also resumes editing; failing retries, unrelated reads, and other targets do not clear the latch. Bash is not gated, so a shell write is neither blocked nor a way to clear the latch. |
 | `review_agents` | string[] | `["code-reviewer","database-reviewer","security-reviewer","frontend-reviewer","doc-reviewer","polyfill-reviewer","migration-reviewer"]` | any 7 agent names | Reviewer names used by advisory reviewer dispatch, in role order. Override to point at project-specific agents; shorter overrides are padded with defaults. |
-| `codex_worker_timeout_secs` | string | `360` | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for canonical role `codex-worker`. It wins over the shared value in the same scope; project values win over global values. |
-| `codex_reasoner_timeout_secs` | string | `360` | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for canonical role `codex-reasoner`. It wins over the shared value in the same scope; project values win over global values. Invalid values fail closed at dispatch time. |
-| `codex_reviewer_timeout_secs` | string | `360` | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for canonical role `codex-reviewer`. It wins over the shared value in the same scope; project values win over global values. |
-| `codex_timeout_secs` | string | `360` | integer seconds `>= 0`; `0` disables | Shared dispatcher deadline for all Codex CLI roles. Precedence is project role-specific > project shared > global role-specific > global shared > shipped default; malformed values fail closed before dispatch. The resolved value is copied into the immutable transport context, never read by a wrapper from its environment. |
+| `codex_worker_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for canonical role `codex-worker`. It wins over the shared value in the same scope; project values win over global values. 360 seconds apply when no time-out key is set. |
+| `codex_reasoner_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for canonical role `codex-reasoner`. It wins over the shared value in the same scope; project values win over global values. Invalid values fail closed at dispatch time. 360 seconds apply when no time-out key is set. |
+| `codex_reviewer_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for canonical role `codex-reviewer`. It wins over the shared value in the same scope; project values win over global values. 360 seconds apply when no time-out key is set. |
+| `codex_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Shared dispatcher deadline for all Codex CLI roles. Precedence is project role-specific > project shared > global role-specific > global shared > built-in default; 360 seconds apply when no time-out key is set; malformed values fail closed before dispatch. The resolved value is copied into the immutable transport context, never read by a wrapper from its environment. |
 | `orchestration_dispatch` | string | `on` | `on` \| `off` | Kill switch for delegated implementation routing in the Implementation dispatch table. `on` routes applicable implement-phase delegation through the decision table and prohibits `general-purpose` for implementation. `off` restores inline implementation and removes the dispatch directive; applicable verification gates remain active, and planner applicability follows missing outcomes or an explicit consult request rather than task count. Flow Drive's native task entry does not expose a dispatch mode. |
 | `cross_provider` | boolean | `false` | `true` \| `false` | Opt-in for cross-Agent candidates during automatic worker selection. `false` keeps `auto` on the current Host's native/default path; `true` allows declared cross-Agent fallback candidates to be checked. An explicit `--target <agent>/<model>` remains directional and does not open other target Agents. |
 
@@ -163,6 +163,25 @@ instead of silently falling back to `360`; set `0` deliberately only when no
 CLI transport deadline is required. Its Python transport enforces the
 attested deadline and writes a contained terminal receipt. The separate agy
 setting is likewise an attested dispatch input.
+
+The dispatch launcher reads the targets (`worker_target`, `reasoner_target`,
+`planner_target`, `reviewer_target`) and the Codex time-out keys that you set in
+`pluginConfigs["dhpk@dhpk"].options`: first `settings.json` in `CLAUDE_CONFIG_DIR` (when it is set and not empty, else `~/.claude`), then the
+project's `.claude/settings.local.json`, or `.claude/settings.json` when there
+is no local file. `--config-layer` files come after them, in the order given.
+The project is `CLAUDE_PROJECT_DIR`; without it, the main checkout of the work
+directory's repository, or the work directory itself outside a repository. A
+`CLAUDE_PROJECT_DIR` that is set and not empty must be the absolute path of a
+directory that can be inspected, else the dispatch is blocked. Only
+values written in these files count: a `userConfig` default or a
+`CLAUDE_PLUGIN_OPTION_*` variable is not read. A settings file that exists and
+cannot be read or parsed blocks the dispatch, and so does a removed key.
+
+A later layer wins over an earlier one, and within a layer the role-specific key
+wins over `codex_timeout_secs`. With neither key in any layer, a Codex role gets
+`360`. The context records the timeout source as `global:<key>` or
+`project:<key>` for a settings file, the key name for a `--config-layer` file, or
+`default`. `codex_timeout_secs` never applies to an agy dispatch.
 
 ## Removed in 0.69.0
 
@@ -264,16 +283,15 @@ the retired MCP mechanism and needs no server registration.
 
 The `CODEX=on` and `/dhpk:do --codex` flags were legacy per-session MCP-peer
 interfaces. They are removed, are not persisted `userConfig` values, and are
-not silently reinterpreted as `codex exec`, `--worker=codex`,
-`--reasoner=codex/<model>[:<effort>]`, or the external plugin. The bare
-`--reasoner=codex` value selects the current role configuration. Use
-`$flow-drive` for current-Host task execution, select a CLI role through a
-supported delegated route when needed, and request a second opinion by its
-named `codex exec` opt-in.
+not silently reinterpreted as `codex exec`, a `worker_target` or
+`reasoner_target` value, or the external plugin. Use `$flow-drive` for
+current-Host task execution, select a CLI role through `worker_target` or
+`reasoner_target` when needed, and request a second opinion by its named
+`codex exec` opt-in.
 
-### Codex agent roles (dual-track sync)
+### Codex agent roles
 
-This is about the standalone Codex CLI dual-track sync (`codex/agents/` → `.codex/agents/`), not the retired MCP mechanism. Every `codex/agents/*.toml` file must declare non-empty `name`, `description`, `model_reasoning_effort`, and `developer_instructions`, and none sets `model`, so every agent runs on the default model you configure in Codex; Codex agent definitions use TOML only. dhpk publishes these files for Codex's documented project-local discovery path, and the installer always materializes them as physical files even when skills use symlinks. The 16 generated roles (`architect`, `code-reviewer`, `security-reviewer`, `database-reviewer`, `tdd-guide`, `deep-reasoner`, `doc-reviewer`, `planner`, `frontend-reviewer`, `migration-reviewer`, `e2e-runner`, `qa-executor`, `docs-writer`, `quick-worker`, and the Codex-only `ui-verifier` and `scoped-worker`) are produced by `scripts/gen-codex-agents.js` from `agents/<name>.md` or `codex/agent-sources/<name>.md`, joining 4 hand-maintained generic roles (`explorer`, `worker`, `monitor`, `bug-investigator`) for a total of 20 direct roles.
+This is about the Codex subagent files that the `$dhpk-setup` skill writes (`codex/agents/` → `~/.codex/agents/`, or a project `.codex/agents/`), not the retired MCP mechanism. Every `codex/agents/*.toml` file must declare non-empty `name`, `description`, `model_reasoning_effort`, and `developer_instructions`, and none sets `model`, so every agent runs on the default model you configure in Codex; Codex agent definitions use TOML only. `$dhpk-setup` writes them as physical files into Codex's documented discovery path, after you approve its plan. The 16 generated roles (`architect`, `code-reviewer`, `security-reviewer`, `database-reviewer`, `tdd-guide`, `deep-reasoner`, `doc-reviewer`, `planner`, `frontend-reviewer`, `migration-reviewer`, `e2e-runner`, `qa-executor`, `docs-writer`, `quick-worker`, and the Codex-only `ui-verifier` and `scoped-worker`) are produced by `scripts/gen-codex-agents.js` from `agents/<name>.md` or `codex/agent-sources/<name>.md`, joining 4 hand-maintained generic roles (`explorer`, `worker`, `monitor`, `bug-investigator`) for a total of 20 direct roles.
 
 `config.toml.example` declares no `[agents.<name>]` block, because Codex finds the role files in its agents directory by itself. A block for an installed role without a `config_file` makes Codex ignore the role file. Such a block is not a workaround for a runtime registry failure. The supported top-level concurrency setting is `max_concurrent_threads_per_session`; the example also records the effective default subagent model and reasoning effort. Static metadata, a physical TOML, or built-in `explorer` success does not prove custom-role callability; require an observed non-built-in spawn and targeted wait. See [`codex/guidance.md`](../codex/guidance.md) for diagnostics and [`platform-installation.md`](platform-installation.md) for the evidence boundary.
 

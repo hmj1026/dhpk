@@ -44,7 +44,7 @@ The projection SHALL materialize `.agents/skills/<public-name>/SKILL.md` package
 
 ### Requirement: Projection ownership and regeneration are safe
 
-The generator SHALL write a versioned receipt containing the inventory revision, selected stable IDs, source digests, generated digests, and managed relative paths. Regeneration SHALL preserve foreign entries, SHALL replace only receipt-owned entries, and SHALL fail closed on an invalid or conflicting prior receipt.
+The generator SHALL write a versioned receipt containing the inventory revision, selected stable IDs, source digests, generated digests, and managed relative paths. Regeneration SHALL preserve foreign entries, SHALL replace only receipt-owned entries, and SHALL fail closed on an invalid or conflicting prior receipt. The publisher SHALL read project receipts of schema `dhpk.project-agent-projection-receipt.v1`, `.v2`, and `.v3`.
 
 #### Scenario: Deterministic regeneration
 
@@ -60,6 +60,16 @@ The generator SHALL write a versioned receipt containing the inventory revision,
 
 - **WHEN** a receipt-owned generated file has been modified outside the generator
 - **THEN** update reports an ownership/fingerprint collision and does not delete or overwrite that entry
+
+### Requirement: Runtime bytecode is not materialized
+
+The generator SHALL skip every `__pycache__` entry and `*.pyc` file of a canonical skill. Such a file SHALL NOT be materialized in the projection and SHALL NOT contribute to its source digests.
+
+#### Scenario: A canonical skill holds Python bytecode
+
+- **WHEN** a canonical skill holds a `__pycache__/` directory or a `.pyc` file
+- **THEN** the projection holds the other files of the skill and no bytecode path
+- **AND** adding, changing, or removing the bytecode does not change the source digests
 
 ### Requirement: Structural validation is separate from runtime evidence
 

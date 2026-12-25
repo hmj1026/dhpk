@@ -153,4 +153,4 @@ async function runCells(cells, ctx) {
   return { spent, skipped };
 }
 
-module.exports = { executeCell, runCells, cellDir };
+module.exports = { executeCell, runCells };

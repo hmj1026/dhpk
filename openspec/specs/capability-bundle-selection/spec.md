@@ -10,12 +10,12 @@ surface while preserving compatibility and safe rollback.
 
 ### Requirement: Common selection is closed and inventory-owned
 
-The internal `common` collection SHALL resolve the fifteen public stable IDs declared by the shared marketplace catalog and MUST include the four `required_core_ids`: `change-verdict`, `code-trace`, `flow-drive`, and `flow-guide`. A validated repeatable `--skill` overlay SHALL be additive, preserve required core IDs, and record explicit-overlay mode without changing the collection. Module presets and standalone selection SHALL retain their existing closure rules. Public publication `--profile` flags MUST be rejected before materialization.
+The internal `common` collection SHALL resolve the public stable IDs declared by the shared marketplace catalog and MUST include the four `required_core_ids`: `change-verdict`, `code-trace`, `flow-drive`, and `flow-guide`. A validated repeatable `--skill` overlay SHALL be additive, preserve required core IDs, and record explicit-overlay mode without changing the collection. Module presets and standalone selection SHALL retain their existing closure rules. Public publication `--profile` flags MUST be rejected before materialization.
 
 #### Scenario: Default common selection resolves
 
 - **WHEN** a new installation omits an explicit selection
-- **THEN** the resolver returns the catalog's fifteen common IDs deterministically, includes all four structural core IDs, and records the common selection identity
+- **THEN** the resolver returns the catalog's common IDs deterministically, includes all four structural core IDs, and records the common selection identity
 
 #### Scenario: Explicit overlay is valid
 
@@ -76,22 +76,12 @@ New installations SHALL default to `common`. Current receipts SHALL retain ordin
 
 ### Requirement: Bundle activation is atomic and rollback-safe
 
-Profile generation, materialization, and every required consumer verification for a profile-based installation SHALL stage a complete candidate bundle before activation. A generation failure or any non-pass result for a required runtime surface MUST leave the previously active bundle and receipt unchanged and MUST report the failed stage and candidate identity. Optional or unavailable non-required surfaces remain separate evidence rows and follow the declared activation policy. OpenAI marketplace package generation is structural and does not activate a consumer bundle.
+Bundle generation and materialization SHALL stage a complete candidate bundle before it replaces the previous one. A generation failure MUST leave the previous bundle and its receipt unchanged and MUST report the failure. OpenAI marketplace package generation is structural and does not activate a consumer bundle.
 
 #### Scenario: Candidate generation fails
 
 - **WHEN** compilation, staging, fingerprinting, or validation fails for a candidate profile
 - **THEN** no candidate replaces the active bundle and the prior active selection remains addressable
-
-#### Scenario: Required consumer verification is unavailable
-
-- **WHEN** structural generation succeeds but a required consumer is absent or unavailable
-- **THEN** activation is blocked, the result records `UNAVAILABLE` or `NOT_CONFIGURED`, and the previous active bundle and receipt remain unchanged
-
-#### Scenario: Optional consumer verification is unavailable
-
-- **WHEN** structural generation succeeds but a non-required consumer is absent or unavailable
-- **THEN** activation follows the declared policy, the result retains `UNAVAILABLE` or `NOT_CONFIGURED`, and the report does not claim runtime support for that surface
 
 ### Requirement: Selection evidence is stage-honest
 

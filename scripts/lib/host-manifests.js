@@ -118,6 +118,7 @@ const GENERATORS = Object.freeze([
       { path: 'dist/plugin/.codex-plugin/plugin.json', read: 'version' },
       { path: 'dist/plugin/.cursor-plugin/plugin.json', read: 'version' },
       { path: 'dist/plugin/.antigravity-plugin/plugin.json', read: 'version' },
+      { path: 'dist/plugin/.grok-plugin/plugin.json', read: 'version' },
       { path: 'dist/plugin/provenance.json', read: 'sourceVersion' },
     ],
   },
@@ -126,6 +127,7 @@ const GENERATORS = Object.freeze([
     command: 'node scripts/build/build.js',
     outputs: [
       { path: 'dist/stacks/.claude-plugin/plugin.json', read: 'version' },
+      { path: 'dist/stacks/.grok-plugin/plugin.json', read: 'version' },
       { path: 'dist/stacks/provenance.json', read: null },
     ],
   },
@@ -234,10 +236,8 @@ module.exports = {
   syncedOutputs,
   readSourceVersion,
   readDeclaredVersion,
-  renderSyncedManifest,
   syncedManifestDrift,
   writeSyncedManifest,
   undeclaredManifests,
-  listManifestFiles,
   renderOpenaiSubmissionManifest,
 };

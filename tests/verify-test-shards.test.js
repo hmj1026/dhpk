@@ -6,6 +6,8 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { verifyShardReports, main, parseArgs } = require('../scripts/ci/verify-test-shards');
+const { ANSWER_LIMIT_MS, CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
+const { killRecorded } = require('./_lib/poll-until');
 
 const withTmp = (prefix, body) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -1025,26 +1027,39 @@ fixtureTest('malformed shard timing JSON is rejected', ({ root, directory }) => 
     withRunner({
       'quick.test.js': "console.log('quick.test.js: 1/1 passed');\n",
       'fail.test.js': "console.log('fail.test.js: 0/1 passed');\nprocess.exitCode = 1;\n",
-      'timeout.test.js': "console.log('timeout.test.js: 1/1 passed');\nsetInterval(() => {}, 1000);\n",
+      // Records its pid beside itself and hangs.
+      'timeout.test.js': "require('node:fs').appendFileSync(__filename + '.pids', process.pid + '\\n');\n"
+        + `console.log('timeout.test.js: 1/1 passed');\nsetTimeout(() => {}, ${CHILD_LIFETIME_MS});\n`,
     }, (fixture) => {
       const args = [fixture.runner, ...fixture.testFiles];
+      const hungPids = `${fixture.testFiles.find((file) => file.endsWith('timeout.test.js'))}.pids`;
       const expectedStatuses = { 'quick.test.js': 'PASS', 'fail.test.js': 'FAIL', 'timeout.test.js': 'FAIL' };
       const withoutProgress = (stderr) => stderr.split(/\r?\n/).filter((line) => !line.startsWith('[test-progress]')).join('\n');
 
       for (const jobs of [1, 2]) {
-        // Allow for Node startup on slower hosts while the hanging fixture still times out.
-        const baseline = spawnSync(process.execPath, args, {
-          cwd: fixture.root,
-          env: isolatedRunnerEnv({ DHPK_TEST_JOBS: String(jobs), DHPK_TEST_TIMEOUT_MS: '2000' }),
-          encoding: 'utf8',
-          timeout: 30000,
-        });
-        const progress = spawnSync(process.execPath, args, {
-          cwd: fixture.root,
-          env: isolatedRunnerEnv({ DHPK_TEST_JOBS: String(jobs), DHPK_TEST_TIMEOUT_MS: '2000', DHPK_TEST_PROGRESS: '1' }),
-          encoding: 'utf8',
-          timeout: 30000,
-        });
+        // Both runs use one per-file limit, because their outputs are compared.
+        let observed;
+        try {
+          observed = runUntilKilled({
+            limitMs: 2000,
+            run: (limit) => {
+              const runWith = (overrides) => spawnSync(process.execPath, args, {
+                cwd: fixture.root,
+                env: isolatedRunnerEnv({ DHPK_TEST_JOBS: String(jobs), DHPK_TEST_TIMEOUT_MS: String(limit), ...overrides }),
+                encoding: 'utf8',
+                timeout: 30000,
+              });
+              return { baseline: runWith({}), progress: runWith({ DHPK_TEST_PROGRESS: '1' }) };
+            },
+            killed: (runs) => Object.values(runs).every(({ stderr }) => /ERROR in timeout\.test\.js: .*ETIMEDOUT/.test(stderr)),
+            // Every line asserted below, of the hanging file too, is printed before the kill.
+            reached: (runs) => Object.values(runs).every(({ stdout }) => ['quick.test.js: 1/1', 'fail.test.js: 0/1', 'timeout.test.js: 1/1']
+              .every((line) => stdout.includes(`${line} passed`))),
+          });
+        } finally {
+          killRecorded(hungPids);
+        }
+        const { result: { baseline, progress } } = observed;
         const baselineOutput = baseline.stdout + '\n' + baseline.stderr;
         const progressOutput = progress.stdout + '\n' + progress.stderr;
 
@@ -1143,7 +1158,7 @@ fixtureTest('malformed shard timing JSON is rejected', ({ root, directory }) => 
       let earlyTimeout;
       const earlyCompletion = await Promise.race([
         earlyCompletionPromise,
-        new Promise((resolve) => { earlyTimeout = setTimeout(() => resolve(null), 5000); }),
+        new Promise((resolve) => { earlyTimeout = setTimeout(() => resolve(null), ANSWER_LIMIT_MS); }),
       ]);
       clearTimeout(earlyTimeout);
       fs.writeFileSync(releaseFile, 'release');

@@ -15,9 +15,8 @@ const {
   checkModelTierTable,
   checkNumberedRuleReferences,
   checkSectionPointers,
-  checkHelpClaims,
+  checkHelpClaimsAsync,
   validateCommitMessage,
-  validateRepo,
   validateRepoAsync,
 } =require('../scripts/ci/validate-agent-guidance');
 
@@ -38,8 +37,8 @@ function makeTempRepo(files = {}, symlinks = []) {
   return dir;
 }
 
-test('the real repository satisfies validate-agent-guidance', () => {
-  const result = validateRepo(ROOT);
+test('the real repository satisfies validate-agent-guidance', async () => {
+  const result = await validateRepoAsync(ROOT);
   assert.deepStrictEqual(result.errors, [], result.errors.join('\n'));
   assert.ok(result.checkedDocs > 0, 'must check at least one guidance doc');
 });
@@ -48,7 +47,7 @@ test('AGENTS.md exceeding the non-GitNexus line budget fails', () => {
   const lines = Array.from({ length: 55 }, (_, i) => `- line ${i + 1}`).join('\n');
   const tmp = makeTempRepo(
     { 'AGENTS.md': `<!-- gitnexus:start -->\nignored\n<!-- gitnexus:end -->\n\n${lines}\n` },
-    [['CLAUDE.md', 'AGENTS.md'], ['codex/AGENTS.md', '../AGENTS.md'], ['cursor/AGENTS.md', '../AGENTS.md']],
+    [['CLAUDE.md', 'AGENTS.md'], ['codex/AGENTS.md', '../AGENTS.md']],
   );
   try {
     const errors = checkRootGuidance(tmp);
@@ -66,10 +65,11 @@ test('missing or non-symlink root guidance entrypoints fail', () => {
   );
   try {
     const errors = checkRootGuidance(tmp);
-    assert.strictEqual(errors.length, 3, errors.join('\n'));
+    assert.strictEqual(errors.length, 2, errors.join('\n'));
     assert.ok(errors.some((e) => e.includes('CLAUDE.md') && e.includes('not a regular file')));
     assert.ok(errors.some((e) => e.includes('codex/AGENTS.md') && e.includes("must be '../AGENTS.md'")));
-    assert.ok(errors.some((e) => e.includes('cursor/AGENTS.md') && e.includes('missing relative symlink')));
+    fs.unlinkSync(path.join(tmp, 'codex', 'AGENTS.md'));
+    assert.ok(checkRootGuidance(tmp).some((e) => e.includes('codex/AGENTS.md') && e.includes('missing relative symlink')));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -320,7 +320,7 @@ test('section pointer scanning tolerates absent directories and reports unreadab
   }
 });
 
-test('doc claiming --help for a script whose --help exits non-zero fails; a working --help passes', () => {
+test('doc claiming --help for a script whose --help exits non-zero fails; a working --help passes', async () => {
   const tmp = makeTempRepo({
     'scripts/bad.js': "console.error('BLOCKED: unknown argument'); process.exitCode = 2;\n",
     'scripts/good.js': "if (process.argv[2] === '--help') console.log('usage');\n",
@@ -328,7 +328,7 @@ test('doc claiming --help for a script whose --help exits non-zero fails; a work
     'docs/d.md': 'Run `scripts/good.js` (`--help` documents flags).\nAlso `scripts/missing.js --help`.\n',
   });
   try {
-    const errors = checkHelpClaims(tmp);
+    const errors = await checkHelpClaimsAsync(tmp);
     assert.strictEqual(errors.length, 1, errors.join('\n'));
     assert.match(errors[0], /^rules\/r\.md:1:/);
     assert.match(errors[0], /scripts\/bad\.js/);
@@ -338,7 +338,7 @@ test('doc claiming --help for a script whose --help exits non-zero fails; a work
   }
 });
 
-test('validateRepo includes the tier, numbered-reference, and help-claim checks', () => {
+test('validateRepoAsync includes the tier, numbered-reference, and help-claim checks', async () => {
   const tmp = makeTempRepo({
     'AGENTS.md': '# Root\n',
     'rules/model-economics.md': TIER_TABLE,
@@ -346,9 +346,9 @@ test('validateRepo includes the tier, numbered-reference, and help-claim checks'
     'agents/fast-worker.md': agentFile('sonnet', 'medium'),
     'agents/security-reviewer.md': agentFile('sonnet', 'high'),
     'skills/c/SKILL.md': 'model-economics rule 3\n',
-  }, [['CLAUDE.md', 'AGENTS.md'], ['codex/AGENTS.md', '../AGENTS.md'], ['cursor/AGENTS.md', '../AGENTS.md']]);
+  }, [['CLAUDE.md', 'AGENTS.md'], ['codex/AGENTS.md', '../AGENTS.md']]);
   try {
-    const { errors } = validateRepo(tmp);
+    const { errors } = await validateRepoAsync(tmp);
     assert.ok(errors.some((error) => /code-reviewer/.test(error)), errors.join('\n'));
     assert.ok(errors.some((error) => /model-economics rule 3/.test(error)), errors.join('\n'));
   } finally {
@@ -356,24 +356,21 @@ test('validateRepo includes the tier, numbered-reference, and help-claim checks'
   }
 });
 
-test('validateRepo and validateRepoAsync include section-pointer errors', async () => {
+test('validateRepoAsync includes section-pointer errors', async () => {
   const tmp = makeTempRepo({
     'AGENTS.md': '# Root\n',
     'rules/section.md': '# Existing heading\n',
     'skills/c/guide.md': '`../../rules/section.md` §Missing heading\n',
-  }, [['CLAUDE.md', 'AGENTS.md'], ['codex/AGENTS.md', '../AGENTS.md'], ['cursor/AGENTS.md', '../AGENTS.md']]);
+  }, [['CLAUDE.md', 'AGENTS.md'], ['codex/AGENTS.md', '../AGENTS.md']]);
   try {
-    const { errors } = validateRepo(tmp);
+    const { errors } = await validateRepoAsync(tmp);
     assert.ok(errors.some((error) => /section pointer '§Missing heading'/.test(error)), errors.join('\n'));
-    const asyncErrors = (await validateRepoAsync(tmp)).errors;
-    assert.ok(asyncErrors.some((error) => /section pointer '§Missing heading'/.test(error)), asyncErrors.join('\n'));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
 test('repo caches reads per validation and bounds concurrent probes in claim order', async () => {
-  const { validateRepoAsync, checkHelpClaimsAsync } = require('../scripts/ci/validate-agent-guidance');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'guidance-cache-'));
   const dir = path.join(tmp, 'rules');
   const file = path.join(dir, 'sample.md');
@@ -391,7 +388,7 @@ test('repo caches reads per validation and bounds concurrent probes in claim ord
       if (name === dir) lists++;
       return readdirSync(name, ...args);
     };
-    validateRepo(tmp);
+    await validateRepoAsync(tmp);
     assert.deepStrictEqual([reads, lists], [1, 1]);
     fs.writeFileSync(file, 'sample rule 1');
     assert.ok((await validateRepoAsync(tmp)).errors.some((e) => e.includes('numbered rule')));
@@ -411,7 +408,7 @@ test('repo caches reads per validation and bounds concurrent probes in claim ord
     });
     assert.strictEqual(calls, scripts.length);
     assert.ok(peak > 1 && peak <= 8);
-    assert.deepStrictEqual(errors, checkHelpClaims(tmp));
+    assert.strictEqual(errors.length, scripts.length + 1);
     assert.deepStrictEqual(await checkHelpClaimsAsync(tmp), errors);
   } finally {
     Object.assign(fs, { readFileSync, readdirSync });

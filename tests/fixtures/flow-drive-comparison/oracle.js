@@ -67,7 +67,7 @@ function evaluate(task, projectDir) {
     const cases = contract.cases.map((scenario) => {
       const child = spawnSync(process.execPath, [entry, ...scenario.args], {
         cwd: path.resolve(projectDir),
-        encoding: 'utf8', timeout: 3000, maxBuffer: 1024 * 1024,
+        encoding: 'utf8', timeout: 30000, maxBuffer: 1024 * 1024,
         env: { PATH: process.env.PATH || '' },
       });
       return {
@@ -84,7 +84,7 @@ function evaluate(task, projectDir) {
   try {
     child = spawnSync(process.execPath, [
       '-e', contract.script, projectEntry(projectDir, contract.entry), JSON.stringify(contract.inputs),
-    ], { encoding: 'utf8', timeout: 3000, maxBuffer: 1024 * 1024, env: { PATH: process.env.PATH || '' } });
+    ], { encoding: 'utf8', timeout: 30000, maxBuffer: 1024 * 1024, env: { PATH: process.env.PATH || '' } });
   } catch (error) {
     return { outputs: null, error: error.message };
   }

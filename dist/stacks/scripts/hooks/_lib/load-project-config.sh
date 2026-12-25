@@ -96,8 +96,8 @@ for key, val in opts.items():
     quoted = shlex.quote(str(val))
     print(f"export {env}={quoted}")
     # Keep project-key presence separate from the merged compatibility env.
-    # The timeout resolver must distinguish project scope from global scope,
-    # including an explicitly configured empty value which must fail closed.
+    # Readers of DHPK_PROJECT_OPTION_* must distinguish project scope from
+    # global scope, including an explicitly configured empty value.
     project_env = "DHPK_PROJECT_OPTION_" + key.upper()
     print(f"export {project_env}={quoted}")
 PY

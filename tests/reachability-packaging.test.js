@@ -10,7 +10,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 
 const ROOT = path.join(__dirname, '..');
 const NEEDLE = 'benchmarks/reachability';
-const PACKAGED_ROOTS = ['dist', 'distribution', 'codex', 'cursor', 'plugins'];
+const PACKAGED_ROOTS = ['dist', 'distribution', 'codex', 'plugins'];
 
 const tracked = () => execFileSync('git', ['-C', ROOT, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 256 << 20 }).split('\0').filter(Boolean);
 

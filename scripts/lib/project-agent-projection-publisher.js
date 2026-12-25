@@ -1148,6 +1148,11 @@ function verifyManifestFiles(root, paths, fingerprints, label) {
 
 // 2.x 專案投影 manifest 沒有 receipt seal；只以現場指紋證明所有權，發布時改走觀察式採用。
 function adoptProjectProjectionManifest(roots, legacyPath, manifest) {
+  // A marker-less manifest is accepted; the value of a wrong marker is not printed.
+  if (Object.prototype.hasOwnProperty.call(manifest, 'fingerprint_algorithm')
+    && manifest.fingerprint_algorithm !== TREE_FINGERPRINT_ALGORITHM) {
+    throw fail('LEGACY_UNBOUND', 'project projection manifest fingerprint_algorithm is not recognized');
+  }
   if (manifest.claudeManagedRoot !== undefined && manifest.claudeManagedRoot !== roots.claudeManagedRootRelative) {
     throw fail('LEGACY_UNBOUND', 'project projection manifest Claude root does not match this project');
   }
@@ -1568,26 +1573,6 @@ function externalTransaction(roots, journal) {
     rollBack() {
       this.finished = true;
       return header.phase;
-    },
-  };
-}
-
-// What a caller needs to validate and recover a journal that carries a
-// publication: the paths its records may touch and the post-rollback tidy-up.
-function projectionJournalParticipant(projectRoot) {
-  const roots = operationRoots({ projectRoot });
-  return {
-    roots,
-    validateHeader(header) {
-      validateEffectHeader(roots, header);
-      if (!Array.isArray(header.cleanups) || header.cleanups.some((cleanup) => !cleanup || cleanup.kind !== 'remove' || !cleanup.args || cleanup.args.mode !== 'tree')) {
-        throw fail('UNSAFE_TRANSACTION', 'project projection publication cleanups are invalid');
-      }
-      return effectScope(roots, header);
-    },
-    onRolledBack() {
-      removeEmptyDirectories(roots.managedRoot);
-      removeEmptyDirectories(roots.claudeManagedRoot);
     },
   };
 }
@@ -3291,20 +3276,14 @@ function rollbackAgentsSkillsProjection(options = {}) {
 }
 
 module.exports = {
-  PROJECT_RECEIPT_SCHEMA,
-  PROJECT_ROLLBACK_SCHEMA,
   PROJECT_TRANSACTION_SCHEMA,
   GENERATOR_VERSION,
   materializeRelocatableAgentsSkillsProjection,
   validateRelocatableAgentsSkillsProjection,
   uninstallAgentsSkillsProjection,
-  removeAgentsSkillsProjection: uninstallAgentsSkillsProjection,
   rollbackAgentsSkillsProjection,
-  projectionJournalParticipant,
   recoverAgentsSkillsProjection: (options = {}) => recoverProjectProjectionTransaction(operationRoots(options), { afterStep: options.afterStep || null }),
-  readProjectProjectionReceipt,
   inspectHostBindingReceipt,
-  planClaudePluginBindings,
   previewClaudePluginBindingWithdrawal,
   withdrawClaudePluginBindings,
   previewClaudeSkillsDirectoryConversion,

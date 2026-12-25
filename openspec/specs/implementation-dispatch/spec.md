@@ -17,30 +17,30 @@ evidence; orchestration does not depend on a retired marker or named producer.
 
 ### Requirement: Dispatch decision table in execution-policy (SSOT)
 
-`rules/execution-policy.md` SHALL define an "Implementation dispatch" section — the single source of truth for implement-phase routing while `orchestration_dispatch=on`:
+`rules/execution-policy.md` SHALL define the `## Orchestration & dispatch` table — the single source of truth for implement-phase routing while `orchestration_dispatch=on`. Its operational detail lives in `skills/flow-guide/references/implementation-dispatch.md`, and together they SHALL route:
 
 - Reasoning-heavy work (unknown root cause, algorithm design, cross-file complex analysis) → `deep-reasoner`
 - Purely mechanical work with a clear, spec-exact task (boilerplate, test scaffolds, rename sweeps, CLI-backed repetitive edits) → a Provider-neutral Dispatch Engine `worker` target
 - Judgment-dense but standardizable work with a bounded, repeatable intent, known verification, and a coordination or consistency benefit from a shared owner → the Provider-neutral in-process `worker` tier when delegation fits
-- Work with settled decisions, one clear owner, adequate local context, and low coordination need → inline in the main loop, regardless of file count
+- Work with settled decisions, one clear owner, adequate local context, and low coordination need → inline in the main loop, regardless of file count, while no implementation worker owns the change
 - Complex implementation → `deep-reasoner` resolves the non-trivial uncertainty before a writer; select inline or the resolved Provider-neutral `worker` tier from ownership, coupling, context locality, verification needs, and coordination benefit
 - RED PHPUnit unit/integration test that must be authored test-first and run against a live DB (e.g. Testbench / docker MySQL) → `tdd-guide` — distinct from `e2e-runner` (Playwright), read-only `deep-reasoner` (cannot run a test), and the `worker` tier (whose "make verification pass" contract conflicts with authoring a failing RED test)
-- Plan critique / blind-sketch / dual-plan before implementation, or a warm diff review at task end → `dhpk:planner`; pre-implementation consultation is explicit via `/dhpk:do --plan` on the implementation-class routes (`dhpk:adaptive-dev-workflow`, `dhpk:opsx-apply-goal`), while a missing planning outcome may also warrant a consult
+- Plan critique / blind-sketch / dual-plan before implementation, or a warm diff review at task end → `dhpk:planner`, on an explicit consult request or when a missing planning outcome warrants one
 - Dispatching `general-purpose` for implementation is prohibited while `orchestration_dispatch=on`
 
-For a parallel mechanical batch, the section SHALL require every worker task spec to declare `Parallel: yes`, exact assigned repo-relative file paths, per-file intent, and a path-scoped verification command or explicit report-only outcome. Globs, directory guesses, and unlisted generated files are not valid scope; a worker that needs another file SHALL return `BLOCKED` rather than expand the list. A worker SHALL treat that assigned list as its write, diff, and verification boundary. Shared validators and ratchet/configuration files are reconciled once by the orchestrator after the batch.
+For a parallel mechanical batch, the dispatch reference SHALL require every worker task spec to declare `Parallel: yes`, exact assigned repo-relative file paths, per-file intent, and a path-scoped verification command or explicit report-only outcome. Globs, directory guesses, and unlisted generated files are not valid scope; a worker that needs another file SHALL return `BLOCKED` rather than expand the list. A worker SHALL treat that assigned list as its write, diff, and verification boundary. Shared validators and ratchet/configuration files are reconciled once by the orchestrator after the batch.
 
 Workers MAY report out-of-scope observations, but an out-of-scope write SHALL remain `BLOCKED` and SHALL NOT be repaired by the worker. Workers SHALL NOT run `git checkout`, `git restore`, `git reset`, `git clean`, forceful deletion, or equivalent cleanup against out-of-scope files.
 
 When a validator reads or modifies shared ratchet/configuration state, workers SHALL use a dispatcher-provided scoped or no-write equivalent. If none exists, the default result is `BLOCKED`; report-only is permitted only when explicitly declared by the dispatcher. A task whose intended output includes shared state SHALL run serially.
 
-The section SHALL additionally state an **orchestrator posture**: the main session is the high-capability owner of the requested outcome whose implement-phase job is to decide, assign ownership, and verify. It SHALL select inline, worker, or parallel work from ownership, coupling, context locality, scope clarity, verification needs, and coordination benefit; task and file counts alone SHALL NOT trigger planning or delegation. A sufficient plan from any producer MAY be reused, and a supported explicit `--plan` request remains an explicit planner consult. The section SHALL further state a **plan-brief discipline** sentence: any brief assembled for a dispatched agent — including the `dhpk:planner` plan brief — SHALL follow conclusions-not-context, a bounded token budget, and a lookup fence, so downstream skills that build their own briefs for `dhpk:planner` follow the same shape.
+The dispatch reference SHALL additionally state an **orchestrator posture**: the main session is the high-capability owner of the requested outcome whose implement-phase job is to decide, assign ownership, and verify. It SHALL select inline, worker, or parallel work from ownership, coupling, context locality, scope clarity, verification needs, and coordination benefit; task and file counts alone SHALL NOT trigger planning or delegation. A sufficient plan from any producer MAY be reused, and an explicit planner-consult request remains honored. Briefs for dispatched agents SHALL be bounded packets (`rules/model-economics.md`), and a planner consult SHALL stay within the read budgets of `agents/planner.md`.
 
 Downstream skills SHALL reference this section, not restate it.
 
 #### Scenario: Mechanical task routed to fast-worker
 
-- **WHEN** adaptive-dev-workflow reaches Implement with an approved, precise plan
+- **WHEN** implementation from a settled, precise spec is dispatched
 - **THEN** the orchestrator dispatches the Provider-neutral Dispatch Engine `worker` target, not `general-purpose`
 
 #### Scenario: Coordination benefit routes a standardizable batch to the in-process fast-worker
@@ -50,7 +50,7 @@ Downstream skills SHALL reference this section, not restate it.
 
 #### Scenario: Settled cohesive work stays inline
 
-- **WHEN** a settled implementation has one clear owner, adequate local context, and low coordination need, even if its approved scope touches multiple files
+- **WHEN** a settled implementation has one clear owner, adequate local context, and low coordination need, and no implementation worker owns the change, even if its approved scope touches multiple files
 - **THEN** the orchestrator may implement inline without dispatching a worker based solely on file count
 
 #### Scenario: Independent ownership can warrant delegation
@@ -70,13 +70,8 @@ Downstream skills SHALL reference this section, not restate it.
 
 #### Scenario: Explicit planning consult remains available
 
-- **WHEN** `/dhpk:do --plan` is explicitly requested on an implementation-class route
-- **THEN** the planner consult runs under the existing interface even when a sufficient plan already exists
-
-#### Scenario: Ambiguous inline-vs-worker choice resolves to dispatch
-
-- **WHEN** the orchestrator is unsure whether a step qualifies as an inline small diff or worker work
-- **THEN** it dispatches the Provider-neutral `worker` tier rather than defaulting to inline
+- **WHEN** a planner consult is explicitly requested through a supported caller
+- **THEN** the consult runs even when a sufficient plan already exists
 
 #### Scenario: Parallel task spec declares its safety boundary
 
@@ -87,67 +82,6 @@ Downstream skills SHALL reference this section, not restate it.
 
 - **WHEN** an implement step requires authoring a test-first RED PHPUnit unit/integration test that must run against a live DB
 - **THEN** the orchestrator dispatches `dhpk:tdd-guide` (not `e2e-runner`, which is Playwright-scoped, nor `fast-worker`, whose contract conflicts with a failing RED test)
-
-#### Scenario: Plan critique before implementation routes to planner
-
-- **WHEN** `/dhpk:do --plan` resolves to one of the four implementation-class routes
-- **THEN** the orchestrator dispatches `dhpk:planner` for a pre-implementation plan consult before invoking the target implementation skill
-
-#### Scenario: Plan-brief discipline applies to the planner brief
-
-- **WHEN** the orchestrator assembles a brief for a `dhpk:planner` dispatch
-- **THEN** the brief follows conclusions-not-context, a bounded token budget, and a lookup fence, per the dispatch-table's plan-brief discipline sentence
-
-### Requirement: Skill wiring in dhpk:do downstream flows
-
-Adaptive-dev workflow SHALL continue to consume the Implementation dispatch
-table. `dhpk-do` SHALL own router orchestration while consuming that table as
-policy SSOT. `/dhpk:do` SHALL be a thin adapter and neither command nor skill
-SHALL restate worker/reasoner decision rows.
-
-#### Scenario: /dhpk:do feature request end-to-end
-
-- **WHEN** `/dhpk:do "implement <feature>"` reaches adaptive-dev-workflow with dispatch on
-- **THEN** mechanical and reasoning-heavy work use the targets selected by execution-policy
-
-#### Scenario: Bug with unknown root cause
-
-- **WHEN** adaptive-dev-workflow has no confirmed root cause
-- **THEN** the selected reasoner produces the fix spec and application follows the existing table
-
-#### Scenario: /dhpk:do without --plan is unchanged router-only behavior
-
-- **WHEN** `/dhpk:do` or `$dhpk-do` runs without `--plan`
-- **THEN** routing proceeds without planner brief or consult
-
-#### Scenario: --plan on an implementation-class route runs the planner consult before the target skill
-
-- **WHEN** `--plan` resolves to an implementation-class target
-- **THEN** `dhpk-do` consults planner before the target and retains the warm-review obligation
-
-### Requirement: opsx-apply-goal emits the dispatch directive for unattended sessions
-
-When `orchestration_dispatch=on`, the Step 6 Part 0 kickoff of the `/goal` condition emitted by `skills/dhpk-opsx-apply-goal/SKILL.md` SHALL include a **compact** posture-first dispatch directive that (a) names the session as the orchestrator, (b) carries a one-line dispatch roster — bounded mechanical work to the Provider-neutral `worker` tier (implemented by `dhpk:fast-worker` where applicable), reasoning-heavy work to the Provider-neutral `reasoner` tier (implemented by `dhpk:deep-reasoner` where applicable), RED PHPUnit unit/integration tests to `dhpk:tdd-guide`, Playwright RED/E2E specs to `dhpk:e2e-runner` — (c) states that inline, worker, or parallel execution is selected from ownership, coupling, context locality, scope clarity, verification needs, and coordination benefit, with task and file counts alone not creating a gate, (d) prohibits `general-purpose` for implementation, (e) states the retired CODEX interface and its blocking deprecation diagnostic explicitly on one line, without treating it as a peer, worker, or reasoner selector, and (f) carries the self-locating pointer to `rules/execution-policy.md` — resolved via `$CLAUDE_PLUGIN_ROOT` first, then the newest installed cache path, never a filesystem scan — which the orientation step reads. The behavioral elaborations that previously rode Part 0 — the dispatch-verify procedure, the doc-consistency example, premise-verification routing (deep-reasoner vs e2e-runner/scratch-probe), and the explicit second-opinion path — reside in `rules/execution-policy.md` (§Implementation dispatch, §In-flight doubt cycle, §High-stakes second opinion after flag retirement) and SHALL NOT be restated in the emitted condition; they bind the session through the orientation-step policy read, and SHALL fail closed with an unresolved-policy handoff when the policy file cannot be resolved; the compact text is not authority to continue without the policy. The Part 1–4 stop/verification conditions retain their semantics; worker verification and applicable review outcomes remain visible to the goal gate. The skill's Verification checklist SHALL assert the compact directive's presence — orchestrator naming, the four-role roster, outcome-based routing posture, the `general-purpose` prohibition, the retired CODEX/deprecation line, and the policy pointer — when `DISPATCH_ON=true`, and SHALL assert the relocated elaborations are present in `rules/execution-policy.md` rather than in the template.
-
-#### Scenario: Dry-run output includes the compact directive
-
-- **WHEN** `/dhpk:opsx-apply-goal <change-id> --dry-run` runs with dispatch enabled
-- **THEN** the emitted `/goal` Part 0 names the session as orchestrator, carries the one-line four-role roster, states the outcome-based routing posture with no task/file-count gate, prohibits `general-purpose`, states the retired CODEX/deprecation status, and points to the self-locating execution-policy path — without restating the premise-verification, doubt-cycle, or explicit second-opinion elaborations
-
-#### Scenario: Dispatch disabled
-
-- **WHEN** `orchestration_dispatch=off`
-- **THEN** the emitted `/goal` Part 0 is the single-paste opsx:apply kickoff with the orientation instruction and policy pointer but no dispatch roster
-
-#### Scenario: Execution-policy reference stays self-locating
-
-- **WHEN** the emitted `/goal` Part 0 references execution-policy
-- **THEN** the reference resolves `$CLAUDE_PLUGIN_ROOT` first with the installed-cache fallback, never a bare repo-relative path and never a filesystem scan
-
-#### Scenario: Relocated elaborations bind via the orientation read
-
-- **WHEN** a goal session's orientation step resolves and reads `rules/execution-policy.md`
-- **THEN** the premise-verification routing, doubt-cycle announcements, and explicit second-opinion obligations apply to the session from that read, while the retired CODEX interface remains a blocking deprecation outcome rather than a dispatch trigger
 
 ### Requirement: Applicable review outcomes are preserved under worker dispatch
 
@@ -160,16 +94,18 @@ Worker edits SHALL remain subject to the applicable post-implementation review o
 
 ### Requirement: High-stakes second opinions require explicit opt-in after CODEX retirement
 
-The orchestrator SHALL require explicit caller opt-in before it MAY dispatch
-`deep-reasoner` and an independent `codex-bridge` opinion in parallel, blind to
-each other's findings, only when the caller explicitly requests
-`--second-opinion=codex-exec`. The default path remains Codex-free, and the
-retired `CODEX=on`/`--codex` interface never selects or implies a peer.
+A high-stakes second opinion SHALL use independent read-only reasoner or
+reviewer dispatches with separate source prompts, each blind to the other's
+conclusion, and SHALL record the actual independent evidence. A CLI second
+opinion runs only when the caller explicitly requests an owner's supported
+option such as `--second-opinion=codex-exec`. The default path remains
+Codex-free, and the retired `CODEX=on`/`--codex` interface never selects or
+implies a peer.
 
 #### Scenario: Codex-free default
 
 - **WHEN** a session runs without an explicit second-opinion request
-- **THEN** no `codex-bridge` or retired `mcp__codex__*` call occurs anywhere in the dispatch flow
+- **THEN** no CLI second opinion or retired `mcp__codex__*` call occurs anywhere in the dispatch flow
 
 #### Scenario: Explicit blind second opinion
 
@@ -178,7 +114,7 @@ retired `CODEX=on`/`--codex` interface never selects or implies a peer.
 
 ### Requirement: Orchestrator verifies worker output before accepting (implement phase)
 
-When a `fast-worker` (or a `deep-reasoner` → `fast-worker`) dispatch returns during the implement phase, the orchestrator SHALL, before marking the task complete: (a) re-surface the worker's verification line (`<command> → PASS|FAIL`) and its complete assigned-scope edited-file list plus any out-of-scope observations into the main conversation, so the goal loop's evidence is visible to the conversation-only Haiku evaluator; (b) in parallel mode, cross-check the reported assigned-scope list against path-scoped `git status --short -- <assigned files>` / `git diff --name-only -- <assigned files>` and investigate any mismatch; (c) after all workers in the batch finish, perform the whole-tree reconciliation and shared-validator pass exactly once; (d) confirm that applicable review outcomes are present and current, accepting sufficient external evidence when it covers the scope; when an outcome is missing, request only that missing review or evidence derived from the assigned edited-file list; (e) on a worker FAIL or 3-attempt escalation, NOT mark the task complete, and re-scope or re-dispatch `deep-reasoner` for a corrected fix-spec. This is a lightweight cross-check — the full test-suite re-run remains the `opsx-apply-goal` Part 3 end-gate, not a per-task step.
+When a `fast-worker` (or a `deep-reasoner` → `fast-worker`) dispatch returns during the implement phase, the orchestrator SHALL, before marking the task complete: (a) re-surface the worker's verification line (`<command> → PASS|FAIL`) and its complete assigned-scope edited-file list plus any out-of-scope observations into the main conversation, so completion can be assessed from the reported evidence; (b) in parallel mode, cross-check the reported assigned-scope list against path-scoped `git status --short -- <assigned files>` / `git diff --name-only -- <assigned files>` and investigate any mismatch; (c) after all workers in the batch finish, perform the whole-tree reconciliation and shared-validator pass exactly once; (d) confirm that applicable review outcomes are present and current, accepting sufficient external evidence when it covers the scope; when an outcome is missing, request only that missing review or evidence derived from the assigned edited-file list; (e) on a worker FAIL or 3-attempt escalation, NOT mark the task complete, and re-scope or re-dispatch `deep-reasoner` for a corrected fix-spec. This is a lightweight cross-check — the implementation owner selects the final verification from the project runner and change scope, and a full test-suite run is not a per-task step.
 
 #### Scenario: Worker no-op detected via scoped diff mismatch
 
@@ -207,7 +143,7 @@ When a `fast-worker` (or a `deep-reasoner` → `fast-worker`) dispatch returns d
 
 ### Requirement: Dispatch posture is implement-phase; authoring and investigation are scoped separately
 
-The Implementation dispatch table governs the **implement phase** only. OpenSpec artifact authoring (proposal / specs / design / tasks) is orchestrator-inline reasoning work — it is NOT mechanical and SHALL NOT be dispatched to `fast-worker`; the orchestrator authors it, seeded by any preceding investigation. Root-cause investigation SHALL dispatch read-only `deep-reasoner`, whose conclusion contract seeds the fix-spec or the authored artifacts. In plan mode, only read-only workers (`deep-reasoner`, `Explore`) may be dispatched — `fast-worker` cannot apply edits until plan mode is exited or the unattended implement session runs; `deep-reasoner` IS permitted in plan mode because it is read-only.
+The Implementation dispatch table governs the **implement phase** only. OpenSpec artifact authoring (proposal / specs / design / tasks) is orchestrator-inline reasoning work — it is NOT mechanical and SHALL NOT be dispatched to `fast-worker`; the orchestrator authors it, seeded by any preceding investigation. Root-cause investigation SHALL dispatch read-only `deep-reasoner`, whose conclusion contract seeds the fix-spec or the authored artifacts. In plan mode, only read-only workers (`deep-reasoner`, `Explore`) may be dispatched — `fast-worker` cannot apply edits until plan mode is exited; `deep-reasoner` IS permitted in plan mode because it is read-only.
 
 #### Scenario: Spec authoring stays inline
 
@@ -230,7 +166,7 @@ Before dispatching `fast-worker` to apply a `deep-reasoner` conclusion contract,
 
 ### Requirement: Premise verification before a write dispatch
 
-Before dispatching `fast-worker` to write for a task that rests on an unverified **behavioral premise** — that a bug reproduces under the given fixture/data, that an algorithm or formula is correct, or that an assumed data-shape / plan-dependency holds — the orchestrator SHALL first verify the premise, and SHALL dispatch `fast-worker` only once the premise holds. Verification routing is probe-matched to what the premise is actually about: a code/algorithm/data-shape premise (settleable by reading and reasoning over code) is verified by dispatching read-only `deep-reasoner`; a runtime/browser/environment behavior premise (scroll position, render timing, an environment-dependent effect — not settleable by reading code alone) is verified by dispatching `e2e-runner` or a scratch executable probe, since `deep-reasoner` cannot itself execute or observe such behavior. **Cross-file load-order / script-registration timing is a runtime premise, not a structural one** — extracting an inline `<script>` block into a separately-registered page asset can look like a mechanical file-move, but it changes *when* that code runs relative to state it depends on (a `const` the page defines inline, a third-party widget's own ready/draw sequence); verify the new load position against that dependency **before** writing the extraction, with a scratch probe or `e2e-runner`, not by shipping a first attempt and diagnosing the failure after. This check is distinct from, and logically prior to, the `deep-reasoner`-conclusion sanity-check (which checks that a produced conclusion is precise enough to apply): premise verification checks the assumption the task is built on before any fix-spec exists. Because `deep-reasoner` and `e2e-runner`'s read/observe-only verification runs are read-only with respect to the premise itself, this obligation applies in plan mode as well.
+Before dispatching `fast-worker` to write for a task that rests on an unverified **behavioral premise** — that a bug reproduces under the given fixture/data, that an algorithm or formula is correct, or that an assumed data-shape / plan-dependency holds — the orchestrator SHALL first verify the premise, and SHALL dispatch `fast-worker` only once the premise holds. Verification routing is probe-matched to what the premise is actually about: a code/algorithm/data-shape premise (settleable by reading and reasoning over code) is verified by dispatching read-only `deep-reasoner`; a runtime/browser/environment behavior premise (scroll position, render timing, an environment-dependent effect — not settleable by reading code alone) is verified by dispatching `e2e-runner` or a scratch executable probe, since `deep-reasoner` cannot itself execute or observe such behavior. This check is distinct from, and logically prior to, the `deep-reasoner`-conclusion sanity-check (which checks that a produced conclusion is precise enough to apply): premise verification checks the assumption the task is built on before any fix-spec exists. Because `deep-reasoner` and `e2e-runner`'s read/observe-only verification runs are read-only with respect to the premise itself, this obligation applies in plan mode as well.
 
 #### Scenario: Unverified bug-repro premise is verified before a RED-test dispatch
 
@@ -247,24 +183,19 @@ Before dispatching `fast-worker` to write for a task that rests on an unverified
 - **WHEN** the premise under verification is a runtime/browser/environment behavior claim (e.g. "the page scrolls to X on this action") that `deep-reasoner` cannot itself execute or observe
 - **THEN** the orchestrator dispatches `e2e-runner` (or a scratch executable probe) to confirm it, rather than dispatching `deep-reasoner` to assert it from reading code alone
 
-#### Scenario: Cross-file script-extraction load-order is treated as a runtime premise
-
-- **WHEN** an implement step extracts an inline `<script>` block into a separately-registered page asset
-- **THEN** the orchestrator verifies the new load-order/timing against the dependencies the extracted code relies on before dispatching the extraction as a write, treating it as a runtime/environment-behavior premise rather than a structural one settled by a single Read
-
 ### Requirement: A premise-overturning worker discovery is independently cross-verified before reframing
 
-When a dispatched worker returns a finding that **overturns an existing design premise** — for example "the bug is not reproducible as `design.md` assumed" or "the documented approach cannot work" — the orchestrator SHALL treat it as an approach-changing decision and obtain an **independent** second opinion per §Multi-AI / dual-perspective independence before reframing the plan on that finding. In a default (codex-free) session the independent opinion SHALL be a second `deep-reasoner` pass prompted independently from the source (never fed the first conclusion); when the caller explicitly selects `--second-opinion=codex-exec` it MAY be the `codex-bridge` peer. Orchestrator-inline self-confirmation SHALL NOT substitute for the independent pass. After the reframe is agreed, and BEFORE the reframed artifacts are sent to the doc-review gate, the orchestrator SHALL grep the whole change directory (proposal/design/tasks/specs) for the old, now-disproven wording — a keyword sweep — and update or remove every remaining occurrence, so that stale wording surviving the reframe does not cause a doc-reviewer BLOCK -> fix -> re-review round.
+When a dispatched worker returns a finding that **overturns an existing design premise** — for example "the bug is not reproducible as `design.md` assumed" or "the documented approach cannot work" — the orchestrator SHALL treat it as an approach-changing decision and obtain an **independent** second opinion per §Multi-AI / dual-perspective independence before reframing the plan on that finding. In a default (codex-free) session the independent opinion SHALL be a second `deep-reasoner` pass prompted independently from the source (never fed the first conclusion); a named owner's separately supported second-opinion runtime MAY supply additional evidence. Orchestrator-inline self-confirmation SHALL NOT substitute for the independent pass. After the reframe is agreed, and BEFORE the reframed artifacts are sent to the doc-review gate, the orchestrator SHALL grep the whole change directory (proposal/design/tasks/specs) for the old, now-disproven wording — a keyword sweep — and update or remove every remaining occurrence, so that stale wording surviving the reframe does not cause a doc-reviewer BLOCK -> fix -> re-review round.
 
 #### Scenario: Overturned design premise triggers an independent cross-check
 
 - **WHEN** a `fast-worker` escalation reports that the bug is not reproducible as the design assumed, overturning the plan's premise
-- **THEN** the orchestrator obtains an independent second opinion (a fresh, independently-prompted `deep-reasoner` pass, or `codex-bridge` when `--second-opinion=codex-exec` is explicitly selected) before reframing the approach, rather than self-confirming inline alone
+- **THEN** the orchestrator obtains an independent second opinion (a fresh, independently-prompted `deep-reasoner` pass) before reframing the approach, rather than self-confirming inline alone
 
-#### Scenario: Codex-free session uses a second deep-reasoner, not codex-bridge
+#### Scenario: Codex-free session uses a second deep-reasoner
 
 - **WHEN** the session is codex-free (default) and a worker overturns a design premise
-- **THEN** the independent cross-verification is a second `deep-reasoner` pass and no `codex-bridge` / `mcp__codex__*` path is taken
+- **THEN** the independent cross-verification is a second `deep-reasoner` pass and no CLI second-opinion or `mcp__codex__*` path is taken
 
 #### Scenario: Stale wording is swept before the doc gate
 
@@ -345,43 +276,28 @@ When a follow-up dispatch targets the same test file, the same user journey, or 
 - **WHEN** a resumed reviewer sends an intermediate or final-looking message without sufficient current evidence
 - **THEN** the orchestrator leaves the review outcome unresolved and requests the missing evidence or a bounded follow-up
 
-#### Scenario: One corrected resume precedes replacement
+### Requirement: A warnings-only harness-validation result is non-blocking
 
-- **WHEN** a reused reviewer remains addressable but returns a missing, stale, malformed, or otherwise invalid result
-- **THEN** the orchestrator sends at most one corrected resume without duplicating the dispatch; a second failure leads to a replacement review or an explicit human blocker
+`scripts/validate/validate-harness.sh` SHALL exit 0 on a pass, 1 on errors, and 2 when only warnings remain, and `npm run validate:harness` SHALL treat exit 2 as success.
 
-### Requirement: A warnings-only harness-validation result counts as green when pre-existing
+#### Scenario: Warnings do not block validation
 
-The `opsx-apply-goal` completion/verify gate SHALL treat a harness-validator result (e.g. `scripts/validate/validate-harness.sh`) of PASS-with-warnings as green when every remaining warning is proven pre-existing — present and identical on an owned clean baseline snapshot, unrelated to the change — and each is named in the completion summary. The comparison SHALL use a disposable snapshot or worktree and SHALL NOT automatically stash, reset, or restore the user's working tree. A warning that DISAPPEARS when compared with that baseline is change-introduced and SHALL block, mirroring the existing pre-existing-*failure* rule for test runners. Optionally, `validate-harness.sh` MAY exit 0 (not 2) when only warnings remain, so a non-zero exit reliably signals a real failure; while it continues to exit non-zero on warnings, the gate SHALL NOT treat that non-zero exit alone as a failure when the PASS-with-warnings line and the pre-existing proof are present.
-
-#### Scenario: Pre-existing warnings do not block the gate
-
-- **WHEN** `validate-harness.sh` reports PASS-with-warnings and each warning is identical on an owned clean baseline snapshot (unrelated to the change) and named in the summary
-- **THEN** the completion gate treats the result as green
-
-#### Scenario: A change-introduced warning blocks
-
-- **WHEN** a `validate-harness.sh` warning disappears when compared with the owned clean baseline (so the change introduced it)
-- **THEN** the gate does not treat the result as green until that warning is resolved
+- **WHEN** `validate-harness.sh` reports PASS-with-warnings and exits 2
+- **THEN** `npm run validate:harness` succeeds
 
 ### Requirement: Explicit second-opinion triggers cover first-seen query patterns, framework internals, and explicit-rule deferrals
 
-When a caller explicitly selects `--second-opinion=codex-exec`, the implementation dispatch policy SHALL require a proactive `codex-bridge` independent review before finalizing a high-stakes solo decision that introduces a repository/query pattern not previously used in the repo, uses a framework-internal hack or private-state reset, or defers an explicit project hard rule. Without that explicit opt-in, the default path remains Codex-free and uses the normal independent-review or degraded-state contract.
+A decision that introduces a repository/query pattern not previously used in the repo, uses a framework-internal hack or private-state reset, or defers an explicit project hard rule SHALL require applicable independent evidence or a recorded human-approved exception. Without an explicit CLI opt-in, the path remains Codex-free and a run that requires independent verification and has none SHALL be marked `degraded: primary model only`.
 
-#### Scenario: First-seen query pattern gets an explicit Codex peer
+#### Scenario: First-seen query pattern needs independent evidence
 
-- **WHEN** an implementation with `--second-opinion=codex-exec` introduces a query-builder JOIN or repository/query style that is new to the repo
-- **THEN** the orchestrator runs a proactive `codex-bridge` independent review before treating that approach as final
+- **WHEN** an implementation introduces a query-builder JOIN or repository/query style that is new to the repo
+- **THEN** the orchestrator obtains independent evidence or a human-approved exception before treating that approach as final
 
-#### Scenario: Framework-internal hack gets an explicit Codex peer
+#### Scenario: Missing second perspective is reported
 
-- **WHEN** an implementation with `--second-opinion=codex-exec` relies on framework private state, reflection against framework internals, or another framework-internal workaround
-- **THEN** the orchestrator runs a proactive `codex-bridge` independent review before accepting the workaround
-
-#### Scenario: Explicit-rule deferral gets an explicit Codex peer
-
-- **WHEN** an implementation with `--second-opinion=codex-exec` proposes deferring an explicit project hard rule such as Repository / query-layering placement
-- **THEN** the orchestrator runs a proactive `codex-bridge` independent review before the deferral can stand
+- **WHEN** an owner requires independent verification and no second perspective ran
+- **THEN** the result is marked `degraded: primary model only` and is not described as independently verified
 
 ### Requirement: Repository Discovery Gate precedes new persistence code
 
@@ -411,84 +327,28 @@ The implementation dispatch policy SHALL state that explicit project hard rules,
 - **WHEN** the orchestrator is about to skip a hard rule using cost language such as "disproportionate" or "acceptable to defer"
 - **THEN** it loads the anti-rationalization guidance and re-evaluates before proceeding
 
-### Requirement: opsx-apply-goal emits retired CODEX and hard-rule guardrails
+### Requirement: Unattended hard-rule conflicts default to compliance and halt outright when blocked
 
-When `orchestration_dispatch=on`, the `/goal` condition emitted by `skills/dhpk-opsx-apply-goal/SKILL.md` SHALL state the retired `CODEX=on`/`--codex` interface and its blocking deprecation outcome, without treating it as a peer selector. Any high-stakes independent-review triggers SHALL bind only through an explicit `--second-opinion=codex-exec` request and the orientation-read execution-policy sections that define them, not by restating a trigger list in the condition. The Repository / explicit-hard-rule guardrail SHALL remain inline in the condition (the hard-rule carve-out sentence and the Part 4 hard-rule-escalation stop clause), since it is a stop-condition safety clause. The dry-run verification checklist SHALL assert the retired CODEX/deprecation line and the inline hard-rule clauses are present, and that explicit second-opinion triggers are present in `rules/execution-policy.md`.
-
-#### Scenario: Dry-run carries the retired CODEX declaration
-
-- **WHEN** `/dhpk:opsx-apply-goal <change-id> --codex --dry-run` runs with dispatch enabled
-- **THEN** the analyzer reports `STATUS=error` with `DEPRECATED_CODEX_FLAG`, names `--worker=codex` and `--second-opinion=codex-exec` as exact replacements, and emits no `/goal`; the explicit second-opinion route remains documented in `rules/execution-policy.md`
-
-#### Scenario: Dry-run includes hard-rule guardrail inline
-
-- **WHEN** `/dhpk:opsx-apply-goal <change-id> --dry-run` runs with dispatch enabled
-- **THEN** the emitted `/goal` text states inline that explicit project hard rules cannot be deferred because a prior design chose a cheaper implementation, and Part 4 carries the hard-rule-escalation stop clause
-
-### Requirement: Unattended goal-mode hard-rule conflicts default to compliance and halt outright when blocked
-
-When `orchestration_dispatch` operates inside an unattended `/goal`-driven session (`opsx-apply-goal`), an explicit project hard-rule conflict SHALL NOT be resolved by proceeding without human authorization, and SHALL NOT be resolved by waiting indefinitely for a human who is not present. The orchestrator SHALL default to strict compliance with the hard rule; if compliance is genuinely blocked pending a human decision, the orchestrator SHALL halt the goal loop immediately, write a hard-rule escalation artifact under the active change directory identifying the rule, the conflicting decision, and file:line evidence, and end the turn. It SHALL NOT silently defer, downgrade, or treat "no human available" as implicit permission to proceed.
+In unattended implementation, an explicit project hard-rule conflict SHALL NOT be resolved by proceeding without human authorization, and SHALL NOT be resolved by waiting indefinitely for a human who is not present. The orchestrator SHALL default to strict compliance with the hard rule; if compliance is genuinely blocked pending a human decision, the orchestrator SHALL halt, record the conflict and the required human decision (in `.hard-rule-escalation.md` for a resumable OpenSpec change, which `opsx-apply-resume` reads before routine carry-forward) identifying the rule, the conflicting decision, and file:line evidence, and end the turn. It SHALL NOT silently defer, downgrade, or treat "no human available" as implicit permission to proceed.
 
 #### Scenario: Hard-rule conflict in unattended mode defaults to compliance
 
-- **WHEN** an unattended `/goal` session, following an approved design, discovers the design conflicts with an explicit project hard rule
+- **WHEN** an unattended session, following an approved design, discovers the design conflicts with an explicit project hard rule
 - **THEN** the orchestrator complies with the hard rule instead of the design, without waiting for a human confirmation that cannot arrive
 
 #### Scenario: Compliance is genuinely blocked pending human input
 
 - **WHEN** complying with the hard rule requires a decision only a human can make and no human is present in the unattended session
-- **THEN** the orchestrator halts the goal loop immediately, writes `.hard-rule-escalation.md` under the resolved active change directory, and does not continue implementing past that point
+- **THEN** the orchestrator halts, records the conflict (`.hard-rule-escalation.md` for a resumable OpenSpec change), and does not continue implementing past that point
 
 #### Scenario: "No human available" is never read as permission
 
 - **WHEN** the orchestrator is about to reason that the absence of a human implies permission to bypass a hard rule
 - **THEN** it treats that reasoning itself as a rationalization requiring the anti-rationalization guidance (`rules/anti-rationalization.md`), and defaults to halt-and-report instead of proceeding
 
-### Requirement: opsx-apply-goal Part 0 carves out hard-rule conflicts from "without stopping for confirmation"
-
-`skills/dhpk-opsx-apply-goal/SKILL.md` Part 0 SHALL state that "without stopping for confirmation" governs ordinary implementation judgment calls only, and SHALL NOT be read to authorize proceeding past an explicit project hard-rule conflict; Part 4 SHALL carry a corresponding stop clause that writes the hard-rule escalation artifact and ends the turn.
-
-#### Scenario: Part 0 states the carve-out explicitly
-
-- **WHEN** `opsx-apply-goal` emits Part 0 (either `orchestration_dispatch` setting)
-- **THEN** the emitted text states the "without stopping for confirmation" instruction does not cover an explicit hard-rule conflict
-
-#### Scenario: Dry-run asserts the carve-out and halt clause are present
-
-- **WHEN** `/dhpk:opsx-apply-goal <change-id> --dry-run` runs
-- **THEN** the emitted `/goal` text includes both the Part 0 carve-out sentence and the Part 4 hard-rule-escalation stop clause
-
-### Requirement: The emitted opsx-apply-goal roster names tdd-guide for RED PHPUnit dispatch
-
-When `orchestration_dispatch=on`, the dispatch roster embedded in the `/goal` condition emitted by `skills/opsx-apply-goal/references/goal-templates.md` SHALL name `dhpk:tdd-guide` as the dispatch target for a RED PHPUnit unit/integration test (authored test-first, run against a live DB), alongside `dhpk:e2e-runner` for Playwright RED/E2E specs. This closes the roster gap in which all RED work appeared to route to `e2e-runner` (Playwright-only), which had misled the orchestrator into dispatching `tdd-guide` roster-out on judgment alone. The Part 1–4 stop/verification conditions remain unchanged.
-
-#### Scenario: Goal roster lists tdd-guide for RED PHPUnit
-
-- **WHEN** `/dhpk:opsx-apply-goal <change-id> --dry-run` runs with dispatch enabled
-- **THEN** the emitted `/goal` roster names `dhpk:tdd-guide` for RED PHPUnit unit/integration specs, distinct from `dhpk:e2e-runner` for Playwright RED/E2E
-
-### Requirement: Explicit second-opinion session-end evidence remains honest
-
-When a goal explicitly requests `--second-opinion=codex-exec`, the session-end self-check — before declaring the goal complete, if `codex-bridge` was dispatched 0 times, record that no independent CLI opinion ran and either obtain the explicitly requested review or record an explicit per-point "why-not" justification — SHALL be defined in `rules/execution-policy.md` and bind goal sessions through the orientation-read policy. The emitted `/goal` condition SHALL NOT restate the self-check procedure, and the retiring release SHALL not infer an independent opinion from `CODEX=on`/`--codex`. Default (Codex-free) sessions take none of this path.
-
-#### Scenario: Explicit request with zero dispatch remains degraded
-
-- **WHEN** a goal session explicitly requests `--second-opinion=codex-exec` but reaches completion having dispatched `codex-bridge` 0 times
-- **THEN** the policy-defined self-check records that no independent CLI opinion ran and either obtains the requested review or records a per-point "why-not" before declaring done
-
-#### Scenario: The condition stays lean
-
-- **WHEN** `/dhpk:opsx-apply-goal <change-id> --codex --dry-run` emits its condition
-- **THEN** no condition is emitted; the retired flag's deprecation outcome is not converted into a peer dispatch, and any explicit second-opinion self-check remains in `rules/execution-policy.md`
-
-#### Scenario: Codex-free session skips the self-check
-
-- **WHEN** a default (Codex-free) goal session reaches completion
-- **THEN** no `codex-bridge` wrap-up self-check is required
-
 ### Requirement: Live CI/deploy verification loops are dispatchable work
 
-The Implementation dispatch table SHALL include a row routing live CI/deploy verification work —
+The implementation-dispatch reference SHALL route live CI/deploy verification work —
 watching CI runs (`gh run watch`), triaging run logs, babysitting retries — to `smoke-tester`
 (read-only probe) or a background `fast-worker`, with only merge/fix decisions retained in the
 main context.
@@ -500,7 +360,7 @@ main context.
 
 ### Requirement: Background waits use completion notifications, never bash polling
 
-The execution policy SHALL state that waiting on background agents or review completion is done
+The implementation-dispatch reference SHALL state that waiting on background agents or review completion is done
 by waiting for agent completion notifications; bash sleep/poll loops awaiting agent results are prohibited. This does not restrict the
 deterministic-completion-signal polling already sanctioned by the existing "No block-polling a
 running local_agent worker" requirement (polling an observable artifact such as a DB row baseline
@@ -513,7 +373,7 @@ for a mutating worker remains permitted).
 
 ### Requirement: Session-environment traps are documented in policy guidance
 
-The execution policy (or its implementation-dispatch reference) SHALL carry these one-line guidance notes: the shell is zsh where `status` is a read-only variable (use `st=`/`rc=`); words beginning with `=` trigger zsh `=cmd` path expansion (an unquoted `==` yields `== not found`) — quote such words; PR self-merge is classifier-blocked, so `gh pr merge --admin` and remote branch deletion must not be attempted (hand to the human); and the post-edit advisory SHALL tell the model to complete the applicable review outcome BEFORE attempting commit/push. `rules/tool-routing.md` SHALL additionally state: when the GitNexus index contains multiple repositories, always pass the `repo` parameter to `gitnexus_impact`/`gitnexus_query` calls.
+`rules/dhpk-project-conventions.md` SHALL carry these one-line guidance notes: the shell is zsh where `status` is a read-only variable (use `st=`/`rc=`), and words beginning with `=` trigger zsh `=cmd` path expansion, so quote such words. The implementation-dispatch reference SHALL state that dispatch or verification evidence grants no merge or branch-deletion authority. `rules/tool-routing.md` SHALL additionally state: when the GitNexus index contains multiple repositories, always pass the `repo` parameter to `gitnexus_impact`/`gitnexus_query` calls.
 
 #### Scenario: Model avoids the zsh status trap
 
@@ -530,14 +390,9 @@ The execution policy (or its implementation-dispatch reference) SHALL carry thes
 - **WHEN** a session in a multi-repo GitNexus environment prepares a `gitnexus_impact` or `gitnexus_query` call
 - **THEN** tool-routing guidance has it pass `repo` explicitly, avoiding the "Multiple repositories indexed" error-and-retry cycle
 
-#### Scenario: Push attempted with a pending reviewer
-
-- **WHEN** edits have an unresolved applicable review outcome and the model prepares to commit/push
-- **THEN** the post-edit advisory has already instructed completing that review first, so the push-gate block path is not exercised
-
 ### Requirement: Dispatch rows for CLI-backed fast-worker variants
 
-The execution-policy Implementation dispatch section SHALL define a deterministic
+The Dispatch Engine and `scripts/fast-worker-selector.js` SHALL provide a deterministic
 Provider-neutral selector for mechanical `worker` requests. The selector SHALL
 use the current Host profile, Capability Matrix, requested Provider/Model/Effort,
 and configured preference order. Host-native execution is the default target;
@@ -566,11 +421,11 @@ requested and selected target and SHALL apply only policy-approved fallback.
 
 - **WHEN** the selected Provider rejects authentication or the requested Model
 - **THEN** the worker reports the exact failure and does not switch target unless
-  the request policy explicitly permits that failure class
+  `decideFallback` permits that failure class
 
 ### Requirement: Post-review fix application is a dispatch-table row
 
-The execution-policy dispatch decision table SHALL contain a row routing post-review fix application according to the whole fix batch's ownership, coupling, context locality, verification needs, and coordination benefit. A separate Provider-neutral `worker` owner is appropriate when it improves focus or coordination; file count alone SHALL NOT require delegation.
+The dispatch table and its reference SHALL route post-review fix application by the whole fix batch: once an implementation worker owns the change, corrections go back to a worker as one fix-spec; otherwise a separate Provider-neutral `worker` owner is used when it improves focus or coordination. File count alone SHALL NOT require delegation.
 
 #### Scenario: Review-fix batch benefits from a separate owner
 
@@ -579,21 +434,26 @@ The execution-policy dispatch decision table SHALL contain a row routing post-re
 
 #### Scenario: Cohesive review-fix batch stays inline
 
-- **WHEN** the whole fix batch has a clear owner, adequate local context, and low coordination need
+- **WHEN** no implementation worker owns the change and the whole fix batch has a clear owner, adequate local context, and low coordination need
 - **THEN** the orchestrator may apply it inline regardless of file count
 
 ### Requirement: Specialist fix-spec handback is a dispatch-table row
 
-The dispatch decision table SHALL contain a row routing fix-specs handed back by planning/acceptance specialists (tdd-guide GREEN handback, e2e-runner application-bug reports) to the Provider-neutral `worker` tier resolved by the Dispatch Engine, with acceptance owned by the originating specialist's stated verification command.
+The dispatch decision table SHALL contain a row routing fix-specs handed back by a test-design specialist (tdd-guide GREEN handback) to the Provider-neutral `worker` tier resolved by the Dispatch Engine, with acceptance owned by the originating specialist's stated verification command. `e2e-runner` SHALL also hand its application-failure fix-spec to the orchestrator, with the originating journey as its acceptance; the dispatch table has no row of its own for it.
 
 #### Scenario: tdd-guide hands back a GREEN fix-spec
 
 - **WHEN** tdd-guide returns RED tests plus a fix-spec whose bounded ownership or verification needs benefit from a separate writer
 - **THEN** the orchestrator dispatches the selector-resolved fast-worker with that fix-spec and re-runs the scoped tests as acceptance
 
+#### Scenario: e2e-runner hands back an application failure
+
+- **WHEN** the application itself fails a journey that `e2e-runner` runs
+- **THEN** `e2e-runner` does not patch it, hands the orchestrator a fix-spec with the observed failure, the target files, and the expected outcome, and reruns the originating journey as acceptance after the fix lands
+
 ### Requirement: RED Vitest/Jest tests have an explicit dispatch row
 
-The execution-policy Implementation dispatch table SHALL include a row for RED Vitest/Jest tests with routing based on test-first requirements, test seam, runtime setup, ownership, and task risk. A separate `tdd-guide` consult or handoff is appropriate when specialist test strategy or setup is needed; task/file count alone SHALL NOT determine the route.
+The test-seam row of the execution-policy dispatch table SHALL cover RED Vitest/Jest tests, with routing based on test-first requirements, test seam, runtime setup, ownership, and task risk. A separate `tdd-guide` consult or handoff is appropriate when specialist test strategy or setup is needed; task/file count alone SHALL NOT determine the route.
 
 #### Scenario: RED Vitest test routes to tdd-guide
 
@@ -607,12 +467,12 @@ The execution-policy Implementation dispatch table SHALL include a row for RED V
 
 ### Requirement: Reasoner backend selection is a dispatch-table row
 
-The execution-policy Implementation dispatch section SHALL define reasoner
+The Dispatch Engine SHALL define reasoner
 selection through the same Provider-neutral target resolver used by workers.
-Any Provider with a verified `reasoner` capability MAY be selected by the
-`--reasoner` request or Host configuration; unsupported Providers remain
+Any Provider with a verified `reasoner` capability MAY be selected by an
+explicit request or the `reasoner_target` configuration; unsupported Providers remain
 explicitly unavailable. The current Host native reasoner is the default. The
-table SHALL record Provider, Model, Effort, Transport, and the same reasoning
+selection SHALL record Provider, Model, Effort, Transport, and the same reasoning
 brief/conclusion contract for every eligible target.
 
 #### Scenario: Default reasoning dispatch is contextual
@@ -697,28 +557,69 @@ Architecture migration SHALL reuse the current dispatch table, applicable review
 #### Scenario: Proposed component duplicates acceptance
 
 - **WHEN** a new coordinator attempts to establish acceptance independently of the project review contract
-- **THEN** architecture validation rejects the duplicate acceptance path
+- **THEN** the duplicate acceptance path is not accepted
 
-### Requirement: Live QA execution, documentation authoring, and exploration have typed dispatch rows
+### Requirement: Live QA execution, documentation authoring, and exploration have typed roles
 
-The execution-policy Implementation dispatch table SHALL contain the following rows:
-- a row routing live manual QA-case execution against a running environment to `qa-executor`
-- a row routing assigned documentation authoring or revision from confirmed sources to `docs-writer`
-- a row routing read-only codebase or environment exploration to Explore, or the Host's equivalent read-only explorer role
+The `general-purpose` reassignment paragraph of the implementation-dispatch reference SHALL route (the execution-policy dispatch table also holds the `Explore` row):
+- live manual QA-case execution against a running environment to `qa-executor`
+- assigned documentation authoring or revision from confirmed sources to `docs-writer`
+- read-only codebase or environment exploration to Explore, or the Host's equivalent read-only explorer role
 
 The implementation-dispatch reference SHALL state that `general-purpose` is not a substitute when one of these typed roles fits.
 
 #### Scenario: Manual QA batch
 
 - **WHEN** the orchestrator needs QA-manual cases executed on a live environment
-- **THEN** the dispatch table selects `qa-executor`, not `general-purpose`
+- **THEN** the reference selects `qa-executor`, not `general-purpose`
 
 #### Scenario: QA manual revision
 
 - **WHEN** the orchestrator needs a QA manual corrected from recorded results
-- **THEN** the dispatch table selects `docs-writer`
+- **THEN** the reference selects `docs-writer`
 
 #### Scenario: Read-only diagnosis
 
 - **WHEN** the orchestrator needs read-only evidence gathering with no file writes
-- **THEN** the dispatch table selects Explore or the Host's read-only explorer role
+- **THEN** the reference selects Explore or the Host's read-only explorer role
+
+### Requirement: A blocked report is not completion
+
+A blocked implement-phase report SHALL NOT mark its task complete or stand as
+implementation or verification evidence, and SHALL record the check or
+prerequisite that is skipped, blocked, unavailable, or unverified
+(`rules/execution-policy-kernel.md`, `## Completion boundary`). It grants no
+commit, push, merge, release, or publication authority.
+
+#### Scenario: A prerequisite is missing
+
+- **WHEN** a task stops on a missing prerequisite
+- **THEN** the task stays open and the report names the missing prerequisite
+
+### Requirement: Baseline checks leave dirty work intact
+
+The orchestrator and workers SHALL NOT stash, check out, reset, or overwrite
+changes that they did not make in order to obtain a baseline. A claim that a
+failure is pre-existing or unrelated SHALL cite the resolved merge-base or
+target-branch SHA, the same verification command, and a matching failure observed
+on that baseline (`docs/subagent-prompt-template.md`); without that evidence the
+report SHALL say `cause unverified`.
+
+#### Scenario: Verification fails in a dirty worktree
+
+- **WHEN** a clean comparison is needed while the worktree has local edits
+- **THEN** the local edits stay as they are and the failure is attributed only on
+  evidence from the fixed baseline
+
+### Requirement: An interrupted writer is reconciled before another takes its scope
+
+The orchestrator SHALL wait for or reconcile the shared state of an interrupted
+writer before it retries that scope (`rules/execution-policy.md`), and a new
+dispatch that takes over SHALL carry an attributable summary of the uncommitted
+changes. Two parallel writers SHALL NOT edit the same file.
+
+#### Scenario: A writer stops after a partial edit
+
+- **WHEN** a writer is interrupted after changing part of its assigned scope
+- **THEN** the orchestrator reconciles that partial work before another writer
+  edits those files

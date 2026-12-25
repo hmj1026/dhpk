@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "dhpk",
   "displayName": "DHPK Dev Harness",
-  "version": "0.107.0",
+  "version": "0.108.0",
   "description": "Reusable Claude Code harness with role-based agents, skills, hooks, and advisory reviewer dispatch, plus a parallel Codex CLI projection. Stack modules and stack skills ship separately in dhpk-stacks.",
   "author": {
     "name": "hmj1026",
@@ -101,19 +101,19 @@
     "orchestration_dispatch": {
       "type": "string",
       "title": "Implementation dispatch switch",
-      "description": "'on' (default) routes implement-phase work through the Implementation dispatch decision table in rules/execution-policy.md — deep-reasoner for reasoning-heavy work, fast-worker for mechanical work with a clear spec, inline for small (~2-file) diffs; dispatching general-purpose for implementation is prohibited while this is on. 'off' is a full kill switch for implementation worker/reasoner routing, restoring inline implementation and removing the opsx-apply-goal directive line; the mandatory multi-task OpenSpec planner and verification gates remain active.",
+      "description": "'on' (default) routes implement-phase work through the 'Orchestration & dispatch' table in rules/execution-policy.md, and dispatching general-purpose for implementation is prohibited. 'off' permits inline implementation without the worker/reasoner dispatch restriction; explicit consultation requests, authorization, project acceptance, and verification still apply.",
       "default": "on"
     },
     "cross_provider": {
       "type": "boolean",
       "title": "Cross-provider automatic dispatch",
-      "description": "Opt in to external provider candidates for automatic fast-worker selection. Default false keeps auto native-only; explicit --worker=<target> remains directional and does not enable other providers.",
+      "description": "Opt in to external provider candidates for automatic fast-worker selection. Default false keeps auto native-only; an explicit --target <agent>/<model> remains directional and does not enable other providers.",
       "default": false
     },
     "worker_target": {
       "type": "string",
       "title": "Provider-neutral worker target",
-      "description": "Optional worker dispatch target using agent/model[:effort]. 'auto' uses the current Host-native target and configured preference order; legacy backend and model keys remain compatibility inputs. Invalid values fail closed.",
+      "description": "Optional worker dispatch target using agent/model[:effort]. 'auto' uses the current Host-native target and configured preference order; removed backend and model keys are diagnosed, never applied. Invalid values fail closed.",
       "default": "auto"
     },
     "reasoner_target": {
@@ -150,26 +150,22 @@
     "codex_timeout_secs": {
       "type": "string",
       "title": "Codex shared timeout (seconds)",
-      "description": "Shared wrapper backstop for codex-fast-worker, codex-deep-reasoner, and codex-bridge. Must be an integer number of seconds >= 0; 0 intentionally disables the wrapper backstop. Precedence is project role-specific > project shared > global role-specific > global shared > this shipped default. Invalid values fail closed before dispatch. This does not control Claude's external tool wait. Default '360'.",
-      "default": "360"
+      "description": "Shared wrapper backstop for codex-worker, codex-reasoner, and codex-reviewer. Must be an integer number of seconds >= 0; 0 intentionally disables the wrapper backstop. Precedence is project role-specific > project shared > global role-specific > global shared > built-in default. Invalid values fail closed before dispatch. This does not control Claude's external tool wait. 360 seconds apply when no time-out key is set."
     },
     "codex_worker_timeout_secs": {
       "type": "string",
       "title": "codex-worker timeout (seconds)",
-      "description": "Canonical timeout key for codex-worker; it takes precedence over the one-release codex_fast_worker_timeout_secs alias.",
-      "default": "360"
+      "description": "Timeout for codex-worker; it takes precedence over the shared codex_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
     },
     "codex_reasoner_timeout_secs": {
       "type": "string",
       "title": "codex-reasoner timeout (seconds)",
-      "description": "Canonical timeout key for codex-reasoner; it takes precedence over the one-release codex_deep_reasoner_timeout_secs alias.",
-      "default": "360"
+      "description": "Timeout for codex-reasoner; it takes precedence over the shared codex_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
     },
     "codex_reviewer_timeout_secs": {
       "type": "string",
       "title": "codex-reviewer timeout (seconds)",
-      "description": "Canonical timeout key for codex-reviewer; it takes precedence over the one-release codex_bridge_timeout_secs alias.",
-      "default": "360"
+      "description": "Timeout for codex-reviewer; it takes precedence over the shared codex_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
     },
     "review_trigger_extra_paths": {
       "type": "string",

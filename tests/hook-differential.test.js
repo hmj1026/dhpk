@@ -22,6 +22,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { ROOT, mkRepo, rmRepo, runHook } = require('./_lib/hookharness');
+const { timedScript, parseCpuMs } = require('./_lib/cpu-time');
 
 const BLOCK = 2;
 const ALLOW = 0;
@@ -609,10 +610,7 @@ const SIBLINGS = 3000;
 // 2x for 2x the siblings, a quadratic one about 4x.
 function hookCpuMs(count) {
   const wrapper = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cpu-')), 'timed.sh');
-  fs.writeFileSync(
-    wrapper,
-    `TIMEFORMAT='DHPK_CPU %3U %3S'\ntime bash "${path.join(ROOT, 'scripts', 'hooks', 'pre-bash-dispatch.sh')}"\n`
-  );
+  fs.writeFileSync(wrapper, timedScript(path.join(ROOT, 'scripts', 'hooks', 'pre-bash-dispatch.sh')));
   try {
     const res = runHook(wrapper, {
       payload: { tool_input: { command: `echo ${'$(true)${x}'.repeat(count)}${TAIL}` } },
@@ -627,12 +625,6 @@ function hookCpuMs(count) {
   }
 }
 
-function parseCpuMs(stderr) {
-  const m = /DHPK_CPU (\d+)\.(\d+) (\d+)\.(\d+)/.exec(String(stderr));
-  assert.ok(m, `no DHPK_CPU line in stderr: ${String(stderr).slice(-200)}`);
-  return Number(`${m[1]}${m[2]}`) + Number(`${m[3]}${m[4]}`);
-}
-
 function minCpuMs(count, runs = 2) {
   return Math.min(...Array.from({ length: runs }, () => hookCpuMs(count)));
 }
@@ -643,6 +635,18 @@ function scalingRatio(smallMs, largeMs) {
 
 test('parseCpuMs sums user and system seconds into milliseconds', () => {
   assert.strictEqual(parseCpuMs('noise\nDHPK_CPU 1.250 0.500\n'), 1750);
+});
+
+test('parseCpuMs reads a first digit that bash rounded up to ":" as ten', () => {
+  assert.strictEqual(parseCpuMs('DHPK_CPU 0.:00 0.088\n'), 1088);
+  assert.strictEqual(parseCpuMs('DHPK_CPU 0.088 2.:05\n'), 3093);
+});
+
+test('parseCpuMs rejects a missing or invalid line and shows the end of the output', () => {
+  assert.throws(() => parseCpuMs('noise only\n'), /no DHPK_CPU line in stderr: noise only/);
+  for (const line of ['0.0:0 0.088', '0.00: 0.088', ':.000 0.088', '0.::0 0.088', '0.x00 0.088', '0.000 0.088x']) {
+    assert.throws(() => parseCpuMs(`DHPK_CPU ${line}\n`), /no DHPK_CPU line in stderr: DHPK_CPU/, line);
+  }
 });
 
 test('scalingRatio flags quadratic growth but accepts linear growth', () => {

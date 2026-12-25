@@ -69,10 +69,10 @@ the covered capability.
 
 #### Scenario: One capability proof does not verify the whole Host
 
-- **WHEN** a fixed native adapter proves one exact role or package-loader
-  capability
-- **THEN** only that requirement may be runtime-verified, while unrelated Host
-  capabilities and preflight statuses retain their own results
+- **WHEN** evidence normalization reads native proof for one capability
+- **THEN** only that requirement may carry `runtimeVerified: true`, while the
+  surface, the envelope, the other requirements, and preflight statuses keep
+  their own results
 
 ### Requirement: Preflight evidence excludes credentials and host overlays
 

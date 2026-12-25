@@ -11,6 +11,8 @@ const { spawnSync } = require('node:child_process');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { snapshotTree } = require('./_lib/snapshot-tree');
 const { inspectStatus } = require('../scripts/lib/dhpk-install-status');
+const { EMPTY_LISTING } = require('./_lib/dhpk-install-probe-stub');
+const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
@@ -177,10 +179,12 @@ test('status --all and single-surface status perform zero filesystem writes and 
   assert.strictEqual(allJson.source.version, SOURCE_VERSION);
   assert.deepStrictEqual(
     Object.keys(allJson.surfaces).sort(),
-    ['agent-plugin', 'agy-plugin', 'claude', 'codex-native', 'cursor'],
+    ['agent-plugin', 'agy-plugin', 'claude', 'codex-native', 'cursor', 'grok'],
   );
   for (const surface of Object.keys(allJson.surfaces)) {
-    assert.strictEqual(allJson.surfaces[surface].state, 'ABSENT', `${surface} should be ABSENT`);
+    // Offline asks no client, and only the client can say what Grok Build holds.
+    const expected = surface === 'grok' ? 'UNAVAILABLE' : 'ABSENT';
+    assert.strictEqual(allJson.surfaces[surface].state, expected, `${surface} should be ${expected}`);
   }
 
   // Strict on clean absent environment should still exit 0 (no drift/duplicate/blocked/probe-fail).
@@ -210,6 +214,20 @@ test('status --all and single-surface status perform zero filesystem writes and 
   assert.doesNotMatch(human.stdout, /codex-sync/);
 
   assert.strictEqual(snapshotTree(root), beforeRoot, 'status must perform zero filesystem writes');
+});
+
+test('status --all --strict without grok keeps its exit code', () => {
+  const { project, home, codexHome } = setupCleanEnv('no-grok');
+
+  const res = runInstallCli([
+    'status', '--all', '--project-root', project, '--strict', '--json',
+  ], { home, codexHome, env: { PATH: NODE_BASH_ONLY_PATH } });
+
+  assert.strictEqual(res.status, 0, res.stderr);
+  const report = parseJson(res, 'status --all without grok');
+  assert.strictEqual(report.surfaces.grok.state, 'UNAVAILABLE');
+  assert.match(report.surfaces.grok.reason, /not found on PATH/);
+  assert.strictEqual(report.summary.counts.unavailable, 1);
 });
 
 test('claude status skips CLI probes cleanly under --offline and respects registry + settings', () => {
@@ -549,6 +567,7 @@ test('cursor status reports hash-cache drift warnings and codex-native reports p
   const report = parseJson(res, 'cursor and codex-native');
   const cursorDrift = report.surfaces.cursor.diagnostics.find((d) => d.code === 'CACHE_DRIFT');
   assert.ok(cursorDrift, 'expected CACHE_DRIFT on cursor');
+  assert.strictEqual(cursorDrift.severity, 'notice');
   assert.match(cursorDrift.message, /cache=0\.0\.1/);
   assert.match(cursorDrift.message, /Cursor loads this stale cached marketplace copy, which can cause duplicate skills with mismatched content/);
   const cursorText = report.surfaces.cursor.remediation.map((entry) => `${entry.summary}\n${entry.command || ''}`).join('\n');
@@ -574,6 +593,35 @@ function cursorStatus(env, project = env.project, extra = []) {
     binDir: env.binDir,
   });
 }
+
+test('a stale Cursor marketplace cache alone is a notice that status --strict accepts', () => {
+  for (const { userVersion, state, exit } of [
+    { userVersion: null, state: 'ABSENT', exit: 0 },
+    { userVersion: SOURCE_VERSION, state: 'CURRENT', exit: 0 },
+    { userVersion: '0.0.2', state: 'DRIFT', exit: 1 },
+  ]) {
+    const env = setupCleanEnv(`cursor-cache-notice-${state}`);
+    cursorCacheFile(env.home, 'stalehash', { name: 'dhpk', version: '0.0.1' });
+    if (userVersion) {
+      writeJson(path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk', '.cursor-plugin', 'plugin.json'), { name: 'dhpk', version: userVersion });
+    }
+    const res = cursorStatus(env, env.project, ['--offline', '--strict']);
+    assert.strictEqual(res.status, exit, `${state}: ${res.stderr}\n${res.stdout}`);
+    const surface = parseJson(res, state).surfaces.cursor;
+    assert.strictEqual(surface.state, state, JSON.stringify(surface.diagnostics));
+    assert.strictEqual(surface.installed, Boolean(userVersion), state);
+    const notice = surface.diagnostics.find((d) => d.code === 'CACHE_DRIFT');
+    assert.strictEqual(notice.severity, 'notice');
+    assert.ok(notice.remediation.some((entry) => /Plugins\/Marketplace UI/.test(entry.summary)), JSON.stringify(notice));
+
+    const text = runInstallCli(['cursor', 'status', '--project-root', env.project, '--offline', '--strict'], {
+      home: env.home, codexHome: env.codexHome, binDir: env.binDir,
+    });
+    assert.strictEqual(text.status, exit, `${state}: ${text.stderr}\n${text.stdout}`);
+    assert.match(text.stdout, /\[CACHE_DRIFT\] \(notice\)/);
+    assert.match(text.stdout, /Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins\/Marketplace UI/);
+  }
+});
 
 test('cursor status emits no CACHE_DRIFT when the marketplace cache is absent', () => {
   const env = setupCleanEnv('cursor-cache-absent');
@@ -620,7 +668,7 @@ test('cursor CACHE_DRIFT stays read-only when Cursor is unavailable or status is
   }
 });
 
-test('cursor status treats an untrusted cache version as drift and shell-quotes the project root', () => {
+test('cursor status reports an untrusted cache version and shell-quotes the project root', () => {
   const env = setupCleanEnv('cursor-cache-untrusted');
   const project = path.join(env.root, "proj'ect");
   fs.mkdirSync(path.join(project, '.git'), { recursive: true });
@@ -967,20 +1015,25 @@ test('a projection binding beside an installed native package is drift on that s
   }
 });
 
-test('a projection beside a disabled Codex plugin is a notice, because it is the only active delivery', () => {
-  const env = setupCleanEnv('projection-disabled');
-  writeProjectionReceipt(env.project, ['codex']);
+// The codex-native status of a project whose `dhpk@dhpk` plugin is installed but disabled.
+function disabledCodexStatus(env) {
   const bin = path.join(env.home, 'bin');
-  fs.mkdirSync(bin);
+  fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(path.join(bin, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const listing = JSON.stringify({ installed: [{ pluginId: 'dhpk@dhpk', version: SOURCE_VERSION, installed: true, enabled: false }] });
-  const report = inspectStatus({
-    request: { surface: 'codex-native', action: 'status', projectRoot: env.project },
+  return inspectStatus({
+    request: { surface: 'codex-native', action: 'status', projectRoot: env.project, strict: true },
     root: ROOT,
     sourceVersion: SOURCE_VERSION,
     env: { HOME: env.home, CODEX_HOME: env.codexHome, PATH: bin },
-    spawn: (_command, args) => ({ status: 0, stdout: args[0] === 'plugin' ? listing : '[]', stderr: '', pid: null }),
+    spawn: (_command, args) => ({ status: 0, stdout: args[0] === 'plugin' ? listing : EMPTY_LISTING, stderr: '', pid: null }),
   });
+}
+
+test('a projection beside a disabled Codex plugin is a notice, because it is the only active delivery', () => {
+  const env = setupCleanEnv('projection-disabled');
+  writeProjectionReceipt(env.project, ['codex']);
+  const report = disabledCodexStatus(env);
   assert.strictEqual(report.surfaces['codex-native'].cli.status, 'DISABLED');
   const found = projectionFindings(report, 'codex-native');
   assert.deepStrictEqual(found.map((d) => [d.code, d.severity]), [['PROJECTION_PRESENT', 'notice']]);
@@ -1016,6 +1069,16 @@ test('a projection with no installed package is a notice that changes no state',
   }
 });
 
+test('a stale marketplace cache does not make Cursor an installed package beside a projection', () => {
+  const env = setupCleanEnv('projection-stale-cache');
+  cursorCacheFile(env.home, 'stalehash', { name: 'dhpk', version: '0.0.1' });
+  writeProjectionReceipt(env.project, ['cursor']);
+  const { exit, report } = projectionStatus(env);
+  assert.strictEqual(exit, 0, JSON.stringify(report.diagnostics));
+  assert.deepStrictEqual(projectionFindings(report, 'cursor').map((d) => [d.code, d.severity]), [['PROJECTION_PRESENT', 'notice']]);
+  assert.strictEqual(report.surfaces.cursor.state, 'ABSENT');
+});
+
 test('no receipt, or no binding for the Host, gives no projection diagnostic', () => {
   for (const hosts of [null, ['claude']]) {
     const env = setupCleanEnv('projection-none');
@@ -1027,14 +1090,36 @@ test('no receipt, or no binding for the Host, gives no projection diagnostic', (
   }
 });
 
+const INVALID_RECEIPTS = {
+  'not JSON': (receipt) => writeFile(receipt, '{not-json'),
+  'no binding object': (receipt) => writeJson(receipt, { bindings: ['agy'] }),
+  'not a file': (receipt) => fs.mkdirSync(receipt, { recursive: true }),
+  'over the read limit': (receipt) => writeFile(receipt, ' '.repeat(4 * 1024 * 1024 + 1)),
+};
+
+test('an unreadable receipt beside a disabled Codex plugin is a notice that changes no state', () => {
+  for (const [label, prepare] of Object.entries(INVALID_RECEIPTS)) {
+    const env = setupCleanEnv('projection-disabled-invalid');
+    const baseline = disabledCodexStatus(env);
+    assert.strictEqual(baseline.exitCode, 0, JSON.stringify(baseline.diagnostics));
+    fs.mkdirSync(path.join(env.project, '.agents'), { recursive: true });
+    prepare(projectionReceiptPath(env.project));
+    const report = disabledCodexStatus(env);
+    const found = projectionFindings(report, 'codex-native');
+    assert.deepStrictEqual(
+      found.map((d) => [d.code, d.severity, d.bindingsUnreadable]),
+      [['PROJECTION_PRESENT', 'notice', true]],
+      label,
+    );
+    assert.match(found[0].message, /unreadable.*installed dhpk package of this Host is disabled/, label);
+    assert.ok(!(found[0].remediation || []).some((e) => e.command), label);
+    assert.strictEqual(report.surfaces['codex-native'].state, baseline.surfaces['codex-native'].state, label);
+    assert.strictEqual(report.exitCode, baseline.exitCode, label);
+  }
+});
+
 test('an invalid or unreadable receipt is reported as unreadable bindings without a removal command', () => {
-  const cases = {
-    'not JSON': (receipt) => writeFile(receipt, '{not-json'),
-    'no binding object': (receipt) => writeJson(receipt, { bindings: ['agy'] }),
-    'not a file': (receipt) => fs.mkdirSync(receipt, { recursive: true }),
-    'over the read limit': (receipt) => writeFile(receipt, ' '.repeat(4 * 1024 * 1024 + 1)),
-  };
-  for (const [label, prepare] of Object.entries(cases)) {
+  for (const [label, prepare] of Object.entries(INVALID_RECEIPTS)) {
     const env = setupCleanEnv('projection-invalid');
     installAllNative(env);
     fs.mkdirSync(path.join(env.project, '.agents'), { recursive: true });
@@ -1183,7 +1268,8 @@ test('codex-native status honors an escaped quote in a multiline string', () => 
 
 test('codex-native status reads a config with CRLF line ends', () => {
   const env = setupCleanEnv('role-crlf');
-  writeFile(path.join(env.project, '.codex', 'config.toml'), '[agents.worker]\r\nconfig_file = "agents/worker.toml"\r\n');
+  // The trailing comment makes a reader that splits on `\n` only skip the value.
+  writeFile(path.join(env.project, '.codex', 'config.toml'), '[agents.worker]\r\nconfig_file = "agents/worker.toml" # c\r\n');
   const { found } = roleStatus(env);
   assert.strictEqual(found.length, 1);
   assert.match(found[0].message, /worker\.toml"\)$/);
@@ -1202,6 +1288,21 @@ test('codex-native status does not take the user-level config for a project conf
   writeFile(path.join(env.codexHome, 'config.toml'), '[agents.worker]\nconfig_file = "agents/worker.toml"\n');
   const { surface, found } = roleStatus({ ...env, project: path.dirname(env.codexHome) });
   assert.deepStrictEqual(found, [], JSON.stringify(surface.diagnostics));
+});
+
+test('codex-native status takes a symlinked path to the user-level config for that config', () => {
+  const env = setupCleanEnv('role-user-config-link');
+  writeFile(path.join(env.codexHome, 'config.toml'), '[agents.worker]\nconfig_file = "agents/worker.toml"\n');
+  const link = path.join(env.root, 'home-link');
+  fs.symlinkSync(env.home, link);
+  const cases = {
+    'symlinked HOME': { home: link, codexHome: path.join(link, '.codex'), project: env.home },
+    'symlinked project root': { home: env.home, codexHome: env.codexHome, project: link },
+  };
+  for (const [label, paths] of Object.entries(cases)) {
+    const { surface, found } = roleStatus({ ...env, ...paths });
+    assert.deepStrictEqual(found, [], `${label}: ${JSON.stringify(surface.diagnostics)}`);
+  }
 });
 
 test('codex-native status gives no role diagnostic without a readable regular config.toml', () => {

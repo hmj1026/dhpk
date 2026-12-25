@@ -16,12 +16,6 @@ const {
 } = require('../lib/discovery-budget');
 const { extractInvocationClass } = require('./_lib/frontmatter');
 
-const DEFAULT_MANIFEST = path.join(__dirname, '..', '..', 'manifests', 'discovery-budgets.json');
-
-function loadDiscoveryBudgets(root) {
-  return loadDiscoveryBudgetManifest(root).budgets;
-}
-
 function loadDiscoveryBudgetManifest(root) {
   const file = path.join(root, 'manifests', 'discovery-budgets.json');
   return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -360,12 +354,9 @@ function main() {
 if (require.main === module) process.exitCode = main();
 
 module.exports = {
-  DEFAULT_MANIFEST,
-  loadDiscoveryBudgets,
   loadDiscoveryBudgetManifest,
   inspectDiscoveryContext,
   inspectAggregateDiscoveryContext,
   renderBudgetReport,
-  renderAggregateBudgetReport,
   counts,
 };

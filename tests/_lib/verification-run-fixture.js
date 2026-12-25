@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync, execFileSync } = require('node:child_process');
 const { test, assert } = require('./tinytest');
+const { ANSWER_LIMIT_MS } = require('./run-until-killed');
 
 const ROOT = path.join(__dirname, '..', '..');
 const CLI = path.join(ROOT, 'scripts', 'maintainer', 'verification-run.js');
@@ -72,7 +73,7 @@ function runStart(fixture, {
   const result = spawnSync(process.execPath, [...nodeArgs, ...cliArgs], {
     cwd: ROOT,
     encoding: 'utf8',
-    timeout: 5000,
+    timeout: ANSWER_LIMIT_MS,
     env: { ...process.env, ...env },
   });
   if (expectSuccess) assert.strictEqual(result.status, 0, result.stderr || result.stdout);
@@ -115,7 +116,7 @@ function runStartAsync(fixture, options = {}) {
     let stderr = '';
     child.stdout.setEncoding('utf8').on('data', (data) => { stdout += data; });
     child.stderr.setEncoding('utf8').on('data', (data) => { stderr += data; });
-    const timer = setTimeout(() => { child.kill(); reject(new Error('verification-run CLI timed out')); }, 5000);
+    const timer = setTimeout(() => { child.kill(); reject(new Error('verification-run CLI timed out')); }, ANSWER_LIMIT_MS);
     child.on('error', (error) => { clearTimeout(timer); reject(error); });
     child.on('close', (code) => {
       clearTimeout(timer);

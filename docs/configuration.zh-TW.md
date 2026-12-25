@@ -121,10 +121,10 @@ option。Scope selection 不會改變已設定的 planner model、effort 或 wor
 | `context_reset_advisory_tokens` | integer | `400000` | 大於或等於 `0` 的整數；`0` 停用 | 主 session prompt proxy 的 Context Reset 提醒門檻。執行時若值無效，會回退至 `400000`；此提醒在 `standard` 與 `strict` profile 啟用。 |
 | `validation_failure_mode` | string | `advisory` | `advisory` \| `block` | 連續失敗後，`block` 會阻擋 Edit/Write/MultiEdit，但保留唯讀檢查；必須記錄相符目標的前提、觀察、建議修改與原目標重跑計畫才可恢復。同一目標通過驗證也會恢復編輯；失敗的重試、無關讀取與其他目標不會清除 latch。Bash 不在阻擋範圍內，因此 shell 寫入不會被擋下，也不會清除 latch。 |
 | `review_agents` | string[] | `["code-reviewer","database-reviewer","security-reviewer","frontend-reviewer","doc-reviewer","polyfill-reviewer","migration-reviewer"]` | 任意 7 個 agent 名稱 | 依 role 順序（code、db、sec、frontend、doc、polyfill、migration）由建議性 reviewer 派工使用的 agent。可覆寫指向專案特定的 agent 名稱；較短的覆寫會以預設值補齊其餘 role。 |
-| `codex_worker_timeout_secs` | string | `360` | 整數秒數 `>= 0`；`0` 停用 | 規範角色 `codex-worker` 專用 dispatcher deadline。同一 scope 內優先於 shared 值；專案值優先於全域值。 |
-| `codex_reasoner_timeout_secs` | string | `360` | 整數秒數 `>= 0`；`0` 停用 | 規範角色 `codex-reasoner` 專用 dispatcher deadline。同一 scope 內優先於 shared 值；專案值優先於全域值。值格式錯誤時 fail closed。 |
-| `codex_reviewer_timeout_secs` | string | `360` | 整數秒數 `>= 0`；`0` 停用 | 規範角色 `codex-reviewer` 專用 dispatcher deadline。同一 scope 內優先於 shared 值；專案值優先於全域值。 |
-| `codex_timeout_secs` | string | `360` | 整數秒數 `>= 0`；`0` 停用 | 所有 Codex CLI 角色共用的 dispatcher deadline。優先序為專案 role-specific > 專案 shared > 全域 role-specific > 全域 shared > 出廠預設；值格式錯誤時在派發前 fail closed。解析後的值會寫入 immutable transport context，wrapper 不會從環境讀取它。 |
+| `codex_worker_timeout_secs` | string | 無 | 整數秒數 `>= 0`；`0` 停用 | 規範角色 `codex-worker` 專用 dispatcher deadline。同一 scope 內優先於 shared 值；專案值優先於全域值。沒有設定任何 time-out key 時套用 360 秒。 |
+| `codex_reasoner_timeout_secs` | string | 無 | 整數秒數 `>= 0`；`0` 停用 | 規範角色 `codex-reasoner` 專用 dispatcher deadline。同一 scope 內優先於 shared 值；專案值優先於全域值。值格式錯誤時 fail closed。沒有設定任何 time-out key 時套用 360 秒。 |
+| `codex_reviewer_timeout_secs` | string | 無 | 整數秒數 `>= 0`；`0` 停用 | 規範角色 `codex-reviewer` 專用 dispatcher deadline。同一 scope 內優先於 shared 值；專案值優先於全域值。沒有設定任何 time-out key 時套用 360 秒。 |
+| `codex_timeout_secs` | string | 無 | 整數秒數 `>= 0`；`0` 停用 | 所有 Codex CLI 角色共用的 dispatcher deadline。優先序為專案 role-specific > 專案 shared > 全域 role-specific > 全域 shared > 內建預設；沒有設定任何 time-out key 時套用 360 秒；值格式錯誤時在派發前 fail closed。解析後的值會寫入 immutable transport context，wrapper 不會從環境讀取它。 |
 | `orchestration_dispatch` | string | `on` | `on` \| `off` | Implementation dispatch 分派表中 delegated implementation routing 的關閉開關。`on` 時適用的實作階段委派工作依決策表路由，並禁止用 `general-purpose` 執行實作。`off` 還原內聯實作並移除 dispatch 指示；適用的 verification gates 仍有效，planner 是否適用依缺少的 outcome 或明確 consult request 決定，不依 task count。Flow Drive 的 native task entry 沒有 dispatch mode。 |
 | `cross_provider` | boolean | `false` | `true` \| `false` | 自動 worker 選擇時開放外部候選的 opt-in。`false` 讓 `auto` 僅使用 native 並禁止外部探查；`true` 才檢查宣告的跨 Agent fallback 候選。明確的 `--target <agent>/<model>` 仍是定向選取，不會連帶開放其他 provider。 |
 
@@ -140,6 +140,10 @@ native-only automatic selection；移除 project override 則會重新暴露 ins
 `CODEX=on` 與 `--codex` 不是遷移 alias。
 
 共用 CLI dispatcher 在建立 `0600` immutable transport context 前，會將解析後的 deadline 驗證為無號十進位秒數。空值、小數、負數或其他格式錯誤會阻擋該次派發，不會靜默退回 `360`；只有不需要 CLI transport deadline 時才明確設定 `0`。Python transport 會強制執行已證明的 deadline，並寫入 contained terminal receipt。agy 的獨立設定也同樣是已證明的 dispatch input。
+
+dispatch launcher 會讀取你在 `pluginConfigs["dhpk@dhpk"].options` 設定的 target（`worker_target`、`reasoner_target`、`planner_target`、`reviewer_target`）與 Codex time-out key：先讀 `CLAUDE_CONFIG_DIR`（有設定且非空時，否則為 `~/.claude`）中的 `settings.json`，再讀專案的 `.claude/settings.local.json`，沒有 local 檔時讀 `.claude/settings.json`。`--config-layer` 檔案排在它們之後，依傳入順序套用。專案是 `CLAUDE_PROJECT_DIR`；沒有時取 work directory 所屬 repository 的主 checkout，不在 repository 內則取 work directory 本身。`CLAUDE_PROJECT_DIR` 有設定且非空時，必須是可檢查的目錄的絕對路徑，否則派發會被阻擋。只有寫在這些檔案裡的值才算數：不讀 `userConfig` 預設值，也不讀 `CLAUDE_PLUGIN_OPTION_*` 變數。settings 檔存在但無法讀取或解析時，派發會被阻擋；已移除的 key 也一樣。
+
+後面的 layer 優先於前面的 layer；同一 layer 內，role-specific key 優先於 `codex_timeout_secs`。所有 layer 都沒有這兩種 key 時，Codex 角色取得 `360`。context 記錄的 timeout source：來自 settings 檔時是 `global:<key>` 或 `project:<key>`，來自 `--config-layer` 檔時是 key 名稱，否則是 `default`。`codex_timeout_secs` 不會套用到 agy 派發。
 
 ## 0.69.0 移除的設定
 
@@ -234,14 +238,13 @@ docs/basic-operations.zh-TW.md）也與已退休的 MCP 機制
 
 `CODEX=on` 與 `/dhpk:do --codex` 曾是單次 session 的 legacy MCP-peer interface。
 兩者現在都已移除，不是持久化的 `userConfig` 值，也不會靜默重新解讀成
-`codex exec`、`--worker=codex`、`--reasoner=codex/<model>[:<effort>]` 或外部 plugin。裸值
-`--reasoner=codex` 選取目前的 role 設定。請用 `$flow-drive` 以 current Host
-執行 task；需要 CLI role 時走支援的 delegated route，並以具名 `codex exec`
-opt-in 請求第二意見。
+`codex exec`、`worker_target` 或 `reasoner_target` 值，或外部 plugin。請用 `$flow-drive`
+以 current Host 執行 task；需要 CLI role 時以 `worker_target` 或 `reasoner_target`
+選取，並以具名 `codex exec` opt-in 請求第二意見。
 
-### Codex agent 角色（雙軌同步）
+### Codex agent 角色
 
-這裡講的是獨立的 Codex CLI 雙軌同步（`codex/agents/` → `.codex/agents/`），與已退休的 MCP 機制無關。每個 `codex/agents/*.toml` 檔案都必須宣告非空的 `name`、`description`、`model_reasoning_effort`、`developer_instructions`，且都不設定 `model`，所有 agent 都依你在 Codex 自行設定的預設 model 執行；Codex agent 定義只使用 TOML。dhpk 依 Codex 文件中的 project-local discovery path 發布這些檔案，Project-local installer 即使讓 skill 使用 symlink，也一律把 agent TOML materialize 為實體檔。16 個產生出來的角色（`architect`、`code-reviewer`、`security-reviewer`、`database-reviewer`、`tdd-guide`、`deep-reasoner`、`doc-reviewer`、`planner`、`frontend-reviewer`、`migration-reviewer`、`e2e-runner`、`qa-executor`、`docs-writer`、`quick-worker`，以及 Codex 專用的 `ui-verifier`、`scoped-worker`）是由 `scripts/gen-codex-agents.js` 從 `agents/<name>.md` 或 `codex/agent-sources/<name>.md` 產生，加上 4 個手動維護的通用角色（`explorer`、`worker`、`monitor`、`bug-investigator`），總共 20 個 direct role。
+這裡講的是 `$dhpk-setup` skill 寫入的 Codex subagent 檔案（`codex/agents/` → `~/.codex/agents/` 或專案的 `.codex/agents/`），與已退休的 MCP 機制無關。每個 `codex/agents/*.toml` 檔案都必須宣告非空的 `name`、`description`、`model_reasoning_effort`、`developer_instructions`，且都不設定 `model`，所有 agent 都依你在 Codex 自行設定的預設 model 執行；Codex agent 定義只使用 TOML。`$dhpk-setup` 在你核准它的計畫後，把它們以實體檔寫入 Codex 文件中的 discovery path。16 個產生出來的角色（`architect`、`code-reviewer`、`security-reviewer`、`database-reviewer`、`tdd-guide`、`deep-reasoner`、`doc-reviewer`、`planner`、`frontend-reviewer`、`migration-reviewer`、`e2e-runner`、`qa-executor`、`docs-writer`、`quick-worker`，以及 Codex 專用的 `ui-verifier`、`scoped-worker`）是由 `scripts/gen-codex-agents.js` 從 `agents/<name>.md` 或 `codex/agent-sources/<name>.md` 產生，加上 4 個手動維護的通用角色（`explorer`、`worker`、`monitor`、`bug-investigator`），總共 20 個 direct role。
 
 `config.toml.example` 不宣告任何 `[agents.<name>]` 區塊，因為 Codex 會自行在其 agents 目錄找到角色檔。已安裝角色的區塊若沒有 `config_file`，Codex 會忽略該角色檔。這種區塊也不是 runtime registry failure 的 workaround。現行支援的頂層並發設定是 `max_concurrent_threads_per_session`；範例也記錄有效的預設 subagent model 與 reasoning effort。靜態 metadata、實體 TOML 或內建 `explorer` 成功都不能證明 custom role 可派發；必須觀測到非內建 role 的真實 spawn 與 targeted wait。診斷見 [`codex/guidance.md`](../codex/guidance.md)，證據邊界見 [`platform-installation.zh-TW.md`](platform-installation.zh-TW.md)。
 

@@ -587,6 +587,5 @@ module.exports = {
   evaluateAggregateDiscoveryBudget,
   normalizeEstimator,
   normalizeLimits,
-  RENDERED_BUDGET_RESULT_SCHEMA,
   evaluateRenderedDiscoveryBudget,
 };

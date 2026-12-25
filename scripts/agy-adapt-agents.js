@@ -478,10 +478,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  adaptAgents,
   adaptFrontmatter,
-  adaptModel,
-  adaptToolName,
-  adaptToolNames,
   parseToolList,
 };

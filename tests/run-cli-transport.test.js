@@ -7,6 +7,8 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { commandPath, roleContract: baseRoleContract, promptEvidence } = require('./_lib/cli-adapter-fixture');
+const { ANSWER_LIMIT_MS, OUTER_LIMIT_MS, CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
+const { pollUntil, processGone, killRecorded } = require('./_lib/poll-until');
 
 const ROOT = path.join(__dirname, '..');
 const RUNNER = path.join(ROOT, 'scripts', 'cli-dispatch', 'transport', 'run-cli-transport.py');
@@ -37,7 +39,7 @@ function withRequest(fn) {
       requested_role: 'codex-worker', effective_role: 'codex-worker', role_contract: roleContract('codex-worker', 'workspace-write'),
       mode: 'workspace-write', workdir: root, prompt_file: promptFile, prompt_evidence: promptEvidence(promptFile),
       artifact_root: artifactRoot, receipt_path: path.join(artifactRoot, 'receipt.json'), assigned_files: ['allowed.txt'],
-      report_only: true, timeout_secs: 3, task_id: 'task-test', attempt_id: 'attempt-test', requested_model: null, requested_effort: null,
+      report_only: true, timeout_secs: ANSWER_LIMIT_MS / 1000, task_id: 'task-test', attempt_id: 'attempt-test', requested_model: null, requested_effort: null,
       stdin_mode: 'prompt', adapter_metadata: {}, runtime_path: runtimePath, runtime_source_path: runtimePath,
       runtime_executables: {
         codex: { path: provider, sha256: digest(provider) },
@@ -67,7 +69,7 @@ function writeRequest(root, request, { attested = true } = {}) {
 
 function invoke(root, request, options) {
   const requestPath = writeRequest(root, request, options);
-  return spawnSync(commandPath('python3'), [RUNNER, '--request', requestPath], { cwd: root, encoding: 'utf8', timeout: 10000 });
+  return spawnSync(commandPath('python3'), [RUNNER, '--request', requestPath], { cwd: root, encoding: 'utf8', timeout: OUTER_LIMIT_MS });
 }
 
 function invokeWithRunnerPatch(root, request, patch) {
@@ -84,7 +86,7 @@ function invokeWithRunnerPatch(root, request, patch) {
     'sys.argv = [runner, "--request", request_path]',
     'sys.exit(module.main())',
   ].join('\n'), { mode: 0o600 });
-  return spawnSync(commandPath('python3'), [driver], { cwd: root, encoding: 'utf8', timeout: 10000 });
+  return spawnSync(commandPath('python3'), [driver], { cwd: root, encoding: 'utf8', timeout: OUTER_LIMIT_MS });
 }
 
 // --consume-request unlinks only the inode it opened (#1323 review LOW-1).
@@ -101,7 +103,7 @@ function consumeDriver(root, requestPath, patch) {
     'sys.argv = [runner, "--request", request_path, "--consume-request"]',
     'sys.exit(module.main())',
   ].join('\n'), { mode: 0o600 });
-  return spawnSync(commandPath('python3'), [driver], { cwd: root, encoding: 'utf8', timeout: 10000 });
+  return spawnSync(commandPath('python3'), [driver], { cwd: root, encoding: 'utf8', timeout: OUTER_LIMIT_MS });
 }
 
 test('--consume-request removes a rejected request that is the inode it opened', () => {
@@ -310,7 +312,7 @@ test('validation retains physical directory descriptors across path substitution
   });
 });
 
-test('out-of-scope writes and all workspace links fail closed', () => {
+test('out-of-scope writes fail closed', () => {
   withRequest(({ root, request, writeProvider }) => {
     writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt", "printf no > unapproved.txt"));
     const failed = invoke(root, request);
@@ -319,18 +321,152 @@ test('out-of-scope writes and all workspace links fail closed', () => {
     assert.strictEqual(receipt.status, 'FAILED');
     assert.deepStrictEqual(receipt.out_of_scope_paths, ['unapproved.txt']);
   });
+});
+
+test('links that exist before the run and stay unchanged do not block it', () => {
   withRequest(({ root, request }) => {
-    fs.symlinkSync('/tmp', path.join(root, 'existing-link'));
-    const result = invoke(root, request);
-    assert.strictEqual(result.status, 65, result.stderr);
-    assert.ok(!fs.existsSync(path.join(root, 'allowed.txt')));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-transport-linked-'));
+    try {
+      fs.symlinkSync(outside, path.join(root, 'outside-link'));
+      fs.symlinkSync(path.join(root, 'missing'), path.join(root, 'dangling-link'));
+      fs.symlinkSync('circular-link', path.join(root, 'circular-link'));
+      fs.writeFileSync(path.join(root, 'linked-source.txt'), 'immutable source');
+      fs.linkSync(path.join(root, 'linked-source.txt'), path.join(root, 'linked-alias.txt'));
+      const result = invoke(root, request);
+      assert.strictEqual(result.status, 0, result.stderr);
+      const receipt = JSON.parse(fs.readFileSync(request.receipt_path, 'utf8'));
+      assert.strictEqual(receipt.status, 'SUCCEEDED');
+      assert.deepStrictEqual(receipt.out_of_scope_paths, []);
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
   });
+});
+
+test('a link that the run adds or changes is out of scope, also at an assigned name', () => {
+  for (const [label, script, expected] of [
+    ['new symlink', 'ln -s source.txt new-link', ['new-link']],
+    ['changed symlink target', 'rm existing-link; ln -s other.txt existing-link', ['existing-link']],
+    ['new hard link', 'ln source.txt alias.txt', ['alias.txt', 'source.txt']],
+    ['assigned file replaced by a symlink', 'rm allowed.txt; ln -s source.txt allowed.txt', ['allowed.txt']],
+    ['assigned file replaced by a hard link', 'rm allowed.txt; ln source.txt allowed.txt', ['allowed.txt', 'source.txt']],
+  ]) {
+    withRequest(({ root, request, writeProvider }) => {
+      for (const name of ['source.txt', 'other.txt', 'allowed.txt']) fs.writeFileSync(path.join(root, name), name);
+      fs.symlinkSync('source.txt', path.join(root, 'existing-link'));
+      writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt", script));
+      const result = invoke(root, request);
+      assert.strictEqual(result.status, 1, `${label}: ${result.stderr}`);
+      const receipt = JSON.parse(fs.readFileSync(request.receipt_path, 'utf8'));
+      assert.strictEqual(receipt.status, 'FAILED', label);
+      assert.deepStrictEqual(receipt.out_of_scope_paths, expected, label);
+    });
+  }
+});
+
+test('an assigned regular file that the run replaces stays in scope', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    request.assigned_files = ['allowed.txt', 'new-dir/new.txt'];
+    fs.writeFileSync(path.join(root, 'allowed.txt'), 'before');
+    writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt",
+      'printf approved > allowed.tmp; mv allowed.tmp allowed.txt; mkdir new-dir; printf new > new-dir/new.txt'));
+    const result = invoke(root, request);
+    const receipt = JSON.parse(fs.readFileSync(request.receipt_path, 'utf8'));
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.deepStrictEqual(receipt.out_of_scope_paths, []);
+  });
+});
+
+// Runs `script` in place of the provider's write and returns the receipt.
+function runWithAssigned(assigned, script, arrange = () => {}) {
+  let outcome;
+  withRequest(({ root, request, writeProvider }) => {
+    request.assigned_files = [assigned];
+    arrange(root);
+    writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt", script));
+    const result = invoke(root, request);
+    outcome = { result, receipt: JSON.parse(fs.readFileSync(request.receipt_path, 'utf8')) };
+  });
+  return outcome;
+}
+
+test('a new directory that leads to an assigned file is in scope', () => {
+  for (const [label, script] of [
+    ['file created', 'mkdir -p new/deep; printf new > new/deep/file.txt'],
+    ['only the directory created', 'mkdir -p new/deep'],
+  ]) {
+    const { result, receipt } = runWithAssigned('new/deep/file.txt', script);
+    assert.strictEqual(result.status, 0, `${label}: ${result.stderr}`);
+    assert.strictEqual(receipt.status, 'SUCCEEDED', label);
+    assert.deepStrictEqual(receipt.out_of_scope_paths, [], label);
+  }
+});
+
+test('other entries around the new directories of an assigned file stay out of scope', () => {
+  for (const [label, script, expected] of [
+    ['second file', 'mkdir -p new/deep; printf new > new/deep/file.txt; printf no > new/other.txt', ['new/other.txt']],
+    ['directory without an assigned file', 'mkdir -p new/deep new/empty; printf new > new/deep/file.txt', ['new/empty']],
+    ['parent created as a symlink', 'ln -s bin new', ['new']],
+    ['parent created as a file', 'printf no > new', ['new']],  ]) {
+    const { result, receipt } = runWithAssigned('new/deep/file.txt', script);
+    assert.strictEqual(result.status, 1, `${label}: ${result.stderr}`);
+    assert.strictEqual(receipt.status, 'FAILED', label);
+    assert.deepStrictEqual(receipt.out_of_scope_paths, expected, label);
+  }
+});
+
+test('an existing parent of an assigned file that is removed or replaced stays out of scope', () => {
+  for (const [label, script] of [
+    ['removed', 'rmdir new'],
+    ['replaced by a file', 'rmdir new; printf no > new'],
+    ['replaced by a symlink', 'rmdir new; ln -s bin new'],
+    ['replaced by another directory', 'mkdir fresh; rmdir new; mv fresh new'],
+  ]) {
+    const { result, receipt } = runWithAssigned('new/file.txt', script, (root) => fs.mkdirSync(path.join(root, 'new')));
+    assert.strictEqual(result.status, 1, `${label}: ${result.stderr}`);
+    assert.deepStrictEqual(receipt.out_of_scope_paths, ['new'], label);
+  }
+});
+
+test('an assigned name in a non-normal form allows no new directory', () => {
+  for (const [assigned, script, expected] of [
+    ['./new/a.txt', 'mkdir new; printf new > new/a.txt', ['new', 'new/a.txt']],
+    ['new/', 'mkdir new', ['new']],
+  ]) {
+    const { result, receipt } = runWithAssigned(assigned, script);
+    assert.strictEqual(result.status, 1, `${assigned}: ${result.stderr}`);
+    assert.deepStrictEqual(receipt.out_of_scope_paths, expected, assigned);
+  }
+});
+
+test('an assigned file that is reached through a link blocks before provider launch', () => {
+  for (const [label, assigned, arrange] of [
+    ['symlink', 'allowed.txt', (root) => fs.symlinkSync('source.txt', path.join(root, 'allowed.txt'))],
+    ['second hard link', 'allowed.txt', (root) => fs.linkSync(path.join(root, 'source.txt'), path.join(root, 'allowed.txt'))],
+    ['symlinked directory', 'linked-dir/new.txt', (root) => {
+      fs.mkdirSync(path.join(root, 'real-dir'));
+      fs.symlinkSync('real-dir', path.join(root, 'linked-dir'));
+    }],
+  ]) {
+    withRequest(({ root, request, writeProvider }) => {
+      request.assigned_files = [assigned];
+      fs.writeFileSync(path.join(root, 'source.txt'), 'immutable source');
+      arrange(root);
+      writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt", 'printf launched > launched.txt'));
+      const result = invoke(root, request);
+      assert.strictEqual(result.status, 65, `${label}: ${result.stderr}`);
+      assert.ok(result.stderr.includes(assigned), `${label}: ${result.stderr}`);
+      assert.ok(!fs.existsSync(path.join(root, 'launched.txt')), label);
+    });
+  }
+});
+
+test('an assigned name with a NUL character blocks before provider launch', () => {
   withRequest(({ root, request }) => {
-    fs.writeFileSync(path.join(root, 'linked-source.txt'), 'immutable source');
-    fs.linkSync(path.join(root, 'linked-source.txt'), path.join(root, 'linked-alias.txt'));
+    request.assigned_files = ['a\0b'];
     const result = invoke(root, request);
     assert.strictEqual(result.status, 65, result.stderr);
-    assert.ok(/hardlink/i.test(result.stderr), result.stderr);
+    assert.ok(/assigned_files must be bounded/.test(result.stderr), result.stderr);
     assert.ok(!fs.existsSync(path.join(root, 'allowed.txt')));
   });
 });
@@ -488,7 +624,7 @@ test('process-group liveness treats an unreaped zombie member as terminated', ()
     'spec.loader.exec_module(module)',
     "child = subprocess.Popen(['/bin/sleep', '10'], start_new_session=True)",
     'os.kill(child.pid, signal.SIGKILL)',
-    'deadline = time.time() + 2',
+    `deadline = time.time() + ${ANSWER_LIMIT_MS / 1000}`,
     'while time.time() < deadline:',
     '    try:',
     "        if open('/proc/%d/stat' % child.pid, 'r').read().rsplit(')', 1)[1].split()[0] == 'Z': break",
@@ -497,7 +633,7 @@ test('process-group liveness treats an unreaped zombie member as terminated', ()
     "else: raise RuntimeError('child did not become zombie')",
     'print(module.process_group_has_live_members(child.pid))',
   ].join('\n');
-  const result = spawnSync(commandPath('python3'), ['-c', script], { encoding: 'utf8', timeout: 5000 });
+  const result = spawnSync(commandPath('python3'), ['-c', script], { encoding: 'utf8', timeout: OUTER_LIMIT_MS });
   assert.strictEqual(result.status, 0, result.stderr);
   assert.strictEqual(result.stdout.trim(), 'False');
 });
@@ -524,6 +660,37 @@ test('transport receipts classify timeout without changing the requested provide
     assert.strictEqual(receipt.failure_class, 'TIMEOUT_OR_INTERRUPTION');
     assert.strictEqual(receipt.requested_provider, 'codex');
     assert.strictEqual(receipt.effective_provider, 'codex');
+  });
+});
+
+test('a runner timeout ends every process of the provider group', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    // Outside the workdir, where a new file would be an out-of-scope write.
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-transport-group-'));
+    const pids = path.join(scratch, 'pids');
+    const recorded = () => (fs.existsSync(pids) ? Number(fs.readFileSync(pids, 'utf8')) : 0);
+    // The sleeper holds no pipe of the runner, so only the group kill reaches it.
+    writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt",
+      `sleep ${CHILD_LIFETIME_MS / 1000} >/dev/null 2>&1 &\necho $! > '${pids}'\nwait`));
+    try {
+      const { result } = runUntilKilled({
+        limitMs: 1000,
+        run: (limit) => {
+          fs.rmSync(pids, { force: true });
+          fs.rmSync(request.receipt_path, { force: true });
+          request.timeout_secs = limit / 1000;
+          return invoke(root, request);
+        },
+        killed: (answer) => answer.status === 124,
+        // The provider recorded its sleeper.
+        reached: () => recorded() > 0,
+      });
+      assert.strictEqual(result.status, 124, result.stderr);
+      assert.strictEqual(pollUntil(() => processGone(recorded())), true, 'a process of the provider group survived the timeout');
+    } finally {
+      killRecorded(pids);
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
   });
 });
 

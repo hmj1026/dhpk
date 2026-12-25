@@ -22,6 +22,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, assert } = require('./tinytest');
 const { makeTempDir } = require('./temp-dir');
+const { ANSWER_LIMIT_MS, OUTER_LIMIT_MS } = require('./run-until-killed');
 
 // The rule tests/_lib/restricted-path.js applies to tool names.
 const BINARY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]*$/;
@@ -127,7 +128,8 @@ function createFixture(host) {
       role_contract: roleContract(fields.effectiveRole, fields.authority, fields.requestedRole),
       mode: fields.mode, workdir: ctx.dir, prompt_file: ctx.promptFile, prompt_evidence: promptEvidence(ctx.promptFile),
       artifact_root: artifactRoot, receipt_path: path.join(artifactRoot, `receipt-${sequence}.json`),
-      assigned_files: ['argv.txt', 'stdin.txt'], report_only: true, timeout_secs: overrides.timeoutSecs ?? 3,
+      assigned_files: ['argv.txt', 'stdin.txt'], report_only: true,
+      timeout_secs: overrides.timeoutSecs ?? ANSWER_LIMIT_MS / 1000,
       task_id: host.taskId, attempt_id: `attempt-${sequence}`,
       transport: host.transport, requested_model: fields.model, requested_effort: fields.effort,
       runtime_path: overrides.runtimePath || runtimePath(ctx.binDir, bash),
@@ -143,7 +145,7 @@ function createFixture(host) {
       cwd: ctx.dir,
       env: { ...process.env, PATH, DHPK_CLI_TRANSPORT_PYTHON3: SYSTEM_PYTHON, ...env,
         ...(contextPath ? { DHPK_CLI_TRANSPORT_CONTEXT: contextPath } : {}) },
-      encoding: 'utf8', timeout: 12000,
+      encoding: 'utf8', timeout: OUTER_LIMIT_MS,
     });
   }
 

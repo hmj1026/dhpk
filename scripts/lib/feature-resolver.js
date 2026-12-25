@@ -282,5 +282,4 @@ module.exports = {
   resolveFeature,
   isValidSlug,
   classifyDoc,
-  SLUG_RE,
 };

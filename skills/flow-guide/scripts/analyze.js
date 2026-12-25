@@ -822,4 +822,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { diffIdentity, evaluateGates, detectPhase };
+module.exports = { evaluateGates };

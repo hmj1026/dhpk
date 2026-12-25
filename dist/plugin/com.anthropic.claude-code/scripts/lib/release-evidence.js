@@ -411,7 +411,7 @@ function normalizeRequirementEvidence(raw, surface, surfaceRecord) {
       throw new Error('consumer evidence: requirement evidence slot is malformed');
     }
     if (typeof evidence.id !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/.test(evidence.id)
-      || evidence.host !== ({ claude: 'claude', 'claude-core': 'claude', 'codex-sync': 'codex', 'codex-native': 'codex', 'cursor-sync': 'cursor', 'agent-plugin': 'cursor', 'cursor-plugin': 'cursor', 'agy-plugin': 'agy' })[surface]
+      || evidence.host !== ({ claude: 'claude', 'claude-core': 'claude', 'codex-sync': 'codex', 'codex-native': 'codex', 'agent-plugin': 'cursor', 'cursor-plugin': 'cursor', 'agy-plugin': 'agy' })[surface]
       || typeof evidence.capability !== 'string' || !/^[a-z][a-z0-9-]{0,79}$/.test(evidence.capability)
       || !REQUIREMENT_TRIGGERS.has(evidence.trigger)
       || typeof evidence.reason !== 'string' || evidence.reason.trim().length === 0 || evidence.reason.length > 240
@@ -980,15 +980,6 @@ function combineConsumerEvidence(evidenceEnvelopes, selectedSurfaces) {
   return normalizeConsumerEvidence(combined);
 }
 
-function validateConsumerEvidence(input) {
-  try {
-    normalizeConsumerEvidence(input);
-    return { ok: true, errors: [] };
-  } catch (error) {
-    return { ok: false, errors: [error.message] };
-  }
-}
-
 module.exports = {
   STAGES,
   VERDICTS,
@@ -999,7 +990,4 @@ module.exports = {
   normalizeConsumerEvidence,
   combineConsumerEvidence,
   normalizeConsumerCheckIdentity,
-  validateConsumerEvidence,
-  normalizeConsumerResult: normalizeConsumerEvidence,
-  validateConsumerResult: validateConsumerEvidence,
 };

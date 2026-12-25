@@ -14,8 +14,8 @@ function lineMatches(line, filter) {
 
 // Line kinds reach different host surfaces; unsupported kinds are reported in dry-run plans.
 const LINE_HOSTS = {
-  agents: ['claude', 'cursor', 'agy', 'codex', 'grok-build'],
-  kernel: ['claude', 'cursor', 'agy', 'grok-build'],
+  agents: ['claude', 'agy', 'codex', 'grok-build'],
+  kernel: ['claude', 'agy', 'grok-build'],
   dispatch: ['claude'],
 };
 const reachesHost = (line, host) => (LINE_HOSTS[line.kind] || []).includes(host);
@@ -83,4 +83,4 @@ function expandCells(armId, tree, tasks, n, extra = {}) {
 
 const countCells = (plan, n) => (plan.baselineTasks.length + plan.arms.reduce((s, a) => s + a.tasks.length, 0)) * n;
 
-module.exports = { planArms, selectSections, expandCells, countCells };
+module.exports = { planArms, expandCells, countCells };

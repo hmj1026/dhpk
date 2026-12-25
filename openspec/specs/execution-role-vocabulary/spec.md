@@ -91,14 +91,14 @@ Role-specific configuration lookup, generated Role files, indexes, manifests,
 and parity metadata SHALL use
 Provider-neutral canonical Role IDs. Retired wrapper entry points
 `codex-fast-worker`, `codex-deep-reasoner`, and `agy-fast-worker` SHALL NOT be
-translated as executable aliases. Passive legacy timeout keys MAY be translated with canonical-key precedence and an observable legacy-source diagnostic; this does not admit a retired execution role. Historical logs, immutable release assets, and fixtures SHALL not
+translated as executable aliases. Removed legacy timeout keys SHALL be diagnosed with their replacement and SHALL NOT be applied; this does not admit a retired execution role. Historical logs, immutable release assets, and fixtures SHALL not
 be rewritten solely to remove old names. REQ-7.
 
 #### Scenario: Canonical config wins over legacy config
 
 - **WHEN** both canonical and remaining-legacy keys are present for one Role
-- **THEN** the canonical value is selected and the legacy source is reported
-  without changing historical records
+- **THEN** the removed key is diagnosed with its replacement and blocks a launcher
+  dispatch, without changing historical records
 
 #### Scenario: Generated projections contain no duplicate provider Roles
 

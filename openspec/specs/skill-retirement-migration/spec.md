@@ -182,8 +182,7 @@ retirement release `0.54.0`, reason, rollback pin `0.53.0`, and replacement:
 
 No predecessor skill directory, generated alias package, command alias,
 routing alias, or discovery entry SHALL remain after the atomic cutover. The
-`git-smart-commit` stable ID, public name, canonical path, surface membership,
-and behavior SHALL remain unchanged; `agy-commit` migration SHALL NOT retain an
+`agy-commit` migration into `git-smart-commit` SHALL NOT retain an
 AGY delegation adapter. The command retirement set is exactly `check-skill`,
 `create-dev`, `do`, `codex-review`, `codex-review-fast`, `codex-review-branch`,
 `codex-review-doc`, `codex-security`, `codex-test-review`, and `review-spec`.
@@ -216,15 +215,6 @@ AGY delegation adapter. The command retirement set is exactly `check-skill`,
 - **THEN** command validation fails and reports the unexpected retained or
   removed command
 
-#### Scenario: Commit owner remains unchanged
-
-- **WHEN** migration validation compares `git-smart-commit` before and after the
-  cutover
-- **THEN** `skills/dhpk-git-smart-commit/**`, its stable ID, public name,
-  selected surfaces, and commit approval behavior are byte- or
-  contract-equivalent, while
-  `agy-commit` is absent
-
 ### Requirement: External-package identities require a separate lifecycle change
 
 An identity listed in the inventory's external-package registry SHALL NOT be
@@ -242,8 +232,9 @@ remain external and SHALL NOT be copied into the retired package's successor.
 ### Requirement: Active family public renames are diagnostic-only
 
 The inventory SHALL maintain a non-retirement `renamed_skill_names` ledger for
-active stable IDs whose public names change. The 0.54.0 ledger SHALL contain
-exactly these rows: stable ID `laravel`, old public name `dhpk-laravel`, old path
+active stable IDs whose public names change; later renames add their own rows.
+For the 0.54.0 renames the ledger SHALL contain
+these rows: stable ID `laravel`, old public name `dhpk-laravel`, old path
 `skills/dhpk-laravel`, new public name `laravel`, new path `skills/laravel`,
 rollback pin `0.53.0`; and stable ID `phpunit`, old public name `dhpk-phpunit`,
 old path `skills/dhpk-phpunit`, new public name `phpunit`, new path

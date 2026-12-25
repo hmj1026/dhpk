@@ -7,7 +7,6 @@ const { extract, extractMetadata } = require('../ci/_lib/frontmatter');
 
 const DISTRIBUTION_SCHEMA = 'dhpk.skill-distribution.v1';
 const BULK_KEYS = new Set(['schema', 'usage', 'resource_copies', 'coverage', 'standalone_dependencies', 'commands']);
-const PER_SKILL_FIELDS = ['id', 'name', 'path', 'capability_id', 'invocation_class', 'usage', 'standalone_dependencies'];
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 const mapping = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -160,4 +159,4 @@ function readSkillDirectories(root) {
   return entries.sort((a, b) => a.id.localeCompare(b.id, 'en'));
 }
 
-module.exports = { DISTRIBUTION_SCHEMA, BULK_KEYS, PER_SKILL_FIELDS, parseDistribution, readSkillDirectory, readSkillDirectories };
+module.exports = { DISTRIBUTION_SCHEMA, parseDistribution, readSkillDirectory, readSkillDirectories };

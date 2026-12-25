@@ -164,4 +164,4 @@ if (require.main === module) {
   process.exitCode = main({ dryRun: process.argv.slice(2).includes('--dry-run') });
 }
 
-module.exports = { decide, main, buildComment };
+module.exports = { decide, main };

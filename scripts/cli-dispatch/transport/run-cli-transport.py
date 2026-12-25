@@ -389,18 +389,50 @@ def snapshot(workdir, excluded_paths=()):
     return result
 
 
-def symlink_paths(snapshot_data):
-    return sorted(name for name, detail in snapshot_data.items() if detail[0] == "symlink")
+def is_link(detail):
+    """Whether a snapshot entry is a symlink or a file with more than one hard link."""
+    return detail is not None and (detail[0] == "symlink" or (detail[0] == "entry" and detail[-1] > 1))
 
 
-def hardlink_paths(snapshot_data):
-    return sorted(name for name, detail in snapshot_data.items() if detail[0] == "entry" and detail[-1] > 1)
+def linked_assigned_files(workdir, assigned):
+    """Assigned names that are, or are reached through, a link; nothing is followed."""
+    linked = []
+    for name in assigned:
+        path = workdir
+        for part in name.split(os.sep):
+            path = os.path.join(path, part)
+            try:
+                info = os.lstat(path)
+            except OSError:
+                break
+            if stat.S_ISLNK(info.st_mode) or (not stat.S_ISDIR(info.st_mode) and info.st_nlink > 1):
+                linked.append(name)
+                break
+    return sorted(linked)
 
 
 def changed_outside_scope(before, after, assigned):
-    changed = {name for name in set(before) | set(after) if before.get(name) != after.get(name)}
+    """Changed names that are not assigned, or that changed into or as a link.
+
+    A directory that the run creates to lead to an assigned name is in scope.
+    A name in a non-normal form matches nothing, so it allows no directory.
+    """
     allowed = set(assigned)
-    return sorted(name for name in changed if name not in allowed)
+    parents = set()
+    for name in allowed:
+        parent = os.path.dirname(name) if name == os.path.normpath(name) else ""
+        while parent:
+            parents.add(parent)
+            parent = os.path.dirname(parent)
+
+    def in_scope(name):
+        detail = after.get(name)
+        if name in parents and name not in before and detail[0] == "directory":
+            return True
+        return name in allowed and not is_link(detail)
+
+    return sorted(name for name in set(before) | set(after)
+                  if before.get(name) != after.get(name) and not in_scope(name))
 
 
 def read_attested_context(request):
@@ -617,7 +649,7 @@ def validate(request):
         raise Blocked("provider is invalid")
     if not isinstance(request.get("task_id"), str) or not request["task_id"] or not isinstance(request.get("attempt_id"), str) or not request["attempt_id"]:
         raise Blocked("task_id and attempt_id are required")
-    if not isinstance(request.get("assigned_files"), list) or any(not isinstance(name, str) or not name or os.path.isabs(name) or ".." in name.split(os.sep) for name in request["assigned_files"]):
+    if not isinstance(request.get("assigned_files"), list) or any(not isinstance(name, str) or not name or "\0" in name or os.path.isabs(name) or ".." in name.split(os.sep) for name in request["assigned_files"]):
         raise Blocked("assigned_files must be bounded repository-relative paths")
     if not isinstance(request.get("timeout_secs"), int) or request["timeout_secs"] < 0:
         raise Blocked("timeout_secs must be a non-negative integer")
@@ -824,13 +856,10 @@ def main():
         if os.path.lexists(receipt_path):
             raise Blocked("immutable receipt target already exists")
         receipt_target_was_absent = True
+        linked = linked_assigned_files(workdir, request["assigned_files"])
+        if linked:
+            raise Blocked("assigned files must not be a link or be reached through one: %s" % ", ".join(linked))
         before = snapshot(workdir)
-        preexisting_symlinks = symlink_paths(before)
-        if preexisting_symlinks:
-            raise Blocked("workspace symlinks are not permitted by contained transport: %s" % ", ".join(preexisting_symlinks))
-        preexisting_hardlinks = hardlink_paths(before)
-        if preexisting_hardlinks:
-            raise Blocked("workspace hardlinks are not permitted by contained transport: %s" % ", ".join(preexisting_hardlinks))
         temporary_name, temporary_fd = private_temporary_directory(artifact_fd)
         temporary = os.path.join(artifact_root, temporary_name)
         try:
@@ -916,14 +945,12 @@ def main():
             assert_pinned_temporary(artifact_fd, temporary_name, temporary_fd)
             after = snapshot(workdir, (temporary,))
             outside = changed_outside_scope(before, after, request["assigned_files"])
-            unsafe_symlinks = symlink_paths(after)
-            unsafe_hardlinks = hardlink_paths(after)
             temporary_entries = snapshot(temporary)
             allowed_temp_entries = set(("provider-output",))
             unsafe_temporary_entries = sorted(name for name, detail in temporary_entries.items()
                                               if name not in allowed_temp_entries or detail[0] in ("symlink", "directory") or (detail[0] == "entry" and detail[-1] > 1))
-            if unsafe_symlinks or unsafe_hardlinks or unsafe_temporary_entries:
-                outside = sorted(set(outside) | set(unsafe_symlinks) | set(unsafe_hardlinks) | set(".cli-transport/" + name for name in unsafe_temporary_entries))
+            if unsafe_temporary_entries:
+                outside = sorted(set(outside) | set(".cli-transport/" + name for name in unsafe_temporary_entries))
             if timed_out:
                 status, exit_code = "TIMEOUT", 124
             elif outside:

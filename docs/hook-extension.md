@@ -8,6 +8,8 @@ default event manifest is [`hooks/default-events.json`](../hooks/default-events.
 the five event groups listed there are wired by default. Events listed under
 `optionalEvents` remain source assets until a consumer explicitly registers
 them; optional events are not registered by default and are not silently active.
+The one exception is `SessionEnd`: the manifest lists it as optional, and dhpk
+wires it only to remove the state of the Context Reset advisory.
 
 | Event | Script | Deterministic responsibility |
 |---|---|---|
@@ -15,22 +17,19 @@ them; optional events are not registered by default and are not silently active.
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `pre-edit-guard.sh` | protected-path and secret safety |
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `validation-diagnostics.js` | pause native edits after repeated validation failures when a project opts into `block` |
 | `PreToolUse(Bash)` | `pre-bash-dispatch.sh` | shell safety plus Git branch-safety gates |
+| `PostToolUse` (every tool) | `context-reset-advisory.js` | advise a Context Reset when the main session's prompt size passes `context_reset_advisory_tokens` (`0` turns it off); ignored for subagents; suppressed by minimal |
 | `PostToolUse(Bash)` | `validation-diagnostics.js` | record validation passes and correlated successful read-only recovery evidence |
-| `PostToolUse(Agent\|Task)` | `posttool-agent-writer-advisory.sh` | attach coordinator-only advice when a configured writer returns and the checked worktree is dirty; check the isolated worktree path when the tool response provides one, otherwise the coordinator cwd, and skip background agent launches; enabled for standard and strict, suppressed by minimal |
 | `PostToolUseFailure(Bash)` | `validation-diagnostics.js` | latch repeated validation failures; advisory by default, optionally edit-blocking |
 | `SessionStart` | `session-start.sh` | core dispatch delta (at most 6 lines); stack module validation and activation run in the dhpk-stacks SessionStart hook |
+| `SessionEnd` | `context-reset-advisory.js` | remove the Context Reset advisory state of the ending session |
 | `SubagentStop` | `validation-diagnostics.js` | clean up the stopped subagent's validation-diagnostics state; ignored for the main session |
-| `SubagentStop` | `subagent-stop-verify.sh` | clean up stopped fast-worker liveness state; append each subagent's model (last transcript assistant model) and effort (hook-input value, may be session-level) to `.claude/artifacts/sessions/subagent-dispatch.jsonl` with no output |
+| `SubagentStop` | `subagent-stop-verify.sh` | append each subagent's model (last transcript assistant model) and effort (hook-input value, may be session-level) to `.claude/artifacts/sessions/subagent-dispatch.jsonl` with no output |
 
 `session-start.sh` prints one fixed core dispatch delta: at
 most 6 static lines that state only the rules that differ from the defaults and
 link to `rules/model-economics.md`, without restating its tier table. It does not
 create snapshots, probe Docker, inspect install health, or emit any other
 orchestration advice.
-
-The writer advisory uses one git status call under a five-second PostToolUse
-Agent/Task timeout. Hosts without PostToolUse Agent/Task matching report this
-capability as UNAVAILABLE.
 
 ## Credential read protection
 
@@ -244,8 +243,8 @@ Other hook scripts remain source assets for explicit consumer setup. They are
 not activated merely by enabling a module or setting a userConfig key. A
 consumer who needs them must register its own hook command and own its runtime
 cost, output, and failure policy. This includes prompt hints, session/install
-health checks, Docker probes, completion or graduation scans, SessionEnd and
-compaction work, learning observation, post-edit formatting/linting, and Stop
+health checks, Docker probes, completion or graduation scans, other SessionEnd
+work, compaction work, learning observation, post-edit formatting/linting, and Stop
 reminders.
 
 These optional scripts have no `plugin.json` userConfig options, so the Claude

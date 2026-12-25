@@ -4,34 +4,108 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { sha256Hex } = require('../lib/content-fingerprint');
-const { parseNumstat } = require('../lib/simplification-pass');
+const { GENERATED_PATHS, parseNumstat } = require('../lib/simplification-pass');
+const { effectiveBrief, keyInterfacePaths } = require('./check-agent-brief');
 
-const HELP = `usage: node scripts/maintainer/delivery-run.js verify --root <worktree> --evidence <dir> [--head <40-hex sha>] --assigned-file <path> [--assigned-file <path> ...]
+const HELP = `usage: node scripts/maintainer/delivery-run.js verify --root <worktree> --repo <owner/name> --issue <n> --evidence <dir> [--head <40-hex sha>] [--extra-file <path>=<reason> ...]
        node scripts/maintainer/delivery-run.js merge --repo <owner/name> --pr <number> --head <40-hex sha> --evidence <dir> --reviewers <a,b>
 
 Use an existing evidence directory. Merge requires local.log and review-r1.md.
+When the gate asks for a Simplification Pass, the Simplification Pass report is simplify.md there.
+Verify fails on a changed file that the issue's trusted Agent Brief does not name under Key interfaces
+(a path ending in "/" covers the files below it, and a root file is written as ./NAME; changelog.d/,
+generated paths, managed skill resource copies and their manifests need no name).
+Name such a file in a brief correction, or pass --extra-file; verify records it in <evidence>/scope.json.
 Exit status: 0 success, 1 failed step, 2 invalid or missing input.`;
+
+// The manifests that declare the managed skill resource copies; the second one lists the copies.
+const RESOURCE_MAP = 'manifests/skill-resources.json';
+const RESOURCE_LEDGER = 'manifests/skill-resource-copies.json';
+
+/**
+ * The generated skill resource files: both manifests, each copy that the ledger of the worktree
+ * lists, and each copy of the base ledger that the worktree no longer has.
+ * @param {string} root @param {string} baseSha the merge base that the changed list starts from
+ */
+function skillResourceFiles(root, baseSha) {
+  const copiesOf = (/** @type {string} */ ledger) => Object.keys(JSON.parse(ledger).files);
+  const ledger = path.join(root, RESOURCE_LEDGER);
+  const managed = fs.existsSync(ledger) ? copiesOf(fs.readFileSync(ledger, 'utf8')) : [];
+  const base = spawnSync('git', ['show', baseSha + ':' + RESOURCE_LEDGER], { cwd: root, encoding: 'utf8' });
+  const removed = base.status === 0 ? copiesOf(base.stdout).filter(file => !fs.existsSync(path.join(root, file))) : [];
+  return new Set([RESOURCE_MAP, RESOURCE_LEDGER, ...managed, ...removed]);
+}
+
+/** @param {Map<string, string>} extra @param {string} value */
+function addExtraFile(extra, value) {
+  const at = value.indexOf('=');
+  const reason = value.slice(at + 1).trim();
+  if (at < 1 || !reason) throw new Error('--extra-file needs <path>=<reason>');
+  const file = path.posix.normalize(value.slice(0, at));
+  if (path.posix.isAbsolute(file) || file === '.' || file === '..' || file.startsWith('../')) {
+    throw new Error('--extra-file path is not inside the repository: ' + file);
+  }
+  if (extra.has(file)) throw new Error('duplicate --extra-file ' + file);
+  extra.set(file, reason);
+}
+
+/** @param {string} entry @param {string} file */
+function covers(entry, file) {
+  return entry === file || (entry.endsWith('/') && file.startsWith(entry));
+}
+
+/**
+ * Judge the changed files by the Agent Brief scope; returns the lines to print with the verdict.
+ * @param {string[]} changed @param {Record<string, string>} values @param {Map<string, string>} extra @param {string} evidence
+ * @param {Set<string>} resources generated skill resource files
+ */
+function checkScope(changed, values, extra, evidence, resources) {
+  const named = keyInterfacePaths(effectiveBrief(values['--repo'], values['--issue']));
+  const isNamed = file => named.some(entry => covers(entry, file));
+  const outside = changed.filter(file => !isNamed(file) && !extra.has(file) && !resources.has(file) &&
+    !file.startsWith('changelog.d/') && !GENERATED_PATHS.some(pattern => pattern.test(file)));
+  if (outside.length) {
+    throw new Error('changed files outside the Agent Brief scope: ' + outside.join(', ') +
+      '; name them under Key interfaces in a brief correction (write a root file as ./NAME),' +
+      ' or pass --extra-file <path>=<reason>');
+  }
+  const unneeded = [...extra.keys()].filter(file => !changed.includes(file) || isNamed(file));
+  if (unneeded.length) {
+    throw new Error('--extra-file is not changed or is already in the Agent Brief: ' + unneeded.join(', '));
+  }
+  const extraFiles = [...extra].map(([file, reason]) => ({ path: file, reason }));
+  fs.writeFileSync(path.join(evidence, 'scope.json'), JSON.stringify({ issue: Number(values['--issue']), extraFiles }));
+  return [
+    ...extraFiles.map(file => `extra file: ${file.path} (${file.reason})`),
+    ...named.filter(entry => !changed.some(file => covers(entry, file))).map(entry => 'named but not changed: ' + entry),
+  ];
+}
 
 /** @param {string[]} argv */
 function options(argv) {
   const [action, ...args] = argv;
   if (action !== 'verify' && action !== 'merge') throw new Error('expected verify or merge');
-  const required = action === 'verify' ? ['--root', '--assigned-file'] : ['--repo', '--pr', '--head', '--reviewers'];
+  const required = action === 'verify' ? ['--root', '--repo', '--issue'] : ['--repo', '--pr', '--head', '--reviewers'];
+  const allowed = [...required, '--evidence', '--head', ...(action === 'verify' ? ['--extra-file'] : [])];
   const values = /** @type {Record<string, string>} */ ({});
-  const assigned = [];
+  const extra = /** @type {Map<string, string>} */ (new Map());
   for (let i = 0; i < args.length; i += 2) {
     const key = args[i];
     const value = args[i + 1];
-    if (key !== '--evidence' && key !== '--head' && !required.includes(key)) throw new Error('unknown option ' + key);
+    if (!allowed.includes(key)) throw new Error('unknown option ' + key);
     if (!value || value.startsWith('--')) throw new Error('missing value for ' + key);
-    if (key === '--assigned-file') assigned.push(value);
+    if (key === '--extra-file') addExtraFile(extra, value);
     else if (values[key]) throw new Error('duplicate ' + key);
-    values[key] = value;
+    else values[key] = value;
   }
   for (const key of [...required, '--evidence']) {
     if (!values[key]) throw new Error('missing ' + key);
   }
   if (values['--head'] && !/^[a-f0-9]{40}$/i.test(values['--head'])) throw new Error('invalid --head');
+  if (action === 'verify') {
+    if (!/^[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*$/.test(values['--repo'])) throw new Error('invalid --repo');
+    if (!/^[1-9]\d*$/.test(values['--issue'])) throw new Error('invalid --issue');
+  }
   let root = path.resolve(values['--root'] || '.');
   const evidence = path.resolve(values['--evidence']);
   if (!fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) throw new Error('missing --root ' + root);
@@ -46,14 +120,15 @@ function options(argv) {
       if (!fs.statSync(input, { throwIfNoEntry: false })?.isFile()) throw new Error('missing ' + input);
     }
   }
-  return { action, root, evidence, assigned, values };
+  return { action, root, evidence, extra, values };
 }
 
 /** @param {ReturnType<typeof options>} opts */
-function run({ action, root, evidence, assigned, values }) {
+function run({ action, root, evidence, extra, values }) {
   const env = { DHPK_TEST_JOBS: '2', DHPK_TEST_TIMEOUT_MS: '480000', ...process.env };
   let step = '';
   let log = '';
+  let notes = /** @type {string[]} */ ([]);
 
   /** @param {string} name @param {string} cmd @param {string[]} args */
   function execute(name, cmd, args) {
@@ -85,12 +160,11 @@ function run({ action, root, evidence, assigned, values }) {
     if (values['--head'] && values['--head'].toLowerCase() !== headSha) {
       throw new Error('HEAD differs from reported ' + values['--head']);
     }
+    const baseSha = git('base', 'merge-base', 'origin/develop', 'HEAD');
+    // The last step before the scope check: a scope failure is reported under it.
     const changed = git('assigned', 'diff', '--name-only', '--no-renames', '-z', 'origin/develop...HEAD')
       .split('\0').filter(Boolean);
-    const expected = new Set(assigned);
-    if (changed.length !== expected.size || changed.some(file => !expected.has(file))) {
-      throw new Error('changed files differ from assignment ' + JSON.stringify(assigned));
-    }
+    notes = checkScope(changed, values, extra, evidence, skillResourceFiles(root, baseSha));
     const journeysPath = path.join(root, 'scripts/maintainer/journeys.json');
     if (fs.statSync(journeysPath, { throwIfNoEntry: false })?.isFile()) {
       const journeys = JSON.parse(fs.readFileSync(journeysPath, 'utf8'));
@@ -146,6 +220,7 @@ function run({ action, root, evidence, assigned, values }) {
   try {
     if (action === 'verify') verify();
     else merge();
+    for (const note of notes) console.log(note);
     console.log('VERDICT: PASS | ' + evidence);
   } catch (error) {
     try {
@@ -153,6 +228,7 @@ function run({ action, root, evidence, assigned, values }) {
     } catch {
       console.error(String(error));
     }
+    for (const note of notes) console.log(note);
     console.log('VERDICT: FAIL | ' + step + ' | ' + log);
     process.exitCode = 1;
   }

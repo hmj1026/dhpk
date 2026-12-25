@@ -13,11 +13,15 @@ const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const { setup, runCli, parseJson, writeFile, leftoverReceipt, SOURCE_VERSION } = require('./_lib/dhpk-install-update-fixtures');
 const { snapshotTree } = require('./_lib/snapshot-tree');
 const { readEvidence } = require('../scripts/maintainer/native-route/evidence');
-const { ROUTES, RETIRED_PACKAGES, retiredRoute } = require('../scripts/lib/retired-install-routes');
+const { ROUTES, RETIRED_PACKAGES, retiredRoute, nativeRemediation } = require('../scripts/lib/retired-install-routes');
 
 const ROOT = path.join(__dirname, '..');
 const REFUSING_SURFACES = ['cursor', 'agy-plugin', 'agent-plugin'];
 const TABLE_ROWS = () => [...Object.values(ROUTES), ...Object.values(RETIRED_PACKAGES)];
+// #2542: Cursor has no supported native route, so its rows print one step without a command.
+const NO_CURSOR_ROUTE = 'This release has no supported native route for Cursor: '
+  + 'docs/platform-installation.md#native-cursor describes the local package, which is not verified.';
+const CURSOR_COPY = /cp -R|rm -rf|plugins\/local/;
 const OPERATIONS = require('../manifests/distribution-inventory.json').installation_contract.operations;
 const GUIDE = fs.readFileSync(path.join(ROOT, 'docs', 'platform-installation.md'), 'utf8');
 const EVIDENCE = path.join('manifests', 'native-route-evidence.json');
@@ -25,7 +29,7 @@ const EVIDENCE = path.join('manifests', 'native-route-evidence.json');
 function evidenceProblems(root) {
   const { hosts } = readEvidence(root);
   return [...new Set(TABLE_ROWS().map(({ host }) => host))]
-    .filter((host) => hosts[host]?.result !== 'PASS')
+    .filter((host) => host !== 'cursor' && hosts[host]?.result !== 'PASS')
     .map((host) => `${host}: no PASS record of the native route`);
 }
 
@@ -56,7 +60,7 @@ test('the table holds the retired surfaces, their kept actions and the Cursor pa
   assert.ok([ROUTES, RETIRED_PACKAGES].every(Object.isFrozen));
 });
 
-test('every row refuses every action but status, with the native steps of its Host', () => {
+test('every row refuses every action but status, with the steps of its Host', () => {
   for (const surface of REFUSING_SURFACES) {
     for (const action of new Set([...OPERATIONS, 'migrate'])) {
       const refusal = retiredRoute(surface, action);
@@ -66,7 +70,7 @@ test('every row refuses every action but status, with the native steps of its Ho
       }
       assert.strictEqual(refusal.reasonCode, 'RETIRED_ROUTE', `${surface} ${action}`);
       assert.match(refusal.message, /Only status remains for this surface\./);
-      assert.ok(refusal.steps.some((step) => step.command), `${surface} ${action}`);
+      assert.strictEqual(refusal.steps.some((step) => step.command), surface === 'agy-plugin', `${surface} ${action}`);
     }
   }
   assert.deepStrictEqual(retiredRoute('agy-plugin', 'install').steps.map((step) => step.command),
@@ -74,14 +78,28 @@ test('every row refuses every action but status, with the native steps of its Ho
   assert.deepStrictEqual(retiredRoute('agent-plugin', 'install').steps, retiredRoute('cursor', 'install').steps);
 });
 
-test('the Codex and Cursor steps are the native ones', () => {
+test('the Codex steps are the native ones, and no retired route prints a Cursor copy command', () => {
   const commands = (surface) => retiredRoute(surface, 'install').steps.map((step) => step.command);
   assert.deepStrictEqual(commands('codex-sync'),
     ['codex plugin marketplace add hmj1026/dhpk', 'codex plugin add dhpk@dhpk', null]);
   assert.match(retiredRoute('codex-sync', 'install').steps[2].summary, /new Codex session.*\$dhpk-setup/);
-  const [cursor] = commands('cursor');
-  assert.ok(cursor.startsWith('mkdir -p ~/.cursor/plugins/local && cp -R '), cursor);
-  assert.ok(cursor.includes(path.join(ROOT, 'dist', 'plugin')), cursor);
+  for (const surface of ['cursor', 'agent-plugin']) {
+    const refusal = retiredRoute(surface, 'install');
+    assert.deepStrictEqual(refusal.steps.map((step) => [step.summary, step.command]), [[NO_CURSOR_ROUTE, null]], surface);
+    assert.match(refusal.message, /this release has no supported native route for Cursor\. Only status remains/);
+    assert.doesNotMatch(refusal.message, /takes dhpk through its native route/);
+  }
+  assert.doesNotMatch(JSON.stringify(ROUTES), CURSOR_COPY);
+});
+
+// The kind follows from the route of the row, not from one step: the last Codex
+// step has no command and is still part of a native route.
+test('a step is a native-route entry only where the row has a native route', () => {
+  const kinds = (surface) => nativeRemediation(surface).map((entry) => entry.kind);
+  assert.deepStrictEqual(kinds('cursor'), ['manual-inspection']);
+  assert.deepStrictEqual(kinds('agent-plugin'), ['manual-inspection']);
+  assert.deepStrictEqual(kinds('codex-sync'), ['native-route', 'native-route', 'native-route']);
+  assert.deepStrictEqual(kinds('agy-plugin'), ['native-route']);
 });
 
 test('a surface outside the table is not retired', () => {
@@ -92,14 +110,14 @@ test('a surface outside the table is not retired', () => {
 
 test('every Host of the table has a PASS record, and the check names a Host without one', () => {
   assert.deepStrictEqual(evidenceProblems(ROOT), []);
-  for (const { host } of TABLE_ROWS()) {
+  for (const { host } of TABLE_ROWS().filter((row) => row.host !== 'cursor')) {
     const failed = evidenceCopy((evidence) => { evidence.hosts[host].result = 'FAIL'; });
     const absent = evidenceCopy((evidence) => { delete evidence.hosts[host]; });
     for (const root of [failed, absent]) {
       assert.deepStrictEqual(evidenceProblems(root), [`${host}: no PASS record of the native route`]);
     }
   }
-  assert.strictEqual(evidenceProblems(makeTempDir('dhpk-no-evidence-')).length, 3);
+  assert.strictEqual(evidenceProblems(makeTempDir('dhpk-no-evidence-')).length, 2);
 });
 
 test('every native command of the table is a line of the native section of the guide', () => {
@@ -141,29 +159,21 @@ test('dhpk-install refuses each write and plan of cursor before any write', () =
   assert.strictEqual(snapshot(env), before);
 });
 
-test('the Cursor refusal replaces a native package that is already there', () => {
+test('a native or retired Cursor package on disk brings no Cursor command back', () => {
   const env = setup('retired-native-present');
-  const commands = () => {
-    const result = runCli(['cursor', 'install', '--project-root', env.project, '--json'], env);
-    return parseJson(result, 'cursor install').remediation.map((entry) => entry.command);
-  };
-  assert.match(commands().join('\n'), /^mkdir -p ~\/\.cursor\/plugins\/local && cp -R /);
   fs.mkdirSync(path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk'), { recursive: true });
-  const replace = /^rm -rf ~\/\.cursor\/plugins\/local\/dhpk && cp -R /;
-  assert.match(commands().join('\n'), replace);
-
-  // The package rows print the same form: `cp -R` onto the directory would nest.
   fs.mkdirSync(path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk-agent'));
   const printed = (args) => parseJson(runCli([...args, '--project-root', env.project, '--json'], env), args.join(' '));
   const reports = [
+    printed(['cursor', 'install']),
     printed(['agent-plugin', 'install', '--scope', 'user']),
     printed(['agent-plugin', 'status', '--offline']).surfaces['agent-plugin'],
     printed(['cursor', 'status', '--offline']).surfaces.cursor,
   ];
   for (const report of reports) {
-    const native = report.remediation.map((entry) => entry.command).filter((command) => /cp -R/.test(command || ''));
-    assert.strictEqual(native.length, 1, JSON.stringify(report.remediation));
-    assert.match(native[0], replace);
+    const native = report.remediation.filter((entry) => entry.summary === NO_CURSOR_ROUTE);
+    assert.deepStrictEqual(native.map((entry) => entry.command), [null], JSON.stringify(report.remediation));
+    assert.doesNotMatch(report.remediation.map((entry) => entry.command || '').join('\n'), CURSOR_COPY);
   }
 });
 
@@ -174,13 +184,14 @@ test('a usage error still ends with exit status 64', () => {
   }
 });
 
-test('the help of cursor lists status and the native route only', () => {
+test('the help of cursor lists status and says that no native route is supported', () => {
   const env = setup('retired-help');
   for (const args of [['cursor', '--help'], ['cursor', 'install', '--help']]) {
     const { status, stdout } = runCli(args, env);
     assert.strictEqual(status, 0);
     assert.match(stdout, /^actions: status$/m);
-    assert.match(stdout, /native route of Cursor:[\s\S]*cp -R/);
+    assert.ok(stdout.includes(`This surface is retired (ADR-0045).\n  ${NO_CURSOR_ROUTE}\n`), stdout);
+    assert.doesNotMatch(stdout, CURSOR_COPY);
     assert.doesNotMatch(stdout, /\b(install|update|plan) \||--migrate|--reset|--skill|uninstall|recover/);
   }
 });
@@ -218,7 +229,7 @@ test('update --all updates a Claude plugin beside leftover receipts', () => {
   }
 });
 
-test('status reports the native Cursor package and its replacement step', () => {
+test('status reports the native Cursor package and points its drift to the guide', () => {
   const env = setup('retired-native-cursor');
   const manifest = path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk', '.cursor-plugin', 'plugin.json');
   const status = () => parseJson(runCli(['cursor', 'status', '--offline', '--project-root', env.project, '--json'], env), 'native').surfaces.cursor;
@@ -229,8 +240,9 @@ test('status reports the native Cursor package and its replacement step', () => 
   writeFile(manifest, JSON.stringify({ name: 'dhpk', version: '0.0.1' }));
   const drifted = status();
   assert.ok(drifted.diagnostics.some((item) => item.code === 'VERSION_DRIFT'));
-  assert.ok(drifted.remediation.some((entry) => /^rm -rf ~\/\.cursor\/plugins\/local\/dhpk && cp -R /.test(entry.command)),
+  assert.ok(drifted.remediation.some((entry) => /docs\/platform-installation\.md#native-cursor/.test(entry.summary)),
     JSON.stringify(drifted.remediation));
+  assert.doesNotMatch(drifted.remediation.map((entry) => entry.command || '').join('\n'), CURSOR_COPY);
 });
 
 run('retired-install-routes');

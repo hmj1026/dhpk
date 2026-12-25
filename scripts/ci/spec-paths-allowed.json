@@ -1,0 +1,59 @@
+{
+  ".agents/skills": "shared projection root that a run writes; ignored in this repository",
+  ".claude/agents": "agent directory of a consumer project",
+  ".claude/artifacts/": "run-time output of skills and hooks",
+  ".claude/dhpk-versions.json": "version pin in a consumer project",
+  ".claude/rules/execution-policy.md": "policy override in a consumer project",
+  ".claude/settings.local.json": "local settings of a consumer project",
+  ".cursor-plugin/plugin.json": "Cursor manifest of a built package",
+  "agent-traps/frontend-reviewer": "named to state that the directory is not required",
+  "agents/README.md": "example navigation file beside the agent definitions of a Host",
+  "agents/agy-fast-worker.md": {
+    "reason": "retired forwarder agent, named for its retirement",
+    "specs": ["openspec/specs/cli-prompt-composition/spec.md"]
+  },
+  "agents/codex-deep-reasoner.md": {
+    "reason": "retired forwarder agent, named for its retirement",
+    "specs": ["openspec/specs/cli-prompt-composition/spec.md"]
+  },
+  "agents/codex-fast-worker.md": {
+    "reason": "retired forwarder agent, named for its retirement",
+    "specs": ["openspec/specs/cli-prompt-composition/spec.md"]
+  },
+  "agents/openai.yaml": "path relative to a skill directory",
+  "commands": {
+    "reason": "directory of a plugin package or of an earlier layout, named mostly to state that none ships",
+    "specs": [
+      "openspec/specs/command-skill-disposition/spec.md",
+      "openspec/specs/harness-reference-integrity/spec.md",
+      "openspec/specs/plugin-source-review-coverage/spec.md",
+      "openspec/specs/portable-core-package/spec.md"
+    ]
+  },
+  "codex/agent-sources/docs-writer.md": {
+    "reason": "retired Codex-only authoring source, named to state that it does not exist",
+    "specs": ["openspec/specs/codex-agent-role-parity/spec.md"]
+  },
+  "openspec/changes": "local change proposals, ignored by Git",
+  "plugins/dhpk": {
+    "reason": "retired Codex package path, named for its retirement and for the legacy binding that status reports",
+    "specs": [
+      "openspec/specs/codex-native-publication/spec.md",
+      "openspec/specs/portable-core-package/spec.md"
+    ]
+  },
+  "scripts/app-server-broker.mjs": "script of the external openai/codex-plugin-cc plugin",
+  "scripts/codex-companion.mjs": "script of the external openai/codex-plugin-cc plugin",
+  "scripts/runner.pyc": "example of a rejected mapping entry",
+  "scripts/verify.env": "environment file that a session writes; not tracked",
+  "skills/dhpk-laravel": {
+    "reason": "old path of a renamed skill, named in the rename ledger",
+    "specs": ["openspec/specs/skill-retirement-migration/spec.md"]
+  },
+  "skills/dhpk-phpunit": {
+    "reason": "old path of a renamed skill, named in the rename ledger",
+    "specs": ["openspec/specs/skill-retirement-migration/spec.md"]
+  },
+  "skills/dhpk-php-runtime-router": "example of a missing skill in a scenario",
+  "skills/dhpk-php-runtime-router/references/x.md": "example of a dangling reference in a scenario"
+}

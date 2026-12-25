@@ -36,8 +36,8 @@ No keep-separate identity or MERGE C entry is part of this ledger. The existing
 Marketplace catalog availability is separate from installation selection:
 `library-author` has one self-owned `host-only` marketplace catalog entry,
 visible in the current marketplace generator host views for Claude and Codex
-native. Its existing distribution surfaces, including `cursor-sync`,
-`claude-module`, and `codex-sync`, remain unchanged. Its optional installation
+native. Its existing distribution surfaces, including
+`claude-module` and `codex-sync`, remain unchanged. Its optional installation
 profile is separate, and it is excluded from `common.skillIds`. `doc-maintain`
 replaces the common documentation entry. Generated package proof requires a
 clean canonical revision, four-surface generation, marketplace generation and

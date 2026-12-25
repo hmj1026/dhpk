@@ -294,9 +294,6 @@ if (require.main === module) process.exit(run());
 module.exports = {
   HELP_CATALOG_HEADER,
   entryName,
-  entryUsage,
   parseArgs,
-  renderCardText,
-  renderList,
   run,
 };

@@ -629,7 +629,6 @@ function reduceToDirectoryPlugin(files, { version } = {}) {
 
 module.exports = {
   DIRECTORY_PLUGIN_NAME,
-  DIRECTORY_DISPLAY_NAME,
   DIRECTORY_SKILL_NAMES,
   SKILL_NEXT_MAP_PATH,
   REFERENCE_ENTRY,
@@ -639,7 +638,6 @@ module.exports = {
   SKILL_FRONTMATTER_KEYS,
   AGENT_FRONTMATTER_KEYS,
   FORBIDDEN_EXACT_PATHS,
-  FORBIDDEN_PREFIXES,
   hasShebang,
   isForbiddenDirectoryPath,
   isAllowedExtension,
@@ -650,7 +648,6 @@ module.exports = {
   reduceAgentFrontmatter,
   stripYamlFrontmatter,
   rewriteNestedSkillMentions,
-  rewriteDirectorySkillScripts,
   rewriteDirectoryNamespace,
   renderDirectoryManifest,
   renderDirectoryReadme,

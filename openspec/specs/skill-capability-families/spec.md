@@ -51,7 +51,7 @@ SCF-REQ-007: `change-verdict`'s six existing modes, `pending`, and default `deps
 #### Scenario: Read-only verdict is selected
 
 - **WHEN** `change-verdict` selects `code`, `pr`, `security`, `tests`, `docs`, `risk`, `pending`, or `deps` without explicit remediation authority
-- **THEN** it reads and reports evidence without editing files, clearing sentinels, staging changes, invoking a writer, or producing an approval unsupported by the selected checks
+- **THEN** it reads and reports evidence without editing files, staging changes, invoking a writer, or producing an approval unsupported by the selected checks
 
 #### Scenario: Mutating family requires explicit invocation
 

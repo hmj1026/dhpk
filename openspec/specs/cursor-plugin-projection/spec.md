@@ -2,30 +2,9 @@
 
 ## Purpose
 
-Define how dhpk reaches Cursor: the portable Agent Plugin path for skills and MCP, and the optional native Cursor Plugin with rules, agents, commands, and hooks adapted to Cursor's schema, including fixed rule activation, versioned hooks, shared-skill ownership, provenance, and separate evidence classes for discovery and runtime.
+Define the generated Cursor Plugin form: rules, agents, commands, and hooks adapted to Cursor's schema, including fixed rule activation, versioned hooks, shared-skill ownership, provenance, and separate evidence classes for discovery and runtime.
 
 ## Requirements
-
-### Requirement: Cursor can consume the portable Agent Plugin unchanged
-
-The generated `agent-plugin` package SHALL be documented and tested as the
-portable Cursor path for skills and MCP. A Cursor installation of that package
-MUST use the root `plugin.json` format and SHALL NOT require a `.cursor-plugin`
-manifest or a duplicate skill rewrite.
-
-#### Scenario: Cursor loads the standard package
-
-- **WHEN** Cursor is given the generated `plugins/dhpk-agent/` directory
-- **THEN** Cursor discovers the valid `skills/` and optional `mcp.json` content
-  without a Cursor-only manifest, and the report records a portable Cursor
-  `PASS` only after an actual client or supported fixture proves discovery
-
-#### Scenario: Cursor tooling is unavailable
-
-- **WHEN** no supported Cursor CLI, local plugin loader, or test fixture is
-  available
-- **THEN** the report is `UNAVAILABLE` or `BLOCKED`, never `PASS`, and the
-  portable package remains documented as structurally conformant only
 
 ### Requirement: Cursor-native components use a separate Cursor Plugin surface
 
@@ -56,8 +35,8 @@ that records the transform and fallback.
 
 #### Scenario: Cursor uses the default shared skill store
 
-- **WHEN** `plugins/dhpk-agent/skills/` is selected as the shared portable store
-- **THEN** `plugins/dhpk-cursor/` contains no `skills/` directory, and its
+- **WHEN** the `agent-plugin` package's `skills/` is selected as the shared portable store
+- **THEN** the Cursor package contains no `skills/` directory, and its
   provenance points to the Agent Plugin surface without claiming a second
   generated skill owner
 
@@ -184,7 +163,7 @@ or Cursor native execution is available.
 
 ### Requirement: Cursor rule activation follows a fixed map
 
-The Cursor native and Cursor sync rule projections SHALL take each rule's `alwaysApply` value and `description` from a fixed map, keyed by canonical rule path. They SHALL NOT derive these from the rule's first heading.
+The Cursor native rule projection SHALL take each rule's `alwaysApply` value and `description` from a fixed map, keyed by canonical rule path. It SHALL NOT derive these from the rule's first heading.
 
 The map SHALL classify the execution-policy kernel as `alwaysApply: true`, and each other mapped rule as `alwaysApply: false` with a description that states when to request it.
 

@@ -10,6 +10,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { registerFixture, getFixtures } = require('./skill-directory-fixtures');
 const { outputText, assertExpected } = require('./fixture-assertions');
+const { ANSWER_LIMIT_MS, OUTER_LIMIT_MS } = require('./run-until-killed');
 
 const SYSTEM_PYTHON = '/usr/bin/python3';
 const SYSTEM_BASH = '/bin/bash';
@@ -136,7 +137,7 @@ function makeContext(state, options = {}) {
     receipt_path: state.receiptPath,
     assigned_files: [...state.assignedFiles],
     report_only: true,
-    timeout_secs: options.timeoutSecs === undefined ? 3 : options.timeoutSecs,
+    timeout_secs: options.timeoutSecs === undefined ? ANSWER_LIMIT_MS / 1000 : options.timeoutSecs,
     task_id: options.taskId || `bridge-${provider}-fixture`,
     attempt_id: options.attemptId || 'attempt-1',
     transport: options.transport || (provider === 'agy' ? 'agy-print' : 'codex-exec'),
@@ -223,7 +224,7 @@ function runApiDriver(context, source, args = []) {
         cwd: context.projectDir,
         env: context.env,
         encoding: 'utf8',
-        timeout: 20000,
+        timeout: OUTER_LIMIT_MS,
         maxBuffer: 4 * 1024 * 1024,
       }),
       evidenceKind: 'fixture',
@@ -291,8 +292,8 @@ function dispatchInputs(state, provider, overrides = {}) {
   });
   const isAgy = provider === 'agy';
   writeJson(configPath, isAgy
-    ? { agy_worker_model: overrides.model || 'fixture-agy-model', agy_worker_timeout_secs: 3 }
-    : { codex_worker_model: overrides.model || 'fixture-codex-model', codex_worker_effort: 'high', codex_worker_timeout_secs: 3 });
+    ? { agy_worker_model: overrides.model || 'fixture-agy-model', agy_worker_timeout_secs: ANSWER_LIMIT_MS / 1000 }
+    : { codex_worker_model: overrides.model || 'fixture-codex-model', codex_worker_effort: 'high', codex_worker_timeout_secs: ANSWER_LIMIT_MS / 1000 });
   const args = [
     '--dispatching-agent', overrides.dispatchingAgent || (isAgy ? 'codex' : 'claude'),
     '--execution-provider', provider,
@@ -566,7 +567,7 @@ const DEFINITIONS = [
       if (request.attestation.context_sha256 !== digestFile(prepared.record.contextPath)) throw new Error('prepare attestation digest is not bound to context bytes');
       if (request.role_contract.evidence_sha256 !== prepared.record.context.role_contract.evidence_sha256) throw new Error('prepare role contract digest changed');
       if (request.provider !== 'codex' || request.transport !== 'codex-exec' || request.stdin_mode !== 'prompt') throw new Error('prepare provider transport contract changed');
-      if (request.workdir !== state.workdir || request.prompt_file !== state.promptFile || request.artifact_root !== state.artifactRoot || request.receipt_path !== state.receiptPath || request.timeout_secs !== 3) throw new Error('prepare scope/timeout changed');
+      if (request.workdir !== state.workdir || request.prompt_file !== state.promptFile || request.artifact_root !== state.artifactRoot || request.receipt_path !== state.receiptPath || request.timeout_secs !== ANSWER_LIMIT_MS / 1000) throw new Error('prepare scope/timeout changed');
       if (request.task_id !== prepared.record.context.task_id || request.attempt_id !== prepared.record.context.attempt_id || request.failure_class !== null) throw new Error('prepare identity/failure class changed');
       if (request.runtime_executables.codex.sha256 !== digestFile(state.providerPath)) throw new Error('prepare runtime evidence omitted fixture provider digest');
       if (fs.existsSync(path.join(state.workdir, 'provider-marker.txt'))) throw new Error('prepare started provider process');
@@ -635,16 +636,8 @@ function registerBridgeFamilyFixtures() {
   return getFixtures();
 }
 
-function runBridgeFamilyFixture(fixtureDefinition, context) {
-  const prepared = fixtureDefinition.prepare ? fixtureDefinition.prepare(context) : undefined;
-  const result = fixtureDefinition.run(context, prepared);
-  fixtureDefinition.assert(result, context, prepared);
-  return { result, evidenceKind: 'fixture', hostStatus: 'NOT_RUN' };
-}
-
 module.exports = {
   registerBridgeFamilyFixtures,
-  runBridgeFamilyFixture,
   outputText,
   bridgeFamilyFixtureIds: Object.freeze(DEFINITIONS.map(({ id }) => id)),
   bridgeFamilySources: Object.freeze({

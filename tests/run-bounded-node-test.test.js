@@ -7,6 +7,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { pollUntil, processGone, killRecorded } = require('./_lib/poll-until');
+const { OUTER_LIMIT_MS, CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
 
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'ci', 'run-bounded-node-test.sh');
@@ -15,7 +17,7 @@ function runBounded(args, env = {}) {
   return spawnSync(SCRIPT, args, {
     encoding: 'utf8',
     env: { ...process.env, ...env },
-    timeout: 10000,
+    timeout: OUTER_LIMIT_MS,
   });
 }
 
@@ -90,25 +92,34 @@ test('command exceeding timeout is terminated with code 124', () => {
 
 test('timeout cleanup kills a detached descendant before it can write after the wrapper exits', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-bounded-detached-'));
-  const marker = path.join(root, 'detached-ran');
+  const pids = path.join(root, 'pids');
+  const recorded = () => (fs.existsSync(pids) ? Number(fs.readFileSync(pids, 'utf8')) : 0);
   const child = [
     "const { spawn } = require('node:child_process');",
-    `spawn(process.execPath, ['-e', ${JSON.stringify(`setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'late'), 1500)`)}], { detached: true, stdio: 'ignore' });`,
-    'setTimeout(() => {}, 5000);',
+    `const detached = spawn(process.execPath, ['-e', 'setTimeout(() => {}, ${CHILD_LIFETIME_MS})'], { detached: true, stdio: 'ignore' });`,
+    `require('node:fs').writeFileSync(${JSON.stringify(pids)}, String(detached.pid));`,
+    `setTimeout(() => {}, ${CHILD_LIFETIME_MS});`,
   ].join('\n');
   try {
-    const res = runBounded(['node', '-e', child], { TIMEOUT_SECONDS: '1s' });
+    const { result: res } = runUntilKilled({
+      limitMs: 1000,
+      run: (limit) => {
+        fs.rmSync(pids, { force: true });
+        return runBounded(['node', '-e', child], { TIMEOUT_SECONDS: `${limit / 1000}s` });
+      },
+      killed: (result) => result.status === 124,
+      reached: () => recorded() > 0,
+    });
     assert.strictEqual(res.status, 124, `${res.stdout}\n${res.stderr}`);
-    spawnSync('sleep', ['2']);
-    assert.strictEqual(fs.existsSync(marker), false, 'detached descendants must be killed with the complete cgroup');
+    assert.strictEqual(pollUntil(() => processGone(recorded())), true, 'detached descendants must be killed with the complete cgroup');
   } finally {
+    killRecorded(pids);
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
 test('cleanup failure fails closed instead of claiming a contained timeout', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-bounded-cleanup-failure-'));
-  const marker = path.join(root, 'detached-ran');
   const bin = path.join(root, 'bin');
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, 'systemctl'), [
@@ -116,20 +127,37 @@ test('cleanup failure fails closed instead of claiming a contained timeout', () 
     'if [ "$2" = show ]; then exec /usr/bin/systemctl "$@"; fi',
     'exit 1',
   ].join('\n'), { mode: 0o755 });
-  const child = [
+  // One marker per attempt, written after the limit of that attempt.
+  const markerFor = (limit) => path.join(root, `detached-ran-${limit}`);
+  const pids = path.join(root, 'pids');
+  const record = `require('node:fs').appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n'); `;
+  const childFor = (limit) => [
     "const { spawn } = require('node:child_process');",
-    `spawn(process.execPath, ['-e', ${JSON.stringify(`setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'late'), 1500)`)}], { detached: true, stdio: 'ignore' });`,
-    'setTimeout(() => {}, 5000);',
+    record,
+    `spawn(process.execPath, ['-e', ${JSON.stringify(`${record}setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(markerFor(limit))}, 'late'), ${limit + 500})`)}], { detached: true, stdio: 'ignore' });`,
+    `setTimeout(() => {}, ${CHILD_LIFETIME_MS});`,
   ].join('\n');
   try {
-    const res = runBounded(['node', '-e', child], {
-      TIMEOUT_SECONDS: '1s',
-      PATH: `${bin}:${process.env.PATH}`,
+    let attempted = 0;
+    const { result: res, limit } = runUntilKilled({
+      limitMs: 1000,
+      run: (limitMs) => {
+        attempted = limitMs;
+        return runBounded(['node', '-e', childFor(limitMs)], {
+          TIMEOUT_SECONDS: `${limitMs / 1000}s`,
+          PATH: `${bin}:${process.env.PATH}`,
+        });
+      },
+      // 124: the limit ended the run before there was a descendant to clean up.
+      killed: (result) => result.status === 124 || result.status === 125,
+      // The cleanup failed, and the detached descendant outlived it and wrote its marker.
+      reached: (result) => result.status === 125
+        && pollUntil(() => fs.existsSync(markerFor(attempted)), { timeoutMs: attempted + 5000 }),
     });
     assert.strictEqual(res.status, 125, `${res.stdout}\n${res.stderr}`);
-    spawnSync('sleep', ['2']);
-    assert.strictEqual(fs.existsSync(marker), true, 'the fixture must prove cleanup was not silently reported as successful');
+    assert.strictEqual(fs.existsSync(markerFor(limit)), true, 'the fixture must prove cleanup was not silently reported as successful');
   } finally {
+    killRecorded(pids);
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

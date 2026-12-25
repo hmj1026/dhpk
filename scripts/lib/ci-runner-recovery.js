@@ -5,13 +5,8 @@
 // while still rejecting early cancellations; superseded runs are already
 // rejected by live PR head and workflow-run history checks.
 const MINIMUM_RUNNER_WAIT_MS = 14 * 60 * 1000;
-const MAX_RUN_ATTEMPTS = 3;
 const CI_WORKFLOW_PATH = '.github/workflows/ci.yml';
 const AGGREGATE_JOB_NAME = 'Validate harness assets';
-const EXPECTED_SKIPPED_JOBS = Object.freeze([
-  'macOS installer harness',
-  'Release rehearsal',
-]);
 const API_PER_PAGE = 100;
 const API_MAX_PAGES = 20;
 
@@ -73,86 +68,6 @@ function classifyJobOutcome(job, { superseded, minimumWaitMs = MINIMUM_RUNNER_WA
     || job.conclusion === 'timed_out' || job.conclusion === 'action_required'
     || job.conclusion === 'startup_failure' || job.conclusion === 'stale') return 'failed';
   return 'unknown';
-}
-
-function isExpectedSkippedJob(job) {
-  return EXPECTED_SKIPPED_JOBS.includes(job.name) || /^Tests \(shard \d+\)$/.test(job.name || '');
-}
-
-function decision(eligible, classification, reason, fields = {}) {
-  return { eligible, classification, reason, ...fields };
-}
-
-function evaluateRunnerRecovery({
-  run,
-  jobs,
-  pullRequestNumber,
-  pullRequestHeadSha,
-  newerRunExists,
-  currentRunPresent,
-  attempt,
-  maxAttempts = MAX_RUN_ATTEMPTS,
-}) {
-  const runAttempt = attempt === undefined ? Number(run && run.run_attempt) : Number(attempt);
-  if (!Number.isInteger(runAttempt) || runAttempt < 1) {
-    return decision(false, 'unknown', 'run attempt is missing or invalid');
-  }
-  if (runAttempt >= maxAttempts) {
-    return decision(false, 'attempt_cap', `run attempt ${runAttempt} reached the cap of ${maxAttempts}`);
-  }
-  if (!run || run.conclusion !== 'failure') {
-    return decision(false, 'not_failed', 'only failed workflow runs can be recovered');
-  }
-  if (run.path !== CI_WORKFLOW_PATH) {
-    return decision(false, 'unknown', `workflow path ${run.path || '(missing)'} is not ${CI_WORKFLOW_PATH}`);
-  }
-  if (run.event !== 'pull_request' || !Number.isInteger(Number(pullRequestNumber)) || Number(pullRequestNumber) < 1) {
-    return decision(false, 'unknown', 'a pull request run could not be confirmed');
-  }
-  if (typeof run.head_sha !== 'string' || run.head_sha.length === 0
-    || typeof pullRequestHeadSha !== 'string' || pullRequestHeadSha.length === 0
-    || currentRunPresent !== true || typeof newerRunExists !== 'boolean') {
-    return decision(false, 'unknown', 'current pull request and run history could not be verified');
-  }
-  if (run.head_sha !== pullRequestHeadSha || newerRunExists) {
-    return decision(false, 'superseded', 'the pull request head changed or a newer run exists');
-  }
-  if (!Array.isArray(jobs) || jobs.length === 0) {
-    return decision(false, 'unknown', 'the workflow jobs API returned no job evidence');
-  }
-
-  const failedJobs = jobs.filter((job) => job.conclusion !== 'success' && job.conclusion !== 'skipped');
-  if (jobs.some((job) => job.conclusion === 'skipped' && !isExpectedSkippedJob(job))) {
-    return decision(false, 'failed', 'an unexpected job was skipped');
-  }
-  const allAggregateJobs = jobs.filter((job) => job.name === AGGREGATE_JOB_NAME);
-  const aggregateJobs = failedJobs.filter((job) => job.name === AGGREGATE_JOB_NAME);
-  if (allAggregateJobs.length !== 1 || aggregateJobs.length !== 1) {
-    return decision(false, 'failed', 'expected exactly one plan-bound aggregate job');
-  }
-  const aggregate = aggregateJobs[0];
-  if (!['failure', 'cancelled'].includes(aggregate.conclusion)) {
-    return decision(false, 'failed', 'the plan-bound aggregate was not the downstream failure');
-  }
-
-  const neverStartedJobs = [];
-  for (const job of failedJobs) {
-    if (job.name === AGGREGATE_JOB_NAME) continue;
-    const outcome = classifyJobOutcome(job, { superseded: false });
-    if (outcome !== 'never_started') {
-      return decision(false, outcome === 'superseded' ? 'superseded' : 'failed',
-        `non-aggregate job ${job.name || '(unnamed)'} classified as ${outcome}`);
-    }
-    neverStartedJobs.push(job.name);
-  }
-  if (neverStartedJobs.length === 0) {
-    return decision(false, 'failed', 'no runner-starved job was found');
-  }
-  return decision(true, 'never_started', 'all failed jobs are runner-starved jobs plus the aggregate', {
-    neverStartedJobs,
-    runId: run.id,
-    runAttempt,
-  });
 }
 
 function buildRunListPath(repository, run, page = 1) {
@@ -251,11 +166,8 @@ async function loadCiRunnerEvidence({ repository, runId, pullRequestNumber, requ
 
 module.exports = {
   MINIMUM_RUNNER_WAIT_MS,
-  MAX_RUN_ATTEMPTS,
   CI_WORKFLOW_PATH,
-  AGGREGATE_JOB_NAME,
   projectJobEvidence,
   classifyJobOutcome,
-  evaluateRunnerRecovery,
   loadCiRunnerEvidence,
 };

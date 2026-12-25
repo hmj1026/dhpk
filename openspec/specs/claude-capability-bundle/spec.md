@@ -10,7 +10,7 @@ historical receipt ownership before Host discovery.
 
 ### Requirement: Common selection is closed and inventory-owned
 
-The compiler SHALL resolve the internal common collection and validated module/dependency closure from their catalogs and select only inventory entries. Common SHALL match the shared catalog's fifteen public IDs and include the four reviewed required-core IDs. Unknown, duplicate, retired new-selection IDs, cycles, missing requirements, and conflicts MUST fail closed before materialization. Historical receipt reads SHALL preserve exact stored IDs, including retired identities, rather than resolve a new selection. Public `--profile` flags SHALL be rejected; manual bundle generation SHALL require explicit `--out`, while read-only plans and standalone utility remain supported.
+The compiler SHALL resolve the internal common collection and validated module/dependency closure from their catalogs and select only inventory entries. Common SHALL match the shared catalog's public IDs and include the four reviewed required-core IDs. Unknown, duplicate, retired new-selection IDs, cycles, missing requirements, and conflicts MUST fail closed before materialization. Historical receipt reads SHALL preserve exact stored IDs, including retired identities, rather than resolve a new selection. Public `--profile` flags SHALL be rejected; manual bundle generation SHALL require explicit `--out`, while read-only plans and standalone utility remain supported.
 
 #### Scenario: Common is compiled
 
@@ -121,7 +121,7 @@ Bundle generation SHALL emit structural evidence bound to profile, selected stab
 
 ### Requirement: Default Claude marketplace publication uses the shared catalog
 
-The existing `dhpk@dhpk` marketplace entry SHALL publish `dist/claude-marketplace/package`, derived from the reviewed shared catalog's fifteen common public entries and bundled children, with necessary `claude-core` Host resources selected separately. Catalog provenance SHALL record actual selection and resource ownership, paths, kinds, and hashes. Publication MUST NOT introduce a separate common variant or retain tracked minimal/full/compat-v1 artifacts. Generation MUST NOT claim native runtime acceptance or live activation.
+The existing `dhpk@dhpk` marketplace entry SHALL publish `dist/claude-marketplace/package`, derived from the reviewed shared catalog's common public entries and bundled children, with necessary `claude-core` Host resources selected separately. Catalog provenance SHALL record actual selection and resource ownership, paths, kinds, and hashes. Publication MUST NOT introduce a separate common variant or retain tracked minimal/full/compat-v1 artifacts. Generation MUST NOT claim native runtime acceptance or live activation.
 
 #### Scenario: Main catalog package is generated
 

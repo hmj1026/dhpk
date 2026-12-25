@@ -43,6 +43,7 @@ const {
 const { createTraversalBudget, readFileBounded, readDirectoryEntries } = require('../lib/bounded-filesystem');
 const { redactSensitiveText } = require('../lib/redaction');
 const { runHostCliProbe } = require('../lib/host-cli-probe');
+const { copyDereferenced } = require('../lib/copy-dereferenced');
 
 const DEFAULT_ROOT = path.join(__dirname, '..', '..');
 const CLAUDE_CLI_VERSION_PATTERN = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?(?:\s+\([^()\r\n]+\))?$/;
@@ -862,7 +863,7 @@ function verifyClaudeReinstall(root, version, { skipReinstall = false } = {}) {
     for (const relative of ['.claude-plugin', 'skills', 'agents', 'modules']) {
       const source = path.join(root, relative);
       if (fs.existsSync(source)) {
-        fs.cpSync(source, path.join(validationStage, relative), { recursive: true, dereference: true });
+        copyDereferenced(source, path.join(validationStage, relative));
       }
     }
     const stagedManifest = path.join(validationStage, '.claude-plugin', 'plugin.json');

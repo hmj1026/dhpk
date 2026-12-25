@@ -6,13 +6,10 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { redactSensitiveText } = require('./redaction');
 const {
-  DEFAULT_LIMITS,
   ReceiptJsonPrimitiveError,
   cloneBoundedJson,
   deepFreeze,
-  immutableJson,
 } = require('./receipt-json-primitives');
-const { LIMITS: STORE_BUDGET_LIMITS, assertLeaseRecordBytes } = require('./receipt-store-budget');
 const { writePhysicalImmutable } = require('./physical-file');
 const {
   sha256Hex,
@@ -27,19 +24,6 @@ const TREE = /^[a-f0-9]{40}$/i;
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const FINGERPRINT = /^(?:sha256:)?[a-f0-9]{64}$/i;
 const PRIVATE_KEY_MATERIAL = /-----BEGIN(?: [A-Z0-9]+)* PRIVATE KEY-----/i;
-const ROLLBACK_FIELDS = Object.freeze([
-  'taskId',
-  'attemptId',
-  'scopeId',
-  'diffId',
-  'surface',
-  'sourceCommit',
-  'sourceTree',
-  'planFingerprint',
-  'artifactFingerprint',
-  'owner',
-]);
-
 const sha256 = sha256Hex;
 
 function isFingerprint(value) {
@@ -79,8 +63,6 @@ function compareIdentity(expected, actual) {
   });
   return { ok: errors.length === 0, errors };
 }
-
-const validateIdentity = compareIdentity;
 
 function fingerprintForBytes(file) {
   return `sha256:${sha256(fs.readFileSync(file))}`;
@@ -238,37 +220,6 @@ function redactEvidence(value) {
   return redactEvidenceAt(value, 0, '', { path: [], costSchema: null });
 }
 
-function assertPhysicalContainment(root, target) {
-  const resolvedRoot = path.resolve(root);
-  const resolvedTarget = path.resolve(target);
-  const rootStat = fs.lstatSync(resolvedRoot);
-  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
-    throw new Error(`physical root is not a directory '${resolvedRoot}'`);
-  }
-  if (fs.realpathSync(resolvedRoot) !== resolvedRoot) {
-    throw new Error(`physical root containment changed for '${resolvedRoot}'`);
-  }
-  if (resolvedTarget !== resolvedRoot && !resolvedTarget.startsWith(`${resolvedRoot}${path.sep}`)) {
-    throw new Error(`path '${resolvedTarget}' is outside physical root '${resolvedRoot}'`);
-  }
-  const relative = path.relative(resolvedRoot, resolvedTarget);
-  let current = resolvedRoot;
-  const parts = relative ? relative.split(path.sep) : [];
-  for (const part of parts) {
-    current = path.join(current, part);
-    try {
-      const stat = fs.lstatSync(current);
-      if (stat.isSymbolicLink()) throw new Error(`physical path rejects symlink '${current}'`);
-      if (current !== resolvedTarget && !stat.isDirectory()) {
-        throw new Error(`physical path component is not a directory '${current}'`);
-      }
-    } catch (error) {
-      if (error && error.code === 'ENOENT') break;
-      throw error;
-    }
-  }
-  return resolvedTarget;
-}
 function writeImmutable(file, content, { physicalRoot = null } = {}) {
   if (physicalRoot) return writePhysicalImmutable(physicalRoot, file, content);
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -413,176 +364,6 @@ function releaseProcessLock({
   }
   return true;
 }
-function leaseJournalState({
-  directory,
-  decode,
-  generationFor,
-  tokenFor,
-  matches,
-  invalidError,
-  physicalRoot = null,
-  listNames = (target) => {
-    try {
-      return fs.readdirSync(target);
-    } catch (error) {
-      if (error && error.code === 'ENOENT') return [];
-      throw error;
-    }
-  },
-  readFile = (file) => fs.readFileSync(file, 'utf8'),
-}) {
-  const claimsDirectory = path.join(directory, 'claims');
-  if (physicalRoot) assertPhysicalContainment(physicalRoot, claimsDirectory);
-  const names = listNames(claimsDirectory);
-  if (!Array.isArray(names) || names.length > STORE_BUDGET_LIMITS.leaseClaims) throw invalidError();
-  const sortedNames = names.slice().sort();
-  let current = null;
-  let generation = 0;
-  sortedNames.forEach((name, index) => {
-    const claimGeneration = index + 1;
-    if (name !== `${String(claimGeneration).padStart(12, '0')}.json`) throw invalidError();
-    const claimPath = path.join(claimsDirectory, name);
-    if (physicalRoot) assertPhysicalContainment(physicalRoot, claimPath);
-    const encoded = readFile(claimPath);
-    assertLeaseRecordBytes(encoded, null, invalidError);
-    const value = decode(encoded);
-    if (generationFor(value) !== claimGeneration || typeof tokenFor(value) !== 'string') throw invalidError();
-    current = value;
-    generation = index + 1;
-  });
-  if (!current) return { generation, current: null, released: false };
-  const releasePath = path.join(directory, 'releases', `${sha256(tokenFor(current))}.json`);
-  const releasesDirectory = path.dirname(releasePath);
-  if (physicalRoot) assertPhysicalContainment(physicalRoot, releasesDirectory);
-  const releaseNames = listNames(releasesDirectory);
-  if (!Array.isArray(releaseNames) || releaseNames.length > STORE_BUDGET_LIMITS.leaseReleases) {
-    throw invalidError();
-  }
-  if (!releaseNames.includes(path.basename(releasePath))) return { generation, current, released: false };
-  if (physicalRoot) assertPhysicalContainment(physicalRoot, releasePath);
-  const encoded = readFile(releasePath);
-  assertLeaseRecordBytes(encoded, null, invalidError);
-  const released = decode(encoded);
-  if (!matches(current, released)) throw invalidError();
-  return { generation, current, released: true };
-}
-function acquireLeaseJournal({
-  directory,
-  create,
-  encode,
-  decode,
-  generationFor,
-  tokenFor,
-  isStale,
-  matches,
-  attempts = 3,
-  conflictError = () => new Error('lease journal has an active owner'),
-  unavailableError = () => new Error('lease journal could not be acquired'),
-  invalidError = conflictError,
-  physicalRoot = null,
-  listNames = undefined,
-  readFile = (file) => fs.readFileSync(file, 'utf8'),
-  writeFile = (file, content, options) => writeImmutable(file, content, options),
-}) {
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
-    const state = leaseJournalState({
-      directory,
-      decode,
-      generationFor,
-      tokenFor,
-      matches,
-      invalidError,
-      physicalRoot,
-      ...(listNames ? { listNames } : {}),
-      readFile,
-    });
-    if (state.current && !state.released && !isStale(state.current)) throw conflictError();
-    const generation = state.generation + 1;
-    if (generation > STORE_BUDGET_LIMITS.leaseClaims) throw invalidError();
-    const candidate = create(generation);
-    if (generationFor(candidate) !== generation || typeof tokenFor(candidate) !== 'string') throw invalidError();
-    const claimPath = path.join(directory, 'claims', `${String(generation).padStart(12, '0')}.json`);
-    try {
-      const encoded = encode(candidate);
-      assertLeaseRecordBytes(encoded, null, invalidError);
-      writeFile(claimPath, encoded, { physicalRoot });
-      return candidate;
-    } catch (error) {
-      if (!isOverwriteConflict(error)) throw error;
-    }
-  }
-  throw unavailableError();
-}
-function releaseLeaseJournal({
-  directory,
-  expected,
-  encode,
-  decode,
-  generationFor,
-  tokenFor,
-  matches,
-  ownershipError = () => new Error('lease journal ownership does not match'),
-  invalidError = ownershipError,
-  physicalRoot = null,
-  listNames = undefined,
-  readFile = (file) => fs.readFileSync(file, 'utf8'),
-  writeFile = (file, content, options) => writeImmutable(file, content, options),
-}) {
-  const state = leaseJournalState({
-    directory,
-    decode,
-    generationFor,
-    tokenFor,
-    matches,
-    invalidError,
-    physicalRoot,
-    ...(listNames ? { listNames } : {}),
-    readFile,
-  });
-  if (!state.current || state.released || !matches(expected, state.current)) throw ownershipError();
-  const releasePath = path.join(directory, 'releases', `${sha256(tokenFor(state.current))}.json`);
-  try {
-    const encoded = encode(state.current);
-    assertLeaseRecordBytes(encoded, null, invalidError);
-    writeFile(releasePath, encoded, { physicalRoot });
-  } catch (error) {
-    if (!isOverwriteConflict(error)) throw error;
-    const encoded = readFile(releasePath);
-    assertLeaseRecordBytes(encoded, null, invalidError);
-    const released = decode(encoded);
-    if (!matches(state.current, released)) throw ownershipError();
-  }
-  return true;
-}
-function assertLeaseJournalOwnership({
-  directory,
-  expected,
-  decode,
-  generationFor,
-  tokenFor,
-  matches,
-  isStale = () => false,
-  ownershipError = () => new Error('lease journal ownership does not match'),
-  invalidError = ownershipError,
-  physicalRoot = null,
-  listNames = undefined,
-  readFile = (file) => fs.readFileSync(file, 'utf8'),
-}) {
-  const state = leaseJournalState({
-    directory,
-    decode,
-    generationFor,
-    tokenFor,
-    matches,
-    invalidError,
-    physicalRoot,
-    ...(listNames ? { listNames } : {}),
-    readFile,
-  });
-  if (!state.current || state.released || isStale(state.current)
-    || !matches(expected, state.current)) throw ownershipError();
-  return true;
-}
 
 function resolveGitTree(root, commit) {
   if (typeof root !== 'string' || !root) throw new Error('harness receipt: git root is required');
@@ -659,73 +440,30 @@ function validateGitBinding(root, sourceCommit, sourceTree, {
   return { ok: errors.length === 0, errors };
 }
 
-function validateRollbackOwnership(target, candidate) {
-  const errors = [];
-  if (!target || typeof target !== 'object' || Array.isArray(target)) {
-    return { ok: false, errors: ['rollback target identity is required'] };
-  }
-  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
-    return { ok: false, errors: ['rollback candidate identity is required'] };
-  }
-  for (const field of ['surface', 'sourceCommit', 'sourceTree', 'planFingerprint', 'artifactFingerprint']) {
-    if (target[field] === undefined || target[field] === null || target[field] === '') {
-      errors.push(`rollback target is missing ${field}`);
-    }
-  }
-  if (target.sourceCommit !== undefined && !COMMIT.test(target.sourceCommit)) errors.push('rollback target source commit is invalid');
-  if (target.sourceTree !== undefined && !TREE.test(target.sourceTree)) errors.push('rollback target source tree is invalid');
-  for (const field of ['planFingerprint', 'artifactFingerprint']) {
-    if (target[field] !== undefined && !isFingerprint(target[field])) errors.push(`rollback target ${field} is invalid`);
-  }
-  const identity = ROLLBACK_FIELDS.reduce((result, field) => {
-    if (target[field] !== undefined && target[field] !== null) result[field] = target[field];
-    return result;
-  }, {});
-  errors.push(...compareIdentity(identity, candidate).errors.map((error) => `rollback ownership: ${error}`));
-  return { ok: errors.length === 0, errors };
-}
-
-function assertRollbackOwnership(target, candidate) {
-  const checked = validateRollbackOwnership(target, candidate);
-  if (!checked.ok) throw new Error(`rollback ownership check failed: ${checked.errors.join('; ')}`);
-  return true;
-}
-
 module.exports = {
-  DEFAULT_LIMITS,
   ReceiptJsonPrimitiveError,
   cloneBoundedJson,
   deepFreeze,
-  immutableJson,
   SHA256,
   COMMIT,
   TREE,
   SAFE_ID,
-  FINGERPRINT,
-  ROLLBACK_FIELDS,
   sha256,
   canonicalJson,
   isFingerprint,
   compareIdentity,
-  validateIdentity,
   fingerprintForBytes,
   fingerprintDirectory,
   revalidateBytes,
   redact,
   redactEvidence,
-  assertPhysicalContainment,
   writeImmutable,
   replayJsonSequence,
   acquireProcessLock,
   releaseProcessLock,
-  acquireLeaseJournal,
-  releaseLeaseJournal,
-  assertLeaseJournalOwnership,
   resolveGitTree,
   resolveGitCommit,
   resolveGitBinding,
   resolveGitWorktree,
   validateGitBinding,
-  validateRollbackOwnership,
-  assertRollbackOwnership,
 };

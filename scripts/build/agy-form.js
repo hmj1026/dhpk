@@ -44,4 +44,4 @@ function buildAgyForm({ root = ROOT, version } = {}) {
   return new Map([...files.entries()].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
-module.exports = { CONSTANT_SOURCE_COMMIT, buildAgyForm };
+module.exports = { buildAgyForm };

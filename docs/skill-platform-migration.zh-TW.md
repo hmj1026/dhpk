@@ -87,7 +87,7 @@ metadata 檔案推論可用。
 |---|---|---|
 | Claude plugin skill（沒有 `commands/` 目錄） | `/dhpk:<public-skill-name>` | `/dhpk:change-verdict`（顯示名稱：`DHPK Change Verdict`） |
 | Codex skill | discovery 後使用 `$<public-skill-name>` | 選取 discovery 顯示的 `DHPK Change Verdict` 列，再使用 `$change-verdict --mode code` |
-| Cursor plugin skill | [native Cursor plugin](platform-installation.md#native-cursor) 的 skill | 在 Cursor skill chooser 選取 `change-verdict`；保留 public name，不任意改名 |
+| Cursor plugin skill | [未驗證的 Cursor 本機套件](platform-installation.md#native-cursor) 的 skill | 在 Cursor skill chooser 選取 `change-verdict`；保留 public name，不任意改名 |
 | Codex guidance entry | discovery 後使用 `$flow-guide <help\|route\|rules\|next\|close> [--go] [query]` | `$flow-guide help flow-drive` |
 | Codex implementation entry | discovery 後使用 `$flow-drive <task-text\|task-file\|confirmed-spec-or-change-id> [--help]` | `$flow-drive "修正收據總額並驗證。"` |
 
@@ -302,7 +302,7 @@ vault scope。
 2. Bash 前合併 shell safety 與 Git/review-debt 檢查。
 3. Bash 後記錄驗證通過（`PostToolUse`），並鎖定連續驗證失敗（`PostToolUseFailure`）；預設僅提示。
 4. Session start 時輸出 core dispatch delta；stack module 的驗證與啟用由 `dhpk-stacks` 的 SessionStart hook 執行。
-5. Subagent stop 時清理已停止 fast-worker 的 liveness state。
+5. Subagent stop 時為每個停止的 subagent 附加一筆 dispatch 紀錄。
 
 Reviewer 的選擇由 orchestrator 負責且為建議性質；hook 不會強制執行 review gate。
 

@@ -169,6 +169,21 @@ engine has positive evidence that no launch occurred and the fallback policy
 allows it, or matching stopped and scope/diff reconciliation evidence permits
 a same-Provider repair or resume.
 
+Each fallback, repair, or resume that `decideFallback` authorizes SHALL consume
+the request's one `fallback.retry_budget`, so a change of Provider SHALL NOT
+reset the count.
+
+#### Scenario: A recovery candidate would widen the task
+
+- **WHEN** a recovery candidate changes the `task_id` or adds an assigned file
+- **THEN** the engine reports `BLOCKED`
+
+#### Scenario: The retry budget is used up
+
+- **WHEN** an attempt that is safe to substitute has `fallback.retry_budget` of
+  zero
+- **THEN** the engine reports `BLOCKED` and selects no further target
+
 #### Scenario: Timeout does not silently switch Provider
 
 - **WHEN** a selected Provider times out after launch state is observed

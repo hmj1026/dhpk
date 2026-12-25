@@ -9,20 +9,6 @@ const { canonicalJson, sha256Hex } = require('./content-fingerprint');
 
 const PROJECTION_SCHEMA = 'dhpk.skill-routing-projection.v1';
 const BUDGET_FIELDS = Object.freeze(['words', 'tokens', 'wordBudget', 'tokenBudget']);
-const ENTRY_FIELDS = Object.freeze([
-  'name',
-  'familyId',
-  'routerId',
-  'selector',
-  'target',
-  'invocationClass',
-  'surfaces',
-  'words',
-  'tokens',
-  'wordBudget',
-  'tokenBudget',
-  'sourceFingerprint',
-]);
 
 function deterministicFingerprint(value) {
   return sha256Hex(canonicalJson(value));
@@ -165,18 +151,7 @@ function buildSkillRoutingProjection({
   });
 }
 
-function compareSkillRoutingProjections({ expected, actual } = {}) {
-  // Legacy facade: the projection-parity module owns comparison. Budget
-  // fields remain available only for this characterized compatibility API.
-  const { compareRoutingProjections } = require('./distribution-projection-parity');
-  return compareRoutingProjections({ expected, actual, includeBudget: true });
-}
-
 module.exports = {
   PROJECTION_SCHEMA,
-  BUDGET_FIELDS,
-  ENTRY_FIELDS,
   buildSkillRoutingProjection,
-  compareSkillRoutingProjections,
-  deterministicFingerprint,
 };

@@ -108,8 +108,9 @@ function resolveRole({ requestedRole, mode, provider, diagnostics } = {}) {
 }
 
 // Model, effort, and timeout come from the dispatch-config reader; removed keys are never read.
-function resolveConfig({ effectiveRole, config = {} } = {}) {
-  return resolveRoleConfig({ role: effectiveRole, config });
+/** @param {{ effectiveRole?: string, config?: object, provider?: string, scopes?: readonly string[] }} [options] */
+function resolveConfig({ effectiveRole, config = {}, provider, scopes } = {}) {
+  return resolveRoleConfig({ role: effectiveRole, config, provider, scopes });
 }
 
 function resolvePublication({ role, target, capabilities = [] } = {}) {

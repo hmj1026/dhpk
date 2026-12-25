@@ -1931,8 +1931,8 @@ function runCursorConsumerProbeRaw({
   hostHome = process.env.DHPK_CURSOR_HOST_HOME || process.env.HOME,
 } = {}) {
   // The release consumer-platform route sets requirePackageChallenge=true.
-  // The legacy cursor-agent-probe wrapper remains launch-scoped and
-  // experimental; it cannot promote a release surface by itself.
+  // A probe without it is experimental evidence; it cannot promote a release
+  // surface by itself.
   // Validate caller-controlled limits before resolving/invoking any client.
   const probeTimeoutMs = positiveProbeLimit(timeoutMs, DEFAULT_CURSOR_PROBE_TIMEOUT_MS, 'timeoutMs', MAX_CURSOR_PROBE_TIMEOUT_MS);
   const probeMaxOutputBytes = positiveProbeLimit(maxOutputBytes, DEFAULT_CURSOR_PROBE_MAX_OUTPUT_BYTES, 'maxOutputBytes', MAX_CURSOR_PROBE_OUTPUT_BYTES);
@@ -2250,9 +2250,6 @@ function runCursorConsumerProbe(options = {}) {
 module.exports = {
   CURSOR_SECRET_PATTERNS: SECRET_PATTERNS,
   GENERATOR_VERSION,
-  COMPONENT_EXTENSIONS,
-  listComponentFiles,
-  adaptNativeDocument,
   cursorSkillProjection,
   compileCursorPackage,
   validateCursorPackage,
@@ -2265,5 +2262,4 @@ module.exports = {
   cursorStreamFrame,
   parseCursorStreamOutput,
   runCursorConsumerProbe,
-  parseFrontmatter,
 };

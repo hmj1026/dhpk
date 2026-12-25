@@ -113,4 +113,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { checkBilingualDocs, collectBilingualTwins };
+module.exports = { checkBilingualDocs };

@@ -12,6 +12,10 @@ const SOURCE_CODEX_BRIDGE = path.join(ROOT, 'scripts', 'cli-dispatch', 'adapters
 const SOURCE_AGY_WORKER = path.join(ROOT, 'scripts', 'cli-dispatch', 'adapters');
 const SOURCE_TRANSPORT = path.join(ROOT, 'scripts', 'cli-dispatch', 'transport');
 
+// The launcher reads the plugin settings; no test here may see those of this machine.
+process.env.DHPK_DISPATCH_GLOBAL_SETTINGS = path.join(os.tmpdir(), 'dhpk-no-such-settings.json');
+delete process.env.CLAUDE_PROJECT_DIR;
+
 function writeJson(filePath, value) {
   fs.writeFileSync(filePath, JSON.stringify(value));
 }
@@ -26,8 +30,8 @@ function projectedPackage() {
   // The resolver's transitive require closure, laid out as in a generated package.
   for (const file of [
     'scripts/lib/dispatch-capability-evidence.js', 'scripts/lib/dispatch-config.js', 'scripts/lib/dispatch-contract.js',
-    'scripts/lib/dispatch-engine.js', 'manifests/provider-model-catalog.json',
-  ]) {
+    'scripts/lib/dispatch-engine.js', 'scripts/lib/plugin-settings.js', 'manifests/provider-model-catalog.json',
+  ].filter((name) => fs.existsSync(path.join(__dirname, '..', name)))) {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     fs.copyFileSync(path.join(__dirname, '..', file), path.join(root, file));
   }
@@ -393,6 +397,46 @@ test('public launcher uses canonical worker and reasoner roles without leaking i
     assert.strictEqual(workerContext.role_contract.authority, 'workspace-write');
     assert.strictEqual(reasonerContext.effective_role, 'codex-reasoner');
     assert.strictEqual(reasonerContext.role_contract.authority, 'read-only');
+  } finally {
+    fs.rmSync(projected.root, { recursive: true, force: true });
+  }
+});
+
+test('public launcher lets a later shared Codex deadline win over an earlier role-specific one', () => {
+  const projected = projectedPackage();
+  try {
+    const workdir = path.join(projected.root, 'work');
+    const artifactRoot = path.join(workdir, '.dhpk');
+    const prompt = path.join(workdir, 'prompt.txt');
+    const contextPath = path.join(artifactRoot, 'context.json');
+    fs.mkdirSync(artifactRoot, { recursive: true });
+    fs.writeFileSync(prompt, 'bounded task');
+    fs.writeFileSync(path.join(projected.scripts, '..', 'adapters', 'run-codex.sh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+
+    const scopePath = path.join(projected.root, 'scope.json');
+    writeJson(scopePath, {
+      artifact_root: artifactRoot,
+      receipt_path: path.join(artifactRoot, 'receipt.json'),
+      context_path: contextPath,
+      assigned_files: ['src/worker.js'],
+      report_only: true,
+      runtime_path: '/usr/bin:/bin',
+    });
+    const globalConfig = path.join(projected.root, 'global.json');
+    const projectConfig = path.join(projected.root, 'project.json');
+    writeJson(globalConfig, { codex_worker_timeout_secs: '1800' });
+    writeJson(projectConfig, { codex_timeout_secs: '900' });
+
+    const result = spawnSync(process.execPath, [projected.launcher,
+      '--dispatching-agent', 'claude', '--execution-provider', 'codex',
+      '--requested-role', 'codex-worker', '--mode', 'workspace-write',
+      '--task-id', 'task-123', '--attempt-id', 'attempt-1',
+      '--workdir', workdir, '--prompt', prompt, '--scope', scopePath,
+      '--config-layer', globalConfig, '--config-layer', projectConfig,
+    ], { encoding: 'utf8' });
+
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(JSON.parse(fs.readFileSync(contextPath, 'utf8')).timeout_secs, 900);
   } finally {
     fs.rmSync(projected.root, { recursive: true, force: true });
   }

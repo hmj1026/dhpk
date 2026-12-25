@@ -13,18 +13,19 @@ const { compileDistribution } = require('./distribution-compiler');
 const { createEvidenceResult, VERDICTS } = require('./distribution-projection-contract');
 const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
-const { retiredRoute, removedCommandMessage, retirementRemediation, lastUninstallRemediation } = require('./retired-install-routes');
+const { retiredRoute, removedCommandMessage, nativeRemediation, lastUninstallRemediation } = require('./retired-install-routes');
 const planBoundary = require('./plan-boundary-envelope');
 const { installedAgyRoots, agyRemovalRemediation, agyNativeSteps } = require('./agy-plugin-install');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
 const {
-  AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorPackageAction,
+  AGY_BLOCKED_CLASSIFICATIONS, cursorPackageAction,
 } = require('./dhpk-install-status-remediation');
 const { updateClaudeSurface, staleCopyBlocker } = require('./dhpk-install-claude-update');
+const { GROK_REFUSAL } = require('./dhpk-install-status-grok');
 
-const SURFACES = Object.freeze(['claude', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
+const SURFACES = Object.freeze(['claude', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin', 'grok']);
 const { installation_contract: contract } = JSON.parse(fs.readFileSync(
   path.join(__dirname, '..', '..', 'manifests', 'distribution-inventory.json'), 'utf8',
 ));
@@ -38,16 +39,25 @@ const INSTALL_OPTIONS_HELP = [
   'options: --scope <project|user|local> --mode <auto|copy|symlink|client-managed> --project-root <dir> --source <source>',
   '         --skill <id> --standalone <id> --agent-profile <core|extended|full> --agent <id> --offline --strict --dry-run --yes --reset --purge --json --help',
 ].join('\n');
-// A retired surface lists only its kept actions and the native route (ADR-0045).
+// A retired surface lists only its kept actions and the steps of its Host (ADR-0045).
 function retiredHelp(surface) {
-  const { hostName, steps } = retiredRoute(surface, 'install');
+  const { hostName, nativeRoute, steps } = retiredRoute(surface, 'install');
   return [
     `usage: dhpk install ${surface} status [--project-root <dir>] [--offline] [--strict] [--json]`,
     'actions: status',
-    `This surface is retired (ADR-0045). Use the native route of ${hostName}:`,
+    `This surface is retired (ADR-0045).${nativeRoute ? ` Use the native route of ${hostName}:` : ''}`,
     ...steps.map((item) => `  ${item.command || item.summary}`),
     ...(surface === 'agy-plugin'
       ? ['This command replaces an existing directory. Back up its files first: see docs/platform-installation.md#native-agy.'] : []),
+    'options: --project-root <dir> --offline --strict --json --help',
+    '',
+  ].join('\n');
+}
+function grokHelp() {
+  return [
+    'usage: dhpk install grok status [--project-root <dir>] [--offline] [--strict] [--json]',
+    'actions: status',
+    GROK_REFUSAL,
     'options: --project-root <dir> --offline --strict --json --help',
     '',
   ].join('\n');
@@ -89,6 +99,7 @@ function helpFor({ surface = null, action = null, all = false } = {}) {
       + 'options: --all --project-root <dir> --offline --strict --json --help\n';
   }
   if (!surface) return HELP;
+  if (surface === 'grok') return grokHelp();
   if (retiredRoute(surface, 'install')) return retiredHelp(surface);
   const { operations } = contract.surfaces[surface];
   const actions = Object.keys(operations).filter((name) => operations[name] === 'READ_ONLY');
@@ -326,6 +337,8 @@ function parseRequest(argv) {
   }
   if (!action) throw failure('usage: dhpk install <surface> <action> [options]');
   if (action.startsWith('-')) rejectLeadingOption(action, rest[0]);
+  // Before the action and option checks: no other command line of grok is valid.
+  if (surface === 'grok' && action !== 'status') throw failure(GROK_REFUSAL, 'UNSUPPORTED_ACTION');
   if (!Object.hasOwn(contract.surfaces[surface].operations, action)) {
     throw failure(`unknown action '${action}'`);
   }
@@ -630,7 +643,7 @@ function retiredPackageSurface(request, env) {
     ? agyNativeSteps(installedAgyRoots(env.HOME || os.homedir()))
     : [
       ...(request.action === 'uninstall' ? [lastUninstallRemediation('This release cannot uninstall a project sync.')] : []),
-      ...retirementRemediation(request.surface, { env }),
+      ...nativeRemediation(request.surface),
     ];
   const blocker = planBoundary.blocker({ reasonCode: refusal.reasonCode, message: refusal.message, remediation });
   return { ...refusal, remediation, envelope: planBoundary.blockedEnvelope([blocker]) };
@@ -642,7 +655,6 @@ function resolveSourceRoot(request, selectionConfig) {
   const root = path.resolve(request.source);
   try {
     if (fs.statSync(root).isDirectory()
-      && fs.statSync(path.join(root, 'cursor')).isDirectory()
       && fs.statSync(path.join(root, 'manifests', 'distribution-inventory.json')).isFile()
       && JSON.parse(fs.readFileSync(path.join(root, '.claude-plugin', 'plugin.json'), 'utf8')).name === 'dhpk') return { root };
   } catch (_) {
@@ -665,7 +677,8 @@ function statusResult(request, inventory, selectionConfig = {}) {
     };
   }
   let plan = null;
-  if (!request.all && request.surface) {
+  // Grok Build has no dhpk plan: its plugins are not installed by dhpk.
+  if (!request.all && request.surface && request.surface !== 'grok') {
     const planRequest = request.scope ? request : { ...request, scope: defaultScope(request.surface) || 'project' };
     const compiled = compileLifecyclePlan(planRequest, inventory, selectionConfig);
     if (compiled.ok) plan = compiled.value;
@@ -788,17 +801,13 @@ function nativeAgyOutcome(surfaceReport) {
 
 function hostOwnedOutcome(surface, surfaceReport, hostActions) {
   if (surface === 'cursor') {
-    const cacheDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
-      && (surfaceReport.diagnostics || []).some((item) => item && item.code === 'CACHE_DRIFT');
-    const actions = cacheDrift ? [CURSOR_CACHE_ACTION] : [];
-    const packageActions = (surfaceReport.diagnostics || [])
+    const actions = (surfaceReport.diagnostics || [])
       .filter((item) => item && item.packageName)
       .map(() => cursorPackageAction());
-    actions.push(...packageActions);
     hostActions.push(...actions.map((action) => ({ surface: 'cursor', action })));
     return retiredPackageOutcome(surfaceReport) || {
       result: 'HOST_OWNED',
-      reasonCode: cacheDrift ? 'CACHE_DRIFT' : (packageActions.length > 0 ? 'VERSION_DRIFT' : null),
+      reasonCode: actions.length > 0 ? 'VERSION_DRIFT' : null,
       reason: actions.join(' ') || 'Cursor user-scope packages are host-owned',
     };
   }
@@ -812,6 +821,34 @@ function hostOwnedOutcome(surface, surfaceReport, hostActions) {
     return retired || { result: 'HOST_OWNED', reasonCode: null, reason: action };
   }
   return null;
+}
+
+// Grok Build manages its own plugins: dhpk changes nothing and names the step.
+// A client that could not be asked is not reported as absent. A copy of Claude
+// Code with no finding after its update in this run needs no step.
+function grokOutcome(surfaceReport, hostActions, { claudeChanged }) {
+  if (surfaceReport.state === 'ABSENT') return { result: 'ABSENT', reasonCode: 'ABSENT', reason: 'grok has no install' };
+  if (!surfaceReport.installed) {
+    return { result: 'HOST_OWNED', reasonCode: 'GROK_UNAVAILABLE', reason: surfaceReport.reason };
+  }
+  const found = surfaceReport.diagnostics.find((item) => item.severity === 'drift');
+  if (claudeChanged && !found && surfaceReport.loadsClaudeCopy) {
+    return { result: 'CURRENT', reasonCode: null, reason: null };
+  }
+  const { summary, command } = found?.remediation[0] || surfaceReport.nextStep;
+  const action = command ? `${summary} \`${command}\`` : summary;
+  hostActions.push({ surface: 'grok', action });
+  return { result: 'HOST_OWNED', reasonCode: found?.code || null, reason: action };
+}
+
+// The reset removes nothing for Grok Build.
+function grokResetRow(before, after, claudeChanged) {
+  const base = { surface: 'grok', kept: [], refused: [], invalid: [], hostActions: [] };
+  return resetRow(base, {
+    ...grokOutcome(after, base.hostActions, { claudeChanged }),
+    oldVersion: surfaceInstalledVersion(before),
+    newVersion: surfaceInstalledVersion(after),
+  });
 }
 
 // The reset of a retired surface removes nothing, not even a cache.
@@ -856,6 +893,10 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
 
   for (const surface of ALL_SURFACES) {
     const surfaceReport = before.surfaces[surface];
+    // A stale Cursor cache is information: it gives no row, result or reason.
+    if (surface === 'cursor' && surfaceReport?.diagnostics.some((item) => item.code === 'CACHE_DRIFT')) {
+      hostActions.push({ surface, action: CURSOR_CACHE_ACTION });
+    }
     if (!surfaceReport?.installed && !retiredPackageOutcome(surfaceReport)) {
       skipped.push(surface);
       continue;
@@ -865,6 +906,13 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
     let outcome;
     if (stop) {
       outcome = { result: 'BLOCKED', reasonCode: stop.code, reason: stop.message || stop.code };
+    } else if (surface === 'grok') {
+      // A Claude update of this run can change the copy that Grok Build loads.
+      const claudeChanged = Boolean(outcomes.get('claude')?.changed);
+      const current = claudeChanged
+        ? statusSnapshot(request, inventory, cachedSelection, { strict: false }).surfaces.grok
+        : surfaceReport;
+      outcome = grokOutcome(current, hostActions, { claudeChanged });
     } else if (surface === 'claude') {
       if (!request.dryRun) hostQueryCache.clear();
       outcome = updateClaudeSurface(request, env, { sourceVersion: selectionConfig.sourceVersion, report: surfaceReport });
@@ -1057,7 +1105,10 @@ function resetResult(request, inventory, selectionConfig = {}) {
   };
   for (const surface of surfaces) {
     const report = reportFor(before, surface);
-    let row = retiredResetRow(surface, report)
+    const claudeChanged = run.changedByHost.has('claude');
+    let row = (surface === 'grok'
+      ? grokResetRow(report, claudeChanged ? run.readReport(surface) : report, claudeChanged)
+      : retiredResetRow(surface, report))
       || resetSurface(request, surface, report, cfg, env, targetVersion, run);
     // A leftover receipt of a surface that stays is named when the reset has nothing to do.
     const leftover = ['ABSENT', 'CURRENT'].includes(row.result) && retiredPackageOutcome(report);
@@ -1161,12 +1212,10 @@ module.exports = {
   ACTIONS,
   SCOPES,
   MODES,
-  AGENT_PROFILES,
   LIFECYCLE_VERDICTS,
   VERDICTS,
   parseRequest,
   helpFor,
-  compileLifecyclePlan,
   createLifecycleResult,
   execute,
 };

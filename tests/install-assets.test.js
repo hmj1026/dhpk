@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { OUTER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 const ROOT = path.join(__dirname, '..');
 const INSTALLER = path.join(ROOT, 'scripts', 'setup', 'install-assets.sh');
@@ -46,7 +47,7 @@ function fixture() {
 function install(ctx, args, env = {}) {
   return spawnSync('bash', [INSTALLER, '--source', ctx.source, '--target', ctx.target, ...args], {
     encoding: 'utf8',
-    timeout: 10000,
+    timeout: OUTER_LIMIT_MS,
     env: { ...process.env, ...env },
   });
 }
@@ -658,7 +659,7 @@ test('asset plan and relocated Skill install work with Python and no Node on PAT
     const result = spawnSync('bash', [
       path.join(relocated, 'install-assets.sh'), '--source-artifact', ctx.source,
       '--target', ctx.target, '--install', 'hooks',
-    ], { cwd: ctx.root, env, encoding: 'utf8', timeout: 10000 });
+    ], { cwd: ctx.root, env, encoding: 'utf8', timeout: OUTER_LIMIT_MS });
     assert.strictEqual(result.status, 0, result.stderr);
     assert.ok(fs.existsSync(path.join(ctx.target, '.dhpk-asset-receipt.json')));
   } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }

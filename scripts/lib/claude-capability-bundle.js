@@ -10,7 +10,6 @@ const { createTraversalBudget, readDirectoryEntries, readFileBounded } = require
 const {
   compileDistribution,
   materializeDistribution,
-  verifyDistribution,
 } = require('./distribution-compiler');
 const {
   fingerprint,
@@ -758,24 +757,6 @@ function createClaudeCapabilityBundleAdapter({ root, compiled } = {}) {
       if (!actual.has('bundle-receipt.json')) throw new Error('profile bundle receipt is missing');
       return rendered;
     },
-    verify: (stage, artifact) => stage === 'structural'
-      ? {
-        verdict: 'PASS',
-        adapter: { id: 'claude-capability-bundle', version: BUNDLE_VERSION },
-        claims: [
-          'profile bundle structural evidence matches the planned output ledger',
-          'consumer runtime is not inferred from structural materialization',
-        ],
-        observedOutputs: artifact && Array.isArray(artifact.outputs) ? artifact.outputs : [],
-        diagnostics: [],
-      }
-      : {
-        verdict: 'NOT_CONFIGURED',
-        adapter: { id: 'claude-capability-bundle', version: BUNDLE_VERSION },
-        claims: [],
-        observedOutputs: [],
-        diagnostics: ['Claude consumer runtime requires the configured claude-profile probe'],
-      },
     root,
   };
 }
@@ -786,17 +767,10 @@ function materializeClaudeCapabilityBundle({ compiled, artifactStore, root } = {
   return materializeDistribution(compiled.plan, adapter, artifactStore);
 }
 
-function verifyClaudeCapabilityBundle(stage, artifact, consumerAdapter) {
-  return verifyDistribution(stage, artifact, consumerAdapter);
-}
-
 module.exports = {
-  BUNDLE_VERSION,
-  CLAUDE_SURFACE,
   catalogModules,
   resolveClaudeProfile,
   compileClaudeCapabilityBundle,
   createClaudeCapabilityBundleAdapter,
   materializeClaudeCapabilityBundle,
-  verifyClaudeCapabilityBundle,
 };

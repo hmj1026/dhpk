@@ -40,89 +40,13 @@ The system SHALL define a `dhpk:smoke-tester` agent with frontmatter `tools: Rea
 - **WHEN** `dhpk:smoke-tester` returns its final report
 - **THEN** the report is at most 20 lines and its first line is exactly `Verdict: PASS` or `Verdict: FAIL`
 
-### Requirement: HAS_SMOKE high-precision detection
-
-`skills/opsx-apply-goal/SKILL.md` Step 4 SHALL detect a `HAS_SMOKE` flag biased toward **high precision**: a false positive deadlocks an unattended session against a system it cannot actually drive. `HAS_SMOKE` SHALL auto-detect `true` only on strong signals: an explicit runtime-verification task named in `proposal.md`/`tasks.md`, a dispatched `e2e-runner` task, or a derivable launch command from repo config. Weak signals (e.g. a mere compose-file presence with no derivable launch command) SHALL leave `HAS_SMOKE=false` and SHALL add a Block A hint that a weak drivable signal was detected and `--smoke` would enable the gate.
-
-#### Scenario: Strong signal auto-enables the gate
-
-- **WHEN** `proposal.md` or `tasks.md` names an explicit runtime-verification task, or a launch command is derivable from repo config
-- **THEN** `HAS_SMOKE` auto-detects `true` with no flag required
-
-#### Scenario: Weak signal stays off with a hint
-
-- **WHEN** the repo has a compose file present but no derivable launch command, and no explicit runtime-verification task is named
-- **THEN** `HAS_SMOKE` remains `false` and Block A carries a hint that a weak drivable signal was detected and `--smoke` would enable it
-
-### Requirement: --smoke / --no-smoke flag handling and precedence
-
-`skills/opsx-apply-goal/SKILL.md` Step 1 SHALL parse `--smoke` and `--no-smoke` alongside the existing flags. `--smoke` SHALL force `HAS_SMOKE=true`, and if no launch command is derivable, the Block A note SHALL still be emitted stating that the runtime could not be driven this session. `--no-smoke` SHALL force `HAS_SMOKE=false`, overriding detection regardless of signal strength. Precedence SHALL be `--no-smoke` > `--smoke` > detection.
-
-#### Scenario: --smoke forces the gate on
-
-- **WHEN** the goal session is invoked with `--smoke`
-- **THEN** `HAS_SMOKE=true` regardless of detected signal strength
-
-#### Scenario: --smoke without a derivable launch command still notes the gap
-
-- **WHEN** `--smoke` is passed but no launch command can be derived from repo config
-- **THEN** `HAS_SMOKE=true` is set and Block A carries a note that the runtime could not be driven this session
-
-#### Scenario: --no-smoke forces the gate off
-
-- **WHEN** the goal session is invoked with `--no-smoke`
-- **THEN** `HAS_SMOKE=false`, even if a strong drivable signal was detected
-
-#### Scenario: --no-smoke outranks --smoke
-
-- **WHEN** both `--smoke` and `--no-smoke` are passed in the same invocation
-- **THEN** `HAS_SMOKE=false` (`--no-smoke` takes precedence)
-
-### Requirement: Part 3 conditional smoke gate line with self-escaping hatch
-
-`skills/opsx-apply-goal/SKILL.md` Part 3 SHALL gain a conditional gate line, emitted only when `HAS_SMOKE=true`, satisfied by exactly one of two branches: (a) `dhpk:smoke-tester` was dispatched with one concrete scenario and its report — first line `Verdict: PASS` — plus the key observed value was pasted into the conversation; OR (b) a one-line note was pasted stating why the system could not be driven this session (launch command failed / no runtime available) together with the failing command's output. Branch (b) is a self-escaping hatch, phrased in the style of the existing pre-existing-failure hatch, that prevents the gate from deadlocking an unattended session when the runtime genuinely cannot be reached.
-
-#### Scenario: Gate satisfied by a PASS verdict with observed value
-
-- **WHEN** `HAS_SMOKE=true` and `dhpk:smoke-tester` returns `Verdict: PASS` as its first line, with the key observed value pasted into the conversation
-- **THEN** the Part 3 smoke gate line is satisfied
-
-#### Scenario: Gate satisfied by the self-escaping hatch
-
-- **WHEN** `HAS_SMOKE=true` but the launch command failed or no runtime was available this session
-- **THEN** the gate is satisfied by pasting a one-line note explaining why the system could not be driven, together with the failing command's output, without dispatching `dhpk:smoke-tester` again
-
-#### Scenario: Gate not emitted when HAS_SMOKE is false
-
-- **WHEN** `HAS_SMOKE=false` (via `--no-smoke` or absence of a strong signal)
-- **THEN** Part 3 does not emit the smoke gate line at all
-
-#### Scenario: FAIL verdict does not satisfy the gate
-
-- **WHEN** `HAS_SMOKE=true` and `dhpk:smoke-tester` returns `Verdict: FAIL`
-- **THEN** the gate is not satisfied and the goal session does not proceed past Part 3 on that basis alone
-
-### Requirement: Block A / Block C / verification checklist smoke reporting
-
-`skills/opsx-apply-goal/SKILL.md` Block A SHALL gain a `Smoke gate` row reporting one of: `on (signal)`, `on (--smoke)`, `off (--no-smoke)`, or `off (no strong signal, hint emitted)`. Block C SHALL gain one explanatory line describing the smoke gate's purpose. The dry-run verification checklist SHALL assert two items: the smoke line is emitted if and only if `HAS_SMOKE=true`, and `--no-smoke` suppresses it regardless of detected signal strength.
-
-#### Scenario: Block A reports the smoke gate state
-
-- **WHEN** Block A is emitted for a goal session
-- **THEN** it includes a `Smoke gate` row with exactly one of `on (signal)`, `on (--smoke)`, `off (--no-smoke)`, or `off (no strong signal, hint emitted)`
-
-#### Scenario: Verification checklist asserts emission and suppression
-
-- **WHEN** `/dhpk:opsx-apply-goal <change-id> --dry-run` runs
-- **THEN** the checklist confirms the smoke line appears iff `HAS_SMOKE=true`, and confirms `--no-smoke` suppresses it even when a strong signal was detected
-
 ### Requirement: Smoke scenario is sourced from the change's claimed behavior, never invented
 
 The orchestrator, not `dhpk:smoke-tester`, SHALL construct the scenario dispatched to the agent, deriving it from the active change's claimed user-visible behavior (proposal.md / tasks.md). `dhpk:smoke-tester` SHALL NOT invent its own scope or scenario beyond what it is handed.
 
 #### Scenario: Orchestrator derives the scenario from the change
 
-- **WHEN** the orchestrator prepares a `dhpk:smoke-tester` dispatch for a goal session
+- **WHEN** the orchestrator prepares a `dhpk:smoke-tester` dispatch for a change
 - **THEN** the scenario's setup/trigger/expected-observable are derived from the active change's claimed user-visible behavior, not authored ad hoc by the agent
 
 #### Scenario: Agent does not expand scope

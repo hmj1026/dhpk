@@ -51,13 +51,13 @@ The Cursor generator and validator SHALL preserve structural/provenance results
 separately from the bounded consumer result. A silent timeout MUST remain
 `SKIP_INCOMPATIBLE`; a timeout with captured output, unavailable client, or
 unexecuted route MUST remain `BLOCKED`, `UNAVAILABLE`, or `NOT_RUN`
-respectively and SHALL NOT be promoted to runtime discovery support. The documented wrapper
+respectively and SHALL NOT be promoted to runtime discovery support. The release consumer route
 MUST resolve a Cursor executable from `PATH` and require a non-empty valid JSON
-response containing positive evidence for the requested dhpk skills, commands,
-agents, and rules before returning consumer `PASS`; clear negative/no-result
+response containing positive evidence for the requested dhpk skills, agents,
+and rules before returning consumer `PASS`; clear negative/no-result
 responses SHALL remain `BLOCKED`. The probe child SHALL receive an allowlisted
-environment and MUST NOT inherit arbitrary credential variables. The documented
-launch-scoped wrapper MUST pass `--trust` so the client does not wait for an
+environment and MUST NOT inherit arbitrary credential variables. The release
+consumer route MUST pass `--trust` so the client does not wait for an
 interactive workspace-confirmation prompt, and POSIX probes MUST ignore stdin.
 The release consumer route SHALL additionally run from a disposable package
 workspace and profile. Authenticated release probes SHALL use a verified
@@ -81,9 +81,9 @@ executable; a trusted Homebrew-style `.linuxbrew` prefix MAY be rebound as an
 explicit runtime exception when absolute sibling libraries require that prefix.
 Direct home-root and direct `.local` executables SHALL be rejected.
 
-#### Scenario: Launch-scoped probe skips workspace confirmation
+#### Scenario: Consumer probe skips workspace confirmation
 
-- **WHEN** a POSIX launch-scoped probe runs through the documented wrapper
+- **WHEN** a POSIX consumer probe runs through the release consumer route
 - **THEN** the child is spawned with stdin ignored and `--trust` so it does
   not wait on a workspace-confirmation prompt or inherit the caller TTY
 
@@ -97,14 +97,14 @@ Direct home-root and direct `.local` executables SHALL be rejected.
 #### Scenario: Successful process without a response is blocked
 
 - **WHEN** the configured process exits zero but emits no valid JSON response
-- **THEN** the wrapper returns `BLOCKED` and does not claim Cursor discovery
+- **THEN** the probe returns `BLOCKED` and does not claim Cursor discovery
   `PASS`
 
 #### Scenario: Negative capability response is blocked
 
 - **WHEN** the client returns valid JSON explicitly saying that the requested
-  dhpk skills, commands, agents, or rules were not discovered
-- **THEN** the wrapper returns `BLOCKED` rather than treating keyword presence
+  dhpk skills, agents, or rules were not discovered
+- **THEN** the probe returns `BLOCKED` rather than treating keyword presence
   as positive discovery evidence
 
 #### Scenario: Prompt echo cannot satisfy the release consumer probe

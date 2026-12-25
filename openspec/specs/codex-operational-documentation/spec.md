@@ -10,49 +10,36 @@ keeps checkout-root validators separate from consumer-project verification.
 ### Requirement: Codex verification commands declare their working root
 
 Current Codex installation documentation SHALL distinguish checks that run in a
-consumer project from validators that run in the dhpk source checkout. The
-consumer block SHALL check only the project-local receipt/discovery state, and
-source validators SHALL use an explicit `DHPK_ROOT` or an equivalent absolute
-checkout path rather than a consumer-relative path.
-
-#### Scenario: Consumer installation is verified from the consumer root
-
-- **WHEN** a user follows the Supported Codex project-local flow from a synced
-  consumer project
-- **THEN** `test -f .codex/.dhpk-installed.json` is runnable there
-- **AND** the documentation does not imply that `scripts/ci` or `tests` exists
-  in that consumer project
+consumer project from validators that run in the dhpk source checkout. Source
+validators SHALL use an explicit `DHPK_ROOT` or an equivalent absolute checkout
+path rather than a consumer-relative path.
 
 #### Scenario: Source validators are run from the dhpk checkout
 
-- **WHEN** a user wants metadata and installer regression evidence after the
-  consumer receipt check
-- **THEN** the documented commands resolve
-  `scripts/ci/validate-openai-metadata.js` and
-  `tests/install-codex-skills.test.js` from `DHPK_ROOT`
-- **AND** the commands identify the checkout root passed to the validator
+- **WHEN** a user checks a consumer project with a validator of the checkout
+- **THEN** the documented command resolves the validator, such as
+  `scripts/ci/check-codex-discovery.js`, from `DHPK_ROOT`
+- **AND** the command identifies the checkout root passed to the validator
 
 ### Requirement: Current Codex operational docs match the projection roster
 
-The current English and Traditional Chinese operational guides SHALL describe
-the shipped Codex projection as 16 direct roles, consisting of 4
-hand-maintained roles and 12 generated roles. The role-count contract SHALL be
-checked against `codex/agents/*.toml` and
-`codex/agent-projection-manifest.json`; historical changelog and explicitly
+A current English or Traditional Chinese operational guide that states a Codex
+role count SHALL state the count that `codex/agents/*.toml` and
+`codex/agent-projection-manifest.json` give; historical changelog and explicitly
 historical specification text MAY retain prior counts.
 
-#### Scenario: Current guides expose the complete roster count
+#### Scenario: A current guide states role counts
 
-- **WHEN** documentation parity tests inspect
-  `docs/basic-operations*` and `docs/configuration*`
-- **THEN** each current locale describes 16 roles and 12 generated roles
-- **AND** the expected values come from the checked-in projection metadata
+- **WHEN** a current guide, such as `docs/configuration*`, states a count of
+  direct, hand-maintained, or generated roles
+- **THEN** each current locale of that guide states the counts of the checked-in
+  projection metadata
 
-#### Scenario: A role expansion cannot silently leave stale prose
+#### Scenario: The role set changes
 
 - **WHEN** the package-owned role set or generated-role manifest changes
-- **THEN** the documentation parity check fails with the affected current file
-  and expected role-count contract
+- **THEN** every current guide that states a role count is updated in the same
+  change
 - **AND** historical documents are not treated as current operational guidance
 
 ### Requirement: Bilingual current documentation remains structurally aligned

@@ -8,18 +8,16 @@ const fx = require('./_lib/reachability-fixture');
 
 test('rules-only hosts leave implementation-dispatch and flow-drive sections untested', () => {
   const sections = listSections(require('node:path').resolve(__dirname, '..'));
-  for (const host of ['cursor', 'grok-build']) {
-    const opts = parseArgs(['--host', host, '--mode', 'leave-one-out', '--sections', 'implementation-dispatch,flow-drive']);
-    const plan = planArms(opts, [], sections);
-    assert.ok(plan.arms.length);
-    assert.deepStrictEqual(plan.arms.flatMap((arm) => arm.tasks), [], host);
-  }
+  const opts = parseArgs(['--host', 'grok-build', '--mode', 'leave-one-out', '--sections', 'implementation-dispatch,flow-drive']);
+  const plan = planArms(opts, [], sections);
+  assert.ok(plan.arms.length);
+  assert.deepStrictEqual(plan.arms.flatMap((arm) => arm.tasks), []);
 });
 
 test('explicit F8 leaves rules-only hosts with an untested flow-drive section', () => {
   const section = { id: 'flow-drive-1', fileKey: 'flow-drive', heading: 'Recovery' };
   const coverage = { files: { 'skills/flow-drive/SKILL.md': { sections: { Recovery: { tasks: ['F8'] } } } } };
-  for (const host of ['cursor', 'grok-build', 'claude', 'agy']) {
+  for (const host of ['grok-build', 'claude', 'agy']) {
     const opts = parseArgs(['--host', host, '--mode', 'leave-one-out', '--sections', 'flow-drive', '--tasks', 'F8']);
     const plan = planArms(opts, [], [section], { coverage });
     const expected = ['claude', 'agy'].includes(host) ? ['F8'] : [];
@@ -37,8 +35,7 @@ test('defaults: claude host with the haiku judging model, leave-one-out n=5', ()
 });
 
 test('default judging models per host (issue 1731 Q31)', () => {
-  assert.deepStrictEqual(DEFAULT_MODELS, { claude: 'haiku', cursor: 'composer-2.5', agy: 'gemini-4-hydrogen-low', codex: 'gpt-6-luna', 'grok-build': 'composer-2.5' });
-  assert.strictEqual(parseArgs(['--host', 'cursor', '--mode', 'calibrate']).model, 'composer-2.5');
+  assert.deepStrictEqual(DEFAULT_MODELS, { claude: 'haiku', agy: 'gemini-4-hydrogen-low', codex: 'gpt-6-luna', 'grok-build': 'composer-2.5' });
   assert.strictEqual(parseArgs(['--host', 'agy', '--mode', 'calibrate']).model, 'gemini-4-hydrogen-low');
   assert.strictEqual(parseArgs(['--host', 'codex', '--mode', 'calibrate']).model, 'gpt-6-luna');
   assert.strictEqual(parseArgs(['--host', 'grok-build', '--mode', 'calibrate']).model, 'composer-2.5');

@@ -268,15 +268,8 @@ if (require.main === module) {
 
 module.exports = {
   SCHEMA_VERSION,
-  DELEGATED_ENV,
-  FILE_OVERRIDE_ENV,
-  DISABLE_ENV,
-  isHistoryDisabled,
   resolveHistoryFile,
   canonicalPath,
-  deidentifyProjectId,
-  sanitizeHistoryText,
-  buildHistoryRecord,
   appendInstallHistory,
   readPackageSourceVersion,
 };

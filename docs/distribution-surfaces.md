@@ -81,12 +81,10 @@ Every consumer-reachable skill and module carries exactly one lifecycle in
 Each entry also declares its publication `surfaces`: `claude-core`,
 `claude-module`, `codex-sync` (the `codex/` tree; its project sync is removed, ADR-0045),
 `codex-native` (the Codex marketplace installation from Portable Core),
-`agent-plugin`, `cursor-plugin`, `agy-plugin`, and `cursor-sync` (the
-`cursor/` tree; its project sync is removed, ADR-0045). `agent-plugin`,
+`agent-plugin`, `cursor-plugin`, and `agy-plugin`. `agent-plugin`,
 `cursor-plugin`, and `agy-plugin` mark the entries that the build of the
 committed package reads for those Hosts. No separate package is published under
-these names. `cursor-sync` is the Codex analog for consumer
-`.cursor/` files.
+these names.
 
 Directory placement and README prose are not authoritative — the checked-in
 inventory is. `scripts/ci/gen-distribution-inventory.js --write` bootstraps a
@@ -139,8 +137,8 @@ Symlink policy is closed and fail-closed: `forbid`, `contained-relative`, or
 `declared-source-relative`. The default is `forbid`; a contained link must stay
 inside its artifact owner, while a declared-source-relative link must be
 relative, plan-declared, owned by the destination root, and resolve inside the
-plan-bound canonical source root. The retained `codex-sync` and `cursor-sync`
-projections may use the latter. Absolute or undeclared links are rejected.
+plan-bound canonical source root. The retained `codex-sync`
+projection may use the latter. Absolute or undeclared links are rejected.
 
 Verification is stage-bound. `structural` and `package` `PASS` prove only the
 checked artifact/package claims; `consumer-runtime` requires a real consumer
@@ -173,9 +171,9 @@ Later releases do not build or attach them. The assets of earlier releases do
 not change. An installed copy keeps working at its version. It gets no update.
 The local installs are retired (ADR-0045): only status and removal remain. Use
 the native route of your Host:
-[Codex](platform-installation.md#native-codex),
-[Cursor](platform-installation.md#native-cursor) or
-[AGY](platform-installation.md#native-agy).
+[Codex](platform-installation.md#native-codex) or
+[AGY](platform-installation.md#native-agy). Cursor has no supported native route:
+see [the unverified local package](platform-installation.md#native-cursor).
 
 ### Portable Core package (maintainers)
 

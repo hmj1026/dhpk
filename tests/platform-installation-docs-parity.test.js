@@ -10,6 +10,7 @@ const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { readEvidence, validateEvidence } = require('../scripts/maintainer/native-route/evidence');
 const { LAST_UNINSTALL_RELEASE, ROUTES, retiredRoute } = require('../scripts/lib/retired-install-routes');
+const { HOST_IDS, NATIVE_HOSTS, PACKAGE } = require('../scripts/lib/native-hosts');
 
 const ROOT = path.resolve(__dirname, '..');
 const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -139,7 +140,7 @@ test('EN and zh-TW platform-installation SSOT share matrix rows, anchors, and co
 
   const enSurfaceRows = extractMatrixRows(en, 'Surface matrix');
   const zhSurfaceRows = extractMatrixRows(zh, 'Surface matrix');
-  assert.strictEqual(enSurfaceRows.length, 14, 'EN Surface matrix should cover all 14 rows including dhpk-lite');
+  assert.strictEqual(enSurfaceRows.length, 13, 'EN Surface matrix should cover all 13 rows including dhpk-lite');
   assert.strictEqual(zhSurfaceRows.length, enSurfaceRows.length, 'zh-TW Surface matrix row count must match EN');
 
   const enHostRows = extractMatrixRows(en, 'Cross-Host installation and verification matrix');
@@ -313,7 +314,7 @@ const GUIDE_DOCS = [
   'README.zh-TW.md',
 ];
 const NATIVE_CLAIM = /Supported native route|支援的原生途徑/;
-const HOST_NAMES = { codex: /\bCodex\b/, cursor: /\bCursor\b/, agy: /\bAGY\b/ };
+const HOST_NAMES = { codex: /\bCodex\b/, cursor: /\bCursor\b/, agy: /\bAGY\b/, grok: /\bGrok Build\b/ };
 
 // A guide line claims support for every Host that it names beside the phrase.
 function nativeClaimProblems(docs, evidence) {
@@ -336,17 +337,124 @@ function guideDocs() {
 
 function passingEvidence() {
   const record = { result: 'PASS', clientVersion: '1.0.0', date: '2026-01-01', packageVersion: PKG_VERSION, checks: [{ name: 'install', result: 'PASS' }] };
-  return { schema: 'dhpk.native-route-evidence.v1', hosts: { codex: record, cursor: record, agy: record } };
+  return { schema: 'dhpk.native-route-evidence.v1', hosts: Object.fromEntries(HOST_IDS.map((id) => [id, record])) };
 }
+
+function commandBlocks(markdown, anchor) {
+  const [, rest = ''] = markdown.split(`<a id="${anchor}"></a>`);
+  const section = rest.split('<a id=')[0];
+  return [...section.matchAll(/^```bash\n([\s\S]*?)^```/gm)].map((match) => match[1].trim().split('\n'));
+}
+
+// The blocks of a native section are install, update and removal, in that order;
+// Grok Build adds a check of the installed plugin.
+const NATIVE_BLOCKS = { codex: 3, agy: 3, grok: 4 };
+
+function nativeCommandProblems(rel, markdown) {
+  return Object.values(NATIVE_HOSTS).flatMap((host) => {
+    const blocks = commandBlocks(markdown, `native-${host.id}`);
+    const [install = [], update = [], remove = []] = blocks;
+    const count = blocks.length === NATIVE_BLOCKS[host.id]
+      ? []
+      : [`${rel}: ${host.id} section has ${blocks.length} command blocks, expected ${NATIVE_BLOCKS[host.id]}`];
+    return count.concat(Object.entries({ install, update, remove }).flatMap(([field, lines]) => {
+      const found = lines.map((line) => line.replace(/\s+#.*$/, ''));
+      const wanted = host[field].map((command) => command.replace(PACKAGE, 'dist/plugin'));
+      return JSON.stringify(found) === JSON.stringify(wanted)
+        ? []
+        : [`${rel}: ${host.id} ${field} gives ${JSON.stringify(found)}, the registry gives ${JSON.stringify(wanted)}`];
+    }));
+  });
+}
+
+const INSTALL_GUIDES = ['docs/platform-installation.md', 'docs/platform-installation.zh-TW.md'];
+
+test('the commands of each native section are those of the registry', () => {
+  const problems = INSTALL_GUIDES.flatMap((rel) => nativeCommandProblems(rel, readDoc(rel)));
+  assert.deepStrictEqual(problems, [], problems.join('\n'));
+});
+
+test('one command that differs in a guide is reported', () => {
+  for (const rel of INSTALL_GUIDES) {
+    const markdown = readDoc(rel);
+    for (const [from, to, field] of [
+      ['codex plugin marketplace remove dhpk\n', 'codex plugin marketplace remove other\n', 'codex remove'],
+      ['```bash\nagy plugin install dist/plugin\n', '```bash\nagy plugin add dist/plugin\n', 'agy install'],
+      ['grok plugin install dhpk --trust\n', 'grok plugin install dhpk\n', 'grok install'],
+      ['grok plugin marketplace remove dhpk\n', 'grok plugin marketplace remove other\n', 'grok remove'],
+    ]) {
+      assert.ok(markdown.includes(from), `${rel}: ${from}`);
+      const problems = nativeCommandProblems(rel, markdown.replace(from, to));
+      assert.ok(problems.some((problem) => problem.startsWith(`${rel}: ${field} `)), `${field}: ${problems.join('\n')}`);
+    }
+  }
+});
+
+test('a command block that a native section gains is reported', () => {
+  for (const rel of INSTALL_GUIDES) {
+    const anchor = '<a id="native-codex"></a>';
+    const grown = readDoc(rel).replace(anchor, `${anchor}\n\n\`\`\`bash\ncodex plugin list\n\`\`\`\n`);
+    assert.ok(nativeCommandProblems(rel, grown).includes(`${rel}: codex section has 4 command blocks, expected 3`), rel);
+  }
+});
 
 test('a supported native route without a PASS record is reported by Host', () => {
   const evidence = passingEvidence();
   assert.deepStrictEqual(validateEvidence(evidence), []);
   assert.deepStrictEqual(nativeClaimProblems(guideDocs(), evidence), []);
-  evidence.hosts.cursor = { ...evidence.hosts.cursor, result: 'FAIL', reason: 'CHECK_FAILED' };
+  evidence.hosts.agy = { ...evidence.hosts.agy, result: 'FAIL', reason: 'CHECK_FAILED' };
   const problems = nativeClaimProblems(guideDocs(), evidence);
   assert.strictEqual(problems.length, GUIDE_DOCS.length, problems.join('\n'));
-  assert.ok(problems.every((problem) => problem.includes('cursor native route')), problems.join('\n'));
+  assert.ok(problems.every((problem) => problem.includes('agy native route')), problems.join('\n'));
+});
+
+// #2542: Cursor has no record, so no guide line may claim it.
+test('a claim of a supported Cursor route is reported', () => {
+  const docs = { 'guide.md': '**Supported native route** for Codex, Cursor, AGY and Grok Build.' };
+  assert.deepStrictEqual(nativeClaimProblems(docs, passingEvidence()),
+    ['guide.md: calls the cursor native route supported, but its record is undefined']);
+});
+
+// The Hosts in the sentence of a release guide that says what the gate asks of
+// `native-route-evidence.json`; none when that sentence is gone.
+function releaseGateHosts(markdown) {
+  return markdown.replace(/\s*\n\s*/g, ' ').split(/(?<=\. )|(?<=[。；])/)
+    .filter((sentence) => sentence.includes('native-route-evidence.json'))
+    .flatMap((sentence) => [...sentence.matchAll(/`([a-z][a-z0-9-]*)`/g)].map((match) => match[1]));
+}
+
+test('both release guides name the Hosts of the registry for the native route gate', () => {
+  for (const rel of ['RELEASE.md', 'RELEASE.zh-TW.md']) {
+    assert.deepStrictEqual(releaseGateHosts(readDoc(rel)), [...HOST_IDS], rel);
+  }
+});
+
+// The alt text and the URL of the native routes badge of a README.
+function routeBadge(markdown) {
+  const badge = /\[!\[([^\]]*)\]\((https:\/\/img\.shields\.io\/badge\/native%20routes-[^)]*)\)\]/;
+  const [, alt = '', url = ''] = badge.exec(markdown) || [];
+  return [alt, decodeURIComponent(url)];
+}
+
+test('both README badges name every Host of the registry', () => {
+  for (const rel of ['README.md', 'README.zh-TW.md']) {
+    for (const text of routeBadge(readDoc(rel))) {
+      assert.deepStrictEqual(HOST_IDS.filter((id) => !HOST_NAMES[id].test(text)), [], `${rel}: ${text}`);
+    }
+  }
+});
+
+test('the native-cursor section keeps its commands and says that no release gate verifies them', () => {
+  for (const [rel, unverified, desktop] of [
+    ['docs/platform-installation.md', /not verified by a release gate/, /Cursor desktop app only/],
+    ['docs/platform-installation.zh-TW.md', /未經 release gate 驗證/, /僅適用於 Cursor desktop app/],
+  ]) {
+    const markdown = readDoc(rel);
+    const section = markdown.split('<a id="native-cursor"></a>')[1].split('<a id=')[0];
+    assert.match(section, unverified, rel);
+    assert.match(section, desktop, rel);
+    assert.deepStrictEqual(commandBlocks(markdown, 'native-cursor').map((lines) => lines.length), [2, 2], rel);
+  }
 });
 
 test('an evidence record with an unknown Host or result is invalid', () => {

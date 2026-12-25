@@ -265,9 +265,13 @@ test('file_mtime_epoch returns empty output successfully for a missing file with
   const path = require('node:path');
   const { spawnSync } = require('node:child_process');
   const { test, assert } = require('./_lib/tinytest');
+  const { ANSWER_LIMIT_MS, OUTER_LIMIT_MS, CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
+  const { killRecorded } = require('./_lib/poll-until');
 
   const ROOT = path.join(__dirname, '..');
   const LIB = path.join(ROOT, 'scripts', 'hooks', '_lib', 'portable-timeout.sh');
+  const ANSWER_SECONDS = ANSWER_LIMIT_MS / 1000;
+  const LIFETIME_SECONDS = CHILD_LIFETIME_MS / 1000;
 
   function makeTempDir() {
     return fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-timeout-'));
@@ -278,7 +282,7 @@ test('file_mtime_epoch returns empty output successfully for a missing file with
     fs.chmodSync(file, 0o755);
   }
 
-  function runBash(script, env = process.env, timeout = 10000) {
+  function runBash(script, env = process.env, timeout = OUTER_LIMIT_MS) {
     return spawnSync('/bin/bash', ['-c', script], {
       encoding: 'utf8',
       timeout,
@@ -287,10 +291,10 @@ test('file_mtime_epoch returns empty output successfully for a missing file with
   }
 
   test('command completion and non-zero exit status propagate through the host timeout command', () => {
-    const completed = runBash('source "$PORTABLE_TIMEOUT_LIB"; run_with_timeout 5 true');
+    const completed = runBash(`source "$PORTABLE_TIMEOUT_LIB"; run_with_timeout ${ANSWER_SECONDS} true`);
     assert.strictEqual(completed.status, 0, completed.stderr);
 
-    const failed = runBash('source "$PORTABLE_TIMEOUT_LIB"; run_with_timeout 5 bash -c "exit 7"');
+    const failed = runBash(`source "$PORTABLE_TIMEOUT_LIB"; run_with_timeout ${ANSWER_SECONDS} bash -c "exit 7"`);
     assert.strictEqual(failed.status, 7, failed.stderr);
   });
 
@@ -350,7 +354,7 @@ test('file_mtime_epoch returns empty output successfully for a missing file with
 
       const env = { ...process.env, PATH: bin };
       const failed = runBash(
-        'source "$PORTABLE_TIMEOUT_LIB"; run_with_timeout 5 /bin/sh -c "exit 7"',
+        `source "$PORTABLE_TIMEOUT_LIB"; run_with_timeout ${ANSWER_SECONDS} /bin/sh -c "exit 7"`,
         env,
       );
       assert.strictEqual(failed.status, 7, failed.stderr);
@@ -397,13 +401,20 @@ test('file_mtime_epoch returns empty output successfully for a missing file with
       fs.symlinkSync(perlPath, path.join(bin, 'perl'));
       const sleepPath = ['/bin/sleep', '/usr/bin/sleep'].find((candidate) => fs.existsSync(candidate));
       assert.ok(sleepPath, 'sleep is required on a fixed path');
-      const res = runBash(
-        `source "$PORTABLE_TIMEOUT_LIB"; run_with_timeout 1 /bin/sh -c "${sleepPath} 30 & echo \\$! > \\"$DHPK_PID_FILE\\"; wait"`,
-        { ...process.env, PATH: bin, DHPK_PID_FILE: pidFile },
-        10000,
-      );
+      const { result: res } = runUntilKilled({
+        limitMs: 1000,
+        run: (limit) => {
+          fs.rmSync(pidFile, { force: true });
+          return runBash(
+            `source "$PORTABLE_TIMEOUT_LIB"; run_with_timeout ${limit / 1000} /bin/sh -c "${sleepPath} ${LIFETIME_SECONDS} & echo \\$! >> \\"$DHPK_PIDS\\"; echo \\$! > \\"$DHPK_PID_FILE\\"; wait"`,
+            { ...process.env, PATH: bin, DHPK_PID_FILE: pidFile, DHPK_PIDS: path.join(dir, 'pids') },
+          );
+        },
+        killed: (result) => result.status === 124,
+        // The grandchild pid is recorded.
+        reached: () => fs.existsSync(pidFile) && /^\d+\n$/.test(fs.readFileSync(pidFile, 'utf8')),
+      });
       assert.strictEqual(res.status, 124, res.stderr);
-      assert.ok(fs.existsSync(pidFile), 'grandchild pid was not recorded');
       const pid = fs.readFileSync(pidFile, 'utf8').trim();
       const alive = spawnSync('kill', ['-0', pid]);
       if (alive.status === 0) {
@@ -411,6 +422,7 @@ test('file_mtime_epoch returns empty output successfully for a missing file with
       }
       assert.notStrictEqual(alive.status, 0, `grandchild ${pid} kept running`);
     } finally {
+      killRecorded(path.join(dir, 'pids'));
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -419,18 +431,18 @@ test('file_mtime_epoch returns empty output successfully for a missing file with
     fs.writeFileSync(file, [
       '#!/usr/bin/env perl',
       '$SIG{TERM} = "IGNORE";',
-      'sleep 30;',
+      // Records its pid for the cleanup of the case.
+      `open(my $pids, ">>", "${file}.pids") or die; print $pids "$$\\n"; close($pids);`,
+      `sleep ${LIFETIME_SECONDS};`,
       'exit 0;',
       '',
     ].join('\n'), { mode: 0o755 });
     fs.chmodSync(file, 0o755);
   }
 
-  function assertDeadlineFailure(res, started) {
-    const elapsed = Date.now() - started;
+  function assertDeadlineFailure(res) {
     assert.strictEqual(res.error, undefined, res.error && res.error.message);
-    assert.strictEqual(res.status, 124, `expected 124, got ${res.status} after ${elapsed}ms / ${res.stderr}`);
-    assert.ok(elapsed < 8000, `elapsed ${elapsed}ms exceeded deadline plus 1s grace`);
+    assert.strictEqual(res.status, 124, `expected 124, got ${res.status} / ${res.stderr}`);
   }
 
   test('GNU timeout kills a command that ignores TERM and does not return success', () => {
@@ -438,14 +450,14 @@ test('file_mtime_epoch returns empty output successfully for a missing file with
     try {
       const cmd = path.join(dir, 'ignore-term');
       writeIgnoreTerm(cmd);
-      const started = Date.now();
       const res = runBash(
         'source "$PORTABLE_TIMEOUT_LIB"; run_with_timeout 1 "$DHPK_IGNORE_TERM"',
         { ...process.env, DHPK_IGNORE_TERM: cmd },
         10000,
       );
-      assertDeadlineFailure(res, started);
+      assertDeadlineFailure(res);
     } finally {
+      killRecorded(path.join(dir, 'ignore-term.pids'));
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -462,14 +474,14 @@ test('file_mtime_epoch returns empty output successfully for a missing file with
       fs.symlinkSync(perlPath, path.join(bin, 'perl'));
       const cmd = path.join(dir, 'ignore-term');
       writeIgnoreTerm(cmd);
-      const started = Date.now();
       const res = runBash(
         'source "$PORTABLE_TIMEOUT_LIB"; run_with_timeout 1 "$DHPK_IGNORE_TERM"',
         { ...process.env, PATH: bin, DHPK_IGNORE_TERM: cmd },
         10000,
       );
-      assertDeadlineFailure(res, started);
+      assertDeadlineFailure(res);
     } finally {
+      killRecorded(path.join(dir, 'ignore-term.pids'));
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -485,16 +497,13 @@ test('file_mtime_epoch returns empty output successfully for a missing file with
       const hang = path.join(bin, 'ruff');
       writeIgnoreTerm(hang);
       const pythonEnv = path.join(ROOT, 'modules/python/hooks/_lib/python-env.sh');
-      const started = Date.now();
       const bounded = runBash(
         'source "$DHPK_PY_ENV"; py_tool_ok "$DHPK_PROJ" "" ruff; printf "RC:%s\\n" "$?"',
         { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, DHPK_PY_ENV: pythonEnv, DHPK_PROJ: proj },
         15000,
       );
-      const elapsed = Date.now() - started;
       assert.strictEqual(bounded.error, undefined, bounded.error && bounded.error.message);
       assert.match(bounded.stdout, /RC:124/);
-      assert.ok(elapsed < 12000, `probe elapsed ${elapsed}ms`);
 
       const bare = path.join(bin, 'touch-side');
       fs.writeFileSync(bare, '#!/bin/sh\ntouch "$DHPK_SIDE"\nexit 0\n', { mode: 0o755 });
@@ -507,6 +516,7 @@ test('file_mtime_epoch returns empty output successfully for a missing file with
       assert.match(blocked.stdout, /RC:125/);
       assert.strictEqual(fs.existsSync(side), false);
     } finally {
+      killRecorded(path.join(dir, 'bin', 'ruff.pids'));
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

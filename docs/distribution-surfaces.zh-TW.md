@@ -74,10 +74,9 @@ portal submission 與公開 publication 是分開的證據狀態。
 
 Publication surface 包含 `claude-core`、`claude-module`、`codex-sync`（`codex/` tree；其
 project sync 已移除，ADR-0045）、`codex-native`（來自 Portable Core 的 Codex marketplace 安裝）、
-`agent-plugin`、`cursor-plugin`、`agy-plugin` 與 `cursor-sync`（`cursor/` tree；其
-project sync 已移除，ADR-0045）。`agent-plugin`、
+`agent-plugin`、`cursor-plugin` 與 `agy-plugin`。`agent-plugin`、
 `cursor-plugin` 與 `agy-plugin` 標記已提交套件的 build 為這些 Host 讀取的項目。沒有任何
-獨立套件以這些名稱發布。`cursor-sync` 是 consumer `.cursor/` 的 Codex 對應路徑。
+獨立套件以這些名稱發布。
 目錄位置與 README prose 不是權威來源。`gen-distribution-inventory.js --write` 只會在
 inventory 不存在時建立，或更新既有 v1 inventory 中可辨識的 canonical skill。既有 v2
 inventory 屬於人工維護的 policy；`--write` 會在 atomic file replacement 前以非零狀態
@@ -115,7 +114,7 @@ projection tree 的唯一 writer；staging 或驗證失敗時，上一份 accept
 Symlink policy 是 closed、fail-closed vocabulary：`forbid`、`contained-relative`、
 `declared-source-relative`。預設是 `forbid`；contained link 必須留在 artifact owner
 內，declared-source-relative link 必須是相對、由 plan 宣告、由 destination root 擁有，並
-解析到 plan 綁定的 canonical source root。保留的 `codex-sync` 與 `cursor-sync`
+解析到 plan 綁定的 canonical source root。保留的 `codex-sync`
 projection 可使用最後一種；absolute 或未宣告 symlink 一律拒絕。
 
 Verification 必須綁定 stage。`structural` 與 `package` 的 `PASS` 只代表已檢查的
@@ -144,9 +143,9 @@ runtime support，也不能讓 experimental surface 自動畢業。Evidence verd
 `dhpk-agy-<version>.tar.gz` 封存檔的版本是 **0.105.0**。之後的版本不建置也不附上它們。
 較早版本的資產不變。已安裝的複本在它的版本上照常運作，但不會再收到更新。
 本機安裝已退役（ADR-0045）：只保留 status 與移除。請使用你的 Host 的 native 途徑：
-[Codex](platform-installation.zh-TW.md#native-codex)、
-[Cursor](platform-installation.zh-TW.md#native-cursor) 或
-[AGY](platform-installation.zh-TW.md#native-agy)。
+[Codex](platform-installation.zh-TW.md#native-codex) 或
+[AGY](platform-installation.zh-TW.md#native-agy)。Cursor 沒有受支援的 native 途徑，見
+[未驗證的本機套件](platform-installation.zh-TW.md#native-cursor)。
 
 ### Portable Core 套件（維護者）
 

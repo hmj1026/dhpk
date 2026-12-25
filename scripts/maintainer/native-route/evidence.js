@@ -5,9 +5,9 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { HOST_IDS } = require('../../lib/native-hosts');
 
 const SCHEMA = 'dhpk.native-route-evidence.v1';
-const HOSTS = ['codex', 'cursor', 'agy'];
 const RESULTS = ['PASS', 'FAIL', 'UNAVAILABLE', 'NOT_RUN'];
 const EVIDENCE_PATH = path.join('manifests', 'native-route-evidence.json');
 const REASON = /^[A-Z][A-Z_]*$/;
@@ -32,10 +32,10 @@ function recordProblems(host, record) {
 
 function validateEvidence(evidence) {
   if (!evidence || evidence.schema !== SCHEMA || !evidence.hosts) return ['unknown evidence schema'];
-  const unknown = Object.keys(evidence.hosts).filter((host) => !HOSTS.includes(host));
+  const unknown = Object.keys(evidence.hosts).filter((host) => !HOST_IDS.includes(host));
   return [
     ...unknown.map((host) => `unknown Host: ${host}`),
-    ...HOSTS.flatMap((host) => recordProblems(host, evidence.hosts[host])),
+    ...HOST_IDS.flatMap((host) => recordProblems(host, evidence.hosts[host])),
   ];
 }
 
@@ -58,4 +58,4 @@ function writeRecord(root, host, record) {
   return true;
 }
 
-module.exports = { HOSTS, readEvidence, validateEvidence, writeRecord };
+module.exports = { readEvidence, validateEvidence, writeRecord };
