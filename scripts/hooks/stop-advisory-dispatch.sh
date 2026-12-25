@@ -166,7 +166,7 @@ printf '%s' "$_advisory_payload" | (
     # - python3 required (JSON state + text analysis); absent → silent skip.
     # - Always exits 0; advisory only.
     #
-    # Trigger: Stop event (wired in hooks/hooks.json after stop-review-reminder).
+    # Trigger: Stop event, when a consumer registers this hook (not wired by default).
     # Cost: full transcript read + 1 python3 pass, <500ms (large sessions more).
 
     # Physical script dir; see _lib/plugin-root.sh (ADR 0038).

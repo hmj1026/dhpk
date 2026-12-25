@@ -1,6 +1,6 @@
 # Task modes — worked examples
 
-SSOT for the six change types, their flow, and OpenSpec ask-behavior: `${CLAUDE_PLUGIN_ROOT}/rules/execution-policy.md` "Change classification & OpenSpec routing (SSOT)" table. This file adds concrete scenarios only — it does not restate the table as new normative rules.
+Change classification is owned by `${CLAUDE_PLUGIN_ROOT}/rules/execution-policy.md` "Change classification & test-first reuse". This file adds concrete scenarios only and states no new normative rules.
 
 ## Bug Fix (unknown root cause)
 
