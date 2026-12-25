@@ -17,23 +17,18 @@ const TREE = COMMIT;
 const MAX_DIAGNOSTIC_LENGTH = 800;
 const MAX_SURFACES = 20;
 const MAX_RUNNER_ENTRIES = 40;
-const CURSOR_SESSION_ALLOWLIST = Object.freeze([
-  '.config/cursor/auth.json',
-  '.cursor/cli-config.json',
-]);
 const AGY_SESSION_ALLOWLIST = Object.freeze([
   '.gemini/oauth_creds.json',
   '.gemini/google_accounts.json',
   '.gemini/antigravity-cli/antigravity-oauth-token',
 ]);
-const SESSION_ALLOWLIST = new Set([...CURSOR_SESSION_ALLOWLIST, ...AGY_SESSION_ALLOWLIST]);
+const SESSION_ALLOWLIST = new Set(AGY_SESSION_ALLOWLIST);
 
 const RUNNER_CAPABILITY_NAMES = new Set([
   'node',
   'git',
   'bwrap',
   'network',
-  'cursor',
   'agy',
   ...REQUIRED_SURFACES,
 ]);
@@ -461,15 +456,6 @@ function collectRunnerCapabilities({
     ? capability('PASS', 'READY', null, null, { mode: 'shared' })
     : capability('UNAVAILABLE', 'SANDBOX_UNAVAILABLE', null, 'controlled bubblewrap network namespace is unavailable');
 
-  const cursor = resolveExecutable('cursor-agent', pathValue);
-  const cursorFiles = allowlistedSessionFiles(env.DHPK_CURSOR_HOST_HOME || env.HOME, CURSOR_SESSION_ALLOWLIST);
-  capabilities.cursor = cursor
-    ? capability(cursorFiles.length > 0 ? 'PASS' : 'BLOCKED', cursorFiles.length > 0 ? 'READY' : 'AUTH_REQUIRED', commandVersion(cursor, ['--version'], env), null, {
-      sessionFiles: cursorFiles,
-      sessionFileCount: cursorFiles.length,
-    })
-    : capability('UNAVAILABLE', 'TOOL_UNAVAILABLE');
-
   const agy = resolveExecutable('agy', pathValue);
   const agyFiles = allowlistedSessionFiles(env.DHPK_AGY_HOST_HOME, AGY_SESSION_ALLOWLIST);
   capabilities.agy = agy
@@ -531,7 +517,6 @@ module.exports = {
   REQUIRED_RUNTIME_SURFACES,
   PREFLIGHT_STATUSES,
   REASON_CODES,
-  CURSOR_SESSION_ALLOWLIST,
   RUNNER_CAPABILITY_NAMES,
   boundedDiagnostic,
   reasonCodeForDiagnostic,

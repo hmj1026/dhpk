@@ -495,7 +495,6 @@ function checkLiveFreshSessionHosts({ repoRoot, sandboxEnv, offline, executeLive
   const binaries = {
     claude: 'claude',
     codex: 'codex',
-    cursor: 'cursor-agent',
     agy: 'agy',
   };
   const hosts = {};

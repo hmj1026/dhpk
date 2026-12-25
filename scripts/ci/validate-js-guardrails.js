@@ -18,6 +18,9 @@
 // explicit registry of scripts/ci/validate-json-cli-termination.js.
 // No copy call passes the raw dereference option (a literal false excepted):
 // scripts/lib/copy-dereferenced.js is the one copy that resolves symlinks.
+// Code under scripts/ names no retired client command (RETIRED_CLIENTS of
+// scripts/lib/native-hosts.js); full-line comments may, a trailing comment is
+// treated as code.
 //
 //   node scripts/ci/validate-js-guardrails.js
 
@@ -25,6 +28,7 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { RETIRED_CLIENTS } = require('../lib/native-hosts');
 
 const PLANNER_MARKER = 'dhpk:read-only-planner';
 const PLANNER_MARKER_LINE = new RegExp(`^// ${PLANNER_MARKER}\\b`, 'm');
@@ -43,6 +47,13 @@ const GH_MODULE = 'scripts/lib/gh.js';
 const DIRECT_GH_SPAWN = /\b(?:spawn|spawnSync|execFile|execFileSync)\s*\(\s*['"`]gh['"`]\s*(?:,|\))/;
 const RUNNER_GH_CALL = /(?:^|[^\w$.])(?!if\b|for\b|while\b|switch\b|catch\b|return\b|throw\b|typeof\b|void\b|delete\b|new\b)[A-Za-z_$][\w$]*\s*\(\s*['"`]gh['"`]\s*,/;
 const DOTTED_RUNNER_GH_CALL = /\.\s*(?:run|runner|exec|spawn|spawnSync|execFile|execFileSync)\s*\(\s*['"`]gh['"`]\s*,/;
+
+const REGISTRY_MODULE = 'scripts/lib/native-hosts.js';
+// A whole command word: not a part of a longer name such as `<client>-logs`.
+const RETIRED_CLIENT_WORDS = RETIRED_CLIENTS.map((client) => ({
+  client,
+  word: new RegExp(`(?<![\\w.-])${client}(?![\\w-]|\\.\\w)`),
+}));
 
 const COPY_MODULE = 'scripts/lib/copy-dereferenced.js';
 const COPY_CALL = /\bcp(?:Sync)?\s*\(/g;
@@ -169,6 +180,14 @@ function directGhErrors(relativePath, source) {
   return [];
 }
 
+function retiredClientErrors(relativePath, source) {
+  if (!relativePath.startsWith('scripts/') || relativePath === REGISTRY_MODULE) return [];
+  const code = source.replace(BLOCK_COMMENT, '').replace(LINE_COMMENT, '');
+  return RETIRED_CLIENT_WORDS
+    .filter(({ word }) => word.test(code))
+    .map(({ client }) => `${relativePath}: names the retired client ${client}; use the clients of NATIVE_HOSTS in ${REGISTRY_MODULE}`);
+}
+
 function matchAt(pattern, source, index) {
   pattern.lastIndex = index;
   const match = pattern.exec(source);
@@ -267,6 +286,7 @@ function checkFiles(root, files, stats = { plannerFiles: [] }) {
       errors.push(`${relativePath}: json-cli module calls process.exit(); set process.exitCode so piped stdout can drain`);
     }
     errors.push(...directGhErrors(relativePath, source));
+    errors.push(...retiredClientErrors(relativePath, source));
     errors.push(...rawDereferenceErrors(relativePath, source));
     if (!PLANNER_MARKER_LINE.test(source)) continue;
     stats.plannerFiles.push(relativePath);

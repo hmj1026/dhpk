@@ -11,6 +11,10 @@ const PACKAGE = '<source>/dist/plugin';
 const CODEX_PLUGIN_ADD = 'codex plugin add dhpk@dhpk';
 const CODEX_PLUGIN_REMOVE = 'codex plugin remove dhpk@dhpk';
 
+// Commands of retired clients. On PATH such a name can be another product
+// (ADR-0057); the JavaScript guardrail refuses a script that names one.
+const RETIRED_CLIENTS = Object.freeze(['cursor-agent']);
+
 const ROWS = [
   {
     id: 'codex',
@@ -86,5 +90,5 @@ const NATIVE_HOSTS = loadNativeHosts(ROWS);
 const HOST_IDS = Object.freeze(Object.keys(NATIVE_HOSTS));
 
 module.exports = {
-  CODEX_PLUGIN_ADD, CODEX_PLUGIN_REMOVE, HOST_IDS, NATIVE_HOSTS, PACKAGE, REPOSITORY, commandArgs, loadNativeHosts,
+  CODEX_PLUGIN_ADD, CODEX_PLUGIN_REMOVE, HOST_IDS, NATIVE_HOSTS, PACKAGE, REPOSITORY, RETIRED_CLIENTS, commandArgs, loadNativeHosts,
 };

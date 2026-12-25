@@ -7,10 +7,9 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { OUTER_LIMIT_MS, CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
 const { killRecorded } = require('./_lib/poll-until');
-const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 const { exportPortableCore } = require('../scripts/lib/portable-core-export');
-const { networkSandboxProbe, sandboxInvocation, runCursorConsumerProbe } = require('../scripts/lib/cursor-plugin-package');
-const { AGENT_PLUGIN_SCHEMA, MCP_SCHEMA } = require('../scripts/lib/agent-plugin-package');
+const { networkSandboxProbe, sandboxInvocation } = require('../scripts/lib/cursor-plugin-package');
+const { AGENT_PLUGIN_SCHEMA } = require('../scripts/lib/agent-plugin-package');
 const { redactSensitiveText } = require('../scripts/lib/redaction');
 const { materializeAgentsSkillsProjection } = require('../scripts/lib/agents-skills-package');
 
@@ -56,17 +55,6 @@ function expectFields(payload, expected) {
   for (const [key, value] of Object.entries(expected)) assert.strictEqual(at(payload, key), value, JSON.stringify(payload));
 }
 
-function assertNativeProof(payload, route) {
-  const nativeProof = payload.surfaceResults[0].nativeProof;
-  assert.strictEqual(nativeProof.executionOrigin, 'native', JSON.stringify(payload.surfaceResults[0]));
-  assert.strictEqual(nativeProof.adapterRoute, route);
-  assert.strictEqual(nativeProof.exit_code, 0);
-  assert.strictEqual(nativeProof.network, 'shared');
-  assert.strictEqual(nativeProof.challenge_verified, true);
-  assert.strictEqual(nativeProof.loader_attestation, true);
-  assert.ok(nativeProof.session_files.includes('.config/cursor/auth.json'), JSON.stringify(nativeProof));
-}
-
 // A hand-built package must name its fingerprint recipe (remove-legacy-tree-fingerprints).
 function writeFingerprintMarker(root) {
   fs.writeFileSync(path.join(root, 'provenance.json'), JSON.stringify({ fingerprintAlgorithm: 'tree-merkle-v1' }));
@@ -85,65 +73,6 @@ function writeAgentManifest(root) {
 function writeEntries(root) {
   for (let index = 0; index <= 40000; index += 1) fs.writeFileSync(path.join(root, `entry-${index}`), '');
 }
-
-// A hand-built Cursor package also binds the repository inventory once it
-// carries provenance, so the receipt names the digest and runtime support IDs.
-function writeCursorProvenance(root) {
-  const { inventoryDigestInsertionOrder } = require('../scripts/lib/content-fingerprint');
-  const { runtimeSupportSkillIds } = require('../scripts/lib/internal-runtime-skills');
-  const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
-  fs.writeFileSync(path.join(root, 'provenance.json'), JSON.stringify({
-    fingerprintAlgorithm: 'tree-merkle-v1',
-    inventoryDigest: inventoryDigestInsertionOrder(inventory),
-    runtimeSupportStableIds: runtimeSupportSkillIds(inventory, 'cursor-plugin').slice().sort(),
-  }));
-}
-
-function writeCursorPackage(root) {
-  writeCursorProvenance(root);
-  fs.mkdirSync(path.join(root, '.cursor-plugin'), { recursive: true });
-  fs.writeFileSync(path.join(root, '.cursor-plugin', 'plugin.json'), JSON.stringify({
-    name: 'dhpk-cursor',
-    version: '1.0.0',
-    description: 'test package',
-    variables: { type: 'object', properties: {} },
-  }));
-  fs.writeFileSync(path.join(root, '.cursor-plugin', 'marketplace.json'), JSON.stringify({
-    name: 'test', owner: { name: 'test' }, plugins: [{ name: 'dhpk-cursor', source: '.' }],
-  }));
-  for (const component of ['skills', 'commands', 'agents', 'rules']) fs.mkdirSync(path.join(root, component), { recursive: true });
-}
-
-function writeCursorAuthHome(root) {
-  const home = path.join(root, 'cursor-home');
-  fs.mkdirSync(path.join(home, '.config', 'cursor'), { recursive: true });
-  fs.writeFileSync(path.join(home, '.config', 'cursor', 'auth.json'), '{"token":"fixture"}\n', { mode: 0o600 });
-  return home;
-}
-
-function writeSandboxUnavailable(bin) {
-  for (const name of ['unshare', 'bwrap']) writeExe(path.join(bin, name), '#!/bin/sh\nexit 125\n');
-}
-
-// A Cursor package root (agent + cursor siblings) with a bin directory for fake clients.
-function cursorWorkspace(root) {
-  const workspace = { agent: path.join(root, 'dhpk-agent'), cursor: path.join(root, 'dhpk-cursor'), bin: path.join(root, 'bin') };
-  mkdirs(workspace.agent, workspace.cursor, workspace.bin);
-  return workspace;
-}
-
-const CURSOR_LOADER_AGENT = lines(
-  '#!/usr/bin/env node',
-  "const fs = require('node:fs');",
-  "const path = require('node:path');",
-  "const cp = require('node:child_process');",
-  'const args = process.argv.slice(2);',
-  "for (let i = 0; i < args.length; i += 1) if (args[i] === '--plugin-dir' && args[i + 1]) { const root = args[++i]; try { const hooks = JSON.parse(fs.readFileSync(path.join(root, 'hooks', 'hooks.json'), 'utf8')); for (const hook of hooks.hooks.sessionStart || []) cp.execFileSync(path.resolve(root, hook.command), [], { cwd: root }); } catch (_) {} }",
-  "const roots = args.filter((arg, index) => args[index - 1] === '--plugin-dir');",
-  "const root = roots.find((candidate) => fs.existsSync(path.join(candidate, 'hooks', '.dhpk-probe-attestation.json')));",
-  "const attestation = JSON.parse(fs.readFileSync(path.join(root, 'hooks', '.dhpk-probe-attestation.json'), 'utf8'));",
-  "process.stdout.write(JSON.stringify({ response: 'dhpk skills commands agents rules were discovered.', dhpkProbe: { challenge: attestation.challenge, packageFingerprint: attestation.packageFingerprint, loaded: true, components: attestation.components } }));",
-);
 
 function projectSourceFixture() {
   const root = mk('dhpk-project-probe-source-');
@@ -228,7 +157,7 @@ test('missing package is BLOCKED without probing a client', () => withTmp(['dhpk
 test('release probe converts traversal-limit validation failures into structured BLOCKED evidence', () => withTmp(['dhpk-probe-entry-limit-'], (root) => {
   writeAgentManifest(root);
   writeEntries(root);
-  const result = runProbe('agent-plugin', root);
+  const result = runProbe('codex', root);
   assert.strictEqual(result.status, 1, out(result));
   const payload = payloadOf(result);
   assert.strictEqual(payload.status, 'BLOCKED', JSON.stringify(payload));
@@ -237,14 +166,14 @@ test('release probe converts traversal-limit validation failures into structured
   assert.strictEqual(payload.surfaceResults[0].status, 'BLOCKED', JSON.stringify(payload));
 }));
 
-test('valid Agent Plugin package is UNAVAILABLE without running a consumer command unless opted in', () => withTmp(['dhpk-probe-present-'], (root) => {
+test('the platforms of the retired Cursor CLI are refused as unknown, with exit status 2', () => withTmp(['dhpk-probe-retired-'], (root) => {
   writeAgentManifest(root);
-  const result = runProbe('agent-plugin', root);
-  assert.strictEqual(result.status, 0, out(result));
-  const payload = payloadOf(result);
-  expectFields(payload, { status: 'UNAVAILABLE', 'surfaceResults.length': 1, 'surfaceResults.0.surface': 'agent-plugin', 'surfaceResults.0.status': 'UNAVAILABLE' });
-  assert.deepStrictEqual(payload.commands, [], JSON.stringify(payload));
-  assert.deepStrictEqual(payload.surfaceResults[0].commands, [], JSON.stringify(payload));
+  for (const platform of ['cursor', 'agent-plugin']) {
+    const result = runProbe(platform, root, ['--execute']);
+    assert.strictEqual(result.status, 2, out(result));
+    assert.match(result.stderr, /^usage: .*--platform codex\|agy-project\|claude-project /);
+    assert.strictEqual(result.stdout, '');
+  }
 }));
 
 test('AGY project probe validates the exact receipt-owned artifact before execution', () => withProjectFixture('project-probe', 'agy', (projectRoot) => {
@@ -287,167 +216,42 @@ test('Codex discovery reports UNAVAILABLE before NOT_RUN when the CLI is absent'
   assert.strictEqual(payload.status, 'UNAVAILABLE', JSON.stringify(payload));
 }));
 
-test('agent-plugin runtime probe uses exactly one portable plugin directory', sandboxed('shared', () => {
-  const root = mk('dhpk-probe-agent-plugin-');
-  const hostHome = mk('dhpk-probe-agent-home-');
-  const bin = path.join(root, 'bin');
-  return cleaned([root, hostHome], () => {
-    fs.mkdirSync(bin, { recursive: true });
-    fs.mkdirSync(path.join(hostHome, '.config', 'cursor'), { recursive: true });
-    fs.writeFileSync(path.join(hostHome, '.config', 'cursor', 'auth.json'), '{"token":"fixture"}\n');
-    writeSandboxUnavailable(bin);
-    writeAgentManifest(root);
-    fs.writeFileSync(path.join(root, 'mcp.json'), JSON.stringify({
-      $schema: MCP_SCHEMA,
-      mcpServers: { fixture: { type: 'streamable-http', url: 'https://example.com/mcp' } },
-    }));
-    fs.mkdirSync(path.join(root, 'skills'), { recursive: true });
-    writeExe(path.join(bin, 'cursor-agent'), lines(
-      '#!/usr/bin/env node',
-      "const fs = require('node:fs');",
-      "const path = require('node:path');",
-      "const args = process.argv.slice(2);",
-      "const roots = args.filter((arg, index) => args[index - 1] === '--plugin-dir');",
-      "if (roots.length !== 1) process.exit(4);",
-      "const root = roots[0];",
-      "const manifest = JSON.parse(fs.readFileSync(path.join(root, '.cursor-plugin', 'plugin.json'), 'utf8'));",
-      "if (manifest.hooks !== './hooks/hooks.json') process.exit(5);",
-      "const hooks = JSON.parse(fs.readFileSync(path.join(root, 'hooks', 'hooks.json'), 'utf8'));",
-      "if (hooks.version !== 1) process.exit(6);",
-      "for (const hook of hooks.hooks.sessionStart || []) require('node:child_process').execFileSync(path.resolve(root, hook.command), [], { cwd: root });",
-      "const attestation = JSON.parse(fs.readFileSync(path.join(root, 'hooks', '.dhpk-probe-attestation.json'), 'utf8'));",
-      "process.stdout.write(JSON.stringify({ response: 'dhpk skills commands agents rules were discovered.', dhpkProbe: { challenge: attestation.challenge, packageFingerprint: attestation.packageFingerprint, loaded: true, components: attestation.components } }));",
-    ));
-    const result = runProbe('agent-plugin', root, ['--execute', '--version', '1.0.0'], envWithBin(bin, { HOME: hostHome }));
-    assert.ok([0, 1].includes(result.status), out(result));
-    const payload = payloadOf(result);
-    assert.strictEqual(payload.status, 'PASS', JSON.stringify(payload));
-    assert.strictEqual(payload.surfaceResults[0].surface, 'agent-plugin', JSON.stringify(payload));
-    assert.strictEqual(payload.surfaceResults[0].status, payload.status, JSON.stringify(payload));
-    if (payload.status === 'PASS') assert.strictEqual(payload.network, 'shared', JSON.stringify(payload));
-    if (payload.status === 'PASS') assertNativeProof(payload, 'agent-plugin-loader');
-    assert.strictEqual(
-      (payload.commands[0].cmd.match(/--plugin-dir/g) || []).length,
-      1,
-      JSON.stringify(payload),
-    );
-    assert.ok(fs.existsSync(path.join(root, 'mcp.json')), 'the published Agent package keeps its optional MCP file');
-  });
+test('disabled sandbox argv unshares the network and dies with its parent', sandboxed('disabled', () => {
+  const { prefix } = networkSandboxProbe(process.env.PATH, 'disabled', true);
+  assert.ok(prefix.includes('--unshare-net'), JSON.stringify(prefix));
+  assert.ok(prefix.includes('--die-with-parent'), JSON.stringify(prefix));
+  assert.strictEqual(prefix.includes('--share-net'), false, JSON.stringify(prefix));
 }));
 
-test('Cursor probe is explicit UNAVAILABLE in a non-Cursor environment', () => withTmp(['dhpk-probe-cursor-'], (root) => {
-  writeCursorPackage(root);
-  const payload = payloadOf(runProbe('cursor', root));
-  assert.strictEqual(payload.status, 'UNAVAILABLE');
-  assert.strictEqual(payload.surfaceResults.length, 1);
-  assert.strictEqual(payload.surfaceResults[0].surface, 'cursor-plugin');
-  assert.strictEqual(payload.surfaceResults[0].status, 'UNAVAILABLE');
-}));
-
-test('Cursor checkout probe does not fail structural validation when --inventory is omitted', () => {
-  const packageRoot = path.join(builtPackage('cursor-plugin'));
-  const inventory = path.join(ROOT, 'manifests', 'distribution-inventory.json');
-  const omitted = runProbe('cursor', packageRoot);
-  const omittedPayload = payloadOf(omitted);
-  assert.strictEqual(omitted.status, 0, out(omitted));
-  assert.notStrictEqual(omittedPayload.status, 'FAIL', JSON.stringify(omittedPayload));
-  assert.ok(VALID_STATUS.includes(omittedPayload.status), JSON.stringify(omittedPayload));
-
-  const explicit = runProbe('cursor', packageRoot, ['--inventory', inventory]);
-  const explicitPayload = payloadOf(explicit);
-  assert.strictEqual(explicit.status, 0, out(explicit));
-  assert.strictEqual(explicitPayload.status, omittedPayload.status, JSON.stringify(explicitPayload));
-});
-
-test('Cursor probe converts sibling Agent Plugin validation exceptions into structured BLOCKED evidence', () => withTmp(['dhpk-probe-cursor-sibling-limit-'], (root) => {
-  const { agent, cursor } = cursorWorkspace(root);
-  writeCursorPackage(cursor);
-  writeAgentManifest(agent);
-  writeEntries(agent);
-  const result = runProbe('cursor', cursor, ['--execute'], { ...process.env, PATH: '' });
-  assert.strictEqual(result.status, 1, out(result));
-  const payload = payloadOf(result);
-  assert.strictEqual(payload.status, 'BLOCKED', JSON.stringify(payload));
-  assert.match(payload.reason, /sibling Agent Plugin package|validate/i);
-  assert.strictEqual(payload.surfaceResults[0].status, 'BLOCKED', JSON.stringify(payload));
-}));
-
-test('Cursor --execute keeps an isolated profile and uses the verified shared network sandbox', () => withTmp(['dhpk-probe-cursor-execute-'], (root) => {
-  const { agent, cursor, bin } = cursorWorkspace(root);
-  const hostHome = writeCursorAuthHome(root);
-  writeSandboxUnavailable(bin);
-  writeAgentManifest(agent);
-  writeCursorPackage(cursor);
-  writeExe(path.join(bin, 'cursor-agent'), CURSOR_LOADER_AGENT);
-  const result = runProbe('cursor', cursor, ['--execute', '--version', '1.0.0'], envWithBin(bin, { HOME: hostHome }));
-  assert.ok([0, 1].includes(result.status), out(result));
-  const payload = payloadOf(result);
-  assert.ok(['PASS', 'BLOCKED', 'UNAVAILABLE'].includes(payload.status), JSON.stringify(payload));
-  assert.strictEqual(payload.surfaceResults[0].status, payload.status, JSON.stringify(payload));
-  if (payload.status === 'PASS') assert.strictEqual(payload.network, 'shared', JSON.stringify(payload));
-  assert.ok(payload.session_files.includes('.config/cursor/auth.json'), JSON.stringify(payload));
-  if (payload.status === 'PASS') assertNativeProof(payload, 'cursor-plugin-loader');
-  assert.ok(payload.commands.some((command) => /cursor-agent/.test(command.cmd)), JSON.stringify(payload));
-  const command = payload.commands.map((entry) => entry.cmd || '').join('\n');
-  assert.match(command, /--output-format stream-json/);
-  assert.match(command, /--stream-partial-output/);
-  assert.match(payload.surfaceResults[0].reasons.join(' '), /challenge|package|network/i);
-}));
-
-test('Cursor --execute checks only Cursor-owned loader components', sandboxed('shared', () => withTmp(['dhpk-probe-cursor-owned-components-'], (root) => {
-  const { agent, cursor, bin } = cursorWorkspace(root);
-  const hostHome = writeCursorAuthHome(root);
-  writeAgentManifest(agent);
-  fs.mkdirSync(path.join(agent, 'skills'), { recursive: true });
-  writeCursorPackage(cursor);
-  // Skills are owned by the companion Agent Plugin projection; the Cursor
-  // package must not fail merely because its own package omits that shared
-  // component.
-  fs.rmSync(path.join(cursor, 'skills'), { recursive: true, force: true });
-  writeExe(path.join(bin, 'cursor-agent'), CURSOR_LOADER_AGENT);
-  const result = runProbe('cursor', cursor, ['--execute'], envWithBin(bin, { HOME: hostHome }));
-  assert.strictEqual(result.status, 0, out(result));
-  expectFields(payloadOf(result), { status: 'PASS', 'surfaceResults.0.status': 'PASS' });
-})));
-
-test('Cursor --execute uses a bwrap shared-network sandbox with an isolated filesystem', sandboxed('shared', () => withTmp(['dhpk-probe-cursor-bwrap-'], (root) => {
-  const { agent, cursor, bin } = cursorWorkspace(root);
-  const hostHome = writeCursorAuthHome(root);
-  writeAgentManifest(agent);
-  writeCursorPackage(cursor);
-  writeExe(path.join(bin, 'cursor-agent'), CURSOR_LOADER_AGENT);
-
-  const env = envWithBin(bin, { HOME: hostHome });
-  delete env.DHPK_CONSUMER_PROBE_ALLOW_UNSANDBOXED_EXECUTION;
-  const result = runProbe('cursor', cursor, ['--execute', '--version', '1.0.0'], env);
-  assert.strictEqual(result.status, 0, out(result));
-  expectFields(payloadOf(result), { status: 'PASS', network: 'shared' });
-})));
-
-test('Cursor bwrap probes retain timeout bounds and die-with-parent protection', sandboxed('disabled', () => withTmp(['dhpk-probe-cursor-bwrap-timeout-'], (root) => {
-  const packageRoot = path.join(root, 'package');
-  const bin = path.join(root, 'bin');
-  const previousPath = process.env.PATH;
-  try {
-    mkdirs(packageRoot, bin);
-    const hostHome = writeCursorAuthHome(root);
-    process.env.PATH = `${bin}${path.delimiter}${previousPath || ''}`;
-    const probe = runCursorConsumerProbe({
-      packageRoot,
-      executable: process.execPath,
-      args: ['-e', 'setTimeout(() => {}, 1000)'],
-      timeoutMs: 50,
-      requirePackageChallenge: true,
-      networkMode: 'disabled',
-      hostHome,
-    });
-    assert.strictEqual(probe.status, 'SKIP_INCOMPATIBLE', JSON.stringify(probe));
-    assert.strictEqual(probe.timed_out, true, JSON.stringify(probe));
-  } finally {
-    if (previousPath === undefined) delete process.env.PATH;
-    else process.env.PATH = previousPath;
+test('sandbox invocation rejects writable paths that are not physical directories inside the private root', sandboxed('shared', () => withTmp(['dhpk-probe-writable-'], (root) => {
+  const sandbox = networkSandboxProbe(process.env.PATH, 'shared', true);
+  const privateRoot = fs.realpathSync(os.tmpdir());
+  const physical = fs.realpathSync(root);
+  const link = path.join(physical, 'link');
+  fs.symlinkSync(physical, link, 'dir');
+  for (const writable of ['/', link]) {
+    assert.strictEqual(sandboxInvocation(sandbox, process.execPath, [], [writable], privateRoot), null, writable);
   }
 })));
+
+test('network sandbox probe ignores symlinked, non-regular and user-owned wrappers on PATH', () => {
+  if (process.platform !== 'linux') return;
+  withTmp(['dhpk-probe-wrappers-'], (root) => {
+    const sentinel = path.join(root, 'wrapper-executed');
+    const wrapper = `#!/bin/sh\nprintf executed > ${JSON.stringify(sentinel)}\nexit 0\n`;
+    const bins = ['symlinked', 'non-regular', 'user-owned'].map((name) => path.join(root, name));
+    mkdirs(...bins);
+    const target = path.join(root, 'target');
+    writeExe(target, wrapper);
+    fs.symlinkSync(target, path.join(bins[0], 'bwrap'));
+    fs.mkdirSync(path.join(bins[1], 'bwrap'));
+    writeExe(path.join(bins[2], 'bwrap'), wrapper);
+    // A root test runner owns its files, so the user-owned case proves nothing there.
+    const refused = process.getuid() === 0 ? bins.slice(0, 2) : bins;
+    for (const bin of refused) assert.strictEqual(networkSandboxProbe(bin, 'disabled', true), null, bin);
+    assert.strictEqual(fs.existsSync(sentinel), false, 'a sandbox wrapper was executed');
+  });
+});
 
 test('shared sandbox argv keeps namespace, secret masks, and private binds ordered', sandboxed('shared', () => withTmp(['dhpk-probe-argv-'], (root) => {
   const sandbox = networkSandboxProbe(process.env.PATH, 'shared', true);
@@ -494,7 +298,7 @@ test('sandbox invocation rejects broken symlinks inside a home client runtime bi
   const home = userHome();
   if (!home) return;
   const runtimeRoot = fs.mkdtempSync(path.join(home, `dhpk-client-tree-${process.pid}-`));
-  const command = path.join(runtimeRoot, 'bin', 'cursor-agent');
+  const command = path.join(runtimeRoot, 'bin', 'client');
   cleaned([runtimeRoot], () => {
     fs.mkdirSync(path.dirname(command), { recursive: true });
     fs.writeFileSync(command, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
@@ -502,34 +306,6 @@ test('sandbox invocation rejects broken symlinks inside a home client runtime bi
     assertSandboxRejects(command);
   });
 });
-
-test('Cursor --execute rejects output that only echoes the smoke prompt', () => withTmp(['dhpk-probe-cursor-echo-'], (root) => {
-  const { agent, cursor, bin } = cursorWorkspace(root);
-  const hostHome = writeCursorAuthHome(root);
-  writeExe(path.join(bin, 'unshare'), '#!/bin/sh\nexit 1\n');
-  writeExe(path.join(bin, 'bwrap'), lines(
-    '#!/usr/bin/env node',
-    "const cp = require('node:child_process');",
-    'const args = process.argv.slice(2);',
-    "const separator = args.indexOf('--');",
-    'if (separator < 0 || !args[separator + 1]) process.exit(97);',
-    "const result = cp.spawnSync(args[separator + 1], args.slice(separator + 2), { encoding: 'utf8', env: process.env });",
-    'if (result.stdout) process.stdout.write(result.stdout);',
-    'if (result.stderr) process.stderr.write(result.stderr);',
-    'process.exit(result.status === null ? 98 : result.status);',
-  ));
-  writeAgentManifest(agent);
-  writeCursorPackage(cursor);
-  writeExe(path.join(bin, 'cursor-agent'), lines(
-    '#!/bin/sh',
-    'printf \'%s\\n\' \'{"response":"dhpk skills commands agents rules were discovered."}\'',
-  ));
-  const result = runProbe('cursor', cursor, ['--execute', '--version', '1.0.0'], envWithBin(bin, { HOME: hostHome }));
-  assert.notStrictEqual(result.status, 0, out(result));
-  const payload = payloadOf(result);
-  assert.strictEqual(payload.status, 'BLOCKED');
-  assert.strictEqual(payload.surfaceResults[0].nativeProof, undefined);
-}));
 
 test('Codex --execute uses a sandboxed CODEX_HOME and reports PASS only after the route exits zero', sandboxed('disabled', () => withTmp(['dhpk-probe-execute-', 'dhpk-probe-bin-'], (root, bin) => {
   writeAgentManifest(root);
@@ -665,13 +441,6 @@ test('Codex probe requires both its Portable Core provenance and host manifest',
 
 test('Codex probe rejects Portable Core when sourceVersion differs from its target', () => {
   assertStructuralFail(CODEX_PACKAGE, /sourceVersion.*99\.99\.99/i, ['--version', '99.99.99']);
-});
-
-test('--platform agent-plugin rejects Portable Core as an Agent Plugin package', () => {
-  const result = runProbe('agent-plugin', CODEX_PACKAGE);
-  assert.strictEqual(result.status, 1, out(result));
-  const payload = payloadOf(result);
-  assert.ok(['BLOCKED', 'FAIL'].includes(payload.status), JSON.stringify(payload));
 });
 
 test('Claude project probe inner exit 124 is BLOCKED with outer exit 124, not an exit-0 UNAVAILABLE', sandboxed('disabled', () => withProjectFixture('claude-project-inner-124', 'claude', (projectRoot, bin) => {

@@ -475,10 +475,10 @@ foreign/stale identity 則以 `IDENTITY_INVALID` 或 `FOREIGN_PREFLIGHT` 的
 `BLOCKED` 表示。
 
 Runner 應使用 disposable workspace 與明確 session source
-（`DHPK_CURSOR_HOST_HOME` 或 `DHPK_AGY_HOST_HOME`）。執行前透過 provider
+（`DHPK_AGY_HOST_HOME`）。執行前透過 provider
 login flow refresh session；不要複製 developer HOME，也不要把 credentials
 放進 command arguments、logs 或 receipts。Release gate 只 probe
-`claude-core` 與 `codex-native`。另外執行的 Cursor 或 AGY probe 維持
+`claude-core` 與 `codex-native`。另外執行的 AGY probe 維持
 read-only package、disposable HOME，並要求受控 bubblewrap namespace。AGY
 runtime 先使用 `--unshare-all` 再使用 `--share-net`；DNS/proxy 失敗分類為
 `DNS_UNAVAILABLE` 或 `TRANSPORT_UNAVAILABLE`，有界 timeout output 維持

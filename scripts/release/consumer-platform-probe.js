@@ -21,9 +21,7 @@ const { checkPackage, validatePortableCoreProvenance } = require('../build/check
 const {
   assertPhysicalPackageRoot,
   networkSandboxProbe,
-  runCursorConsumerProbe,
   sandboxInvocation,
-  validateCursorPackage,
 } = require('../lib/cursor-plugin-package');
 const { redactSensitiveText, redactedErrorText } = require('../lib/redaction');
 const { normalizeConsumerEvidence } = require('../lib/release-evidence');
@@ -40,8 +38,8 @@ const DEFAULT_CODEX_PROBE_TIMEOUT_MS = 30_000;
 const MAX_CODEX_PROBE_TIMEOUT_MS = 5 * 60 * 1000;
 const DEFAULT_CODEX_PROBE_MAX_OUTPUT_BYTES = 256 * 1024;
 const MAX_CODEX_PROBE_OUTPUT_BYTES = 4 * 1024 * 1024;
-const CURSOR_DISCOVERY_PROMPT = 'Read only. Return exactly: dhpk skills agents rules loaded. CURSOR_SMOKE_OK. Do not call tools or edit files.';
-const CURSOR_STREAM_OUTPUT_FLAGS = ['--output-format', 'stream-json', '--stream-partial-output'];
+const PLATFORMS = ['codex', 'agy-project', 'claude-project'];
+const USAGE = `usage: consumer-platform-probe.js --platform ${PLATFORMS.join('|')} --package-root <path> [--execute] [--version X.Y.Z]`;
 
 function parseArgs(argv) {
   const args = { execute: false };
@@ -51,17 +49,16 @@ function parseArgs(argv) {
     else if (arg === '--package-root') args.packageRoot = argv[++i];
     else if (arg === '--execute') args.execute = true;
     else if (arg === '--version') args.version = argv[++i];
-    else if (arg === '--inventory') args.inventory = argv[++i];
     else if (arg === '--help') {
-      console.log('usage: consumer-platform-probe.js --platform codex|agent-plugin|cursor|agy-project|claude-project --package-root <path> [--inventory <path>] [--execute] [--version X.Y.Z]');
+      console.log(USAGE);
       process.exit(0);
     } else {
       console.error(`consumer-platform-probe: unknown argument '${redactSensitiveText(String(arg), { maxLength: 200 })}'`);
       process.exit(2);
     }
   }
-  if (!['codex', 'agent-plugin', 'cursor', 'agy-project', 'claude-project'].includes(args.platform) || !args.packageRoot) {
-    console.error('usage: consumer-platform-probe.js --platform codex|agent-plugin|cursor|agy-project|claude-project --package-root <path> [--inventory <path>] [--execute] [--version X.Y.Z]');
+  if (!PLATFORMS.includes(args.platform) || !args.packageRoot) {
+    console.error(USAGE);
     process.exit(2);
   }
   return args;
@@ -290,14 +287,9 @@ function inspectCodexPackageSurface(root) {
 }
 
 function packageManifest(platform, root) {
-  let rel;
-  if (platform === 'cursor') {
-    rel = ['.cursor-plugin/plugin.json', 'plugin.json'];
-  } else if (platform === 'codex' && inspectCodexPackageSurface(root).isNativeCandidate) {
-    rel = ['.codex-plugin/plugin.json', 'plugin.json'];
-  } else {
-    rel = ['plugin.json', '.codex-plugin/plugin.json'];
-  }
+  const rel = platform === 'codex' && inspectCodexPackageSurface(root).isNativeCandidate
+    ? ['.codex-plugin/plugin.json', 'plugin.json']
+    : ['plugin.json', '.codex-plugin/plugin.json'];
   for (const candidate of rel) {
     const file = path.join(root, candidate);
     let stat = null;
@@ -384,136 +376,6 @@ function runCodexProbe(root, execute = false) {
   } finally {
     fs.rmSync(tempHome, { recursive: true, force: true });
     fs.rmSync(stagingRoot, { recursive: true, force: true });
-  }
-}
-
-function runCursorProbe(root, execute = false) {
-  if (!execute) {
-    return {
-      status: 'UNAVAILABLE',
-      reason: 'Cursor client runtime probe is opt-in; pass --execute on an isolated runner',
-      commands: [],
-    };
-  }
-
-  const command = 'cursor-agent --plugin-dir <agent-package> --plugin-dir <cursor-package> --mode ask --trust -p <smoke-prompt> --output-format stream-json --stream-partial-output';
-  const agentRoot = path.join(path.dirname(root), 'dhpk-agent');
-  // Canonicalize immediately (issue #436): staged*/assertPhysicalPackageRoot
-  // below walk ancestor symlinks, and an OS temp alias (e.g. macOS's /var)
-  // would otherwise reject a legitimate staged package.
-  const sandbox = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cursor-consumer-')));
-  const stagedAgent = path.join(sandbox, 'agent-plugin');
-  const stagedCursor = path.join(sandbox, 'cursor-plugin');
-  const workspace = path.join(sandbox, 'workspace');
-  try {
-    let agentPackage;
-    try {
-      agentPackage = validateAgentPluginPackage(agentRoot);
-    } catch (error) {
-      const reason = redactedErrorText(error);
-      return { status: 'BLOCKED', reason: 'Cursor consumer probe could not validate the sibling Agent Plugin package safely', diagnostics: [reason], commands: [{ cmd: command, exitCode: null }] };
-    }
-    if (!agentPackage.ok) {
-      return {
-        status: 'BLOCKED',
-        reason: 'Cursor consumer probe requires the sibling Agent Plugin package',
-        diagnostics: agentPackage.errors,
-        commands: [{ cmd: command, exitCode: null }],
-      };
-    }
-    assertPhysicalPackageRoot(agentRoot, 'Agent package');
-    assertPhysicalPackageRoot(root, 'Cursor package');
-    fs.cpSync(agentRoot, stagedAgent, { recursive: true, dereference: false });
-    fs.cpSync(root, stagedCursor, { recursive: true, dereference: false });
-    assertPhysicalPackageRoot(stagedAgent, 'staged Agent package');
-    assertPhysicalPackageRoot(stagedCursor, 'staged Cursor package');
-    fs.mkdirSync(workspace, { recursive: true });
-    const result = runCursorConsumerProbe({
-      // The Cursor package is the consumer under test. The Agent package is a
-      // companion projection passed as a second plugin directory, but must
-      // not become the probe's working root or environment identity.
-      packageRoot: stagedCursor,
-      args: [
-        '--plugin-dir', stagedAgent,
-        '--plugin-dir', stagedCursor,
-        '--mode', 'ask',
-        '--trust',
-        '-p', CURSOR_DISCOVERY_PROMPT,
-        ...CURSOR_STREAM_OUTPUT_FLAGS,
-      ],
-      cwd: workspace,
-      requireOutput: true,
-      requireJson: true,
-      requireDiscovery: true,
-      // Cursor owns agents/commands/rules here; skills are intentionally
-      // supplied by the companion Agent Plugin projection.
-      requiredLoaderComponents: ['agents', 'rules'],
-      requirePackageChallenge: true,
-      networkMode: 'shared',
-    });
-    return {
-      ...result,
-      packageRoot: root,
-      commands: [{ cmd: command, exitCode: result.exit_code === undefined ? null : result.exit_code }],
-    };
-  } catch (error) {
-    const reason = redactedErrorText(error, { fallback: 'unknown Cursor probe setup error' });
-    return { status: 'BLOCKED', reason: `Cursor consumer probe could not start: ${reason}`, commands: [{ cmd: command, exitCode: null }] };
-  } finally {
-    fs.rmSync(sandbox, { recursive: true, force: true });
-  }
-}
-
-function runAgentPluginProbe(root, execute = false) {
-  if (!execute) {
-    return {
-      status: 'UNAVAILABLE',
-      reason: 'Agent Plugin consumer runtime probe is opt-in; pass --execute on an isolated runner',
-      commands: [],
-    };
-  }
-
-  const command = 'cursor-agent --plugin-dir <agent-package> --mode ask --trust -p <smoke-prompt> --output-format stream-json --stream-partial-output';
-  // Canonicalize immediately (issue #436): same reasoning as runCursorProbe.
-  const sandbox = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-agent-consumer-')));
-  const stagedRoot = path.join(sandbox, 'agent-plugin');
-  const workspace = path.join(sandbox, 'workspace');
-  try {
-    assertPhysicalPackageRoot(root, 'Agent package');
-    fs.cpSync(root, stagedRoot, { recursive: true, dereference: false });
-    assertPhysicalPackageRoot(stagedRoot, 'staged Agent package');
-    fs.mkdirSync(workspace, { recursive: true });
-    const result = runCursorConsumerProbe({
-      packageRoot: stagedRoot,
-      args: [
-        '--plugin-dir', stagedRoot,
-        '--mode', 'ask',
-        '--trust',
-        '-p', CURSOR_DISCOVERY_PROMPT,
-        ...CURSOR_STREAM_OUTPUT_FLAGS,
-      ],
-      cwd: workspace,
-      requireOutput: true,
-      requireJson: true,
-      requireDiscovery: true,
-      requiredDiscoveryCapabilities: ['dhpk', 'skill'],
-      // The portable package has no native Cursor manifest. The probe stages
-      // a validated, temporary Cursor manifest solely for loader attestation;
-      // the client still receives exactly one --plugin-dir.
-      requirePackageChallenge: true,
-      loaderOverlay: true,
-      networkMode: 'shared',
-    });
-    return {
-      ...result,
-      packageRoot: root,
-      commands: [{ cmd: command, exitCode: result.exit_code === undefined ? null : result.exit_code }],
-    };
-  } catch (error) {
-    const reason = redactedErrorText(error, { fallback: 'unknown Agent Plugin probe setup error' });
-    return { status: 'BLOCKED', reason: `Agent Plugin consumer probe could not start: ${reason}`, commands: [{ cmd: command, exitCode: null }] };
-  } finally {
-    fs.rmSync(sandbox, { recursive: true, force: true });
   }
 }
 
@@ -734,43 +596,24 @@ function runClaudeProjectProbe(root, structural, execute = false) {
   }
 }
 
-const DEFAULT_SOURCE_ROOT = path.join(__dirname, '..', '..');
-const DEFAULT_DISTRIBUTION_INVENTORY = path.join(DEFAULT_SOURCE_ROOT, 'manifests', 'distribution-inventory.json');
-
-function resolveCursorInventoryPath(inventoryPath) {
-  if (inventoryPath) return inventoryPath;
-  return fs.existsSync(DEFAULT_DISTRIBUTION_INVENTORY) ? DEFAULT_DISTRIBUTION_INVENTORY : null;
-}
-
 function validatePortableCorePackage(root, expectedVersion) {
   const errors = checkPackage(root).violations.map((entry) => `${entry.entry}: ${entry.message}`);
   const provenance = validatePortableCoreProvenance(root, expectedVersion);
   return { ok: errors.length === 0 && provenance.ok, errors: errors.concat(provenance.errors) };
 }
 
-function validatePackage(platform, root, inventoryPath = null, expectedVersion = undefined) {
+function validatePackage(platform, root, expectedVersion = undefined) {
   if (platform === 'agy-project' || platform === 'claude-project') {
     return validateRelocatableAgentsSkillsProjection({ projectRoot: root });
   }
-  if (platform === 'codex') {
-    const codexSurface = inspectCodexPackageSurface(root);
-    if (!codexSurface.isNativeCandidate) return validateAgentPluginPackage(root);
-    if (codexSurface.errors.length > 0) return { ok: false, errors: codexSurface.errors };
-    return validatePortableCorePackage(root, expectedVersion);
-  }
-  let inventory = null;
-  if (platform === 'cursor') {
-    const resolved = resolveCursorInventoryPath(inventoryPath);
-    if (resolved) inventory = JSON.parse(fs.readFileSync(path.resolve(resolved), 'utf8'));
-  }
-  return platform === 'agent-plugin'
-    ? validateAgentPluginPackage(root)
-    : validateCursorPackage({ packageRoot: root, expectedManifestName: 'dhpk-cursor', inventory });
+  const codexSurface = inspectCodexPackageSurface(root);
+  if (!codexSurface.isNativeCandidate) return validateAgentPluginPackage(root);
+  if (codexSurface.errors.length > 0) return { ok: false, errors: codexSurface.errors };
+  return validatePortableCorePackage(root, expectedVersion);
 }
 
 const PROBE_EVIDENCE_SURFACES = new Map([
   ['codex', 'codex-marketplace'],
-  ['agent-plugin', 'agent-plugin'],
   ['agy-project', 'agy-plugin'],
   ['claude-project', 'claude-project'],
 ]);
@@ -781,30 +624,7 @@ const PROBE_EVIDENCE_CLAIMS = new Map([
 ]);
 
 function normalizedProbeEvidence(platform, manifest, result, version) {
-  const surface = PROBE_EVIDENCE_SURFACES.get(platform) || 'cursor-plugin';
-  const loaderRoute = platform === 'agent-plugin'
-    ? 'agent-plugin-loader'
-    : platform === 'cursor' ? 'cursor-plugin-loader' : null;
-  const nativeProof = loaderRoute
-    && result.status === 'PASS'
-    && result.exit_code === 0
-    && ['shared', 'disabled'].includes(result.network)
-    && result.challenge_verified === true
-    && result.loader_attestation === true
-    && Array.isArray(result.session_files)
-    && result.session_files.includes('.config/cursor/auth.json')
-    ? {
-      executionOrigin: 'native',
-      adapterRoute: loaderRoute,
-      exit_code: 0,
-      network: result.network,
-      challenge_verified: true,
-      loader_attestation: true,
-      session_files: result.session_files
-        .filter((file) => typeof file === 'string' && file.length <= 200)
-        .slice(0, 32),
-    }
-    : null;
+  const surface = PROBE_EVIDENCE_SURFACES.get(platform);
   const evidence = normalizeConsumerEvidence({
     stage: 'CONSUMER',
     producer: 'consumer-platform-probe',
@@ -823,9 +643,6 @@ function normalizedProbeEvidence(platform, manifest, result, version) {
       checkedClaims: result.checkedClaims || (PROBE_EVIDENCE_CLAIMS.get(platform) || ['package-manifest', 'consumer-route']).slice(),
       ...(result.planFingerprint ? { planFingerprint: result.planFingerprint } : {}),
       ...(result.artifactFingerprint ? { artifactFingerprint: result.artifactFingerprint } : {}),
-      ...(result.reason_code ? { reason_code: result.reason_code } : {}),
-      ...(result.reasonCode ? { reasonCode: result.reasonCode } : {}),
-      ...(nativeProof ? { nativeProof } : {}),
     }],
   });
   return { surfaceEvidence: evidence.surfaceResults[0], surfaceResults: evidence.surfaceResults };
@@ -860,7 +677,7 @@ function main() {
   if (args.platform !== 'agy-project' && args.platform !== 'claude-project' && manifest && manifest.error) emit({ platform: args.platform, status: 'FAIL', packageRoot: root, reason: manifest.error, commands: [] }, 1);
   let structural;
   try {
-    structural = validatePackage(args.platform, root, args.inventory || null, args.version);
+    structural = validatePackage(args.platform, root, args.version);
   } catch (error) {
     const blocked = {
       platform: args.platform,
@@ -883,13 +700,9 @@ function main() {
   }, 1);
   const result = args.platform === 'codex'
     ? runCodexProbe(root, args.execute)
-    : args.platform === 'agent-plugin'
-      ? runAgentPluginProbe(root, args.execute)
-      : args.platform === 'agy-project'
-        ? runAgyProjectProbe(root, structural, args.execute)
-        : args.platform === 'claude-project'
-          ? runClaudeProjectProbe(root, structural, args.execute)
-        : runCursorProbe(root, args.execute);
+    : args.platform === 'agy-project'
+      ? runAgyProjectProbe(root, structural, args.execute)
+      : runClaudeProjectProbe(root, structural, args.execute);
   if (!STATUSES.includes(result.status)) emit({ platform: args.platform, status: 'FAIL', packageRoot: root, reason: `unknown probe status ${result.status}` }, 1);
   let normalized;
   try {
@@ -897,7 +710,7 @@ function main() {
   } catch (error) {
     emit({ platform: args.platform, packageRoot: root, manifest: manifest && manifest.path || null, version: args.version || null, ...result, normalizationError: redactedErrorText(error) }, 1);
   }
-  const timedOut = (result.probe && result.probe.timedOut) || result.timed_out === true;
+  const timedOut = result.probe && result.probe.timedOut;
   const failureCode = timedOut ? TIMEOUT_EXIT_CODE : 1;
   emit({ platform: args.platform, packageRoot: root, manifest: manifest && manifest.path || null, version: args.version || null, ...result, ...normalized }, ['FAIL', 'BLOCKED'].includes(result.status) ? failureCode : 0);
 }
