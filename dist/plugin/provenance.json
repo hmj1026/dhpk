@@ -500,7 +500,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js",
-      "sha256": "8c7bb287210ecbe8b5bea652ac672a573467384d6642303fc28d115d7ab7c42e"
+      "sha256": "1ff96eea644f1ebf00837e76c2e3b161d5bba6b6ef8d34893e73ca3cba6f0757"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/dispatch-runtime/physical-file.js",
@@ -808,7 +808,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dispatch-config.js",
-      "sha256": "ebec5b2d311e4b3993a14663dd2fcf6879217fb6bbd2da86bb897726e812146e"
+      "sha256": "63627e940508c9e985b04869859bbe3c15faf68d494dcd315aa3a96f4139554b"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dispatch-contract.js",
@@ -1200,7 +1200,7 @@
     },
     {
       "path": "scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js",
-      "sha256": "8c7bb287210ecbe8b5bea652ac672a573467384d6642303fc28d115d7ab7c42e"
+      "sha256": "1ff96eea644f1ebf00837e76c2e3b161d5bba6b6ef8d34893e73ca3cba6f0757"
     },
     {
       "path": "scripts/cli-dispatch/dispatch-runtime/physical-file.js",
@@ -1232,7 +1232,7 @@
     },
     {
       "path": "scripts/lib/dispatch-config.js",
-      "sha256": "ebec5b2d311e4b3993a14663dd2fcf6879217fb6bbd2da86bb897726e812146e"
+      "sha256": "63627e940508c9e985b04869859bbe3c15faf68d494dcd315aa3a96f4139554b"
     },
     {
       "path": "scripts/lib/dispatch-contract.js",
@@ -1688,7 +1688,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-config.js",
-      "sha256": "ebec5b2d311e4b3993a14663dd2fcf6879217fb6bbd2da86bb897726e812146e"
+      "sha256": "63627e940508c9e985b04869859bbe3c15faf68d494dcd315aa3a96f4139554b"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-contract.js",

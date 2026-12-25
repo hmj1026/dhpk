@@ -446,28 +446,21 @@ function roleConfigEntry(value, source) {
 
 const SHARED_CODEX_TIMEOUT_KEY = 'codex_timeout_secs';
 const DEFAULT_CODEX_TIMEOUT_SECS = 360;
-const CODEX_ROLE_TIMEOUT_KEYS = Object.freeze([...new Set(Object.values(ROLE_CONFIG)
-  .filter((entry) => entry.prefix.startsWith('codex_'))
-  .map((entry) => `${entry.prefix}_timeout_secs`))]);
 
-// Merges flat config layers, lowest precedence first; a later layer wins. A shared
-// Codex deadline also supersedes the role-specific deadlines of earlier layers, so
-// that the layer is selected before role specificity.
-function mergeConfigLayers(layers) {
-  return Object.freeze(layers.reduce((merged, layer) => {
-    const inherited = Object.prototype.hasOwnProperty.call(layer, SHARED_CODEX_TIMEOUT_KEY)
-      ? Object.entries(merged).filter(([key]) => !CODEX_ROLE_TIMEOUT_KEYS.includes(key))
-      : Object.entries(merged);
-    return { ...Object.fromEntries(inherited), ...layer };
-  }, {}));
-}
+// A config is one flat object or a list of flat layers, lowest precedence first.
+const configLayers = (config) => [config].flat().filter(isRecord);
+const flatConfig = (layers) => Object.assign({}, ...layers);
 
-// Deadline of a Codex role: role-specific key, else shared key, else the default.
+// Deadline of a Codex role. The last layer that holds either key is selected, then
+// its role-specific key over its shared key; with no such layer, the default.
 // A malformed value of the selected key blocks; no other key replaces it.
-function codexTimeout(config, roleKey) {
-  const key = [roleKey, SHARED_CODEX_TIMEOUT_KEY].find((candidate) => Object.prototype.hasOwnProperty.call(config, candidate));
-  if (key === undefined) return { value: DEFAULT_CODEX_TIMEOUT_SECS, source: 'default' };
-  const raw = config[key];
+function codexTimeout(layers, roleKey) {
+  const keys = [roleKey, SHARED_CODEX_TIMEOUT_KEY];
+  const holds = (layer, key) => Object.prototype.hasOwnProperty.call(layer, key);
+  const layer = layers.findLast((candidate) => keys.some((key) => holds(candidate, key)));
+  if (!layer) return { value: DEFAULT_CODEX_TIMEOUT_SECS, source: 'default' };
+  const key = keys.find((candidate) => holds(layer, candidate));
+  const raw = layer[key];
   const value = typeof raw === 'string' && /^[0-9]+$/.test(raw) ? Number(raw) : raw;
   if (!Number.isSafeInteger(value) || value < 0) {
     return { error: `${key} must be an integer number of seconds >= 0 (0 disables the deadline)` };
@@ -475,18 +468,20 @@ function codexTimeout(config, roleKey) {
   return { value, source: key };
 }
 
-// Per-Role model, effort, and timeout from a flat config object. Model and effort come
-// from the canonical `<role>_target` when it names the Role's Target Agent. The timeout
-// of a Codex role comes from codexTimeout; any other comes from `<prefix>_timeout_secs`.
-// Removed keys are never read.
+// Per-Role model, effort, and timeout from a flat config or its layers. Model and effort
+// come from the canonical `<role>_target` when it names the Role's Target Agent. The
+// timeout of a Codex role comes from codexTimeout; any other comes from
+// `<prefix>_timeout_secs`. Removed keys are never read.
 /** @param {{ role?: string, config?: object, provider?: string }} [options] */
 function resolveRoleConfig({ role, config = {}, provider } = {}) {
   const entry = Object.prototype.hasOwnProperty.call(ROLE_CONFIG, role) ? ROLE_CONFIG[role] : null;
   if (!entry) return Object.freeze({ status: 'BLOCKED', reason: `unknown role: ${role}` });
   const targetKey = `${entry.role}_target`;
+  const layers = configLayers(config);
+  const flat = flatConfig(layers);
   let target = null;
   try {
-    target = isRecord(config) ? parseTarget(config[targetKey], targetKey) : null;
+    target = parseTarget(flat[targetKey], targetKey);
   } catch (error) {
     return Object.freeze({ status: 'BLOCKED', reason: error.message });
   }
@@ -494,9 +489,7 @@ function resolveRoleConfig({ role, config = {}, provider } = {}) {
   const timeoutKey = `${entry.prefix}_timeout_secs`;
   // The bare `worker` role can be dispatched to AGY, which never takes a Codex deadline.
   const isCodex = entry.prefix.startsWith('codex_') && provider !== 'agy';
-  const timeout = isCodex
-    ? codexTimeout(isRecord(config) ? config : {}, timeoutKey)
-    : roleConfigEntry(isRecord(config) ? config[timeoutKey] : undefined, timeoutKey);
+  const timeout = isCodex ? codexTimeout(layers, timeoutKey) : roleConfigEntry(flat[timeoutKey], timeoutKey);
   if (timeout.error) return Object.freeze({ status: 'BLOCKED', reason: timeout.error });
   return Object.freeze({
     model: roleConfigEntry(applies ? target.model_id : undefined, targetKey),
@@ -505,12 +498,12 @@ function resolveRoleConfig({ role, config = {}, provider } = {}) {
   });
 }
 
-// Fail-closed reader for callers that take a single flat config: every removed
-// key present is reported with its replacement, never silently ignored.
+// Fail-closed reader for callers that take a flat config or its layers: every
+// removed key present is reported with its replacement, never silently ignored.
 function removedKeyReasons(config) {
-  if (!isRecord(config)) return [];
+  const flat = flatConfig(configLayers(config));
   return Object.entries(REMOVED_KEYS)
-    .filter(([key]) => Object.prototype.hasOwnProperty.call(config, key))
+    .filter(([key]) => Object.prototype.hasOwnProperty.call(flat, key))
     .map(([key, replacement]) => `removed config key ${key} in ${REMOVED_IN_VERSION}; use ${replacement}`);
 }
 
@@ -522,7 +515,6 @@ module.exports = Object.freeze({
   applyDispatchConfig,
   createDispatchConfigReport,
   diagnoseDispatchConfig,
-  mergeConfigLayers,
   parseTarget,
   removedKeyReasons,
   resolveDispatchConfig,

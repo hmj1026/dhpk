@@ -8,7 +8,6 @@ const { spawnSync } = require('node:child_process');
 const { buildContext } = require('./build-cli-dispatch-context');
 const { createSessionDiagnostics } = require('./cli-role-resolver');
 const { writePhysicalImmutable } = require('./physical-file');
-const { mergeConfigLayers } = require('../../lib/dispatch-config');
 
 const SESSION_DIAGNOSTICS = createSessionDiagnostics((message) => {
   process.stderr.write(`launch-cli-dispatch: WARNING: ${message}\n`);
@@ -238,12 +237,12 @@ function validateScope(scope) {
 }
 
 function loadConfigLayers(filePaths) {
-  return mergeConfigLayers(filePaths.map((filePath) => {
+  return Object.freeze(filePaths.map((filePath) => {
     const layer = readJsonObject(filePath, 'config layer');
     for (const key of Object.keys(layer)) {
       if (!/^[a-z][a-z0-9_]*$/.test(key)) throw new CliError(`config layer contains invalid key: ${key}`);
     }
-    return layer;
+    return Object.freeze(layer);
   }));
 }
 
@@ -314,7 +313,7 @@ function launchWithInputs(options, suppliedScope, config, expectedPromptEvidence
   requireAbsolutePath(options.prompt, 'prompt');
   if (!isContained(options.workdir, options.prompt)) throw new CliError('prompt must be lexically contained by workdir');
   const scope = validateScope(suppliedScope);
-  if (!isPlainRecord(config)) throw new CliError('config must be a JSON object');
+  if (![config].flat().every(isPlainRecord)) throw new CliError('config must be a JSON object or a list of them');
   validateScopePaths(options.workdir, scope);
   const physicalPaths = validatePhysicalPaths(options, scope);
   const evidence = promptEvidence(options.prompt);
