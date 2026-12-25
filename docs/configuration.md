@@ -164,13 +164,22 @@ CLI transport deadline is required. Its Python transport enforces the
 attested deadline and writes a contained terminal receipt. The separate agy
 setting is likewise an attested dispatch input.
 
-The dispatch launcher does not read Claude settings. It takes these values from
-its `--config-layer` files, listed lowest precedence first, so the dispatcher
-passes global values before project values. A later layer wins over an earlier
-one, and within a layer the role-specific key wins over `codex_timeout_secs`.
-With neither key in any layer, a Codex role gets `360`. The recorded timeout
-source is the key name, or `default`; a layer carries no scope name.
-`codex_timeout_secs` never applies to an agy dispatch.
+The dispatch launcher reads the targets (`worker_target`, `reasoner_target`,
+`planner_target`, `reviewer_target`) and the Codex time-out keys that you set in
+`pluginConfigs["dhpk@dhpk"].options`: first `~/.claude/settings.json`, then the
+project's `.claude/settings.local.json`, or `.claude/settings.json` when there
+is no local file. `--config-layer` files come after them, in the order given.
+The project is `CLAUDE_PROJECT_DIR`; without it, the main checkout of the work
+directory's repository, or the work directory itself outside a repository. Only
+values written in these files count: a `userConfig` default or a
+`CLAUDE_PLUGIN_OPTION_*` variable is not read. A settings file that exists and
+cannot be read or parsed blocks the dispatch, and so does a removed key.
+
+A later layer wins over an earlier one, and within a layer the role-specific key
+wins over `codex_timeout_secs`. With neither key in any layer, a Codex role gets
+`360`. The context records the timeout source as `global:<key>` or
+`project:<key>` for a settings file, the key name for a `--config-layer` file, or
+`default`. `codex_timeout_secs` never applies to an agy dispatch.
 
 ## Removed in 0.69.0
 

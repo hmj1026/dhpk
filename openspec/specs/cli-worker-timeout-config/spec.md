@@ -8,7 +8,17 @@ Define dispatcher-resolved deadline configuration for the contained CLI runner.
 
 ### Requirement: Codex timeout budgets are first-class layered configuration
 
-The plugin SHALL expose `codex_timeout_secs` with default `360`, plus role-specific `codex_worker_timeout_secs`, `codex_reasoner_timeout_secs`, and `codex_reviewer_timeout_secs`. The removed keys `codex_fast_worker_timeout_secs`, `codex_deep_reasoner_timeout_secs`, and `codex_bridge_timeout_secs` SHALL NOT be applied from any scope. The dispatch launcher SHALL take these keys from its ordered configuration layers, lowest precedence first, and SHALL NOT read Claude settings; the dispatcher passes global values before project values. It SHALL select the layer before role specificity: a later layer wins over an earlier one, and within a layer the role-specific key wins over the shared key. With neither key in any layer, a Codex role SHALL receive the shipped default. The shared key and the shipped default SHALL NOT apply to an AGY dispatch. The recorded timeout source SHALL be the selected key name, or `default`; a configuration layer carries no scope name.
+The plugin SHALL expose `codex_timeout_secs` with default `360`, plus role-specific `codex_worker_timeout_secs`, `codex_reasoner_timeout_secs`, and `codex_reviewer_timeout_secs`. The removed keys `codex_fast_worker_timeout_secs`, `codex_deep_reasoner_timeout_secs`, and `codex_bridge_timeout_secs` SHALL NOT be applied from any scope. The dispatch launcher SHALL read the values a user set for the plugin in the global settings and then in the project settings (`settings.local.json` when it exists, else `settings.json`), and SHALL apply its `--config-layer` files after them. It SHALL NOT take a manifest default or a `CLAUDE_PLUGIN_OPTION_*` variable as a value. A settings file that exists and cannot be read or parsed SHALL block the dispatch with a message that names the file and not its content. It SHALL select the layer before role specificity: a later layer wins over an earlier one, and within a layer the role-specific key wins over the shared key. With neither key in any layer, a Codex role SHALL receive the shipped default. The shared key and the shipped default SHALL NOT apply to an AGY dispatch. The immutable context SHALL record the timeout source: `global:<key>` or `project:<key>` for a settings file, the key name for a `--config-layer` file, or `default`.
+
+#### Scenario: Setting without a layer file
+
+- **WHEN** the project settings hold only `codex_timeout_secs=900` and no layer file is given
+- **THEN** the context records `900` with source `project:codex_timeout_secs`
+
+#### Scenario: Worktree of the project
+
+- **WHEN** the work directory is a linked worktree and `CLAUDE_PROJECT_DIR` is not set
+- **THEN** the project settings of the main checkout apply
 
 #### Scenario: Shared timeout override
 
