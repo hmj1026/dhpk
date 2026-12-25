@@ -13,7 +13,7 @@
 # <name> holds stdout, <name>.stderr stderr and <name>.exit the exit status.
 # Claude is read from its installed-plugins file, where a dangling symlink is a
 # broken install: FAIL. Codex and AGY, with a legacy AGY copy, are read from the
-# install status; a surface that it does not hold is UNAVAILABLE.
+# install status; a surface that it does not hold or cannot judge is UNAVAILABLE.
 # The load probe of a platform that is not installed is SKIP when its CLI is
 # missing too, and still runs when the CLI exists.
 # The claude, codex and agy load probes show that the CLI starts and answers in
@@ -263,7 +263,7 @@ STATUS_FILTERS='
     (.surfaces // {}) | .[$name]
     | if . == null then "unavailable"
       elif (.installed | type) != "boolean" then error("no installed flag")
-      elif .state == "UNAVAILABLE" then "unavailable"
+      elif .state == "UNAVAILABLE" or (.state == "BLOCKED" and (.installed | not)) then "unavailable"
       else judge end;'
 
 # One record for each installed scope.
@@ -301,7 +301,7 @@ judge_status() { # check surface records-filter
   elif ! records="$(read_json "$out" "$STATUS_FILTERS surface(\"$2\"; $3)")"; then
     report FAIL "$1" "unreadable install status" "$out"
   elif [ "$records" = unavailable ]; then
-    report UNAVAILABLE "$1" "not in the install status" "$out"
+    report UNAVAILABLE "$1" "not known from the install status" "$out"
   elif [ "$records" = absent ]; then
     report SKIP "$1" "not installed" "$out"
     return 1

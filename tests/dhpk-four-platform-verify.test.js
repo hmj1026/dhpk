@@ -624,6 +624,7 @@ test('a surface that the status does not hold or cannot judge is UNAVAILABLE', (
     {},
     { surfaces: {} },
     statusOf({ ...ABSENT, state: 'UNAVAILABLE' }, { ...ABSENT, state: 'UNAVAILABLE' }),
+    statusOf({ ...ABSENT, state: 'BLOCKED' }, { ...ABSENT, state: 'BLOCKED' }),
   ]) {
     const f = fixture();
     f.status(answer);
