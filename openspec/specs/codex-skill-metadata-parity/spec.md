@@ -122,7 +122,7 @@ callability. Claims SHALL identify the surface and evidence state.
 
 #### Scenario: Portable package is present but not loaded
 
-- **WHEN** `plugins/dhpk-agent/plugin.json` exists but no supported client load
+- **WHEN** the `plugin.json` of an Agent package exists but no supported client load
   or package discovery check has run
 - **THEN** documentation reports structural/package status only and does not
   claim the skill is callable in Codex or Cursor

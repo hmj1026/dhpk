@@ -1,4 +1,4 @@
-# dhpk Codex 雙軌
+# dhpk Codex 投影
 
 > **語言**：[English](./README.md) · **繁體中文**
 

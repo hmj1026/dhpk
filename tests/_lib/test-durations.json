@@ -460,6 +460,7 @@
   "validate-plugin-root-resolution.test.js": 0.1,
   "validate-plugin.test.js": 1.7,
   "validate-spec-counts.test.js": 0.3,
+  "validate-spec-paths.test.js": 0.8,
   "validate-references.test.js": 0.8,
   "validate-review-capability-matrix.test.js": 0.4,
   "validate-skills.test.js": 3.6,

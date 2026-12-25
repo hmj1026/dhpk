@@ -10,7 +10,7 @@
 // not a total), limits and examples such as "at most 8" or "when 2", version and
 // status numbers such as "Python 3", closed historical sets ("retired",
 // "former", "predecessor", "stale", "historical"), and "entries" that are not
-// called catalog, live, inventory, public or common.
+// called catalog, live, inventory, public, common, skill or role.
 //
 // Usage:
 //   node scripts/ci/validate-spec-counts.js [--repo-root <dir>]
@@ -38,7 +38,7 @@ const COUNT = new RegExp(
 );
 const NOT_A_TOTAL = /\b(?:at most|at least|up to|more than|fewer than|a maximum of|a minimum of|exceeds|first|last|when|between\s+\S+\s+and|node|python|php|react|http|status)\s+$/i;
 const HISTORICAL = /\b(?:retired|former|predecessor|stale|historical)\b/i;
-const INVENTORY_ENTRIES = /\b(?:catalog|live|inventory|public|common)\b/i;
+const INVENTORY_ENTRIES = /\b(?:catalog|live|inventory|public|common|skills?|roles?)\b/i;
 
 /** @param {string} text */
 function findCounts(text) {

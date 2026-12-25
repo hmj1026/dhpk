@@ -8,17 +8,17 @@ TBD - created by archiving change harden-dhpk-release-contracts. Update Purpose 
 
 ### Requirement: One target version governs every release surface
 
-Release preparation SHALL establish one SemVer target `X.Y.Z`. The Claude plugin manifest, the Portable Core Codex manifest (`dist/plugin/.codex-plugin/plugin.json`), the Portable Core provenance version (`dist/plugin/provenance.json`), Codex marketplace descriptor, native AGY package manifest (`plugins/dhpk-agy/plugin.json`), AGY provenance `sourceVersion` (`plugins/dhpk-agy/provenance.json`), changelog release heading, staged package metadata, and release documentation SHALL agree with that target.
+Release preparation SHALL establish one SemVer target `X.Y.Z`. The Claude plugin manifest, the Portable Core Codex manifest (`dist/plugin/.codex-plugin/plugin.json`), the Portable Core provenance version (`dist/plugin/provenance.json`), Codex marketplace descriptor, the Portable Core AGY manifest (`dist/plugin/.antigravity-plugin/plugin.json`), changelog release heading, staged package metadata, and release documentation SHALL agree with that target.
 
 #### Scenario: One manifest drifts
 
 - **WHEN** any version-bearing manifest differs from the target version
 - **THEN** the SOURCE or PACKAGE gate fails with every mismatched file and observed value
 
-#### Scenario: Native AGY package lags the target
+#### Scenario: The AGY manifest lags the target
 
-- **WHEN** Claude/Codex/Agent/Cursor manifests match `X.Y.Z` but `plugins/dhpk-agy/plugin.json` or `plugins/dhpk-agy/provenance.json` still declare a previous version
-- **THEN** the SOURCE or PACKAGE gate fails and names the AGY files and observed values
+- **WHEN** the other manifests match `X.Y.Z` but `dist/plugin/.antigravity-plugin/plugin.json` still declares a previous version
+- **THEN** the SOURCE or PACKAGE gate fails and names that file and the observed value
 
 #### Scenario: Portable Core provenance lags the target
 

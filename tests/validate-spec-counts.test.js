@@ -47,6 +47,7 @@ test('reports exact inventory counts in digits and in words', () => {
     'exactly `65` skills',
     'all 37 stable identifiers',
     'all 37 stable ids',
+    '65 skill entries',
   ];
   const result = validateSpec(statements.join('\n\n'));
   assert.strictEqual(result.status, 1, result.stdout);

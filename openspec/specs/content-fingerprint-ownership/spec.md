@@ -51,7 +51,7 @@ as a blocker instead of choosing silently.
 
 #### Scenario: Persisted fingerprints are re-computed from disk
 
-- **WHEN** the verifier re-computes each `plugins/dhpk-agent/fingerprints.json` and `plugins/dhpk-cursor/fingerprints.json` entry from the package on disk
+- **WHEN** the verifier re-computes each `fingerprints.json` entry of a generated Agent or Cursor package from the package on disk
 - **THEN** every re-computed value equals the persisted value
 
 #### Scenario: Cursor persisted fingerprints are verified
@@ -99,18 +99,12 @@ The consolidation SHALL NOT edit a source listed in `manifests/skill-resources.j
 (including `scripts/lib/dispatch-contract.js` and `scripts/cli-dispatch/verify-handoff.js`),
 a managed copy under `skills/*/scripts/**`, `scripts/cli-dispatch/**`, or
 `skills/flow-guide/references/execution-bundle/**`, or any Python hashing
-implementation, except the tree-fingerprint functions of `scripts/hooks/install-codex-skills.sh`
-that the migration to `tree-merkle-v1` replaces. The skill-resource drift check SHALL stay green.
+implementation. The skill-resource drift check SHALL stay green.
 
 #### Scenario: Ledgered sources are untouched
 
 - **WHEN** the change diff is compared against the skill-resources ledger
 - **THEN** no ledgered source file is modified and the managed-copy drift check passes
-
-#### Scenario: Only installer tree hashing changes in Python
-
-- **WHEN** the Python diff of the migration is reviewed
-- **THEN** it touches only the tree-fingerprint block and its callers in `scripts/hooks/install-codex-skills.sh`, and `scripts/cli-dispatch/transport/run-cli-transport.py` is unchanged
 
 ### Requirement: Remaining tree-algorithm differences are inventoried
 
@@ -123,7 +117,7 @@ The change record that migrates tree fingerprints SHALL include a table of every
 
 ### Requirement: One tree recipe identifies a directory tree
 
-Every persisted directory-tree fingerprint in the migration ledger of this change SHALL be computed by one recipe, `tree-merkle-v1` (a per-directory Merkle digest), defined once in `scripts/lib/content-fingerprint.js` and mirrored by one self-contained Python block in the installer. A leaf SHALL hash `file\0` followed by the file bytes. A directory SHALL hash `directory\0` followed, for each child in UTF-16 code-unit order of its name, by the UTF-8 name, `\0`, the child's hex digest, and `\0`. Regular files contribute; modes, empty directories, and the root path SHALL NOT affect the digest. A symlink SHALL contribute a third node type, `link\0` followed by the link target text as read, and only in trees that legitimately hold links: installer destinations, the `cursor/` sync tree, and the `codex/` sync tree.
+Every persisted directory-tree fingerprint in the migration ledger of this change SHALL be computed by one recipe, `tree-merkle-v1` (a per-directory Merkle digest), defined once in `scripts/lib/content-fingerprint.js`. A leaf SHALL hash `file\0` followed by the file bytes. A directory SHALL hash `directory\0` followed, for each child in UTF-16 code-unit order of its name, by the UTF-8 name, `\0`, the child's hex digest, and `\0`. Regular files contribute; modes, empty directories, and the root path SHALL NOT affect the digest. A symlink SHALL contribute a third node type, `link\0` followed by the link target text as read, and only under the record-links walk policy.
 
 #### Scenario: One recipe for every migrated site
 
@@ -159,14 +153,9 @@ The `link\0<target text>` node SHALL be produced only by the record-links walk p
 - **WHEN** a package tree, a source tree, or the baseline walk meets a symlink
 - **THEN** the walk fails naming the relative path
 
-#### Scenario: Sync trees fingerprint with link nodes
-
-- **WHEN** the `codex/` sync tree call sites fingerprint their tree through the record-links option
-- **THEN** each of its 28 symlinks contributes a link node and the Node and Python implementations agree
-
 ### Requirement: Walk policy is explicit and separate from the recipe
 
-Symlink handling, bytecode skipping, and approved-root following SHALL be options of the directory walk, not part of the digest. The default walk SHALL refuse symlinks and skip `__pycache__` and `*.pyc`. A site that needs a different policy (installer destination complete view with link nodes, sync trees with link nodes, consumer-gate approved-root following as a walk option, installer source following) SHALL name it at the call site.
+Symlink handling, bytecode skipping, and approved-root following SHALL be options of the directory walk, not part of the digest. The default walk SHALL refuse symlinks and skip `__pycache__` and `*.pyc`. A site that needs a different policy (a view with link nodes or with bytecode, consumer-gate approved-root following as a walk option) SHALL name it at the call site.
 
 #### Scenario: Default walk refuses symlinks
 
@@ -176,21 +165,21 @@ Symlink handling, bytecode skipping, and approved-root following SHALL be option
 #### Scenario: Bytecode is skipped by default and kept by the complete view
 
 - **WHEN** a tree holds a `.pyc` file
-- **THEN** the default fingerprint ignores it and the installer destination complete view includes it
+- **THEN** the default fingerprint ignores it and a walk that keeps bytecode includes it
 
-### Requirement: Cross-language golden vectors pin the recipe
+### Requirement: Golden vectors pin the recipe
 
-A shared fixture of golden vectors SHALL be checked in and consumed by both the Node test and a Python test that extracts and executes the installer's tree-fingerprint block. The vectors SHALL include a link node, nested directories, `a.md` beside `a/`, a name containing a supplementary character beside a name in U+E000 to U+FFFF, an empty file, binary bytes, an empty directory, and a root with no files.
+A fixture of golden vectors SHALL be checked in and consumed by the Node test. The vectors SHALL include a link node, nested directories, `a.md` beside `a/`, a name containing a supplementary character beside a name in U+E000 to U+FFFF, an empty file, binary bytes, an empty directory, and a root with no files.
 
-#### Scenario: Node and Python agree
+#### Scenario: Vectors are reproduced from disk
 
-- **WHEN** the Node function and the extracted Python block fingerprint each vector tree
-- **THEN** both return the recorded digest
+- **WHEN** the Node function fingerprints each vector tree
+- **THEN** it returns the recorded digest
 
 #### Scenario: Sort order matches UTF-16 code units
 
 - **WHEN** a directory holds names `U+10000` and `U+FFFD`
-- **THEN** both languages order `U+10000` before `U+FFFD` and return the recorded digest
+- **THEN** the recipe orders `U+10000` before `U+FFFD` and returns the recorded digest
 
 ### Requirement: Persisted tree fingerprints name their algorithm
 
@@ -198,7 +187,7 @@ Each package surface SHALL record `fingerprintAlgorithm` in `provenance.json`, a
 
 #### Scenario: Packages and receipts name the algorithm
 
-- **WHEN** the four packages are regenerated and an installer writes a receipt
+- **WHEN** the packages are regenerated and the shared projection writes a receipt
 - **THEN** each `provenance.json` carries `fingerprintAlgorithm: "tree-merkle-v1"` and the receipt carries `fingerprint_algorithm: "tree-merkle-v1"`
 
 #### Scenario: Unknown algorithm fails closed
@@ -217,11 +206,11 @@ The `receipt-primitives` directory fingerprint (which includes modes, deliberate
 
 ### Requirement: Legacy tree recipes do not exist
 
-The repository SHALL contain exactly one persisted directory-tree recipe, `tree-merkle-v1`. `scripts/lib/content-fingerprint.js` SHALL NOT export a flat file-set recipe (`fileSetFingerprintCodeUnit`, `fileSetFingerprintLocale`, `fileSetFingerprintTerminated`) or the legacy Merkle recipe (`merkleFingerprint`). The installer's embedded Python block SHALL NOT contain the legacy `hash_path`, `hash_fd_entry`, or `hash_fd_directory` recipes, and its `fingerprint_*` dispatchers SHALL NOT branch on a legacy algorithm. No verifier SHALL accept a value computed by a removed recipe. Tests that used a removed recipe as an oracle SHALL assert pinned literal digests captured before the removal.
+The repository SHALL contain exactly one persisted directory-tree recipe, `tree-merkle-v1`. `scripts/lib/content-fingerprint.js` SHALL NOT export a flat file-set recipe (`fileSetFingerprintCodeUnit`, `fileSetFingerprintLocale`, `fileSetFingerprintTerminated`) or the legacy Merkle recipe (`merkleFingerprint`). No verifier SHALL accept a value computed by a removed recipe. Tests that used a removed recipe as an oracle SHALL assert pinned literal digests captured before the removal.
 
 #### Scenario: Removed recipes are gone
 
-- **WHEN** the exports of `scripts/lib/content-fingerprint.js` and the function names of the installer's Python block are listed
+- **WHEN** the exports of `scripts/lib/content-fingerprint.js` are listed
 - **THEN** none of the removed names appears
 
 #### Scenario: Pinned digests replace oracles
@@ -231,33 +220,23 @@ The repository SHALL contain exactly one persisted directory-tree recipe, `tree-
 
 ### Requirement: Persisted records without a recognized marker fail closed
 
-Every verifier of a persisted tree fingerprint SHALL fail closed when the record that carries it lacks its algorithm field or holds a value other than `tree-merkle-v1`. The record kinds are: `provenance.json` `fingerprintAlgorithm` of the Agent and Cursor packages (a missing `provenance.json` is a missing marker); `fingerprint_algorithm` of an installer receipt and its transaction journal; the agents-skills receipt; and the project projection receipt and manifest. The diagnostic SHALL name the field and the observed value (or its absence) and SHALL state the 0.70.0 version boundary: this release accepts only records written by 0.69.x or later, and the two remediation paths are to upgrade through 0.69.x and run one install or update, or to uninstall and reinstall. A verifier SHALL NOT try another recipe. The agents-skills receipt precondition in `agents-skills-compatibility` is the only marker-less record that is read, and installer `--uninstall` over a marker-less receipt releases every entry instead of blocking (`codex-install-materialization`).
+Every verifier of a persisted tree fingerprint SHALL fail closed when the record that carries it lacks its algorithm field or holds a value other than `tree-merkle-v1`. The record kinds are: `provenance.json` `fingerprintAlgorithm` of the Agent and Cursor packages (a missing `provenance.json` is a missing marker); the agents-skills receipt; and the project projection receipt and manifest. The diagnostic SHALL name the field and the observed value (or its absence) and SHALL state the 0.70.0 version boundary: this release accepts only records written by 0.69.x or later, and the two remediation paths are to upgrade through 0.69.x and run one install or update, or to uninstall and reinstall. A verifier SHALL NOT try another recipe. The only marker-less records that a verifier accepts are the agents-skills receipt of the precondition in `agents-skills-compatibility` and, by the publisher, a `2.0.0` project receipt on uninstall or explicit adopt, a `1.1.0` projection manifest on explicit adopt, and a `2.0.0` or `2.1.0` project projection manifest on explicit adopt.
 
 #### Scenario: Package without provenance fails
 
 - **WHEN** a package verifier runs on a package whose `provenance.json` is absent or has no `fingerprintAlgorithm`
 - **THEN** verification fails, names the field, and states both remediation paths
 
-#### Scenario: Marker-less installer receipt fails
-
-- **WHEN** the installer runs an install, update, or plan over a receipt without `fingerprint_algorithm` that is not an agents-skills receipt
-- **THEN** it exits blocked with the version-boundary diagnostic and changes nothing
-
-#### Scenario: Marker-less transaction journal fails
-
-- **WHEN** the installer finds a transaction journal without `fingerprint_algorithm`
-- **THEN** it exits blocked with the version-boundary diagnostic and does not recover or roll back by guess
-
 #### Scenario: Old generator version fails
 
-- **WHEN** the agents-skills generator reads a receipt with version `1.0.0`, or the publisher reads a receipt with version `2.0.0`
+- **WHEN** the agents-skills generator reads a receipt with version `1.0.0`, or the publisher reads a receipt with version `2.0.0` outside its uninstall and adopt paths
 - **THEN** it fails with the version-boundary diagnostic
 
-### Requirement: Regeneration after legacy removal changes no package byte
+### Requirement: Read gates accept only the current generator version
 
-Regenerating `plugins/dhpk-agent`, `plugins/dhpk-agy`, and `plugins/dhpk-cursor` outside the checkout from the changed source SHALL produce packages byte-identical to the 0.69.0 packages after normalizing commit and tree identity fields. The package generators `agent-plugin-package`, `cursor-plugin-package`, and `agy-plugin-package` SHALL NOT change `GENERATOR_VERSION`, because legacy removal changes no package output. The `agents-skills-package` and `project-agent-projection-publisher` generators SHALL keep their `GENERATOR_VERSION` and SHALL accept only that version in their read gates.
+The `agents-skills-package` and `project-agent-projection-publisher` generators SHALL accept only their `GENERATOR_VERSION` in their read gates, except for the publisher paths that "Persisted records without a recognized marker fail closed" names.
 
-#### Scenario: Regeneration changes no package byte
+#### Scenario: Another generator version is read
 
-- **WHEN** the pre-change and post-change regenerations are diffed with commit and tree identity normalized
-- **THEN** no file differs
+- **WHEN** one of these generators reads a receipt of another generator version that no stated precondition admits
+- **THEN** it fails with the version-boundary diagnostic

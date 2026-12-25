@@ -174,6 +174,17 @@ scenario('materializes Cursor and AGY skill shapes from one canonical package', 
   assert.strictEqual(checked.ok, true, errorsOf(checked));
 });
 
+scenario('runtime bytecode is neither materialized nor part of the source digests', ({ root, outDir, mat, check, readReceipt }) => {
+  mat();
+  const sourceFiles = readReceipt().entries[0].sourceFiles;
+  write(path.join(root, 'skills', 'dhpk-sample', 'scripts', '__pycache__', 'x.pyc'), 'bytecode');
+  write(path.join(root, 'skills', 'dhpk-sample', 'scripts', 'y.pyc'), 'bytecode');
+  mat();
+  assert.deepStrictEqual(snapshot(outDir).map(([file]) => file).filter((file) => /__pycache__|\.pyc$/.test(file)), []);
+  assert.deepStrictEqual(readReceipt().entries[0].sourceFiles, sourceFiles);
+  assert.strictEqual(check().ok, true);
+});
+
 scenario('local compatibility projection includes declared standalone dependencies in its receipt and validation', (ctx) => {
   const { root, outDir, mat, check } = ctx;
   ctx.inventory.standalone_dependencies = { 'dhpk-sample': { files: [{ source: 'rules/policy.md', destination: 'rules/policy.md' }] } };

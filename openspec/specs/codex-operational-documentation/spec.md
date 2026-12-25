@@ -10,27 +10,16 @@ keeps checkout-root validators separate from consumer-project verification.
 ### Requirement: Codex verification commands declare their working root
 
 Current Codex installation documentation SHALL distinguish checks that run in a
-consumer project from validators that run in the dhpk source checkout. The
-consumer block SHALL check only the project-local receipt/discovery state, and
-source validators SHALL use an explicit `DHPK_ROOT` or an equivalent absolute
-checkout path rather than a consumer-relative path.
-
-#### Scenario: Consumer installation is verified from the consumer root
-
-- **WHEN** a user follows the Supported Codex project-local flow from a synced
-  consumer project
-- **THEN** `test -f .codex/.dhpk-installed.json` is runnable there
-- **AND** the documentation does not imply that `scripts/ci` or `tests` exists
-  in that consumer project
+consumer project from validators that run in the dhpk source checkout. Source
+validators SHALL use an explicit `DHPK_ROOT` or an equivalent absolute checkout
+path rather than a consumer-relative path.
 
 #### Scenario: Source validators are run from the dhpk checkout
 
-- **WHEN** a user wants metadata and installer regression evidence after the
-  consumer receipt check
-- **THEN** the documented commands resolve
-  `scripts/ci/validate-openai-metadata.js` and
-  `tests/install-codex-skills.test.js` from `DHPK_ROOT`
-- **AND** the commands identify the checkout root passed to the validator
+- **WHEN** a user checks a consumer project with a validator of the checkout
+- **THEN** the documented command resolves the validator, such as
+  `scripts/ci/check-codex-discovery.js`, from `DHPK_ROOT`
+- **AND** the command identifies the checkout root passed to the validator
 
 ### Requirement: Current Codex operational docs match the projection roster
 

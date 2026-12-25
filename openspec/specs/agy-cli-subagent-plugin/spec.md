@@ -14,11 +14,11 @@ The distribution inventory SHALL define an `agy-plugin` surface with a stable
 adapter identity, transform version, physical owner, selected component IDs,
 verification stages, and a versioned install-path contract. The generated
 package SHALL be derived from canonical agent, skill, rule, hook, and MCP
-sources and SHALL be materialized under the `plugins/dhpk-agy/` source package
-before default installation at the contract's canonical path
-`~/.gemini/antigravity-cli/plugins/dhpk/`. The contract SHALL retain
-`~/.gemini/config/plugins/dhpk/` as a legacy candidate for detection and
-explicit migration.
+sources. The build SHALL write its AGY form into the committed `dist/plugin/`
+package, which `agy plugin install` puts at the contract's canonical path
+`~/.gemini/config/plugins/dhpk/`. The contract SHALL retain
+`~/.gemini/antigravity-cli/plugins/dhpk/` as a legacy candidate for
+detection.
 
 #### Scenario: Inventory selects a valid AGY package
 
@@ -168,53 +168,9 @@ normalized output and receipt fingerprints.
 - **THEN** validation reports an ownership mismatch and does not claim AGY
   package validity
 
-### Requirement: Installation and rollback preserve independent ownership
+### Requirement: Discovery probes do not invoke agy plugin install
 
-Installation SHALL copy or link only the generated AGY package into the
-contract's canonical path and SHALL record ownership in an AGY receipt. The
-installer SHALL additionally expose read-only `plan` and `status` actions that
-classify canonical and legacy candidates and report bounded source/target
-evidence without mutation. Default installation SHALL use the canonical path;
-an existing receipt-owned legacy target SHALL require an explicit transactional
-`migrate` action, and simultaneous canonical/legacy targets SHALL be
-ambiguous and blocked. Update, uninstall, and rollback SHALL remove or restore
-only files matching that receipt; user-owned files and other Claude, Codex,
-Cursor, or AGY surfaces SHALL be preserved. A collision without matching
-ownership SHALL fail closed, be distinguishable as a foreign checkout when a
-physical `.git` marker is present, and require an explicit owner decision.
-
-#### Scenario: AGY-owned package is rolled back
-
-- **WHEN** a generated AGY package has a failed consumer check and its receipt
-  matches the target files
-- **THEN** rollback removes only AGY-owned files and receipt data
-
-#### Scenario: User file collides with AGY output
-
-- **WHEN** installation finds an edited target file without matching AGY
-  ownership
-- **THEN** installation reports a collision and leaves the file untouched
-
-#### Scenario: Foreign checkout is diagnosed before installation
-
-- **WHEN** read-only plan/status sees a physical `.git` target without a
-  matching AGY receipt
-- **THEN** it returns `BLOCKED`/`FOREIGN_CHECKOUT` evidence and requires an
-  independent owner action before a clean install
-
-### Requirement: Receipt-owned installers do not invoke agy plugin install
-
-AGY receipt-owned `install`, `update`, `uninstall`, and `rollback` SHALL copy,
-link, or remove only files matching the AGY provenance receipt. They MUST NOT
-invoke `agy plugin install` against the target. Isolated discovery probes MUST
-NOT invoke `agy plugin install`.
-
-#### Scenario: Status and update leave plugin.json intact
-
-- **WHEN** an operator runs receipt-owned `status` or `update` against a valid
-  AGY package
-- **THEN** the target `plugin.json` byte length remains unchanged by any AGY
-  CLI install command, because no such command is invoked
+Isolated discovery probes MUST NOT invoke `agy plugin install`.
 
 #### Scenario: Discovery probe does not install
 

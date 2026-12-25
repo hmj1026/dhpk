@@ -44,13 +44,13 @@ skills or arbitrary Markdown resources.
 
 #### Scenario: Valid Cursor agent is discoverable
 
-- **WHEN** `plugins/dhpk-cursor/agents/security-reviewer.md` has valid Cursor
+- **WHEN** `agents/security-reviewer.md` of a generated Cursor package has valid Cursor
   frontmatter and is registered or discoverable by its manifest
 - **THEN** discovery includes it once in the Cursor-native inventory
 
 #### Scenario: Portable skill resource is not an agent
 
-- **WHEN** `plugins/dhpk-agent/skills/review/references/agent-notes.md` exists
+- **WHEN** a skill of a generated Agent package holds `references/agent-notes.md`
 - **THEN** discovery excludes it from Cursor and Codex agent counts
 
 ### Requirement: Navigation and generated evidence are excluded consistently
@@ -74,7 +74,7 @@ generated inventories, including the native AGY `agents/` package.
 
 #### Scenario: AGY package excludes navigation and receipt files
 
-- **WHEN** `plugins/dhpk-agy/agents/` contains adapted definitions alongside
+- **WHEN** the `agents/` of a generated AGY package contains adapted definitions alongside
   `INDEX.md`, `README.md`, provenance, or fingerprint evidence
 - **THEN** AGY discovery counts only adapted agent definitions and reports the
   excluded files separately from the invocable roster
