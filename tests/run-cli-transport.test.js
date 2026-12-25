@@ -312,7 +312,7 @@ test('validation retains physical directory descriptors across path substitution
   });
 });
 
-test('out-of-scope writes and all workspace links fail closed', () => {
+test('out-of-scope writes fail closed', () => {
   withRequest(({ root, request, writeProvider }) => {
     writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt", "printf no > unapproved.txt"));
     const failed = invoke(root, request);
@@ -321,20 +321,83 @@ test('out-of-scope writes and all workspace links fail closed', () => {
     assert.strictEqual(receipt.status, 'FAILED');
     assert.deepStrictEqual(receipt.out_of_scope_paths, ['unapproved.txt']);
   });
+});
+
+test('links that exist before the run and stay unchanged do not block it', () => {
   withRequest(({ root, request }) => {
-    fs.symlinkSync('/tmp', path.join(root, 'existing-link'));
-    const result = invoke(root, request);
-    assert.strictEqual(result.status, 65, result.stderr);
-    assert.ok(!fs.existsSync(path.join(root, 'allowed.txt')));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-transport-linked-'));
+    try {
+      fs.symlinkSync(outside, path.join(root, 'outside-link'));
+      fs.symlinkSync(path.join(root, 'missing'), path.join(root, 'dangling-link'));
+      fs.symlinkSync('circular-link', path.join(root, 'circular-link'));
+      fs.writeFileSync(path.join(root, 'linked-source.txt'), 'immutable source');
+      fs.linkSync(path.join(root, 'linked-source.txt'), path.join(root, 'linked-alias.txt'));
+      const result = invoke(root, request);
+      assert.strictEqual(result.status, 0, result.stderr);
+      const receipt = JSON.parse(fs.readFileSync(request.receipt_path, 'utf8'));
+      assert.strictEqual(receipt.status, 'SUCCEEDED');
+      assert.deepStrictEqual(receipt.out_of_scope_paths, []);
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
   });
-  withRequest(({ root, request }) => {
-    fs.writeFileSync(path.join(root, 'linked-source.txt'), 'immutable source');
-    fs.linkSync(path.join(root, 'linked-source.txt'), path.join(root, 'linked-alias.txt'));
+});
+
+test('a link that the run adds or changes is out of scope, also at an assigned name', () => {
+  for (const [label, script, expected] of [
+    ['new symlink', 'ln -s source.txt new-link', ['new-link']],
+    ['changed symlink target', 'rm existing-link; ln -s other.txt existing-link', ['existing-link']],
+    ['new hard link', 'ln source.txt alias.txt', ['alias.txt', 'source.txt']],
+    ['assigned file replaced by a symlink', 'rm allowed.txt; ln -s source.txt allowed.txt', ['allowed.txt']],
+    ['assigned file replaced by a hard link', 'rm allowed.txt; ln source.txt allowed.txt', ['allowed.txt', 'source.txt']],
+  ]) {
+    withRequest(({ root, request, writeProvider }) => {
+      for (const name of ['source.txt', 'other.txt', 'allowed.txt']) fs.writeFileSync(path.join(root, name), name);
+      fs.symlinkSync('source.txt', path.join(root, 'existing-link'));
+      writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt", script));
+      const result = invoke(root, request);
+      assert.strictEqual(result.status, 1, `${label}: ${result.stderr}`);
+      const receipt = JSON.parse(fs.readFileSync(request.receipt_path, 'utf8'));
+      assert.strictEqual(receipt.status, 'FAILED', label);
+      assert.deepStrictEqual(receipt.out_of_scope_paths, expected, label);
+    });
+  }
+});
+
+test('an assigned regular file that the run replaces stays in scope', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    request.assigned_files = ['allowed.txt', 'new-dir/new.txt'];
+    fs.writeFileSync(path.join(root, 'allowed.txt'), 'before');
+    writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt",
+      'printf approved > allowed.tmp; mv allowed.tmp allowed.txt; mkdir new-dir; printf new > new-dir/new.txt'));
     const result = invoke(root, request);
-    assert.strictEqual(result.status, 65, result.stderr);
-    assert.ok(/hardlink/i.test(result.stderr), result.stderr);
-    assert.ok(!fs.existsSync(path.join(root, 'allowed.txt')));
+    const receipt = JSON.parse(fs.readFileSync(request.receipt_path, 'utf8'));
+    // The new directory is not an assigned name, as before this change.
+    assert.strictEqual(result.status, 1, result.stderr);
+    assert.deepStrictEqual(receipt.out_of_scope_paths, ['new-dir']);
   });
+});
+
+test('an assigned file that is reached through a link blocks before provider launch', () => {
+  for (const [label, assigned, arrange] of [
+    ['symlink', 'allowed.txt', (root) => fs.symlinkSync('source.txt', path.join(root, 'allowed.txt'))],
+    ['second hard link', 'allowed.txt', (root) => fs.linkSync(path.join(root, 'source.txt'), path.join(root, 'allowed.txt'))],
+    ['symlinked directory', 'linked-dir/new.txt', (root) => {
+      fs.mkdirSync(path.join(root, 'real-dir'));
+      fs.symlinkSync('real-dir', path.join(root, 'linked-dir'));
+    }],
+  ]) {
+    withRequest(({ root, request, writeProvider }) => {
+      request.assigned_files = [assigned];
+      fs.writeFileSync(path.join(root, 'source.txt'), 'immutable source');
+      arrange(root);
+      writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt", 'printf launched > launched.txt'));
+      const result = invoke(root, request);
+      assert.strictEqual(result.status, 65, `${label}: ${result.stderr}`);
+      assert.ok(result.stderr.includes(assigned), `${label}: ${result.stderr}`);
+      assert.ok(!fs.existsSync(path.join(root, 'launched.txt')), label);
+    });
+  }
 });
 
 test('the runner rejects adapter argv injection before provider execution', () => {
