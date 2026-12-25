@@ -714,13 +714,13 @@ const EXPECTED_REMOVED_KEYS = Object.fromEntries(Object.entries({
     assert.deepStrictEqual(resolveRoleConfig({ role: 'codex-worker', config }), {
       model: { value: 'gpt-6-luna', source: 'worker_target' },
       effort: { value: 'xhigh', source: 'worker_target' },
-      timeout_secs: { value: '90', source: 'codex_worker_timeout_secs' },
+      timeout_secs: { value: 90, source: 'codex_worker_timeout_secs' },
     });
     const empty = resolveRoleConfig({ role: 'codex-reasoner', config: { codex_reasoner_model: 'removed', codex_deep_reasoner_timeout_secs: '5' } });
     assert.deepStrictEqual(empty, {
       model: { value: undefined, source: undefined },
       effort: { value: undefined, source: undefined },
-      timeout_secs: { value: undefined, source: undefined },
+      timeout_secs: { value: 360, source: 'default' },
     });
   });
 
@@ -1890,6 +1890,117 @@ test('T7 explicit null Model cannot fall back to a static default without curren
         assert.deepStrictEqual(pinOf(result.target), expected, `${host}.${role}`);
       }
     }
+  });
+}
+
+// Codex deadline on the dispatch path (#2581). Layers are listed lowest first,
+// as the launcher receives them: global before project.
+{
+  const { mergeConfigLayers } = require('../scripts/lib/dispatch-config');
+  const { buildContext } = require('../scripts/cli-dispatch/dispatch-runtime/build-cli-dispatch-context');
+
+  const SHARED = 'codex_timeout_secs';
+  const CODEX_ROLES = [
+    ['codex-worker', 'workspace-write', 'codex_worker_timeout_secs'],
+    ['codex-reasoner', 'read-only', 'codex_reasoner_timeout_secs'],
+    ['codex-reviewer', 'read-only', 'codex_reviewer_timeout_secs'],
+    ['worker', 'workspace-write', 'codex_worker_timeout_secs'],
+  ];
+
+  const dispatch = (config, { role = 'codex-worker', mode = 'workspace-write', provider = 'codex', writeFile } = {}) => buildContext({
+    dispatching_agent: 'claude',
+    execution_provider: provider,
+    requested_role: role,
+    mode,
+    config,
+    workdir: '/trusted/workspace',
+    prompt_file: '/trusted/workspace/prompt.txt',
+    artifact_root: '/trusted/workspace/.dhpk',
+    receipt_path: '/trusted/workspace/.dhpk/receipt.json',
+    context_path: '/trusted/workspace/.dhpk/context.json',
+    assigned_files: ['src/worker.js'],
+    report_only: true,
+    task_id: 'task-123',
+    attempt_id: 'attempt-1',
+    runtime_path: '/usr/bin',
+    prompt_evidence: { path: '/trusted/workspace/prompt.txt', dev: 1, ino: 2, sha256: 'a'.repeat(64) },
+  }, { writeFile });
+
+  const deadline = (layers, options) => {
+    const result = dispatch(mergeConfigLayers(layers), options);
+    assert.strictEqual(result.status, 'READY', result.reason);
+    return [result.context.timeout_secs, result.legacyReport.timeout_source];
+  };
+
+  test('a Codex role takes the deadline from the shared key alone', () => {
+    for (const [role, mode] of CODEX_ROLES) {
+      const result = dispatch({ [SHARED]: '900' }, { role, mode });
+      assert.strictEqual(result.status, 'READY', `${role}: ${result.reason}`);
+      assert.strictEqual(result.context.timeout_secs, 900, role);
+      assert.strictEqual(result.legacyReport.timeout_source, SHARED, role);
+    }
+  });
+
+  test('the deadline precedence is layer first, then role-specific over shared, then the default', () => {
+    for (const [role, mode, roleKey] of CODEX_ROLES) {
+      const global = { [roleKey]: '30', [SHARED]: '40' };
+      const options = { role, mode };
+      assert.deepStrictEqual(deadline([global, { [roleKey]: '10', [SHARED]: '20' }], options), [10, roleKey], `${role}: project role`);
+      assert.deepStrictEqual(deadline([global, { [SHARED]: '20' }], options), [20, SHARED], `${role}: project shared`);
+      assert.deepStrictEqual(deadline([global, {}], options), [30, roleKey], `${role}: global role`);
+      assert.deepStrictEqual(deadline([{ [SHARED]: '40' }, {}], options), [40, SHARED], `${role}: global shared`);
+      assert.deepStrictEqual(deadline([{ [SHARED]: '40' }, { [roleKey]: 10 }], options), [10, roleKey], `${role}: project role over global shared`);
+      assert.deepStrictEqual(deadline([], options), [360, 'default'], `${role}: default`);
+    }
+  });
+
+  test('a shared key in a later layer leaves a role key of that same layer and of other roles intact', () => {
+    const layers = [{ codex_worker_timeout_secs: '30' }, { codex_reasoner_timeout_secs: '10', [SHARED]: '20' }];
+    assert.deepStrictEqual(deadline(layers, { role: 'codex-reasoner', mode: 'read-only' }), [10, 'codex_reasoner_timeout_secs']);
+    assert.deepStrictEqual(deadline(layers), [20, SHARED]);
+  });
+
+  test('merging config layers keeps later-layer precedence for every other key and mutates no input', () => {
+    const low = { worker_target: 'agy/base', agy_worker_timeout_secs: 90, codex_worker_timeout_secs: 30 };
+    const high = { worker_target: 'agy/task', [SHARED]: 20 };
+    const snapshot = JSON.stringify([low, high]);
+    assert.deepStrictEqual({ ...mergeConfigLayers([low, high]) }, { worker_target: 'agy/task', agy_worker_timeout_secs: 90, [SHARED]: 20 });
+    assert.strictEqual(JSON.stringify([low, high]), snapshot);
+  });
+
+  test('the value 0 is kept as the deadline', () => {
+    assert.deepStrictEqual(deadline([{ [SHARED]: '900' }, { [SHARED]: '0' }]), [0, SHARED]);
+    assert.deepStrictEqual(deadline([{ codex_worker_timeout_secs: 0 }]), [0, 'codex_worker_timeout_secs']);
+  });
+
+  test('a malformed value of the selected key blocks before any context is written', () => {
+    const lower = { [SHARED]: '40', codex_worker_timeout_secs: '30' };
+    for (const value of ['', '-1', '1.5', 'nope', ' 5', '5s', '0x10', '1e3', '99999999999999999999', -1, 1.5, null, true, ['5'], {}]) {
+      for (const key of ['codex_worker_timeout_secs', SHARED]) {
+        // Project level (over a valid global value) and global level.
+        for (const layers of [[lower, { [key]: value }], [{ [key]: value }]]) {
+          const writes = [];
+          const result = dispatch(mergeConfigLayers(layers), { writeFile: (...args) => writes.push(args) });
+          const label = `${key}=${JSON.stringify(value)} in ${layers.length} layer(s)`;
+          assert.strictEqual(result.status, 'BLOCKED', label);
+          assert.ok(result.reason.startsWith(`${key} must be an integer number of seconds >= 0`), `${label}: ${result.reason}`);
+          assert.deepStrictEqual(writes, [], label);
+        }
+      }
+    }
+  });
+
+  test('an AGY role never takes the shared Codex key or the Codex default', () => {
+    for (const role of ['agy-worker', 'worker']) {
+      // The canonical worker role accepts an AGY provider; its model comes from a codex-cli target.
+      const worker_target = role === 'worker' ? 'codex-cli/some-model' : 'agy/some-model';
+      const result = dispatch({ worker_target, [SHARED]: '900' }, { role, provider: 'agy' });
+      assert.strictEqual(result.status, 'BLOCKED', role);
+      assert.match(result.reason, /resolved timeout_secs/, role);
+    }
+    const own = dispatch({ worker_target: 'agy/some-model', agy_worker_timeout_secs: 90, [SHARED]: 'nope' }, { role: 'agy-worker', provider: 'agy' });
+    assert.strictEqual(own.status, 'READY', own.reason);
+    assert.strictEqual(own.context.timeout_secs, 90);
   });
 }
 

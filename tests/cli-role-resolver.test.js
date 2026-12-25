@@ -125,7 +125,7 @@ test('resolveConfig returns the dispatch-config reader value and source for ever
   assert.deepStrictEqual(resolveConfig({ effectiveRole: 'codex-worker', config }), {
     model: { value: 'gpt-6-luna', source: 'worker_target' },
     effort: { value: 'xhigh', source: 'worker_target' },
-    timeout_secs: { value: '90', source: 'codex_worker_timeout_secs' },
+    timeout_secs: { value: 90, source: 'codex_worker_timeout_secs' },
   });
 });
 
@@ -142,8 +142,9 @@ test('resolveConfig reads no removed legacy key', () => {
   };
   const none = { value: undefined, source: undefined };
   for (const role of ['codex-worker', 'codex-reasoner', 'codex-reviewer', 'agy-worker']) {
+    const timeout = role === 'agy-worker' ? none : { value: 360, source: 'default' };
     assert.deepStrictEqual(resolveConfig({ effectiveRole: role, config: removed }),
-      { model: none, effort: none, timeout_secs: none }, role);
+      { model: none, effort: none, timeout_secs: timeout }, role);
   }
 });
 

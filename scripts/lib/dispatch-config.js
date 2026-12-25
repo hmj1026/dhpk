@@ -444,10 +444,42 @@ function roleConfigEntry(value, source) {
     : { value, source };
 }
 
+const SHARED_CODEX_TIMEOUT_KEY = 'codex_timeout_secs';
+const DEFAULT_CODEX_TIMEOUT_SECS = 360;
+const CODEX_ROLE_TIMEOUT_KEYS = Object.freeze([...new Set(Object.values(ROLE_CONFIG)
+  .filter((entry) => entry.prefix.startsWith('codex_'))
+  .map((entry) => `${entry.prefix}_timeout_secs`))]);
+
+// Merges flat config layers, lowest precedence first; a later layer wins. A shared
+// Codex deadline also supersedes the role-specific deadlines of earlier layers, so
+// that the layer is selected before role specificity.
+function mergeConfigLayers(layers) {
+  return Object.freeze(layers.reduce((merged, layer) => {
+    const inherited = Object.prototype.hasOwnProperty.call(layer, SHARED_CODEX_TIMEOUT_KEY)
+      ? Object.entries(merged).filter(([key]) => !CODEX_ROLE_TIMEOUT_KEYS.includes(key))
+      : Object.entries(merged);
+    return { ...Object.fromEntries(inherited), ...layer };
+  }, {}));
+}
+
+// Deadline of a Codex role: role-specific key, else shared key, else the default.
+// A malformed value of the selected key blocks; no other key replaces it.
+function codexTimeout(config, roleKey) {
+  const key = [roleKey, SHARED_CODEX_TIMEOUT_KEY].find((candidate) => Object.prototype.hasOwnProperty.call(config, candidate));
+  if (key === undefined) return { value: DEFAULT_CODEX_TIMEOUT_SECS, source: 'default' };
+  const raw = config[key];
+  const value = typeof raw === 'string' && /^[0-9]+$/.test(raw) ? Number(raw) : raw;
+  if (!Number.isSafeInteger(value) || value < 0) {
+    return { error: `${key} must be an integer number of seconds >= 0 (0 disables the deadline)` };
+  }
+  return { value, source: key };
+}
+
 // Per-Role model, effort, and timeout from a flat config object. Model and effort come
-// from the canonical `<role>_target` when it names the Role's Target Agent; the timeout
-// comes from `<prefix>_timeout_secs`. Removed keys are never read.
-function resolveRoleConfig({ role, config = {} } = {}) {
+// from the canonical `<role>_target` when it names the Role's Target Agent. The timeout
+// of a Codex role comes from codexTimeout; any other comes from `<prefix>_timeout_secs`.
+// Removed keys are never read.
+function resolveRoleConfig({ role, config = {}, provider } = {}) {
   const entry = Object.prototype.hasOwnProperty.call(ROLE_CONFIG, role) ? ROLE_CONFIG[role] : null;
   if (!entry) return Object.freeze({ status: 'BLOCKED', reason: `unknown role: ${role}` });
   const targetKey = `${entry.role}_target`;
@@ -459,10 +491,16 @@ function resolveRoleConfig({ role, config = {} } = {}) {
   }
   const applies = target && (entry.agent === null || target.target_agent === entry.agent);
   const timeoutKey = `${entry.prefix}_timeout_secs`;
+  // The bare `worker` role can be dispatched to AGY, which never takes a Codex deadline.
+  const isCodex = entry.prefix.startsWith('codex_') && provider !== 'agy';
+  const timeout = isCodex
+    ? codexTimeout(isRecord(config) ? config : {}, timeoutKey)
+    : roleConfigEntry(isRecord(config) ? config[timeoutKey] : undefined, timeoutKey);
+  if (timeout.error) return Object.freeze({ status: 'BLOCKED', reason: timeout.error });
   return Object.freeze({
     model: roleConfigEntry(applies ? target.model_id : undefined, targetKey),
     effort: roleConfigEntry(applies ? target.effort : undefined, targetKey),
-    timeout_secs: roleConfigEntry(isRecord(config) ? config[timeoutKey] : undefined, timeoutKey),
+    timeout_secs: timeout,
   });
 }
 
@@ -483,6 +521,7 @@ module.exports = Object.freeze({
   applyDispatchConfig,
   createDispatchConfigReport,
   diagnoseDispatchConfig,
+  mergeConfigLayers,
   parseTarget,
   removedKeyReasons,
   resolveDispatchConfig,

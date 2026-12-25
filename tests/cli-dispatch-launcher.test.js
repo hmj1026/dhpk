@@ -398,4 +398,44 @@ test('public launcher uses canonical worker and reasoner roles without leaking i
   }
 });
 
+test('public launcher lets a later shared Codex deadline win over an earlier role-specific one', () => {
+  const projected = projectedPackage();
+  try {
+    const workdir = path.join(projected.root, 'work');
+    const artifactRoot = path.join(workdir, '.dhpk');
+    const prompt = path.join(workdir, 'prompt.txt');
+    const contextPath = path.join(artifactRoot, 'context.json');
+    fs.mkdirSync(artifactRoot, { recursive: true });
+    fs.writeFileSync(prompt, 'bounded task');
+    fs.writeFileSync(path.join(projected.scripts, '..', 'adapters', 'run-codex.sh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+
+    const scopePath = path.join(projected.root, 'scope.json');
+    writeJson(scopePath, {
+      artifact_root: artifactRoot,
+      receipt_path: path.join(artifactRoot, 'receipt.json'),
+      context_path: contextPath,
+      assigned_files: ['src/worker.js'],
+      report_only: true,
+      runtime_path: '/usr/bin:/bin',
+    });
+    const globalConfig = path.join(projected.root, 'global.json');
+    const projectConfig = path.join(projected.root, 'project.json');
+    writeJson(globalConfig, { codex_worker_timeout_secs: '1800' });
+    writeJson(projectConfig, { codex_timeout_secs: '900' });
+
+    const result = spawnSync(process.execPath, [projected.launcher,
+      '--dispatching-agent', 'claude', '--execution-provider', 'codex',
+      '--requested-role', 'codex-worker', '--mode', 'workspace-write',
+      '--task-id', 'task-123', '--attempt-id', 'attempt-1',
+      '--workdir', workdir, '--prompt', prompt, '--scope', scopePath,
+      '--config-layer', globalConfig, '--config-layer', projectConfig,
+    ], { encoding: 'utf8' });
+
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(JSON.parse(fs.readFileSync(contextPath, 'utf8')).timeout_secs, 900);
+  } finally {
+    fs.rmSync(projected.root, { recursive: true, force: true });
+  }
+});
+
 run('cli-dispatch-launcher');
