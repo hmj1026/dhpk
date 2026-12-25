@@ -516,13 +516,13 @@ test('DHPK_HOOK_PROFILE env one-shot override wins over settings file', () => {
 
   test('sidecar basename registry constants are defined', () => {
     const res = sh(
-      'printf "%s\\n%s" "$DHPK_SIDECAR_MODULE_FINDINGS" "$DHPK_SIDECAR_FAST_WORKER_ACTIVE"',
+      'printf "%s\\n%s" "$DHPK_SIDECAR_MODULE_FINDINGS" "$DHPK_SIDECAR_SUBAGENT_LOG"',
       {}
     );
     assert.strictEqual(res.status, 0, res.stderr);
     assert.deepStrictEqual(res.stdout.split('\n'), [
       '.module-findings',
-      '.active-fast-worker',
+      'subagent-dispatch.jsonl',
     ]);
   });
 
@@ -541,7 +541,7 @@ test('DHPK_HOOK_PROFILE env one-shot override wins over settings file', () => {
         'test "$before_files" = "$after_files"',
         'test "$before_pwd" = "$PWD"',
         'test "$DHPK_SIDECAR_MODULE_FINDINGS" = ".module-findings"',
-        'test "$DHPK_SIDECAR_FAST_WORKER_ACTIVE" = ".active-fast-worker"',
+        'test "$DHPK_SIDECAR_SUBAGENT_LOG" = "subagent-dispatch.jsonl"',
         'printf ok',
       ].join('; '), { cwd: scratch, projectDir: scratch, sourceLib: false });
       assert.strictEqual(res.status, 0, res.stderr);

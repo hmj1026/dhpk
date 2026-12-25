@@ -127,13 +127,8 @@ if [ "$RC" -eq 0 ] && [ ! -s "$STDOUT_F" ]; then ok "no handoff doc → silent n
 echo ""
 echo "== 4. subagent-stop-verify.sh =="
 repo="$(make_repo)"
-s="$(sess_dir "$repo")"; mkdir -p "$s"
-printf 'line\tdhpk:fast-worker\n' > "$s/.active-fast-worker"
-run_hook "$repo" subagent-stop-verify.sh '{"agent_type":"dhpk:fast-worker"}'
-if [ "$RC" -eq 0 ] && [ ! -f "$s/.active-fast-worker" ]; then ok "fast-worker stop clears its active-liveness marker"; else fail "active-fast-worker marker not cleared (rc=$RC)"; fi
-
 run_hook "$repo" subagent-stop-verify.sh '{"agent_type":"dhpk:architect"}'
-if [ "$RC" -eq 0 ] && [ ! -s "$STDOUT_F" ]; then ok "non-fast-worker agent → silent no-op"; else fail "non-fast-worker agent not silent (rc=$RC, $(cat "$STDOUT_F"))"; fi
+if [ "$RC" -eq 0 ] && [ ! -s "$STDOUT_F" ]; then ok "uninterrupted subagent stop → silent"; else fail "subagent stop not silent (rc=$RC, $(cat "$STDOUT_F"))"; fi
 
 echo ""
 echo "== 7. pretool-git-gate.sh — protected-branch slot =="

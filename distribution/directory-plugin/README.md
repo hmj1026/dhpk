@@ -26,7 +26,7 @@ The plugin registers four hooks in `hooks/hooks.json`. They run local shell scri
 | PreToolUse | Edit, Write, MultiEdit | `pre-edit-guard.sh` | Blocks edits to `.env` files, `.git/`, and package-manager lock files. Fails closed on error or timeout (5 seconds). |
 | PreToolUse | Bash | `pre-bash-dispatch.sh` | Runs the security guard, credential-read guard, and git branch-safety gate before a shell command. |
 | SessionStart | all | `session-start.sh` | Prints a fixed dispatch note. Takes no snapshots and inspects no project files. |
-| SubagentStop | all | `subagent-stop-verify.sh` | Non-blocking. Clears a worker liveness marker and appends one record per stopped subagent to a local dispatch log. |
+| SubagentStop | all | `subagent-stop-verify.sh` | Non-blocking. Appends one record per stopped subagent to a local dispatch log. |
 
 ## Setup writes files
 
