@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
 # post-edit-advisory.sh — PostToolUse (Edit|Write|MultiEdit) hook (async).
 #
-# Merges post-write-crlf-fix.sh + post-edit-manifest-guard.sh into one script
-# that extracts file_path once and evaluates two disjoint triggers against
-# the shared value:
+# Extracts file_path once and evaluates two disjoint triggers against the
+# shared value:
 #
 #   CRLF normalization — Normalise CRLF -> LF in .sh files written from WSL
 #     hosts (bash refuses CRLF scripts: $'\r': command not found). Reports via
-#     a plain stdout echo (not systemMessage) — unchanged from
-#     post-write-crlf-fix.sh, which never called json-out.sh.
+#     a plain stdout echo (not systemMessage).
 #
 #   Root-manifest lockfile-sync reminder — when a package manifest at the
 #     repo root is edited, surface a systemMessage reminder that the matching
@@ -41,7 +39,7 @@ FILE="$(extract_tool_input file_path "$PAYLOAD")"
 [ -z "$FILE" ] && exit 0
 
 # ---------------------------------------------------------------------------
-# CRLF normalization trigger — ported unchanged from post-write-crlf-fix.sh
+# CRLF normalization trigger
 # ---------------------------------------------------------------------------
 case "$FILE" in
     *.sh)
@@ -56,8 +54,7 @@ case "$FILE" in
 esac
 
 # ---------------------------------------------------------------------------
-# Root-manifest lockfile-sync reminder — ported unchanged from
-# post-edit-manifest-guard.sh
+# Root-manifest lockfile-sync reminder
 # ---------------------------------------------------------------------------
 case "${FILE##*/}" in
     composer.json|package.json|Gemfile|Cargo.toml|pyproject.toml) ;;

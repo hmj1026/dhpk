@@ -452,6 +452,7 @@
   "validate-doc-routing.test.js": 0.5,
   "validate-frontmatter-yaml.test.js": 0.1,
   "validate-harness.test.js": 1,
+  "validate-comment-scripts.test.js": 0.8,
   "validate-invocation-policy.test.js": 1,
   "validate-js-guardrails.test.js": 0.6,
   "validate-json-cli-termination.test.js": 0.1,
