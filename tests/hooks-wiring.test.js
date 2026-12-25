@@ -172,5 +172,44 @@ test('SessionStart wires only module activation', () => {
   });
 }
 
+// Every script that hooks.json wires is named, with its event, by the hook guides.
+const wired = Object.entries(JSON.parse(raw).hooks).flatMap(([event, entries]) => entries
+  .flatMap((entry) => entry.hooks)
+  .flatMap((hook) => [hook.command, ...(hook.args || [])].join(' ').match(/[\w.-]+\.(?:sh|js|py)\b/g) || [])
+  .map((script) => ({ event, script })));
+
+const readDoc = (name) => fs.readFileSync(path.join(ROOT, name), 'utf8');
+
+test('the wired script list is read from command and args', () => {
+  assert.ok(wired.some(({ event, script }) => event === 'SessionEnd' && script === 'context-reset-advisory.js'));
+  assert.ok(wired.every(({ script }) => !script.includes('/')));
+});
+
+for (const guide of ['docs/hook-extension.md', 'docs/hook-extension.zh-TW.md']) {
+  test(`${guide} has a table row for every wired event and script`, () => {
+    const rows = readDoc(guide).split('\n').filter((line) => line.startsWith('| `'));
+    const missing = wired.filter(({ event, script }) => !rows.some((row) => (
+      new RegExp(`^\\| \`${event}[\`(]`).test(row) && row.includes(`\`${script}\``)
+    )));
+    assert.deepStrictEqual(missing, []);
+  });
+
+  test(`${guide} names each wired event that the manifest calls optional`, () => {
+    const { optionalEvents } = JSON.parse(readDoc('hooks/default-events.json'));
+    const intro = readDoc(guide).split('\n|')[0];
+    const events = [...new Set(wired.map(({ event }) => event))];
+    const unexplained = events.filter((event) => optionalEvents.includes(event) && !intro.includes(`\`${event}\``));
+    assert.deepStrictEqual(unexplained, []);
+  });
+}
+
+for (const readme of ['README.md', 'README.zh-TW.md']) {
+  test(`${readme} names every wired event and script in its Hooks row`, () => {
+    const row = readDoc(readme).split('\n').find((line) => line.startsWith('| Hooks |')) || '';
+    const missing = wired.filter(({ event, script }) => !row.includes(event) || !row.includes(`\`${script}\``));
+    assert.deepStrictEqual(missing, []);
+  });
+}
+
 
 run('hooks-wiring');

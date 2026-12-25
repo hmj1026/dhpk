@@ -6,7 +6,8 @@ dhpk 刻意只註冊精簡的預設 lifecycle。完整 mapping 以
 [`hooks/hooks.json`](../hooks/hooks.json) 為準。機器可讀的預設事件清單是
 [`hooks/default-events.json`](../hooks/default-events.json)：其中列出的五個事件群組
 預設即已接線。列在 `optionalEvents` 的事件仍只是 source assets，直到消費端明確註冊；
-optional events 預設不註冊，也不會悄悄啟用。
+optional events 預設不註冊，也不會悄悄啟用。唯一的例外是 `SessionEnd`：清單將它列為
+optional，dhpk 只為了移除 Context Reset advisory 的 state 而接線。
 
 | Event | Script | 確定性責任 |
 |---|---|---|
@@ -14,11 +15,13 @@ optional events 預設不註冊，也不會悄悄啟用。
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `pre-edit-guard.sh` | 受保護路徑與 secret safety |
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `validation-diagnostics.js` | 專案選用 `block` 時，連續驗證失敗後暫停原生編輯 |
 | `PreToolUse(Bash)` | `pre-bash-dispatch.sh` | shell safety 加 Git branch-safety gate |
+| `PostToolUse`（所有工具） | `context-reset-advisory.js` | 主 session 的 prompt 大小超過 `context_reset_advisory_tokens` 時建議 Context Reset（`0` 為關閉）；subagent 忽略；minimal 停用 |
 | `PostToolUse(Bash)` | `validation-diagnostics.js` | 記錄驗證通過與相符的唯讀恢復證據 |
 | `PostToolUseFailure(Bash)` | `validation-diagnostics.js` | 記錄連續驗證失敗；預設僅提示，可選擇阻擋編輯 |
 | `SessionStart` | `session-start.sh` | 核心輸出固定的 dispatch delta（最多 6 行）；技術棧 module 由 dhpk-stacks 的 SessionStart 驗證並啟用 |
+| `SessionEnd` | `context-reset-advisory.js` | 移除即將結束 session 的 Context Reset advisory state |
 | `SubagentStop` | `validation-diagnostics.js` | 清理已停止 subagent 的 validation-diagnostics state；主 session 會被忽略 |
-| `SubagentStop` | `subagent-stop-verify.sh` | 清理已停止 fast-worker 的 liveness state；並將每個 subagent 的 model（transcript 最後一則 assistant 的 model）與 effort（hook 輸入值，可能是 session 層級）附加寫入 `.claude/artifacts/sessions/subagent-dispatch.jsonl`，不產生任何輸出 |
+| `SubagentStop` | `subagent-stop-verify.sh` | 將每個 subagent 的 model（transcript 最後一則 assistant 的 model）與 effort（hook 輸入值，可能是 session 層級）附加寫入 `.claude/artifacts/sessions/subagent-dispatch.jsonl`，不產生任何輸出 |
 
 `session-start.sh` 輸出一段固定的核心 dispatch delta：最多 6 行靜態文字，
 只寫與預設不同的規則並連結 `rules/model-economics.md`，不重述其中的 tier 表。
@@ -188,7 +191,7 @@ Reviewer 派工由 orchestrator 負責，且為建議性質。Reviewer 會寫出
 其他 hook script 仍可供 consumer 明確設定，但不會因為啟用 module 或 userConfig
 key 就自動註冊。需要它們的 consumer 必須自行註冊 hook command，並負責 runtime
 成本、輸出與 failure policy。這包含 prompt hint、session/install health、Docker
-probe、completion/graduation scan、SessionEnd 與 compaction、learning observation、
+probe、completion/graduation scan、其他 SessionEnd 工作、compaction、learning observation、
 post-edit formatting/lint，以及 Stop reminder。
 
 這些選用 script 在 `plugin.json` 沒有對應的 userConfig 選項，Claude Code 設定

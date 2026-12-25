@@ -146,7 +146,7 @@ Reconfigure any time with `/dhpk:harness-setup` (or `/dhpk:harness-setup --show`
 | Slash entries | Skills invoked as `/dhpk:<skill-name>`; no `commands/` directory. | `/dhpk:precommit`, `/dhpk:harness-setup`, `/dhpk:change-verdict pending`, `/dhpk:git-smart-commit`, `/dhpk:opsx-apply-resume`, `/dhpk:ui-ux-verify`, `/dhpk:diff-review` (Standards and Spec review of a commit range; `change-verdict --mode code` wraps it), `/dhpk:lesson-learn` (explicit-only retrospective over agent session logs), etc. |
 | Canonical skills | Inventory-owned packages | One named package per capability, rooted at `skills/<public-name>/`; non-family packages retain the `skills/dhpk-*/` contract; portable families provide consolidated interfaces. |
 | Stack modules | Opt-in stack modules | PHP, Yii, PHPUnit, Laravel, JavaScript, Vue, Laravel Mix, Next.js, React, Python, `library-author`, and iOS/Swift modules. |
-| Hooks | 5 events | PreToolUse (edit safety and combined Bash safety/Git branch-safety gate), PostToolUse/PostToolUseFailure (validation diagnostics), SessionStart (core dispatch guidance), SubagentStop (fast-worker liveness cleanup) |
+| Hooks | Default lifecycle | PreToolUse (`pretool-agent-model-floor.sh` model floor; `pre-edit-guard.sh` and `validation-diagnostics.js` edit safety; `pre-bash-dispatch.sh` shell and Git branch safety), PostToolUse (`context-reset-advisory.js` Context Reset advisory; `validation-diagnostics.js`), PostToolUseFailure (`validation-diagnostics.js`), SessionStart (`session-start.sh` dispatch guidance), SessionEnd (`context-reset-advisory.js` state cleanup), SubagentStop (`subagent-stop-verify.sh` dispatch record; `validation-diagnostics.js` state cleanup) |
 | Hook dispatchers | 1 | `pre-bash-dispatch.sh` combines deterministic shell and Git branch-safety gates |
 | Harness scripts | Repository-owned scripts | precommit-runner, verify-runner, codemap generator, dep-audit |
 | Codex distribution | Inventory-owned surfaces | The native plugin is the install route; the [distribution surfaces guide](./docs/distribution-surfaces.md) and [platform installation SSOT](./docs/platform-installation.md) document native packages and Host helpers. |
@@ -467,7 +467,7 @@ dhpk/
 │   ├── react-18/, react-19/             # React library (per-major)
 │   ├── library-author/{module.yaml, agents/, skills/, references/}
 │   └── swift/, swiftui/, ios-platform/, swift-testing/, xcode-tooling/  # iOS/Swift suite (xcode-tooling adds hooks/ + skill scripts)
-├── hooks/hooks.json              # PreToolUse / PostToolUse / PostToolUseFailure / SessionStart / SubagentStop wiring
+├── hooks/hooks.json              # PreToolUse / PostToolUse / PostToolUseFailure / SessionStart / SessionEnd / SubagentStop wiring
 ├── scripts/
 │   ├── hooks/                    # core hooks incl. pre-edit-guard.sh, pre-bash-dispatch.sh, session-start.sh, subagent-stop-verify.sh, _lib/{payload,portable-sed,portable-timeout}.sh
 │   ├── statusline/statusline.sh
