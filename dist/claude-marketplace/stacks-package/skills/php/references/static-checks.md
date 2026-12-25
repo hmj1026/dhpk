@@ -63,4 +63,4 @@ frustrating feedback loop. The commit boundary is the right place to gate.
 |---|---|
 | Designing a 7.4+ class, picking between a 7.4 and 8.x idiom, writing a polyfill, reviewing composer constraints | `7-4.md` |
 | Working on legacy 5.6 code (no overlap with this module's idioms) | `php56-legacy.md` |
-| `code-reviewer` or `security-reviewer` agent auditing a PHP diff | (project-level) — agents read the active modules' references when the matching sentinel fires |
+| `code-reviewer` or `security-reviewer` agent auditing a PHP diff | (project-level) — agents read the active modules' references when they review a PHP diff |

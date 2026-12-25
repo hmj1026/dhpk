@@ -41,7 +41,7 @@ roster navigation for the shipped worker/reasoner roles.
 |-------|-------|----------------|
 | [tdd-guide](tdd-guide.md) | sonnet | Test-first unit/integration specialist (pre-edit): owns test seam, acceptance design, RED, and scoped runs; hands production GREEN to the configured implementation role by default, with TDD-owned GREEN only for an explicitly authorized minimal slice |
 | [deep-reasoner](deep-reasoner.md) | opus | Read-only reasoning worker — root-cause analysis, algorithm design, complex debugging, design synthesis. Returns a conclusion contract (conclusion + `file:line` evidence + next actions); defers DDD/cross-module design to `architect` |
-| [codex-reasoner](codex-reasoner.md) | sonnet + codex CLI | **codex CLI available** — canonical `deep-reasoner` backend selected by `--reasoner=codex/<model>[:<effort>]` (GPT-6 defaults in `manifests/host-profiles.json`), with a read-only sandbox, dispatcher-attested runtime/deadline, and the same conclusion contract |
+| [codex-reasoner](codex-reasoner.md) | sonnet + codex CLI | **codex CLI available** — canonical `deep-reasoner` backend selected by `reasoner_target=codex-cli/<model>[:<effort>]` or an explicit request, with a read-only sandbox, dispatcher-attested runtime/deadline, and the same conclusion contract |
 | [fast-worker](fast-worker.md) | sonnet | Write-capable mechanical implementer — executes a precise task spec (files + change intent + verification command), surgical edits only, reports pass/fail + edited-file list, escalates on ambiguous specs |
 | [quick-worker](quick-worker.md) | haiku | Literal-sweep tier below fast-worker — only for a spec that names every target file and the exact edit (rename, docblock or anchor text, format-only, literal fix-spec) with one deterministic verification; one attempt, then `BLOCKED` (`needs judgment`) so fast-worker takes over |
 | [codex-worker](codex-worker.md) | sonnet + codex CLI | **codex CLI available** — canonical `fast-worker` backend (GPT-6 defaults in `manifests/host-profiles.json`), with dispatcher-attested runtime/deadline and the same task-spec, verification, and edited-file accounting contract |
@@ -50,7 +50,7 @@ roster navigation for the shipped worker/reasoner roles.
 
 Role models are configurable per project via `userConfig.reasoner_target` / `userConfig.worker_target` (see `rules/execution-policy.md` `## Orchestration & dispatch`) — frontmatter above shows the shipped default, not necessarily the effective value.
 
-Target selection is owned by `scripts/fast-worker-selector.js`. This index only lists the shipped roles above.
+Worker target selection is owned by `scripts/fast-worker-selector.js`. This index only lists the shipped roles above.
 
 ## Situational
 
@@ -80,12 +80,12 @@ Target selection is owned by `scripts/fast-worker-selector.js`. This index only 
 > only:
 > - `architect` ← `flow-guide` classification / architecture handoff
 > - `code-simplify` ← `/simplify` (Simplification Pass counterpart; `refactor-cleaner` remains the back-stop for >800-line splits / cross-file dedup / multi-module dead-code sweep)
-> - `silent-failure-hunter`, `type-design-analyzer` ← `code-reviewer` Delegate table (`silent-failure-hunter` also has an execution-policy back-stop) — so they ride the code review in `change-verdict` and confirmed implementation workflows
+> - `silent-failure-hunter`, `type-design-analyzer` ← `code-reviewer` Delegate table (both also have an execution-policy back-stop: silent failure swallowing and domain invariants) — so they ride the code review in `change-verdict` and confirmed implementation workflows
 > - `doc-updater` ← a structural change that makes docs stale (it runs `/dhpk:doc-maintain codemap` + `/dhpk:doc-maintain update`)
 > - `docs-lookup` ← a question about current library/API docs (Context7)
 > - `tdd-guide` / `tdd-workflow` ← unit/integration post-development routes; the TDD capability is `UNAVAILABLE` when its configured test stack or dispatch backend is absent, and must not be silently remapped.
 > - `e2e-runner` ← Playwright route-table entry (`agent:e2e-runner`); report `UNAVAILABLE` when the Playwright agent capability is absent, without substituting another route.
-> - `smoke-tester`, `qa-executor`, `docs-writer` ← `## Orchestrator posture` in `skills/flow-guide/references/implementation-dispatch.md`
+> - `smoke-tester`, `qa-executor`, `docs-writer` ← the `general-purpose` reassignment paragraph in `## Plan sufficiency and planner selection` of `skills/flow-guide/references/implementation-dispatch.md`
 > - `build-resolver`, `version-matrix-impact-reviewer` ← their own descriptions; Python and Swift require their active language module, while Cargo is eligible without a Rust module
 
 ## Module-shipped agents

@@ -8,7 +8,7 @@
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "8240e5516149fa0075fef0b1fa5995337ed1c96fda80fcf83cf084e0e7b326d1"
+      "sha256": "1758c761ec1a981da215494d41a73d88162339cbd62bd35a15490a7d283b5ae1"
     },
     {
       "path": ".codex-plugin/plugin.json",
@@ -76,7 +76,7 @@
     },
     {
       "path": "agents/codex-reasoner.md",
-      "sha256": "7298a487709e707bda10234efb040ca3fb676fbb21ac9b2590c363372ba7488f"
+      "sha256": "b0bd6cb7e724f434af45003f3fa657500dd360861cc12745455164171edc28aa"
     },
     {
       "path": "agents/codex-reviewer.md",
@@ -280,7 +280,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/INDEX.md",
-      "sha256": "9edad9377e9ad48e5637da09038338aed886299a810707396e17fe91af774956"
+      "sha256": "31fcbd3f10edc1166c99dd4cdcfdefe578cb5070457fce25b8c03684763976b0"
     },
     {
       "path": "com.anthropic.claude-code/agents/agy-worker.md",
@@ -300,7 +300,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-reasoner.md",
-      "sha256": "239576c338144ca9617122423143fe2ac2d43a352b62ec66d2dd634abb47013c"
+      "sha256": "6c929645827264a8a2eca7666398004d474b9002d21cc4bddddfc0fc64199521"
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-reviewer.md",
@@ -1032,7 +1032,7 @@
     },
     {
       "path": "com.cursor/agents/codex-reasoner.md",
-      "sha256": "a1c8c9fc215cbf2c046754f7e91206451b6693a1c7ee0b8f1652c9d99df9c2f9"
+      "sha256": "edb863042aebb2ab8d03fe0cc5dea38a80a49dda50520fd2abafbb6abad37332"
     },
     {
       "path": "com.cursor/agents/codex-reviewer.md",
@@ -1620,7 +1620,7 @@
     },
     {
       "path": "skills/flow-guide/references/component-addition-policy.md",
-      "sha256": "97007c5be09a1845bd6beffd24b90da680933f03d37cce78c3e793a39b295978"
+      "sha256": "5fe1962030185138341d3847f78cf91a5fb8d30437a524ede899586883fdd78e"
     },
     {
       "path": "skills/flow-guide/references/delivery-core.md",

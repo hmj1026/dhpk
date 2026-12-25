@@ -1035,7 +1035,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "58ccc002aeb5229b1846a2dee877cee495041a867ce26f605ef67524e6b6c452"
+      "sha256": "dc0541c4a21703201176d6611d51da04fcf4d798fa3db269da2f242dd70b8713"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1287,7 +1287,7 @@
     },
     {
       "path": "skills/php/references/static-checks.md",
-      "sha256": "18df04d4952971d48f2735634fac267210d7dc69e24f86e57b1164041e871032"
+      "sha256": "3f96336a28128cbd2f09a3362eb7f8d7681ed5ba0911bce96c84e7560223abca"
     },
     {
       "path": "skills/php/references/testing-quality.md",

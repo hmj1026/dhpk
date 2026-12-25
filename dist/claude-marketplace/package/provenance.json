@@ -1265,7 +1265,7 @@
       "sourcePath": "skills/php/references/static-checks.md",
       "destination": "skills/flow-drive/references/php/references/static-checks.md",
       "kind": "branch",
-      "sha256": "18df04d4952971d48f2735634fac267210d7dc69e24f86e57b1164041e871032"
+      "sha256": "3f96336a28128cbd2f09a3362eb7f8d7681ed5ba0911bce96c84e7560223abca"
     },
     {
       "skillId": "php",
@@ -1937,7 +1937,7 @@
       "sourcePath": "skills/flow-guide/references/component-addition-policy.md",
       "destination": "skills/flow-guide/references/component-addition-policy.md",
       "kind": "entry",
-      "sha256": "97007c5be09a1845bd6beffd24b90da680933f03d37cce78c3e793a39b295978"
+      "sha256": "5fe1962030185138341d3847f78cf91a5fb8d30437a524ede899586883fdd78e"
     },
     {
       "skillId": "flow-guide",
