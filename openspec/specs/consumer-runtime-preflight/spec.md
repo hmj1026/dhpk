@@ -69,11 +69,10 @@ the covered capability.
 
 #### Scenario: One capability proof does not verify the whole Host
 
-- **WHEN** the consumer gate, which has no native adapter, evaluates a declared
-  native requirement
-- **THEN** the requirement stays BLOCKED and marks no Host capability
-  runtime-verified, while other requirements and preflight statuses retain their
-  own results
+- **WHEN** evidence normalization reads native proof for one capability
+- **THEN** only that requirement may carry `runtimeVerified: true`, while the
+  surface, the envelope, the other requirements, and preflight statuses keep
+  their own results
 
 ### Requirement: Preflight evidence excludes credentials and host overlays
 
