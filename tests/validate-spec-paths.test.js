@@ -9,7 +9,6 @@ const { test, run, assert } = require('./_lib/tinytest');
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'ci', 'validate-spec-paths.js');
 const SPEC = 'openspec/specs/sample/spec.md';
-const BASELINE = 'scripts/ci/spec-paths-baseline.json';
 const ALLOWED = 'scripts/ci/spec-paths-allowed.json';
 
 function write(root, file, text) {
@@ -18,13 +17,13 @@ function write(root, file, text) {
 }
 
 // Runs the command on a temporary repository. A null value leaves a file out.
-function validateRepo({ spec = null, baseline = [], allowed = {}, git = true } = {}) {
+function validateRepo({ spec = null, allowed = {}, extraFiles = {}, git = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-spec-paths-'));
   try {
     write(root, 'scripts/lib/tracked.js', '');
     if (spec !== null) write(root, SPEC, spec);
-    if (baseline !== null) write(root, BASELINE, JSON.stringify(baseline));
     if (allowed !== null) write(root, ALLOWED, JSON.stringify(allowed));
+    for (const [file, text] of Object.entries(extraFiles)) write(root, file, text);
     if (git) {
       for (const args of [['init', '-q'], ['add', '-A']]) {
         assert.strictEqual(spawnSync('git', ['-C', root, ...args]).status, 0);
@@ -98,15 +97,13 @@ test('an allow entry without a reason fails', () => {
   assert.match(result.stderr, /spec-paths-allowed\.json: 'scripts\/verify\.env' has no reason/);
 });
 
-test('a baselined path passes', () => {
-  const result = validateRepo({ spec: '`scripts/gone.js`\n', baseline: [`${SPEC} scripts/gone.js`] });
-  assert.strictEqual(result.status, 0, result.stderr);
-});
-
-test('a baseline entry that no longer occurs fails', () => {
-  const result = validateRepo({ spec: '`scripts/lib/tracked.js`\n', baseline: [`${SPEC} scripts/gone.js`] });
+test('no list of known cases can hide an unknown path', () => {
+  const result = validateRepo({
+    spec: '`scripts/gone.js`\n',
+    extraFiles: { 'scripts/ci/spec-paths-baseline.json': JSON.stringify([`${SPEC} scripts/gone.js`]) },
+  });
   assert.strictEqual(result.status, 1, result.stdout);
-  assert.match(result.stderr, /spec-paths-baseline\.json: '.* scripts\/gone\.js' no longer occurs; remove the entry/);
+  assert.match(result.stderr, /'scripts\/gone\.js' is not a tracked file or directory/);
 });
 
 test('tracked files that cannot be read fail the check', () => {
@@ -115,10 +112,9 @@ test('tracked files that cannot be read fail the check', () => {
   assert.match(result.stderr, /cannot list the tracked files/);
 });
 
-test('a missing specs directory, baseline or allow list fails with a clear message', () => {
+test('a missing specs directory or allow list fails with a clear message', () => {
   for (const [options, message] of [
     [{}, /openspec\/specs is missing or has no spec file/],
-    [{ spec: 'text\n', baseline: null }, /cannot read scripts\/ci\/spec-paths-baseline\.json/],
     [{ spec: 'text\n', allowed: null }, /cannot read scripts\/ci\/spec-paths-allowed\.json/],
   ]) {
     const result = validateRepo(options);

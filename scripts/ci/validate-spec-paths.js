@@ -13,9 +13,8 @@
 // spec-paths-allowed.json gives a reason for each path that exists only at run
 // time, in a consumer project or in a built package; a key that ends in "/"
 // also allows what is below it, and an entry can name the only specs it applies
-// to. An entry that allows nothing fails. spec-paths-baseline.json lists the
-// other known cases by spec and path, and it only shrinks. Spec text is only matched: no
-// path from it is opened or run.
+// to. An entry that allows nothing fails. Spec text is only matched: no path
+// from it is opened or run.
 //
 // Usage:
 //   node scripts/ci/validate-spec-paths.js [--repo-root <dir>]
@@ -25,7 +24,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const SPECS = 'openspec/specs';
-const BASELINE = 'scripts/ci/spec-paths-baseline.json';
 const ALLOWED = 'scripts/ci/spec-paths-allowed.json';
 // A spec that still names a path below one of these is stale.
 const REMOVED_TOP_LEVEL = ['commands', 'cursor', 'plugins'];
@@ -98,28 +96,20 @@ function allowingEntries(spec, name, allowed) {
 /** @param {string} root */
 function checkSpecPaths(root) {
   const files = specFiles(root);
-  const baseline = readJson(root, BASELINE);
   const allowed = readJson(root, ALLOWED);
   const { tracked, topLevel } = trackedPaths(root);
   const untracked = files.flatMap((spec) => namedPaths(fs.readFileSync(path.join(root, spec), 'utf8'), topLevel)
     .filter(({ name }) => !tracked.has(name))
-    .map(({ name, line }) => ({
-      spec, name, line, key: `${spec} ${name}`, entries: allowingEntries(spec, name, allowed),
-    })));
-  const unknown = untracked.filter(({ entries }) => entries.length === 0);
+    .map(({ name, line }) => ({ spec, name, line, entries: allowingEntries(spec, name, allowed) })));
   const used = new Set(untracked.flatMap(({ entries }) => entries));
-  const known = new Set(baseline);
-  const current = new Set(unknown.map(({ key }) => key));
   return [
     ...Object.entries(allowed).filter(([, value]) => !(typeof value === 'string' ? value : value.reason))
       .map(([entry]) => `${ALLOWED}: '${entry}' has no reason`),
     ...Object.keys(allowed).filter((entry) => !used.has(entry))
       .map((entry) => `${ALLOWED}: '${entry}' allows nothing; remove the entry`),
-    ...unknown.filter(({ key }) => !known.has(key)).map(({ spec, name, line }) => (
+    ...untracked.filter(({ entries }) => entries.length === 0).map(({ spec, name, line }) => (
       `${spec}:${line}: '${name}' is not a tracked file or directory; correct the spec, or add a path that exists only outside the repository to ${ALLOWED} with its reason`
     )),
-    ...baseline.filter((key) => !current.has(key))
-      .map((key) => `${BASELINE}: '${key}' no longer occurs; remove the entry`),
   ];
 }
 
@@ -137,7 +127,7 @@ function main() {
   }
   for (const error of errors) console.error(`FAIL [spec-paths]: ${error}`);
   if (errors.length > 0) process.exit(1);
-  console.log('PASS [spec-paths]: the specs name no new unknown path');
+  console.log('PASS [spec-paths]: the specs name no unknown path');
 }
 
 main();
