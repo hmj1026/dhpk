@@ -70,6 +70,7 @@ function dispatch(box, { workdir = box.project, layers = [], env = {} } = {}) {
   const environment = { ...process.env, HOME: box.home, ...env };
   delete environment.DHPK_DISPATCH_GLOBAL_SETTINGS;
   if (!('CLAUDE_PROJECT_DIR' in env)) delete environment.CLAUDE_PROJECT_DIR;
+  if (!('CLAUDE_CONFIG_DIR' in env)) delete environment.CLAUDE_CONFIG_DIR;
   const result = spawnSync(process.execPath, [LAUNCHER,
     '--dispatching-agent', 'claude-code', '--execution-provider', 'codex',
     '--requested-role', 'codex-worker', '--mode', 'workspace-write',
@@ -187,6 +188,31 @@ test('CLAUDE_PROJECT_DIR names the project of the session', () => withBox((box) 
   assertDeadline(dispatch(box, { env: { CLAUDE_PROJECT_DIR: session } }), 700, 'project:codex_timeout_secs');
 }));
 
+test('a work directory in another repository reads the settings of the session project', () => withBox((box) => {
+  const session = path.join(box.root, 'session-a');
+  fs.mkdirSync(path.join(session, '.git'), { recursive: true });
+  write(path.join(session, '.claude', 'settings.local.json'), settingsBody({ codex_timeout_secs: '800', worker_target: 'codex-cli/session-model' }));
+  write(box.localFile, settingsBody({ codex_timeout_secs: '900', worker_target: 'codex-cli/repository-b-model' }));
+  const result = dispatch(box, { workdir: box.project, env: { CLAUDE_PROJECT_DIR: session } });
+  assertDeadline(result, 800, 'project:codex_timeout_secs');
+  assert.strictEqual(result.context.requested_model, 'session-model');
+}));
+
+test('CLAUDE_CONFIG_DIR holds the global settings when it is set and not empty', () => withBox((box) => {
+  const configDir = path.join(box.root, 'config');
+  write(path.join(configDir, 'settings.json'), settingsBody({ codex_timeout_secs: '700' }));
+  write(box.globalFile, settingsBody({ codex_timeout_secs: '900' }));
+  assertDeadline(dispatch(box, { env: { CLAUDE_CONFIG_DIR: configDir } }), 700, 'global:codex_timeout_secs');
+  fs.rmSync(path.join(box.project, '.dhpk'), { recursive: true });
+  assertDeadline(dispatch(box, { env: { CLAUDE_CONFIG_DIR: '' } }), 900, 'global:codex_timeout_secs');
+}));
+
+test('DHPK_DISPATCH_GLOBAL_SETTINGS wins over CLAUDE_CONFIG_DIR', () => {
+  const { resolveRoots } = require('../scripts/lib/plugin-settings');
+  const environment = { DHPK_DISPATCH_GLOBAL_SETTINGS: '/override/settings.json', CLAUDE_CONFIG_DIR: '/config' };
+  assert.strictEqual(resolveRoots(environment).globalSettingsPath, '/override/settings.json');
+});
+
 // The agent files tell how to run the launcher; their commands must be accepted by it.
 const AGENTS = [
   ['codex-worker', 'codex', 'workspace-write'],
@@ -204,6 +230,7 @@ test('the launcher command of each agent file is accepted by the launcher', () =
       .map((match) => match[1].replace(/\\\n/g, ' '))
       .flatMap((block) => block.split('\n').filter((line) => line.includes('launch-cli-dispatch.js')));
     assert.strictEqual(blocks.length, 1, `${agent}: one launcher command`);
+    assert.ok(blocks[0].trim().startsWith('CLAUDE_PROJECT_DIR="<session-project-root>" node '), `${agent}: ${blocks[0]}`);
     const tail = blocks[0].slice(blocks[0].indexOf('launch-cli-dispatch.js')).replace(/^\S+\s*/, '');
     const argv = (tail.match(/"[^"]*"|[^\s\[\]]+/g) || []).map((word) => word.replace(/^"|"$/g, '').replace(/<[^>]*>/g, '/x'));
     const options = parseArgs(argv);
