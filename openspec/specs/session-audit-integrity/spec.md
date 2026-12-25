@@ -22,7 +22,7 @@ The session audit SHALL classify records by source and runtime record type befor
 
 #### Scenario: User prompt repeats a pending reminder
 
-- **WHEN** a user prompt or inherited child prompt contains `sentinel pending` but no typed runtime failure record exists
+- **WHEN** a user prompt or inherited child prompt contains `hook timed out` but no typed runtime failure record exists
 - **THEN** the text is retained as context evidence and is not counted as an independent runtime failure
 
 ### Requirement: Source coverage is explicit and complete before an audit claims completeness
@@ -53,10 +53,10 @@ The collector SHALL discover the configured Codex home, the active Orca account 
 
 Each finding definition SHALL provide a stable fingerprint, an observable reproduction assertion, and a consumer-gate assertion. Verification SHALL be marked `verified` only when the reproduction observes the finding's expected symptom and the consumer gate observes the expected absence or remediation state. Tool availability, generic help output, date scans, and exit status alone SHALL not verify a finding.
 
-#### Scenario: Generic commands cannot verify a sentinel finding
+#### Scenario: Generic commands cannot verify a runtime finding
 
 - **WHEN** a finding has reproduction `--help` and a consumer gate that only reruns a date scan
-- **THEN** verification remains `unverified` or `blocked` because no sentinel symptom assertion was evaluated
+- **THEN** verification remains `unverified` or `blocked` because no symptom assertion of the finding was evaluated
 
 #### Scenario: Reproduction and consumer assertions pass
 

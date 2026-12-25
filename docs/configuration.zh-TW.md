@@ -234,10 +234,9 @@ docs/basic-operations.zh-TW.md）也與已退休的 MCP 機制
 
 `CODEX=on` 與 `/dhpk:do --codex` 曾是單次 session 的 legacy MCP-peer interface。
 兩者現在都已移除，不是持久化的 `userConfig` 值，也不會靜默重新解讀成
-`codex exec`、`--worker=codex`、`--reasoner=codex/<model>[:<effort>]` 或外部 plugin。裸值
-`--reasoner=codex` 選取目前的 role 設定。請用 `$flow-drive` 以 current Host
-執行 task；需要 CLI role 時走支援的 delegated route，並以具名 `codex exec`
-opt-in 請求第二意見。
+`codex exec`、`worker_target` 或 `reasoner_target` 值，或外部 plugin。請用 `$flow-drive`
+以 current Host 執行 task；需要 CLI role 時以 `worker_target` 或 `reasoner_target`
+選取，並以具名 `codex exec` opt-in 請求第二意見。
 
 ### Codex agent 角色
 

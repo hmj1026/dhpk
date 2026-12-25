@@ -53,9 +53,10 @@ The `deep-reasoner` agent frontmatter SHALL declare `model: opus` as the shipped
 ### Requirement: Codex isolation invariant
 
 The `deep-reasoner` agent SHALL NOT list any `mcp__codex__*` tool. Codex
-participation uses the separately selected `codex-reasoner` backend via
-`--reasoner=codex`, or an explicit `--second-opinion=codex-exec`/`codex-bridge`
-route; the retired `CODEX=on`/`--codex` flags do not dispatch a review peer.
+participation uses the separately selected `codex-reasoner` backend
+(`reasoner_target` or an explicit request), or a named owner's explicit
+`--second-opinion=codex-exec`; the retired `CODEX=on`/`--codex` flags do not
+dispatch a review peer.
 
 #### Scenario: Codex-free session
 

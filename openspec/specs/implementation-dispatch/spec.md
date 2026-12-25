@@ -559,9 +559,9 @@ Architecture migration SHALL reuse the current dispatch table, applicable review
 - **WHEN** a new coordinator attempts to establish acceptance independently of the project review contract
 - **THEN** the duplicate acceptance path is not accepted
 
-### Requirement: Live QA execution, documentation authoring, and exploration have typed dispatch rows
+### Requirement: Live QA execution, documentation authoring, and exploration have typed roles
 
-The execution-policy dispatch table and the implementation-dispatch reference SHALL route:
+The `general-purpose` reassignment paragraph of the implementation-dispatch reference SHALL route (the execution-policy dispatch table also holds the `Explore` row):
 - live manual QA-case execution against a running environment to `qa-executor`
 - assigned documentation authoring or revision from confirmed sources to `docs-writer`
 - read-only codebase or environment exploration to Explore, or the Host's equivalent read-only explorer role
@@ -571,14 +571,55 @@ The implementation-dispatch reference SHALL state that `general-purpose` is not 
 #### Scenario: Manual QA batch
 
 - **WHEN** the orchestrator needs QA-manual cases executed on a live environment
-- **THEN** the dispatch table selects `qa-executor`, not `general-purpose`
+- **THEN** the reference selects `qa-executor`, not `general-purpose`
 
 #### Scenario: QA manual revision
 
 - **WHEN** the orchestrator needs a QA manual corrected from recorded results
-- **THEN** the dispatch table selects `docs-writer`
+- **THEN** the reference selects `docs-writer`
 
 #### Scenario: Read-only diagnosis
 
 - **WHEN** the orchestrator needs read-only evidence gathering with no file writes
-- **THEN** the dispatch table selects Explore or the Host's read-only explorer role
+- **THEN** the reference selects Explore or the Host's read-only explorer role
+
+### Requirement: A blocked report is not completion
+
+A blocked implement-phase report SHALL NOT mark its task complete or stand as
+implementation or verification evidence, and SHALL record the check or
+prerequisite that is skipped, blocked, unavailable, or unverified
+(`rules/execution-policy-kernel.md`, `## Completion boundary`). It grants no
+commit, push, merge, release, or publication authority.
+
+#### Scenario: A prerequisite is missing
+
+- **WHEN** a task stops on a missing prerequisite
+- **THEN** the task stays open and the report names the missing prerequisite
+
+### Requirement: Baseline checks leave dirty work intact
+
+The orchestrator and workers SHALL NOT stash, check out, reset, or overwrite
+changes that they did not make in order to obtain a baseline. A claim that a
+failure is pre-existing or unrelated SHALL cite the resolved merge-base or
+target-branch SHA, the same verification command, and a matching failure observed
+on that baseline (`docs/subagent-prompt-template.md`); without that evidence the
+report SHALL say `cause unverified`.
+
+#### Scenario: Verification fails in a dirty worktree
+
+- **WHEN** a clean comparison is needed while the worktree has local edits
+- **THEN** the local edits stay as they are and the failure is attributed only on
+  evidence from the fixed baseline
+
+### Requirement: An interrupted writer is reconciled before another takes its scope
+
+The orchestrator SHALL wait for or reconcile the shared state of an interrupted
+writer before it retries that scope (`rules/execution-policy.md`), and a new
+dispatch that takes over SHALL carry an attributable summary of the uncommitted
+changes. Two parallel writers SHALL NOT edit the same file.
+
+#### Scenario: A writer stops after a partial edit
+
+- **WHEN** a writer is interrupted after changing part of its assigned scope
+- **THEN** the orchestrator reconciles that partial work before another writer
+  edits those files

@@ -139,7 +139,7 @@ Codex CLI 與外部 app-server 整合見[Codex integration surfaces](#codex-整�
 | Slash entries | 以 `/dhpk:<skill-name>` 呼叫的 skill；沒有 `commands/` 目錄 | `/dhpk:precommit`、`/dhpk:harness-setup`、`/dhpk:change-verdict pending`、`/dhpk:git-smart-commit`、`/dhpk:opsx-apply-resume`、`/dhpk:ui-ux-verify`、`/dhpk:diff-review`（對 commit 範圍做 Standards 與 Spec 審查；`change-verdict --mode code` 會包裝它）、`/dhpk:lesson-learn`（僅限明確呼叫、針對 agent session log 的回顧）等 |
 | Canonical skills | Inventory 管理的 package | 每個 capability 只有一個具名 package，來源固定在 `skills/<public-name>/`；非 family package 維持 `skills/dhpk-*/` contract；portable family 負責整併介面。 |
 | 技術棧模組 | 可選技術棧模組 | PHP、Yii、PHPUnit、Laravel、JavaScript、Vue、Laravel Mix、Next.js、React、Python、`library-author` 與 iOS/Swift 模組 |
-| Hooks | 5 個事件 | PreToolUse（編輯安全與合併 Bash safety/Git branch-safety gate）、PostToolUse/PostToolUseFailure（validation diagnostics）、SessionStart（核心 dispatch 指引）、SubagentStop（fast-worker liveness cleanup） |
+| Hooks | 預設 lifecycle | PreToolUse（`pretool-agent-model-floor.sh` model 下限；`pre-edit-guard.sh` 與 `validation-diagnostics.js` 編輯安全；`pre-bash-dispatch.sh` shell 與 Git branch safety）、PostToolUse（`context-reset-advisory.js` Context Reset 建議；`validation-diagnostics.js`）、PostToolUseFailure（`validation-diagnostics.js`）、SessionStart（`session-start.sh` dispatch 指引）、SessionEnd（`context-reset-advisory.js` state 清理）、SubagentStop（`subagent-stop-verify.sh` dispatch 紀錄；`validation-diagnostics.js` state 清理） |
 | Hook dispatchers | 1 | `pre-bash-dispatch.sh` 合併 deterministic shell 與 Git branch-safety gate |
 | Harness 腳本 | Repository 管理的 scripts | precommit-runner、verify-runner、codemap generator、dep-audit |
 | Codex 發布 | Inventory 管理的 surface | native plugin 是安裝途徑；[distribution surfaces 指南](./docs/distribution-surfaces.zh-TW.md)與[平台安裝 SSOT](./docs/platform-installation.zh-TW.md)說明 native package 與 Host helper。 |
@@ -445,7 +445,7 @@ dhpk/
 │   ├── react-18/, react-19/             # React 函式庫（各主版本）
 │   ├── library-author/{module.yaml, agents/, skills/, references/}
 │   └── swift/, swiftui/, ios-platform/, swift-testing/, xcode-tooling/  # iOS/Swift 套件（xcode-tooling 另含 hooks/ 與 skill 腳本）
-├── hooks/hooks.json              # PreToolUse / PostToolUse / PostToolUseFailure / SessionStart / SubagentStop 連線設定
+├── hooks/hooks.json              # PreToolUse / PostToolUse / PostToolUseFailure / SessionStart / SessionEnd / SubagentStop 連線設定
 ├── scripts/
 │   ├── hooks/                    # 核心 hook，含 pre-edit-guard.sh、pre-bash-dispatch.sh、session-start.sh、subagent-stop-verify.sh、_lib/{payload,portable-sed,portable-timeout}.sh
 │   ├── statusline/statusline.sh

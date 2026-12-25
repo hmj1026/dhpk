@@ -54,7 +54,7 @@ Any consumer that reads a generated report or review artifact SHALL depend on an
 
 ### Requirement: Review closure requires fresh scope-bound evidence
 
-A review obligation SHALL close only when a fresh artifact exists for the current review wave, its canonical identity record has the required scope, diff, session, dispatch, and applicable context bindings, and the artifact contains a parseable verdict. A verbal verdict without fresh evidence SHALL leave the obligation pending. Legacy artifacts with no new identity fields MAY use the characterized compatibility path, but an artifact that declares a new binding and disagrees with the current obligation MUST remain unresolved.
+A review obligation SHALL close only when a fresh artifact exists for the current review wave, its identity fields hold the required scope, diff, session, dispatch, and applicable context bindings, and the artifact contains a parseable verdict. A verbal verdict without fresh evidence SHALL leave the obligation pending. Legacy artifacts with no new identity fields MAY bind by their scope and diff identity alone, but an artifact that declares a new binding and disagrees with the current obligation MUST remain unresolved.
 
 #### Scenario: Reviewer approves without a fresh artifact
 
@@ -68,7 +68,7 @@ A review obligation SHALL close only when a fresh artifact exists for the curren
 
 #### Scenario: Fresh clean artifact matches scope
 
-- **WHEN** a fresh artifact has a parseable clean verdict, canonical identity matching, and matching scope/diff identity
+- **WHEN** a fresh artifact has a parseable clean verdict, matching session, dispatch, and applicable context fields, and matching scope/diff identity
 - **THEN** the review obligation closes and records the artifact path and verdict
 
 ### Requirement: Quota and retry handling is bounded and resumable
@@ -87,7 +87,7 @@ The coordinator SHALL distinguish quota blocks from failed starts, retain the ex
 
 ### Requirement: Evidence binds producer, artifact, stage, adapter, and obligation
 
-Every `EvidenceResult` consumed by orchestration SHALL identify the producer dispatch/session, current obligation or review-wave identity, verification stage, consumer adapter identity/version, `DistributionPlan` fingerprint when applicable, `DistributionArtifact` fingerprint when applicable, creation time, checked scope, normalized per-surface results when the evidence covers multiple consumers, and parseable verdict. A result with no new identity fields MAY carry an explicit legacy-compatibility marker and use the characterized legacy path; once a new identity field is declared, missing or mismatched required binding fields MUST leave the obligation unresolved.
+Every `EvidenceResult` consumed by orchestration SHALL identify the producer dispatch/session, current obligation or review-wave identity, verification stage, consumer adapter identity/version, `DistributionPlan` fingerprint when applicable, `DistributionArtifact` fingerprint when applicable, creation time, checked scope, normalized per-surface results when the evidence covers multiple consumers, and parseable verdict. A result with no new identity fields MAY carry an explicit legacy-compatibility marker and bind by its scope and diff identity alone; once a new identity field is declared, missing or mismatched required binding fields MUST leave the obligation unresolved.
 
 #### Scenario: Current projection verification closes its obligation
 
@@ -112,7 +112,7 @@ Every `EvidenceResult` consumed by orchestration SHALL identify the producer dis
 #### Scenario: Legacy evidence uses the compatibility path
 
 - **WHEN** an evidence result has no new identity fields and carries an explicit legacy-compatibility marker
-- **THEN** orchestration applies the characterized legacy binding path and does not require fields that were not declared by that result
+- **THEN** orchestration binds it by its scope and diff identity and does not require fields that were not declared by that result
 
 ### Requirement: Verification evidence is applicability-bound and mutation-ordered
 
@@ -167,18 +167,18 @@ Dispatch, follow-up handoff, corrected retry, artifact readiness, evidence produ
 - **WHEN** a request has no shared scope, journey, artifact, or accumulated context with the prior task
 - **THEN** orchestration creates a new canonical task identity rather than attaching its evidence to the prior lifecycle
 
-### Requirement: Evidence persistence is separate from gate enforcement
+### Requirement: Evidence persistence is separate from acceptance
 
-Artifact stores and consumer adapters SHALL persist and report evidence but SHALL NOT clear review sentinels or mark orchestration tasks complete. Orchestration SHALL present current evidence to the existing enforcement boundary, and acceptance SHALL require both a terminal orchestration lifecycle state and every applicable Sentinel gate to be resolved.
+Artifact stores and consumer adapters SHALL persist and report evidence but SHALL NOT mark orchestration tasks complete. Acceptance SHALL require both a terminal orchestration lifecycle state and current evidence for every applicable review outcome.
 
 #### Scenario: Verification adapter reports PASS
 
 - **WHEN** a consumer adapter persists a passing `EvidenceResult`
-- **THEN** the result becomes eligible input to reconciliation but does not itself clear a sentinel or complete the task
+- **THEN** the result becomes eligible input to reconciliation but does not itself complete the task
 
-#### Scenario: Lifecycle is terminal but sentinel remains armed
+#### Scenario: Lifecycle is terminal but review evidence is missing
 
-- **WHEN** a worker and reviewer have reached terminal states but current qualifying Sentinel evidence is absent
+- **WHEN** a worker and reviewer have reached terminal states but current qualifying review evidence is absent
 - **THEN** orchestration reports incomplete review closure and does not declare completion
 
 ### Requirement: REQ-851-02 Per-capability reuse is exact and execution-authority separated

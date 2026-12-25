@@ -330,7 +330,7 @@ The default hook surface has these focused responsibilities:
 2. Combine shell safety and Git/review-debt checks before Bash.
 3. Record validation passes after Bash (`PostToolUse`) and latch repeated validation failures (`PostToolUseFailure`); advisory by default.
 4. Print the core dispatch delta at session start; stack module validation and activation run in the `dhpk-stacks` SessionStart hook.
-5. Clean up stopped fast-worker liveness state at subagent stop.
+5. Append one dispatch record per stopped subagent at subagent stop.
 
 Reviewer selection is orchestrator-owned and advisory; hooks never enforce a
 review gate.

@@ -24,9 +24,9 @@ Shared invariants that apply to more than one Host Adapter (manifest shape, cons
 
 Installer copy/hash/reconciliation suites and any suite with a distinct timeout or worker-weight isolation requirement SHALL remain dedicated `tests/*.test.js` files. Shared-table collapse SHALL NOT merge those isolation splits.
 
-#### Scenario: A Host-unique sentinel or migration behavior is not forced into the shared table
+#### Scenario: A Host-unique migration behavior is not forced into the shared table
 
-- **WHEN** a Host Adapter has sentinel, migration, or review-gate behavior that other Hosts do not share
+- **WHEN** a Host Adapter has migration or other behavior that other Hosts do not share
 - **THEN** that behavior stays in a dedicated suite until it can be expressed as a table row without dropping Host-unique assertions
 
 ### Requirement: The Darwin installer subset is one explicit list

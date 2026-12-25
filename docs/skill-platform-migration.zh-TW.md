@@ -302,7 +302,7 @@ vault scope。
 2. Bash 前合併 shell safety 與 Git/review-debt 檢查。
 3. Bash 後記錄驗證通過（`PostToolUse`），並鎖定連續驗證失敗（`PostToolUseFailure`）；預設僅提示。
 4. Session start 時輸出 core dispatch delta；stack module 的驗證與啟用由 `dhpk-stacks` 的 SessionStart hook 執行。
-5. Subagent stop 時清理已停止 fast-worker 的 liveness state。
+5. Subagent stop 時為每個停止的 subagent 附加一筆 dispatch 紀錄。
 
 Reviewer 的選擇由 orchestrator 負責且為建議性質；hook 不會強制執行 review gate。
 

@@ -1035,7 +1035,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "ceb2e1520f18825678a03cfd5440cd7868bee1f0b4aad39af4391153a2c93fc6"
+      "sha256": "d64fb5975cc60dcb339b7244d2e486fa34a7f5a462240ae66607b837024eece1"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1131,11 +1131,11 @@
     },
     {
       "path": "scripts/hooks/_lib/runtime-config.sh",
-      "sha256": "380f5a2586bdf7dd7f76fd78f8f6b7485a8e153322d6d28c3c5074463a257115"
+      "sha256": "33e67d71b1640adae4b3a73c559b2757ffb36b0459cc08f0dab5a1ef966eede3"
     },
     {
       "path": "scripts/hooks/_lib/session-env.sh",
-      "sha256": "a22a06a80422da692ef5d769c35a769c2e4ad5a679b30c8b89de05daa4669079"
+      "sha256": "773add6ba9823c79b79cc1850fe194272db583643eac27c7b386cda3ed023f80"
     },
     {
       "path": "scripts/hooks/_lib/writer-roles.txt",
@@ -1287,7 +1287,7 @@
     },
     {
       "path": "skills/php/references/static-checks.md",
-      "sha256": "18df04d4952971d48f2735634fac267210d7dc69e24f86e57b1164041e871032"
+      "sha256": "3f96336a28128cbd2f09a3362eb7f8d7681ed5ba0911bce96c84e7560223abca"
     },
     {
       "path": "skills/php/references/testing-quality.md",

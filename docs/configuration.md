@@ -264,12 +264,11 @@ the retired MCP mechanism and needs no server registration.
 
 The `CODEX=on` and `/dhpk:do --codex` flags were legacy per-session MCP-peer
 interfaces. They are removed, are not persisted `userConfig` values, and are
-not silently reinterpreted as `codex exec`, `--worker=codex`,
-`--reasoner=codex/<model>[:<effort>]`, or the external plugin. The bare
-`--reasoner=codex` value selects the current role configuration. Use
-`$flow-drive` for current-Host task execution, select a CLI role through a
-supported delegated route when needed, and request a second opinion by its
-named `codex exec` opt-in.
+not silently reinterpreted as `codex exec`, a `worker_target` or
+`reasoner_target` value, or the external plugin. Use `$flow-drive` for
+current-Host task execution, select a CLI role through `worker_target` or
+`reasoner_target` when needed, and request a second opinion by its named
+`codex exec` opt-in.
 
 ### Codex agent roles
 

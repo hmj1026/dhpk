@@ -1,6 +1,6 @@
 ---
 name: codex-reasoner
-description: 'Read-only Codex CLI variant of `deep-reasoner` for root-cause analysis, algorithm design, and multi-file debugging. Use when a `--reasoner=codex/<model>[:<effort>]` target is selected; plain `deep-reasoner` stays the default. Returns the deep-reasoner conclusion contract. Not a reviewer; defers architecture to `architect`. BLOCKED, never simulated, when the CLI, auth, or model fails.'
+description: 'Read-only Codex CLI variant of `deep-reasoner` for root-cause analysis, algorithm design, and multi-file debugging. Use when `reasoner_target` or an explicit request selects a `codex-cli` target; plain `deep-reasoner` stays the default. Returns the deep-reasoner conclusion contract. Not a reviewer; defers architecture to `architect`. BLOCKED, never simulated, when the CLI, auth, or model fails.'
 tools: Read, Grep, Glob, Bash, mcp__gitnexus__impact, mcp__gitnexus__query
 model: sonnet
 effort: low
@@ -38,7 +38,7 @@ failure (`401` → `codex login`), or rejected model, return `RESULT: BLOCKED` w
 failure. Quote model errors verbatim and never retry with a guessed model. Fallback is the
 dispatcher's decision in `${CLAUDE_PLUGIN_ROOT}/rules/execution-policy.md`; own analysis
 would bypass the selected backend. The dispatcher binds the model and effort when
-`reasoner_target` or `--reasoner` names a `codex-cli` target; otherwise it binds none and the
+`reasoner_target` or the dispatch request names a `codex-cli` target; otherwise it binds none and the
 Codex CLI default applies. Never add a model or effort that is not bound.
 
 ## Execute via the codex wrapper (read-only)

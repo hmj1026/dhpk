@@ -8,11 +8,11 @@ TBD - created by archiving change readme-doc-optimization. Update Purpose after 
 
 ### Requirement: Codex surfaces are documented per-surface with accurate dependencies
 
-`README.md` SHALL document the Codex integration as three distinct surfaces in a single table — the CLI-only `codex-code-review --backend cli` path (and its sibling CLI-backed roles: `codex-worker`, `codex-reasoner`, `codex-reviewer`, `dhpk-codex-bridge`), the external `openai/codex-plugin-cc` app-server plugin (`/codex:*` commands), and a historical note that Codex MCP (`mcp__codex__codex`/`mcp__codex__codex-reply`, `codex mcp-server`) was retired as of this change, with a pointer to the retirement ledger and the capability-parity matrix showing where each capability moved. No dhpk doc SHALL claim any active skill or command requires the Codex MCP server; the `CODEX=on` and `/dhpk:do --codex` legacy MCP-peer flags are documented as removed/replaced per their finalized deprecation plan, not silently reinterpreted.
+`README.md` SHALL document the Codex integration as three distinct surfaces in a single table — the CLI-only `change-verdict --mode code --backend cli` path (and its sibling CLI-backed roles: `codex-worker`, `codex-reasoner`, `codex-reviewer`), the external `openai/codex-plugin-cc` app-server plugin (`/codex:*` commands), and a historical note that Codex MCP (`mcp__codex__codex`/`mcp__codex__codex-reply`, `codex mcp-server`) was retired as of this change, with a pointer to the retirement ledger and the capability-parity matrix showing where each capability moved. No dhpk doc SHALL claim any active skill or command requires the Codex MCP server; the `CODEX=on` and `/dhpk:do --codex` legacy MCP-peer flags are documented as removed/replaced per their finalized deprecation plan, not silently reinterpreted.
 
 #### Scenario: Reader checks what the CLI review backend needs
 
-- **WHEN** a reader consults the README Codex section for `codex-code-review --backend cli`
+- **WHEN** a reader consults the README Codex section for `change-verdict --mode code --backend cli`
 - **THEN** the table states it requires only the Codex CLI binary (Bash shell-out, no MCP server)
 
 #### Scenario: Stale 6-skills claim is gone
@@ -23,7 +23,7 @@ TBD - created by archiving change readme-doc-optimization. Update Purpose after 
 #### Scenario: Commands dependency is visible
 
 - **WHEN** a reader looks for whether `/dhpk:codex-security` needs the MCP server
-- **THEN** the README table states this command's semantics were redirected to a backend-neutral skill with `--backend cli`, or documents its exact deprecation replacement, with no remaining MCP path
+- **THEN** the README states that the `change-verdict` security mode covers the former command, with no remaining MCP path
 
 #### Scenario: Reader checks whether `CODEX=on` is still the recommended path
 
@@ -37,7 +37,7 @@ TBD - created by archiving change readme-doc-optimization. Update Purpose after 
 
 ### Requirement: Degradation behavior is stated honestly
 
-The Codex section SHALL state that no current dhpk skill or command depends on or invokes Codex MCP; the retired MCP surface is historical-only and has no automatic fallback path. It SHALL map each current Codex surface to its supported CLI/app-server or Codex-free counterpart (`codex exec`, `openai/codex-plugin-cc`, `security-review`, `code-explore`, sentinel reviewer agents, `create-dev` default path), and SHALL state when a missing optional dependency leaves a capability unavailable or degraded.
+The Codex section SHALL state that no current dhpk skill or command depends on or invokes Codex MCP; the retired MCP surface is historical-only and has no automatic fallback path. It SHALL give each current Codex surface its requirement and boundary, name the current-model path as the default when the `codex` binary is missing, and SHALL state when a missing optional dependency leaves a capability unavailable or degraded.
 
 #### Scenario: User without the Codex plugin reads the section
 

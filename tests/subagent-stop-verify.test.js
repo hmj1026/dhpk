@@ -4,8 +4,7 @@
 //
 // The Review Sentinel auto-clear/reviewer-verification machinery this hook
 // used to run was retired with the rest of Sentinel (#376/#377). What
-// remains: removing a stopped fast-worker's active-liveness marker so a
-// finished worker no longer shows up as in-flight.
+// remains: the dispatch log and the advisory for an interrupted subagent.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -15,42 +14,12 @@ const { mkRepo, rmRepo, sessionsDir, runHook } = require('./_lib/hookharness');
 
 const HOOK = 'subagent-stop-verify.sh';
 
-test('non-reviewer, non-fast-worker subagent is a silent no-op', () => {
+test('an uninterrupted subagent stop is silent', () => {
   const repo = mkRepo();
   try {
     const res = runHook(HOOK, { payload: { agent_type: 'dhpk:architect' }, projectDir: repo });
     assert.strictEqual(res.status, 0, res.stderr);
     assert.strictEqual(res.stdout, '', `expected silent stdout, got: ${res.stdout}`);
-  } finally {
-    rmRepo(repo);
-  }
-});
-
-test('a stopped fast-worker removes its own active-liveness entry, leaving others', () => {
-  const repo = mkRepo();
-  try {
-    const sess = sessionsDir(repo);
-    fs.mkdirSync(sess, { recursive: true });
-    const activeFile = path.join(sess, '.active-fast-worker');
-    fs.writeFileSync(activeFile,
-      'line1\tdhpk:fast-worker\nline2\tdhpk:fast-worker\nline3\tdhpk:codex-worker\n');
-
-    const res = runHook(HOOK, { payload: { agent_type: 'dhpk:fast-worker' }, projectDir: repo });
-    assert.strictEqual(res.status, 0, res.stderr);
-
-    const remaining = fs.readFileSync(activeFile, 'utf8');
-    const lines = remaining.trimEnd().split('\n');
-    assert.deepStrictEqual(lines, ['line2\tdhpk:fast-worker', 'line3\tdhpk:codex-worker']);
-  } finally {
-    rmRepo(repo);
-  }
-});
-
-test('missing active-liveness file is a safe no-op', () => {
-  const repo = mkRepo();
-  try {
-    const res = runHook(HOOK, { payload: { agent_type: 'dhpk:agy-worker' }, projectDir: repo });
-    assert.strictEqual(res.status, 0, res.stderr);
   } finally {
     rmRepo(repo);
   }
@@ -159,21 +128,6 @@ test('dispatch log: absent effort is null with null source', () => {
   }
 });
 
-test('dispatch log: fast-worker logs and still removes its liveness entry', () => {
-  const repo = mkRepo();
-  try {
-    const sess = sessionsDir(repo);
-    fs.mkdirSync(sess, { recursive: true });
-    const activeFile = path.join(sess, '.active-fast-worker');
-    fs.writeFileSync(activeFile, 'l1\tdhpk:fast-worker\n');
-    runHook(HOOK, { payload: { agent_type: 'dhpk:fast-worker', agent_id: 'w1' }, projectDir: repo });
-    assert.ok(!fs.existsSync(activeFile));
-    assert.strictEqual(readLog(repo).length, 1);
-  } finally {
-    rmRepo(repo);
-  }
-});
-
 test('dispatch log rotates to .1 when larger than 1MB', () => {
   const repo = mkRepo();
   try {
@@ -192,16 +146,14 @@ test('dispatch log rotates to .1 when larger than 1MB', () => {
 
 // --- chain fallbacks + no-jq degradation ---
 
-test('subagent_type (legacy field) still identifies a fast-worker; log agent_type stays null', () => {
+test('subagent_type (legacy field) still names the subagent; log agent_type stays null', () => {
   const repo = mkRepo();
   try {
-    const sess = sessionsDir(repo);
-    fs.mkdirSync(sess, { recursive: true });
-    const activeFile = path.join(sess, '.active-fast-worker');
-    fs.writeFileSync(activeFile, 'l1\tdhpk:fast-worker\nl2\tdhpk:codex-worker\n');
-    const res = runHook(HOOK, { payload: { subagent_type: 'dhpk:fast-worker', agent_id: 'c1' }, projectDir: repo });
-    assert.strictEqual(res.status, 0, res.stderr);
-    assert.strictEqual(fs.readFileSync(activeFile, 'utf8'), 'l2\tdhpk:codex-worker\n');
+    const res = runHook(HOOK, {
+      payload: { subagent_type: 'dhpk:fast-worker', agent_id: 'c1', last_assistant_message: 'Credit balance is too low' },
+      projectDir: repo,
+    });
+    assertInterruptAdvisory(res, 'api_error', 'dhpk:fast-worker', 'c1');
     const [rec] = readLog(repo);
     assert.strictEqual(rec.agent_type, null);
     assert.strictEqual(rec.agent_id, 'c1');
@@ -222,32 +174,24 @@ test('tool_input that is not an object does not break the hook or the log', () =
   }
 });
 
-test('empty agent_type falls through to the next candidate (subagent_type) and clears the entry', () => {
+test('empty agent_type falls through to the next candidate (subagent_type)', () => {
   const repo = mkRepo();
   try {
-    const sess = sessionsDir(repo);
-    fs.mkdirSync(sess, { recursive: true });
-    const activeFile = path.join(sess, '.active-fast-worker');
-    fs.writeFileSync(activeFile, 'l1\tdhpk:fast-worker\nl2\tdhpk:codex-worker\n');
-    const res = runHook(HOOK, { payload: { agent_type: '', subagent_type: 'fast-worker' }, projectDir: repo });
-    assert.strictEqual(res.status, 0, res.stderr);
-    assert.strictEqual(fs.readFileSync(activeFile, 'utf8'), 'l2\tdhpk:codex-worker\n');
+    const res = runHook(HOOK, {
+      payload: { agent_type: '', subagent_type: 'fast-worker', agent_id: 'e1', last_assistant_message: 'Credit balance is too low' },
+      projectDir: repo,
+    });
+    assertInterruptAdvisory(res, 'api_error', 'fast-worker', 'e1');
   } finally {
     rmRepo(repo);
   }
 });
 
-test('a unit-separator or newline inside agent_type cannot spoof a fast-worker name or shift log fields', () => {
+test('a unit-separator or newline inside agent_type cannot shift log fields', () => {
   const repo = mkRepo();
   try {
-    const sess = sessionsDir(repo);
-    fs.mkdirSync(sess, { recursive: true });
-    const activeFile = path.join(sess, '.active-fast-worker');
-    const original = 'l1\tdhpk:fast-worker\nl2\tdhpk:codex-worker\n';
-    fs.writeFileSync(activeFile, original);
     runHook(HOOK, { payload: { agent_type: 'dhpk:fast-worker\u001fjunk', agent_id: 'i1' }, projectDir: repo });
     runHook(HOOK, { payload: { agent_type: 'dhpk:fast-worker\nx' }, projectDir: repo });
-    assert.strictEqual(fs.readFileSync(activeFile, 'utf8'), original);
     const recs = readLog(repo);
     assert.strictEqual(recs[0].agent_id, 'i1');
   } finally {
@@ -269,14 +213,11 @@ function mkNoJqBin() {
   return dir;
 }
 
-test('without jq: a fast-worker entry is still cleared (python3 fallback) and no dispatch log is written', () => {
+test('without jq: exit 0, silent, and no dispatch log is written', () => {
   const repo = mkRepo();
   const bin = mkNoJqBin();
   try {
     const sess = sessionsDir(repo);
-    fs.mkdirSync(sess, { recursive: true });
-    const activeFile = path.join(sess, '.active-fast-worker');
-    fs.writeFileSync(activeFile, 'l1\tdhpk:fast-worker\nl2\tdhpk:codex-worker\n');
     const res = runHook(HOOK, {
       payload: { agent_type: 'dhpk:fast-worker', agent_id: 'n1' },
       projectDir: repo,
@@ -284,7 +225,6 @@ test('without jq: a fast-worker entry is still cleared (python3 fallback) and no
     });
     assert.strictEqual(res.status, 0, res.stderr);
     assert.strictEqual(res.stdout, '');
-    assert.strictEqual(fs.readFileSync(activeFile, 'utf8'), 'l2\tdhpk:codex-worker\n');
     assert.ok(!fs.existsSync(path.join(sess, LOG_NAME)), 'log needs jq and is skipped silently');
   } finally {
     rmRepo(repo);
@@ -413,24 +353,6 @@ test('interrupt advisory: a long normal report quoting the limit text mid-text i
       assert.strictEqual(rec.interrupted, false);
       assert.strictEqual(rec.interrupt_kind, null);
     }
-  } finally {
-    rmRepo(repo);
-  }
-});
-
-test('interrupt advisory: an interrupted fast-worker still removes its liveness marker', () => {
-  const repo = mkRepo();
-  try {
-    const sess = sessionsDir(repo);
-    fs.mkdirSync(sess, { recursive: true });
-    const activeFile = path.join(sess, '.active-fast-worker');
-    fs.writeFileSync(activeFile, 'l1\tdhpk:fast-worker\n');
-    const res = runHook(HOOK, {
-      payload: { agent_type: 'dhpk:fast-worker', agent_id: 'w9', last_assistant_message: "You've hit your 5-hour limit · resets 4pm" },
-      projectDir: repo,
-    });
-    assertInterruptAdvisory(res, 'rate_limit_5h', 'dhpk:fast-worker', 'w9');
-    assert.ok(!fs.existsSync(activeFile));
   } finally {
     rmRepo(repo);
   }
