@@ -27,7 +27,7 @@ proof of Agent Plugins conformance.
 
 - **WHEN** the Agent Plugins generator runs for the selected `agent-plugin`
   entries
-- **THEN** `plugins/dhpk-agent/plugin.json` uses the canonical schema, fixed
+- **THEN** the generated package's `plugin.json` uses the canonical schema, fixed
   `skills/` discovery, contained paths, and zero source-checkout dependencies
 
 #### Scenario: Legacy manifest is mistaken for the standard package
@@ -50,10 +50,9 @@ artifact. Release version parity SHALL read the version in
 
 #### Scenario: Standard and legacy versions are intentionally checked
 
-- **WHEN** the release contains both `plugins/dhpk-agent/` and `dist/plugin/`
-- **THEN** release parity checks both manifests and both provenance files,
-  including `dist/plugin/provenance.json`, against the same release version
-  while preserving their distinct surface IDs
+- **WHEN** release parity runs for a release version
+- **THEN** it checks the Portable Core manifests and
+  `dist/plugin/provenance.json` against that release version
 
 #### Scenario: Cursor projection drifts from canonical content
 
@@ -114,9 +113,8 @@ publication artifact SHALL NOT satisfy this requirement.
 
 - **WHEN** Codex reports the plugin installed but one or more expected skills
   are absent, dangling, or symlink-dependent in the installed cache
-- **THEN** the probe reports FAIL without blocking the release, native support
-  is not graduated, and the supported project-local installer remains
-  documented
+- **THEN** the probe reports FAIL without blocking the release, and native
+  support is not graduated
 
 #### Scenario: Codex consumer tooling is unavailable
 
@@ -126,46 +124,20 @@ publication artifact SHALL NOT satisfy this requirement.
 
 ### Requirement: Native support graduation is explicit
 
-Native Codex marketplace support SHALL remain Experimental for this change.
-Consumer PASS is necessary evidence for a future graduation review but SHALL
-NOT automatically change the public support tier. `install-codex-skills.sh`
-SHALL remain the Supported Codex delivery path.
+A release-gate consumer PASS SHALL NOT automatically change the public support
+tier. The native Codex route SHALL be documented as supported only while its
+record in `manifests/native-route-evidence.json` is `PASS`.
 
 #### Scenario: Consumer PASS is available
 
 - **WHEN** the exact `dist/plugin/` publication artifact passes the clean
   consumer probe
-- **THEN** evidence records Codex install PASS and the surface becomes
-  eligible for a separately approved support-graduation decision
+- **THEN** evidence records Codex install PASS and the support tier is unchanged
 
-#### Scenario: Consumer evidence is unresolved
+#### Scenario: The route record is not PASS
 
-- **WHEN** consumer proof is unavailable or fails
-- **THEN** native documentation remains Experimental and directs production
-  users to `install-codex-skills.sh`
-
-### Requirement: Legacy Codex support remains an explicit compatibility tier
-
-The project SHALL retain the current project-local `codex-sync` installer as
-the Supported Codex path and the Portable Core marketplace install from
-`dist/plugin/` as Experimental until separate consumer evidence and a
-graduation decision exist. Adding an Agent Plugins artifact SHALL not silently
-change either tier.
-
-#### Scenario: Standard package generation passes without Codex consumer proof
-
-- **WHEN** the generated Agent Plugins package is schema-valid but the real
-  Codex CLI consumer gate is absent or unavailable
-- **THEN** the report records structural PASS plus consumer `UNAVAILABLE` or
-  `BLOCKED`, retains the legacy support labels, and does not graduate native
-  Codex support
-
-#### Scenario: Project-local sync remains usable during migration
-
-- **WHEN** a consumer cannot install either marketplace artifact
-- **THEN** documentation continues to provide
-  `install-codex-skills.sh` with its receipt, collision, copy/symlink, update,
-  and rollback semantics
+- **WHEN** the Codex record in `manifests/native-route-evidence.json` is not `PASS`
+- **THEN** the native route is not reported as supported
 
 ### Requirement: The retired codex-native surface fails with a replacement path
 

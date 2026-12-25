@@ -17,7 +17,7 @@ client-specific fields SHALL NOT be placed in the portable manifest.
 
 #### Scenario: Standard package manifest validates
 
-- **WHEN** the generator creates `plugins/dhpk-agent/`
+- **WHEN** the generator creates the `agent-plugin` package
 - **THEN** `plugin.json` contains the Agent Plugins 1.0.0 schema identifier,
   `name: "dhpk"`, optional portable metadata, and no unknown top-level fields
 
@@ -84,8 +84,8 @@ for identical inventory, source, and version inputs.
 
 #### Scenario: Escaping projection is rejected
 
-- **WHEN** a candidate manifest or skill resource resolves outside
-  `plugins/dhpk-agent/`
+- **WHEN** a candidate manifest or skill resource resolves outside the
+  package root
 - **THEN** the package gate fails before publication and names the escaping
   path
 

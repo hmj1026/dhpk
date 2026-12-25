@@ -171,7 +171,7 @@ the portable and Cursor-native package routes when both are present.
 
 #### Scenario: Repository configures the standard package for Cursor
 
-- **WHEN** a valid `plugins/dhpk-agent/plugin.json` exists and Cursor is
+- **WHEN** a valid `plugin.json` of an Agent package exists and Cursor is
   explicitly selected without a native Cursor projection
 - **THEN** the report runs the portable skills/MCP checks and records the
   Cursor-native component row as `SKIP_INCOMPATIBLE` or `NOT_CONFIGURED`, not
@@ -249,7 +249,7 @@ MUST NOT expose session contents.
 
 #### Scenario: AGY package is configured without a client
 
-- **WHEN** `plugins/dhpk-agy/plugin.json` and adapted agents are valid but `agy` is not on `PATH`
+- **WHEN** the `plugin.json` of an AGY package and its adapted agents are valid but `agy` is not on `PATH`
 - **THEN** package evidence is `PASS`, consumer discovery is `UNAVAILABLE`, and runtime remains `NOT_RUN`
 
 #### Scenario: AGY runtime probe is explicitly requested

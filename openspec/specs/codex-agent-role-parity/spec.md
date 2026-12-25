@@ -10,14 +10,14 @@ Define canonical Codex role discovery, generated role parity, authority and capa
 
 Every agent role file under `codex/agents/*.toml` SHALL declare non-empty `name`,
 `description`, and `developer_instructions` top-level keys so that Codex loads it under
-**auto-discovery** from `.codex/agents/*.toml` — the path dhpk's install script produces,
-since it ships only `config.toml.example` and never writes an active `config.toml` to
-declare agents. The role file SHALL be self-sufficient (carry its own `name`) and SHALL NOT
+**auto-discovery** from the Codex agents directory — the user or project directory that the
+`dhpk-setup` skill writes, since dhpk ships only `config.toml.example` and never writes an
+active `config.toml` to declare agents. The role file SHALL be self-sufficient (carry its own `name`) and SHALL NOT
 depend on an active `config.toml` `[agents.<name>]` declaration to supply the identifier.
-All paths and contracts referenced by `developer_instructions` SHALL resolve from a clean
-project-local `.codex/` projection. Shared trap sheets and reviewer contracts SHALL be
-materialized as `supporting_assets` in the distribution inventory and receipt, while any
-remaining contract text is explicitly inlined in the role.
+All paths and contracts referenced by `developer_instructions` SHALL resolve from the Codex
+directory that the skill writes. Shared trap sheets and reviewer contracts SHALL be
+declared as `supporting_assets` in the distribution inventory and written with the roles,
+while any remaining contract text is explicitly inlined in the role.
 
 Auto-discovery is conditional on the consuming session, not on the role file:
 Codex populates the `spawn_agent` `agent_type` enumeration from
@@ -26,22 +26,20 @@ effective `$CODEX_HOME/config.toml` and configuration loading is not
 suppressed. Documentation and validation SHALL state that precondition rather
 than treating an unregistered role as a defective role file.
 
-Every installed role SHALL additionally be a physical regular file. The
-supported installer SHALL NOT use symlinks for agent TOMLs even when the
-selected top-level mode is `symlink`. Skills and supporting assets MAY retain
-the selected mode. Static source validation and receipt discovery SHALL NOT be
-reported as named-role runtime proof.
+Every installed role SHALL additionally be a physical regular file. Static
+source validation and receipt discovery SHALL NOT be reported as named-role
+runtime proof.
 
 #### Scenario: Existing role files are fixed
 
-- **WHEN** a user runs `install-codex-skills.sh` and starts Codex CLI in the synced project
+- **WHEN** a user installs the roles with `dhpk-setup` and starts Codex CLI
 - **THEN** Codex loads `bug-investigator`, `explorer`, `monitor`, and `worker`
 - **AND** no `Ignoring malformed agent role definition: ... must define a non-empty name`
   warning is printed for any dhpk role file
 
 #### Scenario: Auto-discovery works without an active config.toml
 
-- **WHEN** synced `.codex/agents/*.toml` files are present in a trusted project
+- **WHEN** installed `.codex/agents/*.toml` files are present in a trusted project
   under normal configuration loading, and the project has no active
   `config.toml` declaring `[agents.<name>]` (only `config.toml.example` was copied)
 - **THEN** Codex auto-discovers each role by the `name` in its role file and
@@ -58,37 +56,26 @@ reported as named-role runtime proof.
   session runs with `--ignore-user-config`
 - **THEN** no `agent_type` value is offered for those roles
 - **AND** the condition is attributed to the unloaded project role source, not
-  to the role files, role names, or the installed materialization mode
+  to the role files or role names
 
-#### Scenario: Clean projection resolves every referenced asset
+#### Scenario: A clean install resolves every referenced asset
 
-- **WHEN** a clean consumer fixture materializes the complete generated-role set and all
-  receipt-managed `supporting_assets` through the supported Codex installer
+- **WHEN** `dhpk-setup` installs the complete role set and its supporting files
+  into an empty Codex directory
 - **THEN** every trap-sheet, reviewer-contract, and output-contract reference is reachable
-  from the documented Codex root and no role retains a dangling required reference
-
-#### Scenario: Default project-local install uses hybrid materialization
-
-- **WHEN** a user runs `install-codex-skills.sh` without `--copy`
-- **THEN** managed skills remain symlinks and managed agent TOMLs are physical
-  files
-- **AND** the schema-v3 receipt records the top-level mode as `symlink`, skill
-  entries as `symlink`, and agent entries as `copy`
+  from that directory and no role retains a dangling required reference
 
 #### Scenario: Fresh Codex session dispatches projected roles
 
-- **WHEN** a fresh Codex session starts in the installed project and dispatches
-  a receipt-managed named role with a cold standalone packet
+- **WHEN** a fresh Codex session dispatches a named role that `dhpk-setup`
+  installed, with a cold standalone packet
 - **THEN** the role starts without `Symbolic link loop` or
   `agent type is currently not available`
 
-#### Scenario: Historical managed agent symlink is migrated
+#### Scenario: A role file that the user changed is kept
 
-- **WHEN** an unchanged schema-v3 receipt-owned agent symlink is present and the
-  operator runs ordinary `--update`
-- **THEN** only that stale agent entry is replaced by a physical file and its
-  receipt entry mode becomes `copy`
-- **AND** a retargeted, edited, or unowned role remains a fail-closed collision
+- **WHEN** an installed role file is edited or unowned and `dhpk-setup` runs again
+- **THEN** the file is kept and reported
 
 ### Requirement: Codex agent role files are generated from canonical agents
 
@@ -162,7 +149,7 @@ The codex validation path (`multi_ai_sync_lib.validation.validate_codex`) SHALL 
 
 #### Scenario: Broken reviewer contract link fails validation
 
-- **WHEN** a generated reviewer role points to a path outside the synced Codex projection
+- **WHEN** a generated reviewer role points to a path outside the installed Codex projection
 - **THEN** validation reports the unreachable reference and names the supported replacement
 
 #### Scenario: Supporting handoff names an unavailable role

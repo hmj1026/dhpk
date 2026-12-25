@@ -324,7 +324,7 @@ must have its own inventory identity and lifecycle.
 
 #### Scenario: AGY generator discovers an unowned file
 
-- **WHEN** a file appears in `plugins/dhpk-agy/` without an inventory owner
+- **WHEN** a file appears in a generated `agy-plugin` package without an inventory owner
 - **THEN** distribution validation rejects the surface
 
 ### Requirement: Surface migration preserves the current distribution contract
