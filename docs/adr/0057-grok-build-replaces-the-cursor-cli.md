@@ -27,8 +27,8 @@ The closed defects of the Cursor surface share four causes:
   #2289).
 - The guide, the remediation text and the probe each held their own copy of one
   route (#2289, #2417, #479, #481).
-- A probe identified the client by its name on `PATH` and needed a model session
-  (#186, #211, #1877, #2198).
+- A probe identified the client by its name on `PATH` (#1877, #2198) and needed a
+  model session that could hang or time out (#186, #211).
 
 ## Decision
 
@@ -105,5 +105,6 @@ release.
   `grok plugin update dhpk` refreshes that copy.
 - An installer from 0.105.0 or earlier that points `--source` at a newer
   checkout fails, because the `cursor/` tree is gone.
-- The dispatch selector needs no change: a session started as `grok` also sets
-  `CURSOR_AGENT`, the signal of the Host id `cursor` (#2548).
+- The dispatch selector needs no change: one `grok -p` session, started from an
+  almost empty environment, set `CURSOR_AGENT`, the signal of the Host id
+  `cursor` (#2548). An interactive session was not observed.
