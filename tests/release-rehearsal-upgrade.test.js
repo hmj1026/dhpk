@@ -75,16 +75,11 @@ function seedFixtureRepo({
   fs.mkdirSync(repo, { recursive: true });
   fs.mkdirSync(stubs, { recursive: true });
 
-  // Copy real Duplicate Discovery and install-health closures from ROOT.
+  // Copy real Duplicate Discovery and version state closures from ROOT.
   copyLocalModuleClosure(repo, [
     'scripts/ci/check-duplicate-discovery.js',
     'scripts/lib/host-registry-state.js',
   ]);
-  copyFromRoot(repo, 'scripts/hooks/_lib/install-health.sh');
-  copyFromRoot(repo, 'scripts/hooks/_lib/advise-once.sh');
-  copyFromRoot(repo, 'scripts/hooks/_lib/detect-stack-hints.sh');
-  copyFromRoot(repo, 'scripts/hooks/_lib/session-env.sh');
-  copyFromRoot(repo, 'scripts/hooks/_lib/plugin-root.sh');
 
   writeJson(path.join(repo, 'manifests', 'distribution-inventory.json'), {
     schema: 'dhpk.distribution-inventory.v2',
@@ -291,6 +286,7 @@ test('cross-version rehearsal resolves v(N-1), upgrades, reruns, rolls back, mig
 
   assert.strictEqual(report.stages.claudeMarketplaceMigration.status, 'PASS');
   assert.strictEqual(report.stages.claudeMarketplaceMigration.structuralMigration.status, 'PASS');
+  assert.strictEqual(report.stages.claudeMarketplaceMigration.versionStateMigration.status, 'PASS');
   assert.strictEqual(report.stages.claudeMarketplaceMigration.cliMigration.status, 'UNAVAILABLE');
 
   assert.strictEqual(report.stages.duplicateDiscovery.status, 'PASS');

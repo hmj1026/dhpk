@@ -555,10 +555,6 @@
       "sha256": "ab8b96f8bfdfcf9d119b00b10b817fcef4d5c71cccdbb37ba202eb47808d173d"
     },
     {
-      "path": "com.anthropic.claude-code/scripts/hooks/_lib/advise-once.sh",
-      "sha256": "c0fda04b46af5f1adf64abf78420d88f49db61d366a57aabecf16c08cd794e0e"
-    },
-    {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command-inspect.sh",
       "sha256": "4bb95f590785adde1a6bf1099adbf5b4f9514d46d8eb4ed69c56d18fe8047e1a"
     },
@@ -621,14 +617,6 @@
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_verdict.py",
       "sha256": "e1f81926944efcb8ae8deefe9344792bf23ce8fb0f0fbbbf2a9c99a793231964"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/hooks/_lib/detect-stack-hints.sh",
-      "sha256": "ff89b2615d40fc41694538885a95c2cc8d565292e0ecb541a1c1246ea4088cf4"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/hooks/_lib/install-health.sh",
-      "sha256": "a99ce69ae2c7a4001118fe46ec0cd2c532acde3666537adf1629f64d27db7cd7"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/json-out.sh",
@@ -852,7 +840,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-registry-state.js",
-      "sha256": "e4f9dbe95fb67c9c7f2c2b5fd7ad8398380f6fa84cbdb92bd7ee5ffadfabf20d"
+      "sha256": "e0a177e3d219f8ab5feafa08337f3fed8e5127e89abd546a49c9fde04af9d848"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-skill-listing.js",

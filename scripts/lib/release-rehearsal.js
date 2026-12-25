@@ -294,19 +294,20 @@ function runMarketplaceMigration({
     };
   }
 
-  // 3. Verify install-health.sh resolves generated/ -> dist/ migration cleanly
-  const installHealthScript = path.join(repoRoot, 'scripts', 'hooks', '_lib', 'install-health.sh');
-  let installHealthMigration = { status: 'SKIPPED', reason: 'install-health.sh or Node.js unavailable', probes: [] };
+  // 3. Verify that the version state resolves the generated/ -> dist/ migration cleanly
+  const registryScript = path.join(repoRoot, 'scripts', 'lib', 'host-registry-state.js');
+  let versionStateMigration = { status: 'SKIPPED', reason: 'host-registry-state.js or Node.js unavailable', probes: [] };
   const nodeCheck = invokeCli('node', ['--version'], { cwd: repoRoot, env: sandboxEnv, probeRunner });
-  if (fs.existsSync(installHealthScript) && nodeCheck.ok) {
+  if (fs.existsSync(registryScript) && nodeCheck.ok) {
     const claudeDir = path.join(sandboxHome, '.claude', 'plugins');
     fs.mkdirSync(claudeDir, { recursive: true });
-    const claudeProject = path.join(workRoot, 'health-project');
+    const claudeProject = path.join(workRoot, 'version-state-project');
     fs.mkdirSync(claudeProject, { recursive: true });
-    const runHealth = () => invokeCli(
-      'bash',
-      ['-c', '. "$1" && dhpk_version_state', '--', installHealthScript],
-      { cwd: claudeProject, env: { ...sandboxEnv, DHPK_PLUGINS_DIR: claudeDir, CLAUDE_PROJECT_DIR: claudeProject }, probeRunner },
+    const readVersionState = () => invokeCli(
+      'node',
+      [registryScript, '--mode', 'session-freshness', '--project-root', claudeProject,
+        '--plugins-dir', claudeDir, '--plugin-key', 'dhpk@dhpk', '--plugin-name', 'dhpk'],
+      { cwd: claudeProject, env: sandboxEnv, probeRunner },
     );
 
     fs.writeFileSync(path.join(claudeDir, 'known_marketplaces.json'), JSON.stringify({
@@ -316,34 +317,34 @@ function runMarketplaceMigration({
       version: 2,
       plugins: { dhpk_unused: [], 'dhpk@dhpk': [{ scope: 'user', version: priorVersion, installPath: legacyCoreDest }] },
     }));
-    const beforeHealth = runHealth();
+    const beforeState = readVersionState();
 
     // Migrate marketplace installLocation to HEAD (the dhpk source declared in marketplace.json)
     fs.writeFileSync(path.join(claudeDir, 'known_marketplaces.json'), JSON.stringify({
       dhpk: { installLocation: repoRoot, source: { source: 'directory' } },
     }));
-    const midHealth = runHealth();
+    const midState = readVersionState();
 
     fs.writeFileSync(path.join(claudeDir, 'installed_plugins.json'), JSON.stringify({
       version: 2,
       plugins: { 'dhpk@dhpk': [{ scope: 'user', version: targetVersion, installPath: headCorePath }] },
     }));
-    const afterHealth = runHealth();
+    const afterState = readVersionState();
 
-    const beforeOut = beforeHealth.stdout.trim();
-    const midOut = midHealth.stdout.trim();
-    const afterOut = afterHealth.stdout.trim();
-    const healthOk = beforeHealth.ok && midHealth.ok && afterHealth.ok
+    const beforeOut = beforeState.stdout.trim();
+    const midOut = midState.stdout.trim();
+    const afterOut = afterState.stdout.trim();
+    const versionStateOk = beforeState.ok && midState.ok && afterState.ok
       && beforeOut.includes(`installed=${priorVersion}`) && beforeOut.includes(`available=${priorVersion}`)
       && midOut.includes(`installed=${priorVersion}`) && midOut.includes(`available=${targetVersion}`)
       && afterOut.includes(`installed=${targetVersion}`) && afterOut.includes(`available=${targetVersion}`) && afterOut.includes('gap=none');
 
-    installHealthMigration = {
-      status: healthOk ? 'PASS' : 'FAIL',
+    versionStateMigration = {
+      status: versionStateOk ? 'PASS' : 'FAIL',
       beforeState: beforeOut,
       migratedMarketplaceState: midOut,
       afterState: afterOut,
-      probes: [compactProbe(beforeHealth), compactProbe(midHealth), compactProbe(afterHealth)],
+      probes: [compactProbe(beforeState), compactProbe(midState), compactProbe(afterState)],
     };
     // Clean sandboxed .claude/plugins state before live/CLI claude test
     fs.rmSync(claudeDir, { recursive: true, force: true });
@@ -421,17 +422,17 @@ function runMarketplaceMigration({
   }
 
   const stageOk = structuralMigration.status === 'PASS'
-    && installHealthMigration.status !== 'FAIL'
+    && versionStateMigration.status !== 'FAIL'
     && cliMigration.status !== 'FAIL';
 
   return {
     status: stageOk ? 'PASS' : 'FAIL',
     structuralMigration,
-    installHealthMigration,
+    versionStateMigration,
     cliMigration,
     ...(stageOk ? {} : {
       error: structuralErrors[0]
-        || (installHealthMigration.status === 'FAIL' ? 'install-health.sh marketplace path migration failed' : null)
+        || (versionStateMigration.status === 'FAIL' ? 'version state marketplace path migration failed' : null)
         || cliMigration.reason,
     }),
   };
