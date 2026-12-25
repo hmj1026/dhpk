@@ -14,8 +14,6 @@ const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
 const REPO = path.resolve(__dirname, '..');
 const VERIFY = path.join(REPO, 'scripts', 'maintainer', 'dhpk-four-platform-verify.sh');
 const VERSION = '1.2.3';
-const AGY_CANONICAL = '.gemini/config/plugins/dhpk/plugin.json';
-const AGY_LEGACY = '.gemini/antigravity-cli/plugins/dhpk/plugin.json';
 
 function which(name) {
   for (const dir of (process.env.PATH || '').split(path.delimiter)) {
@@ -60,6 +58,35 @@ process.exit(result.error && result.error.code === 'ETIMEDOUT' ? 124 : result.st
 `, 0o755);
 }
 
+// The parts of `dhpk-install status --all --json` that the script reads.
+function surface(fields = {}, version = VERSION) {
+  return {
+    state: 'CURRENT',
+    installed: true,
+    scopes: { user: { installed: true, installedVersion: version } },
+    ...fields,
+  };
+}
+
+const candidate = (role, version) => (version === undefined
+  ? { role, exists: false, installed: false, classification: 'ABSENT' }
+  : { role, exists: true, installed: true, classification: 'NATIVE_PACKAGE', native: { version } });
+
+const agySurface = ({ version = VERSION, legacy, ...fields } = {}) => surface({
+  candidates: [candidate('canonical', version), candidate('legacy-1', legacy)],
+  ...fields,
+}, version);
+
+const ABSENT = {
+  state: 'ABSENT',
+  installed: false,
+  scopes: { user: { installed: false, installedVersion: null } },
+};
+
+const statusOf = (codex = surface(), agy = agySurface()) => ({
+  surfaces: { 'codex-native': codex, 'agy-plugin': agy },
+});
+
 function fixture() {
   const base = makeTempDir('dhpk-4p-');
   const f = {
@@ -92,9 +119,14 @@ case "$*" in
 *) exit 64 ;;
 esac`);
 
+  // What `dhpk-install status` prints: a text as it is, or a value as JSON.
+  const status = path.join(base, 'status-answer.json');
+  f.status = (value) => fs.writeFileSync(status, typeof value === 'string' ? value : JSON.stringify(value));
+  f.status(statusOf());
+
   f.stub('gh', `echo '{"tagName":"v${VERSION}","publishedAt":"x","url":"y"}'`);
   f.stub('dhpk', `echo ${VERSION}`);
-  f.stub('dhpk-install', 'echo \'{"surfaces":{}}\'');
+  f.stub('dhpk-install', `cat '${status}'`);
   f.stub('claude', 'echo DHPK_CLAUDE_SMOKE_OK');
   f.stub('codex', `out=
 while [ $# -gt 0 ]; do [ "$1" = --output-last-message ] && out=$2; shift; done
@@ -108,8 +140,6 @@ pwd`);
   f.homeFile('.claude/plugins/installed_plugins.json', JSON.stringify({
     plugins: { 'dhpk@dhpk': [{ scope: 'user', version: VERSION }] },
   }));
-  f.projectFile('.codex/.dhpk-installed.json', `{"plugin_version":"${VERSION}"}`);
-  f.homeFile(AGY_CANONICAL, `{"version":"${VERSION}"}`);
   return f;
 }
 
@@ -151,6 +181,7 @@ function expectExit(result, code) {
 
 const PROBES = ['load-claude', 'load-codex', 'load-agy', 'load-grok'];
 const VERSIONS = ['version-cli', 'version-claude', 'version-codex', 'version-grok', 'version-agy'];
+const STATUS_VERSIONS = ['version-codex', 'version-agy', 'version-agy-legacy'];
 const GROK = ['version-grok', 'load-grok'];
 const grokCalls = (f) => fs.readFileSync(f.grokCalls, 'utf8').trim().split('\n');
 const NO_PROMPT = ['--version', 'inspect --json'];
@@ -203,23 +234,23 @@ test('a version that differs from the release is FAIL and names both', () => {
       ],
     },
   }));
-  f.homeFile(AGY_LEGACY, '{"version":"0.8.0"}');
+  f.status(statusOf(surface({ state: 'DRIFT' }, '0.7.0'), agySurface({ legacy: '0.8.0' })));
   const r = verify(f);
   expectExit(r, 1);
   expect(r, 'version-claude', 'FAIL', /0\.9\.0.*1\.2\.3/);
   assert.ok(!line(r, 'version-claude').includes('0.0.1'), 'another project record must be ignored');
   expect(r, 'version-agy-legacy', 'FAIL', /0\.8\.0.*1\.2\.3/);
   expect(r, 'version-agy', 'PASS');
+  expect(r, 'version-codex', 'FAIL', /0\.7\.0 != release 1\.2\.3/);
 });
 
 test('unparseable version file, status output and release reply are FAIL', () => {
   const f = fixture();
-  f.projectFile('.codex/.dhpk-installed.json', 'not json');
   f.homeFile('.claude/plugins/installed_plugins.json', '');
   f.stub('dhpk-install', ':');
   let r = verify(f);
   expectExit(r, 1);
-  for (const check of ['version-codex', 'version-claude', 'install-status']) expect(r, check, 'FAIL');
+  for (const check of [...STATUS_VERSIONS, 'version-claude', 'install-status']) expect(r, check, 'FAIL');
   f.stub('gh', 'echo \'{"tagName":"nightly"}\'');
   r = verify(f);
   expectExit(r, 1);
@@ -272,6 +303,7 @@ test('an absent surface is SKIP with exit 0', () => {
   fs.mkdirSync(f.home);
   fs.mkdirSync(f.project);
   for (const name of ['claude', 'codex', 'agy', 'grok']) f.drop(name);
+  f.status(statusOf(ABSENT, { ...ABSENT, candidates: [candidate('canonical'), candidate('legacy-1')] }));
   const r = verify(f);
   expectExit(r, 0);
   for (const check of [...VERSIONS.slice(1), 'version-agy-legacy', ...PROBES]) expect(r, check, 'SKIP');
@@ -426,12 +458,16 @@ test('grok: texts of the answer are data and never run or add a report line', ()
   assert.ok(!/^PASS forged/m.test(r.stdout), r.stdout);
 });
 
-test('trailing garbage or a second document in a version file or release is FAIL', () => {
+test('trailing garbage or a second document in the status or release is FAIL', () => {
   const f = fixture();
-  f.projectFile('.codex/.dhpk-installed.json', `{"plugin_version":"${VERSION}"} garbage`);
-  let r = verify(f);
-  expectExit(r, 1);
-  expect(r, 'version-codex', 'FAIL');
+  let r;
+  for (const tail of [' garbage', ' {}']) {
+    f.status(`${JSON.stringify(statusOf())}${tail}`);
+    r = verify(f);
+    expectExit(r, 1);
+    for (const check of STATUS_VERSIONS) expect(r, check, 'FAIL', /unreadable install status/);
+  }
+  f.status(statusOf());
   f.stub('gh', `echo '{"tagName":"v${VERSION}"} <html>rate limited'`);
   r = verify(f);
   expectExit(r, 1);
@@ -485,12 +521,10 @@ test('dangling symlinks at a package, a version file or its directory are FAIL',
   };
   dangle(f.manifest);
   dangle(path.join(f.home, '.claude/plugins/installed_plugins.json'));
-  dangle(path.join(f.project, '.codex'));
-  dangle(path.join(f.home, '.gemini/config/plugins/dhpk'));
   for (const name of ['codex', 'agy']) f.drop(name);
   const r = verify(f);
   expectExit(r, 1);
-  for (const check of VERSIONS.slice(1)) expect(r, check, 'FAIL');
+  for (const check of ['version-claude', 'version-grok']) expect(r, check, 'FAIL');
   // A broken installation still counts as installed for the load probes.
   for (const check of ['load-codex', 'load-agy']) expect(r, check, 'UNAVAILABLE');
 });
@@ -510,7 +544,7 @@ test('a status report or plugin manifest of the wrong shape is FAIL', () => {
     expect(r, 'install-status', 'FAIL');
     expect(r, 'version-claude', 'FAIL');
   }
-  f.stub('dhpk-install', 'echo \'{"surfaces":{}}\'');
+  f.stub('dhpk-install', `echo '${JSON.stringify(statusOf())}'`);
   f.homeFile(manifest, '{"plugins":{}}');
   const r = verify(f);
   expectExit(r, 0);
@@ -527,6 +561,116 @@ test('every CLI probe runs in PROJECT_ROOT', () => {
   assert.strictEqual(read(f, '07-codex-load-probe.txt'), project);
   assert.strictEqual(read(f, '08-agy-load-probe.txt.stderr'), project);
   assert.strictEqual(fs.readFileSync(f.grokCwd, 'utf8'), project.repeat(2));
+});
+
+test('codex and agy versions come from the install status, also when it reports drift', () => {
+  const f = fixture();
+  f.stub('dhpk-install', `echo '${JSON.stringify(statusOf())}'; exit 1`);
+  const r = verify(f);
+  expectExit(r, 1);
+  expect(r, 'install-status', 'FAIL', /exit 1/);
+  for (const check of ['version-codex', 'version-agy']) {
+    expect(r, check, 'PASS', /1\.2\.3 \(user\) .*03-install-status-all\.json$/);
+  }
+  expect(r, 'version-agy-legacy', 'SKIP', /not installed/);
+  assert.match(read(f, '02-version-manifests.txt'), /^PASS version-agy 1\.2\.3 /m);
+});
+
+test('every installed scope of a surface is compared with the release', () => {
+  const f = fixture();
+  const scopes = {
+    user: { installed: true, installedVersion: VERSION },
+    project: { installed: true, installedVersion: '0.9.0' },
+    local: { installed: false, installedVersion: '0.0.1' },
+  };
+  f.status(statusOf(surface({ scopes })));
+  const r = verify(f);
+  expectExit(r, 1);
+  expect(r, 'version-codex', 'FAIL', /1\.2\.3 \(user\); installed 0\.9\.0 != release 1\.2\.3 \(project\)/);
+  assert.ok(!line(r, 'version-codex').includes('0.0.1'), line(r, 'version-codex'));
+});
+
+test('an installed surface without a readable version is FAIL', () => {
+  for (const version of [null, undefined, 7, '', 'main', `${VERSION}\n`, `${VERSION}\nuser|${VERSION}`]) {
+    const f = fixture();
+    const scopes = { user: { installed: true, installedVersion: version } };
+    f.status(statusOf(surface({ scopes }), agySurface({ scopes })));
+    const r = verify(f);
+    expectExit(r, 1);
+    for (const check of ['version-codex', 'version-agy']) expect(r, check, 'FAIL', /no readable version/);
+  }
+  const f = fixture();
+  f.status(statusOf(surface({ scopes: {} })));
+  expect(verify(f), 'version-codex', 'FAIL', /no readable version/);
+});
+
+test('a legacy AGY copy without a native manifest takes the version of the only install', () => {
+  const f = fixture();
+  const legacy = { role: 'legacy-1', exists: true, installed: true, classification: 'LEGACY_UNBOUND' };
+  const only = agySurface({ state: 'STALE' });
+  f.status(statusOf(surface(), { ...only, candidates: [candidate('canonical'), legacy] }));
+  let r = verify(f);
+  expectExit(r, 0);
+  expect(r, 'version-agy-legacy', 'PASS', /1\.2\.3 \(legacy-1\)/);
+  // Beside another copy the status holds no version of it.
+  f.status(statusOf(surface(), { ...only, candidates: [candidate('canonical', VERSION), legacy] }));
+  r = verify(f);
+  expectExit(r, 1);
+  expect(r, 'version-agy-legacy', 'FAIL', /no readable version/);
+});
+
+test('a surface that the status does not hold or cannot judge is UNAVAILABLE', () => {
+  for (const answer of [
+    {},
+    { surfaces: {} },
+    statusOf({ ...ABSENT, state: 'UNAVAILABLE' }, { ...ABSENT, state: 'UNAVAILABLE' }),
+  ]) {
+    const f = fixture();
+    f.status(answer);
+    for (const name of ['codex', 'agy']) f.drop(name);
+    const r = verify(f);
+    for (const check of [...STATUS_VERSIONS, 'load-codex', 'load-agy']) expect(r, check, 'UNAVAILABLE');
+  }
+});
+
+test('a surface of the wrong shape is FAIL', () => {
+  for (const value of [7, [], {}, { installed: 'no' }]) {
+    const f = fixture();
+    f.status(statusOf(value, value));
+    const r = verify(f);
+    expectExit(r, 1);
+    for (const check of STATUS_VERSIONS) expect(r, check, 'FAIL', /unreadable install status/);
+  }
+});
+
+test('without dhpk-install the codex and agy lines are UNAVAILABLE, never SKIP', () => {
+  const f = fixture();
+  for (const name of ['dhpk-install', 'codex', 'agy']) f.drop(name);
+  const r = verify(f);
+  expectExit(r, 2);
+  for (const check of [...STATUS_VERSIONS, 'load-codex', 'load-agy']) expect(r, check, 'UNAVAILABLE');
+});
+
+test('a missing client is SKIP or UNAVAILABLE by the install status', () => {
+  const f = fixture();
+  for (const name of ['codex', 'agy']) f.drop(name);
+  let r = verify(f);
+  expectExit(r, 2);
+  for (const check of ['load-codex', 'load-agy']) expect(r, check, 'UNAVAILABLE', /not on PATH/);
+  f.status(statusOf(ABSENT, { ...ABSENT, candidates: [] }));
+  r = verify(f);
+  expectExit(r, 0);
+  for (const check of ['load-codex', 'load-agy']) expect(r, check, 'SKIP', /not installed/);
+});
+
+test('scope names of the status are data and add no record or report line', () => {
+  const f = fixture();
+  const scopes = { 'x\nPASS forged|1.2.3': { installed: true, installedVersion: '0.9.0' } };
+  f.status(statusOf(surface({ scopes })));
+  const r = verify(f);
+  expectExit(r, 1);
+  expect(r, 'version-codex', 'FAIL', /0\.9\.0 != release/);
+  assert.ok(!/^PASS forged/m.test(r.stdout), r.stdout);
 });
 
 run('dhpk-four-platform-verify');
