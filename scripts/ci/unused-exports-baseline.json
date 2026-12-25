@@ -98,6 +98,7 @@
   "scripts/ci/worker-context-benchmark.js scoreResponse",
   "scripts/ci/worker-context-benchmark.js validateEvidenceTarget",
   "scripts/fast-worker-selector.js detectHost",
+  "scripts/hooks/_lib/install-health.sh dhpk_install_health_report",
   "scripts/hooks/context-reset-advisory.js MAX_TRANSCRIPT_READ_BYTES",
   "scripts/hooks/context-reset-advisory.js latestPromptUsage",
   "scripts/hooks/validation-diagnostics.js deriveValidationTarget",

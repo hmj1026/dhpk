@@ -12,7 +12,6 @@
 #   dhpk_single_select <title> <item>...        # echoes one selected item
 #   dhpk_yes_no        <question> [default y|n] # returns 0 for yes, 1 for no
 #   dhpk_input         <prompt>   [default]     # echoes typed value or default
-#   dhpk_box           <line>...                # prints a boxed info block to stderr
 #
 # All user-facing prompts go to stderr; captured values go to stdout. This lets
 # callers do `value=$(dhpk_input "..." "default")` cleanly.
@@ -147,20 +146,6 @@ else:
     print(f"[install-prompts] python3 fallback does not handle: {expr}", file=sys.stderr)
     sys.exit(2)
 PY
-}
-
-# dhpk_box <line>...
-# Prints a boxed info block to stderr.
-dhpk_box() {
-  local width=68
-  local bar
-  bar="$(printf '─%.0s' $(seq 1 "$width"))"
-  printf '\n┌%s┐\n' "$bar" >&2
-  local line
-  for line in "$@"; do
-    printf '│ %-*s │\n' $((width - 2)) "$line" >&2
-  done
-  printf '└%s┘\n\n' "$bar" >&2
 }
 
 # dhpk_yes_no <question> [default y|n]

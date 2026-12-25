@@ -2,12 +2,7 @@
 # test-hooks.sh — smoke tests for the lifecycle + anti-rationalization hooks.
 #
 # Covers userpromptsubmit-skill-hint / precompact-archive / postcompact-restore /
-# subagent-stop-verify / pretool-git-gate (protected-branch slot). The Review
-# Sentinel `.pending-*` mechanism this script used to also exercise (sentinel
-# checkpoint/restore, subagent-stop-verify auto-clear, stop-failure-log.sh,
-# pretool-git-gate's sentinel-commit slot, clear-sentinel.sh, stop-review-
-# reminder.sh, post-edit-remind/dispatch.sh) was retired with the rest of
-# Sentinel (#376/#377) — see docs/adr/0018-production-migration-observation-checkpoint.md.
+# subagent-stop-verify / pretool-git-gate (protected-branch slot).
 #
 # Each case runs the real hook against an isolated throwaway git repo created
 # with `mktemp -d`, so nothing touches the developer's working tree. The repo's
@@ -80,8 +75,6 @@ run_hook() {
     ) >"$STDOUT_F" 2>"$STDERR_F"
     RC=$?
 }
-
-sess_dir() { printf '%s/.claude/artifacts/sessions' "$1"; }
 
 # ---------------------------------------------------------------------------
 echo "== 1. userpromptsubmit-skill-hint.sh =="

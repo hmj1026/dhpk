@@ -74,6 +74,34 @@ test('exceptionInOneFile_doesNotHideTheSameNameInAnother', () => {
   assert.deepStrictEqual(findUnusedExports(sources, '2027-01-01'), ['scripts/x.js a', 'scripts/y.js a']);
 });
 
+// #2581: only a test called the resolver, so the documented setting had no effect.
+test('shellFunctionThatOnlyItsDefinitionAndACommentName_isReported', () => {
+  const file = 'scripts/hooks/_lib/runtime-config.sh';
+  const source = '# dhpk_codex_timeout_export <role>\ndhpk_codex_timeout_export() {\n  _dhpk_read "$1"\n}\n_dhpk_read() { echo "$1"; }\n';
+  const sources = new Map([[file, source]]);
+  assert.deepStrictEqual(findUnusedExports(sources), [`${file} dhpk_codex_timeout_export`]);
+  assert.match(compare(findUnusedExports(sources), [])[0], /shell function 'dhpk_codex_timeout_export' has no production caller/);
+  sources.set('scripts/hooks/run.sh', '. _lib/runtime-config.sh\ndhpk_codex_timeout_export worker\n');
+  assert.deepStrictEqual(findUnusedExports(sources), []);
+});
+
+test('shellFunctionDefinedTwice_isNotItsOwnCaller', () => {
+  const sources = new Map([['scripts/a.sh', 'log() { :; }\n'], ['scripts/b.sh', 'function log() { :; }\n']]);
+  assert.deepStrictEqual(findUnusedExports(sources), ['scripts/a.sh log', 'scripts/b.sh log']);
+});
+
+test('shellFunctionNamedInAJavaScriptCommand_countsAsCalled', () => {
+  const sources = new Map([['scripts/a.sh', 'state() { :; }\n'], ['scripts/b.js', "run('bash', ['-c', '. a.sh && state']);\n"]]);
+  assert.deepStrictEqual(findUnusedExports(sources), []);
+});
+
+test('approvedShellException_hidesTheFunctionUntilItExpires', () => {
+  const line = 'later() { # dhpk:unused-export-ok next stage (approved by Ann, expires 2026-12-31)\n:; }\n';
+  const sources = new Map([['scripts/a.sh', line]]);
+  assert.deepStrictEqual(findUnusedExports(sources, '2026-12-31'), []);
+  assert.deepStrictEqual(findUnusedExports(sources, '2027-01-01'), ['scripts/a.sh later']);
+});
+
 test('approvedException_hidesTheExportUntilItExpires', () => {
   const line = '  matchConsumerCheckEvidence, // dhpk:unused-export-ok next release calls it (approved by maintainer, expires 2027-01-31)';
   const sources = new Map([[LIB, lib(line)], ['scripts/a.js', user('normalizeConsumerEvidence')]]);
