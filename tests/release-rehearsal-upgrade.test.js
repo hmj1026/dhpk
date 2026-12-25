@@ -286,6 +286,7 @@ test('cross-version rehearsal resolves v(N-1), upgrades, reruns, rolls back, mig
 
   assert.strictEqual(report.stages.claudeMarketplaceMigration.status, 'PASS');
   assert.strictEqual(report.stages.claudeMarketplaceMigration.structuralMigration.status, 'PASS');
+  assert.strictEqual(report.stages.claudeMarketplaceMigration.versionStateMigration.status, 'PASS');
   assert.strictEqual(report.stages.claudeMarketplaceMigration.cliMigration.status, 'UNAVAILABLE');
 
   assert.strictEqual(report.stages.duplicateDiscovery.status, 'PASS');

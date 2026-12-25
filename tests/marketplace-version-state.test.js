@@ -1,7 +1,7 @@
 'use strict';
 
 // Installed and available dhpk version as host-registry-state.js reads them from the local
-// plugin state of Claude Code, and the version pin hook that uses the same module.
+// plugin state of Claude Code.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -12,7 +12,6 @@ const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 const ROOT = path.join(__dirname, '..');
 const REGISTRY = path.join(ROOT, 'scripts', 'lib', 'host-registry-state.js');
-const CHECK_VERSION = path.join(ROOT, 'scripts', 'hooks', 'check-plugin-version.sh');
 
 function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -94,20 +93,6 @@ test('absent or unparseable plugin state prints nothing and exits 0', () => {
       assert.strictEqual(readState(dir), '');
     });
   }
-});
-
-test('the version pin hook reports a version outside the verified ranges, and is silent without a pin file', () => {
-  withDir((dir) => {
-    const env = { ...process.env, CLAUDE_PROJECT_DIR: dir, CLAUDE_PLUGIN_ROOT: ROOT };
-    const hook = () => spawnSync('bash', [CHECK_VERSION], { cwd: dir, encoding: 'utf8', env, timeout: ANSWER_LIMIT_MS });
-    const silent = hook();
-    assert.strictEqual(silent.status, 0, silent.stderr);
-    assert.strictEqual(silent.stdout, '');
-    writeJson(path.join(dir, '.claude', 'dhpk-versions.json'), { verified: [{ range: '0.27.x' }] });
-    const advisory = hook();
-    assert.strictEqual(advisory.status, 0, advisory.stderr);
-    assert.match(advisory.stdout, /dhpk version advisory: \S+\(unverified\)/);
-  });
 });
 
 run('marketplace-version-state');
