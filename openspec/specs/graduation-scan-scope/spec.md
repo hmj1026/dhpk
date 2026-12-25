@@ -8,7 +8,7 @@ TBD - created by archiving change harvest-advice-20260712. Update Purpose after 
 
 ### Requirement: The graduation Stop hook only scans and regenerates the candidates report
 
-`scripts/hooks/stop-graduation-scan.sh` SHALL limit its writes to its two artifacts — `.claude/artifacts/memory-usage-counts.json` (cross-session count/confidence accrual) and the auto-generated region of `.claude/artifacts/graduation-candidates.md` — and SHALL NOT create directories or files under `openspec/changes/`. Turning a graduation candidate into an OpenSpec change remains a human / `dhpk:rules-distill` decision driven by the candidates report.
+The graduation-scan advisory of `scripts/hooks/stop-advisory-dispatch.sh` SHALL limit its writes to its two artifacts — `.claude/artifacts/memory-usage-counts.json` (cross-session count/confidence accrual) and `.claude/artifacts/graduation-candidates.md`, which it creates from `templates/graduation-candidates.md` when absent and afterwards rewrites only in its auto-generated region — and SHALL NOT create directories or files under `openspec/changes/`. Turning a graduation candidate into an OpenSpec change remains a human decision driven by the candidates report.
 
 #### Scenario: A high-confidence candidate produces no change directory
 
@@ -31,5 +31,5 @@ Removing the OpsX auto-draft path SHALL also remove the `CLAUDE_HOOK_SKIP_OPSX_D
 
 #### Scenario: Test exercises the no-draft path directly
 
-- **WHEN** `tests/stop-graduation-scan.test.js` runs against a fixture whose entry meets the former auto-draft thresholds
+- **WHEN** `tests/stop-advisory-dispatch-graduation.test.js` runs against a fixture whose entry meets the former auto-draft thresholds
 - **THEN** the test asserts that no `openspec/changes/` path is created, without relying on a test-mode skip variable

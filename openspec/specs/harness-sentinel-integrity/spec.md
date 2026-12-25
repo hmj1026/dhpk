@@ -198,42 +198,6 @@ When `subagent-stop-verify.sh` auto-clears (or observes already-cleared) a revie
 - **WHEN** no `.claude/artifacts/reviews/database-reviewer-*.md` artifact exists for this stop
 - **THEN** `.unresolved-verdict` is left unchanged and no error is raised
 
-### Requirement: Orchestration state dotfiles do not arm the doc-review sentinel
-
-The post-edit sentinel hook (`scripts/hooks/post-edit-remind.sh`) SHALL NOT arm
-`.pending-doc-review` for an edit whose target is a leading-dot `.md` file under `openspec/` — the
-orchestration state-files an unattended `opsx-apply-goal` session writes as part of its own
-bookkeeping (e.g. `openspec/changes/<id>/.resume-note.md`,
-`openspec/changes/<id>/.hard-rule-escalation.md`). These are session state, not auditable spec
-artifacts, so a doc-review is never owed for them. Non-dotfile `openspec/**/*.md` (proposal, design,
-tasks, specs) continue to arm doc-review unchanged.
-
-#### Scenario: Writing a resume-note does not arm doc-review
-
-- **WHEN** the hook processes an edit to `openspec/changes/<id>/.resume-note.md`
-- **THEN** `.pending-doc-review` is not armed for that edit
-
-#### Scenario: A real spec artifact still arms doc-review
-
-- **WHEN** the hook processes a prose edit to `openspec/changes/<id>/proposal.md`
-- **THEN** `.pending-doc-review` is armed as before (no regression)
-
-### Requirement: A checkbox-only tasks.md edit does not arm the doc-review sentinel
-
-The post-edit sentinel hook (`scripts/hooks/post-edit-remind.sh`) SHALL NOT arm `.pending-doc-review` when the only net change in an edit to a `tasks.md` file is checkbox flips (`- [ ]` ↔ `- [x]`) — the orchestrator's own progress bookkeeping. A `tasks.md` edit that changes prose, adds or removes tasks, or otherwise alters non-checkbox content continues to arm doc-review as before.
-
-#### Scenario: Flipping a task checkbox does not arm doc-review
-
-- **WHEN** the hook processes a `tasks.md` edit whose only net change is `- [ ]` → `- [x]` on one or
-  more lines
-- **THEN** `.pending-doc-review` is not armed for that edit
-
-#### Scenario: A prose change to tasks.md still arms doc-review
-
-- **WHEN** the hook processes a `tasks.md` edit that changes task text or adds a new task line
-  (beyond a bare checkbox flip)
-- **THEN** `.pending-doc-review` is armed as before
-
 ### Requirement: Hook auto-clear is the sanctioned reviewer sentinel-clear path
 
 All configured sentinel-backed reviewer definitions SHALL NOT instruct the reviewer subagent to invoke `clear-sentinel.sh` as a closing step — the auto-mode classifier blocks a reviewer clearing its own review gate as "Logging/Audit Tampering", and the runtime already owns clearance. `subagent-stop-verify.sh` SHALL clear the stopping reviewer's sentinel on a successful stop with a fresh matching artifact. When a reviewer was resumed through `SendMessage` and no matching `SubagentStop` event occurs, the orchestrator SHALL use the artifact-backed resumed-review reconcile path with the exact known sentinel basename and matching obligation; this is the sanctioned fallback for that lifecycle, not a reviewer self-clear. Native auto-clear and resumed reconcile SHALL share the generated sentinel whitelist, freshness boundary, session ownership checks, and `.unresolved-verdict` refresh. Clearance SHALL remain separate from approval: BLOCK/FAIL, malformed verdicts, or actionable severity continues to block completion.
