@@ -52,6 +52,16 @@ fingerprints, and the integrity verdict separately from the runtime verdict.
 - **WHEN** the native plugin is enabled and a leftover project-local entry exposes the same public name
 - **THEN** the report is `BLOCKED` with `DUPLICATE_CODEX_PROVIDER` and lists the name
 
+#### Scenario: Native and leftover content differ
+
+- **WHEN** a native entry and a leftover project-local entry expose the same public name with different fingerprints
+- **THEN** the report retains both providers with their fingerprints
+
+#### Scenario: A leftover entry is dangling
+
+- **WHEN** a leftover project-local skill or agent is a dangling link
+- **THEN** the integrity verdict is `BLOCKED` with redacted evidence
+
 #### Scenario: The native plugin is not enabled
 
 - **WHEN** an overlapping name exists and the native plugin is not enabled
