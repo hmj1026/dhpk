@@ -45,6 +45,7 @@ const IGNORED_LOCAL_DOC_PREFIXES = Object.freeze([
 const COMMIT_ATTRIBUTION_PATTERNS = Object.freeze([
   { re: /^(?:co-authored-by|signed-off-by|generated-by):/im, label: 'disallowed trailer (Co-authored-by / Signed-off-by / Generated-by)' },
   { re: /\bgenerated (?:with|by)\s+(?:claude|codex|cursor|chatgpt|copilot|gemini|antigravity|ai)\b/i, label: 'tool/agent/model attribution line' },
+  { re: /^claude-session:|claude\.ai\/code\/session_\w/im, label: 'agent session link' },
 ]);
 
 function stripGitNexusBlock(text) {
@@ -298,7 +299,7 @@ function validateCommitMessage(message) {
   const text = String(message || '');
   for (const { re, label } of COMMIT_ATTRIBUTION_PATTERNS) {
     if (re.test(text)) {
-      errors.push(`commit message contains ${label}`);
+      errors.push(`commit message contains ${label}; remove the line (git commit --amend, or git rebase -i for an older commit)`);
     }
   }
   return errors;

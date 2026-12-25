@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { sha256Hex } = require('../lib/content-fingerprint');
-const { GENERATED_PATHS, parseNumstat } = require('../lib/simplification-pass');
+const { GENERATED_PATHS, parseNumstat, simplificationPassRequired } = require('../lib/simplification-pass');
 const { effectiveBrief, keyInterfacePaths } = require('./check-agent-brief');
 
 const HELP = `usage: node scripts/maintainer/delivery-run.js verify --root <worktree> --repo <owner/name> --issue <n> --evidence <dir> [--head <40-hex sha>] [--extra-file <path>=<reason> ...]
@@ -181,10 +181,15 @@ function run({ action, root, evidence, extra, values }) {
               throw new Error('Add a non-empty Journey contract: line to pr-body.md for changes to existing owner suite lines: ' + names);
             }
           } else {
-            fs.appendFileSync(log, `\nNOTICE: Journey contract: line required in PR body for: ${names}\n`);
+            notes.push('NOTICE: the gate requires a non-empty Journey contract: line in the PR body for changes to existing owner suite lines: ' + names);
           }
         }
       }
+    }
+    const size = parseNumstat(git('size', 'diff', '--numstat', '-z', '--find-renames', 'origin/develop...HEAD'));
+    if (simplificationPassRequired(size).required) {
+      notes.push('NOTICE: the gate requires a Simplification Pass for this diff unless the PR is Brief-exempt; run skills/code-simplify and save its report as '
+        + path.join(evidence, 'simplify.md'));
     }
     const files = Object.fromEntries(changed.map(file => {
       const target = path.join(root, file);

@@ -129,6 +129,24 @@ test('commit attribution guardrail rejects trailers and agent attribution lines'
   assert.strictEqual(validateCommitMessage('feat: x\n\nSigned-off-by: Bot <bot@example.com>\n').length, 1);
   assert.strictEqual(validateCommitMessage('feat: x\n\nGenerated-by: AI\n').length, 1);
   assert.strictEqual(validateCommitMessage('feat: x\n\nGenerated with Claude Code\n').length, 1);
+  // The trailer of commit 696a9f98 and five others that this check let through.
+  const session = validateCommitMessage('docs: x\n\nClaude-Session: https://claude.ai/code/session_01ABC\n');
+  assert.strictEqual(session.length, 1);
+  assert.match(session[0], /remove the line/);
+  assert.strictEqual(validateCommitMessage('docs: x\n\nhttps://claude.ai/code/session_01ABC\n').length, 1);
+  assert.deepStrictEqual(validateCommitMessage('fix: reject the Claude-Session trailer and claude.ai/code/session links\n'), []);
+});
+
+test('npm run validate judges the commits of the branch, not only the working tree', () => {
+  const { scripts } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  for (const [name, flag] of [
+    ['validate:agent-guidance', '--check-commits origin/develop..HEAD'],
+    ['validate:changelog', '--diff-base origin/develop'],
+    ['validate:bilingual-docs', '--diff-base origin/develop'],
+  ]) {
+    assert.ok(scripts[name]?.endsWith(flag), `${name} must end with ${flag}`);
+    assert.ok(scripts.validate.split(' && ').includes(`npm run ${name}`), `npm run validate must run ${name}`);
+  }
 });
 
 const TIER_TABLE = [
