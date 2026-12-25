@@ -185,29 +185,44 @@ test('the wired script list is read from command and args', () => {
   assert.ok(wired.every(({ script }) => !script.includes('/')));
 });
 
-for (const guide of ['docs/hook-extension.md', 'docs/hook-extension.zh-TW.md']) {
-  test(`${guide} has a table row for every wired event and script`, () => {
-    const rows = readDoc(guide).split('\n').filter((line) => line.startsWith('| `'));
-    const missing = wired.filter(({ event, script }) => !rows.some((row) => (
-      new RegExp(`^\\| \`${event}[\`(]`).test(row) && row.includes(`\`${script}\``)
-    )));
+// The (event, script) pairs that a document states. A guide has one table row
+// per pair; a README has one Hooks row where each event name opens its group.
+const guidePairs = (text) => text.split('\n')
+  .map((line) => line.match(/^\| `(\w+)[^`]*`[^|]*\| `([^`]+)` \|/))
+  .filter(Boolean)
+  .map(([, event, script]) => `${event} ${script}`);
+
+const readmePairs = (text) => {
+  const row = text.split('\n').find((line) => line.startsWith('| Hooks |')) || '';
+  // The whole word is one part, so PostToolUseFailure never counts as PostToolUse.
+  const events = [...new Set(wired.map(({ event }) => event))];
+  const parts = row.split(new RegExp(`\\b(${events.join('|')})\\b`));
+  return parts.flatMap((part, index) => (index % 2 === 0 ? []
+    : [...parts[index + 1].matchAll(/`([^`]+)`/g)].map(([, script]) => `${part} ${script}`)));
+};
+
+const documents = [
+  ['docs/hook-extension.md', guidePairs],
+  ['docs/hook-extension.zh-TW.md', guidePairs],
+  ['README.md', readmePairs],
+  ['README.zh-TW.md', readmePairs],
+];
+
+for (const [name, pairsOf] of documents) {
+  test(`${name} names every wired script under its event`, () => {
+    const stated = new Set(pairsOf(readDoc(name)));
+    const missing = wired.map(({ event, script }) => `${event} ${script}`).filter((pair) => !stated.has(pair));
     assert.deepStrictEqual(missing, []);
   });
+}
 
+for (const guide of ['docs/hook-extension.md', 'docs/hook-extension.zh-TW.md']) {
   test(`${guide} names each wired event that the manifest calls optional`, () => {
     const { optionalEvents } = JSON.parse(readDoc('hooks/default-events.json'));
     const intro = readDoc(guide).split('\n|')[0];
     const events = [...new Set(wired.map(({ event }) => event))];
     const unexplained = events.filter((event) => optionalEvents.includes(event) && !intro.includes(`\`${event}\``));
     assert.deepStrictEqual(unexplained, []);
-  });
-}
-
-for (const readme of ['README.md', 'README.zh-TW.md']) {
-  test(`${readme} names every wired event and script in its Hooks row`, () => {
-    const row = readDoc(readme).split('\n').find((line) => line.startsWith('| Hooks |')) || '';
-    const missing = wired.filter(({ event, script }) => !row.includes(event) || !row.includes(`\`${script}\``));
-    assert.deepStrictEqual(missing, []);
   });
 }
 
