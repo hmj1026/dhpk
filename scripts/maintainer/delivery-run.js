@@ -188,7 +188,7 @@ function run({ action, root, evidence, extra, values }) {
     }
     const size = parseNumstat(git('size', 'diff', '--numstat', '-z', '--find-renames', 'origin/develop...HEAD'));
     if (simplificationPassRequired(size).required) {
-      notes.push('NOTICE: the gate requires a Simplification Pass for this diff; run skills/code-simplify and save its report as '
+      notes.push('NOTICE: the gate requires a Simplification Pass for this diff unless the PR is Brief-exempt; run skills/code-simplify and save its report as '
         + path.join(evidence, 'simplify.md'));
     }
     const files = Object.fromEntries(changed.map(file => {

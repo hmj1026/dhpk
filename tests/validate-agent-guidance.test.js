@@ -134,7 +134,7 @@ test('commit attribution guardrail rejects trailers and agent attribution lines'
   assert.strictEqual(session.length, 1);
   assert.match(session[0], /remove the line/);
   assert.strictEqual(validateCommitMessage('docs: x\n\nhttps://claude.ai/code/session_01ABC\n').length, 1);
-  assert.deepStrictEqual(validateCommitMessage('fix: reject the Claude-Session trailer in commits\n'), []);
+  assert.deepStrictEqual(validateCommitMessage('fix: reject the Claude-Session trailer and claude.ai/code/session links\n'), []);
 });
 
 test('npm run validate judges the commits of the branch, not only the working tree', () => {

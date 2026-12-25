@@ -45,7 +45,7 @@ const IGNORED_LOCAL_DOC_PREFIXES = Object.freeze([
 const COMMIT_ATTRIBUTION_PATTERNS = Object.freeze([
   { re: /^(?:co-authored-by|signed-off-by|generated-by):/im, label: 'disallowed trailer (Co-authored-by / Signed-off-by / Generated-by)' },
   { re: /\bgenerated (?:with|by)\s+(?:claude|codex|cursor|chatgpt|copilot|gemini|antigravity|ai)\b/i, label: 'tool/agent/model attribution line' },
-  { re: /^claude-session:|claude\.ai\/code\/session/im, label: 'agent session link' },
+  { re: /^claude-session:|claude\.ai\/code\/session_\w/im, label: 'agent session link' },
 ]);
 
 function stripGitNexusBlock(text) {

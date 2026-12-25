@@ -5,7 +5,11 @@ Applies only when developing the `dhpk` repository itself. Consumer projects sup
 ## Delivery and closeout
 
 - See `AGENTS.md` for the target branch, verification steps, and delivery commands.
+- Branch prefixes: `feat|fix|docs|refactor/*`.
+- Human merge is the default (`gh pr create --draft --base develop`); an agent merges only when the user's instruction names the merge.
+- For squash-merge PRs with unrelated diffs, add an `Unrelated Changes` section (path, size, reason, reviewer).
 - Before pushing follow-up commits, check PR state and base so merged/deleted branches do not receive orphaned work.
+- Daily verification follows the scoped plan of `scripts/ci/ci-plan.js` (mode `light` or `full`); do not add an unconditional `npm run ci`.
 - Report each check by its exact command and its own exit status (never a pipeline exit status).
 - Wait for PR CI with `node scripts/maintainer/verification-run.js ci-watch` rather than shell polling.
 - After syncing this checkout, if `.agents/skills/.dhpk-projection.json` exists, check with `npm run check:local-skills` (update via `npm run sync:local-skills`; use `--preserve-unmanaged` if unmanaged third-party skills exist).
