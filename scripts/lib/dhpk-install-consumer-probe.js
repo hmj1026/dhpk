@@ -17,12 +17,13 @@ const HOST_BY_SURFACE = Object.freeze({
   cursor: 'cursor',
   'agy-plugin': 'agy',
 });
+// No supported Cursor CLI exists: `cursor-agent` on PATH can be another product.
+const HOSTS_WITHOUT_CLI = new Set(['cursor']);
 
 function buildCanary(host, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
   switch (host) {
     case 'claude': return { command: 'claude', args: ['-p', '/dhpk:flow-guide help'] };
     case 'codex': return { command: 'codex', args: ['exec', '$flow-guide help'] };
-    case 'cursor': return { command: 'cursor-agent', args: ['-p', '/flow-guide help'] };
     case 'agy': {
       const seconds = Math.ceil(timeoutMs / 1000) - 1;
       return { command: 'agy', args: ['--print-timeout', `${seconds}s`, '-p', '/flow-guide help'] };
@@ -92,6 +93,7 @@ function namesEveryPublicSkill(stdout) {
 }
 
 function probeHost(host, { env, cwd, run, timeoutMs }) {
+  if (HOSTS_WITHOUT_CLI.has(host)) return probeOutcome('NOT_RUN', 'NO_CLI_PROBE');
   const { command, args } = buildCanary(host, { timeoutMs });
   const redactedCommand = redactSensitiveText([command, ...args].map(shellWord).join(' '));
   const { executable, reasonCode } = locateExecutable(command, env);

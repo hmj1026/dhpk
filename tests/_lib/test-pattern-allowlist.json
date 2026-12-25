@@ -170,7 +170,7 @@
   "poll-until.test.js": {
     "short-time-limit": { "count": 3, "reason": "data: 3" }
   },
-  "portable-stat.test.js": {
+  "portable-sed-timeout.test.js": {
     "fixed-wait": {
       "count": 2,
       "reason": "child scripts that sleep (sleep 5, /bin/sleep 2) so run_with_timeout kill paths are exercised; no wait in the test process; #2107"

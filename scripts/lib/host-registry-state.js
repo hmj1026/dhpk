@@ -408,37 +408,26 @@ function inspectLocalMarketplaceFreshness({ pluginsDir, pluginKey, pluginName, p
     const b = versionParts(available);
     const changed = a.findIndex((value, index) => value !== b[index]);
     const gap = changed < 0 ? 'none' : a[changed] > b[changed] ? 'ahead' : ['major', 'minor', 'patch'][changed];
-    const source = marketplace.source?.source || 'unknown';
-    const stamp = marketplace.lastUpdated;
-    const date = typeof stamp === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?$/.test(stamp)
-      ? Date.parse(`${stamp}Z`) : Date.parse(stamp);
-    const age_days = Number.isFinite(date) ? Math.max(0, Math.floor((Date.now() - date) / 86400000)) : -1;
-    return { installed, available, gap, ask: Number(source !== 'directory' && (gap === 'minor' || gap === 'major')), scope: record.scope || 'user', source, age_days };
+    return { installed, available, gap, scope: record.scope || 'user' };
   } catch (_) {
     return null;
   }
 }
 
-function inspectProjectVersionPins({ projectRoot, pluginRoot, cacheDir, versions } = {}) {
+function inspectProjectVersionPins({ projectRoot, pluginRoot, cacheDir } = {}) {
   try {
     const document = readStateJson(path.join(projectRoot, '.claude', 'dhpk-versions.json'));
     if (!isObject(document)) return null;
-    let detected = versions;
-    if (!detected) {
-      let running;
-      try {
-        if (pluginRoot) running = readStateJson(path.join(pluginRoot, '.claude-plugin', 'plugin.json')).version;
-      } catch (_) {
-        // A missing or unreadable running manifest falls back to cached versions.
-      }
-      if (isNonEmptyString(running)) detected = [running];
-      else {
-        detected = [];
-        if (cacheDir && fs.existsSync(cacheDir)) {
-          detected = fs.readdirSync(cacheDir).filter((name) => /^\d+\.\d+(?:\.\d+)?$/.test(name)
-            && fs.statSync(path.join(cacheDir, name), { throwIfNoEntry: false })?.isDirectory());
-        }
-      }
+    let running;
+    try {
+      if (pluginRoot) running = readStateJson(path.join(pluginRoot, '.claude-plugin', 'plugin.json')).version;
+    } catch (_) {
+      // A missing or unreadable running manifest falls back to cached versions.
+    }
+    let detected = isNonEmptyString(running) ? [running] : [];
+    if (detected.length === 0 && cacheDir && fs.existsSync(cacheDir)) {
+      detected = fs.readdirSync(cacheDir).filter((name) => /^\d+\.\d+(?:\.\d+)?$/.test(name)
+        && fs.statSync(path.join(cacheDir, name), { throwIfNoEntry: false })?.isDirectory());
     }
     return evaluateVersionPins(document, detected);
   } catch (_) {
@@ -459,18 +448,12 @@ function main(argv) {
     });
     if (state) console.log(Object.entries(state).map(([key, value]) => `${key}=${value}`).join(' '));
   } else if (options['--mode'] === 'check-pins') {
-    const format = options['--format'];
     const result = inspectProjectVersionPins({
       projectRoot,
       pluginRoot: options['--plugin-root'],
       cacheDir: options['--cache-dir'],
-      versions: format === 'coverage' ? [options['--installed'], options['--available']] : undefined,
     });
-    if (!result) return;
-    if (format === 'coverage') {
-      const flagged = new Set(result.flagged.map(({ version }) => version));
-      console.log(['--installed', '--available'].map((name) => flagged.has(options[name]) ? '0' : '1').join(' '));
-    } else if (result.flagged.length) {
+    if (result?.flagged.length) {
       console.log(result.flagged.map(({ version, status }) => `${version}(${status})`).join(' '));
     }
   }

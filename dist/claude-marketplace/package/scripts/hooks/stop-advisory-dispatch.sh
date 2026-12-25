@@ -560,7 +560,7 @@ PY
 printf '%s' "$_advisory_payload" | (
     # the module Stop dispatch — Stop dispatcher for module-contributed Stop hooks.
     #
-    # Mirrors post-edit-dispatch.sh, but for the Stop event. If any DHPK modules are
+    # If any DHPK modules are
     # active, fires their Stop hooks so a module can run end-of-response batch work
     # (e.g. the js module's batched ESLint over all files edited this response).
     #
@@ -573,8 +573,7 @@ printf '%s' "$_advisory_payload" | (
     # advisory (exit 0) — this dispatcher always exits 0 and never blocks Stop.
     #
     # Output handling: module hook stdout/stderr is captured into the per-session
-    # findings file (the same file post-edit-dispatch.sh appends backgrounded
-    # per-file lint to). At the end we surface the consolidated findings ONCE via a
+    # findings file. At the end we surface the consolidated findings ONCE via a
     # systemMessage and clear the file (exit-0 stderr is inert — see _lib/json-out.sh).
     # minimal profile suppresses the surfaced message but still clears the file.
 
@@ -624,8 +623,7 @@ printf '%s' "$_advisory_payload" | (
     fi
     [ -n "$_dispatch_audit" ] && printf '%s\n' "$_dispatch_audit" >> "$FINDINGS"
 
-    # Surface the consolidated module findings (per-file lint from
-    # post-edit-dispatch.sh + batch checks above) once, then clear.
+    # Surface the consolidated module findings once, then clear.
     if [ -s "$FINDINGS" ]; then
         if [ "$PROFILE" != "minimal" ]; then
             body="$(head -c 6000 "$FINDINGS" 2>/dev/null)"

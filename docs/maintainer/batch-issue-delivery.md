@@ -2,13 +2,6 @@
 
 dhpk maintainers only; not shipped to consumers. This runbook describes how to deliver several `ready-for-agent` issues as one batch with the mechanisms the dhpk package already contains. It is documentation, not a skill, and it adds no rule: each fact below is owned by the source it links to. Stages connect by exit condition. A stage may be completed with any tool that produces its exit condition, and none requires a specific one; the commands named below are this repository's current means.
 
-## Critical journeys
-
-Check the [journey contracts and owner suites](../../scripts/maintainer/journeys.json) for the command to run.
-For a PR into `develop` that changes or deletes existing lines in a listed suite, removes it or
-renames it, add a line such as `Journey contract: Preserve uninstall coverage after moving the fixture.`
-The delivery gate requires non-empty text on that same line. Additions alone need no declaration.
-
 ## Orchestrator role
 
 - The outer session is the orchestrator. It owns the Batch Ledger ([glossary](../../GLOSSARY.md)), decides, briefs workers, and checks the evidence they return. It does not edit a change a worker owns ([ADR-0050](../adr/0050-bound-the-main-context-edit-exception.md)).
@@ -67,7 +60,6 @@ Exit condition: for every action the batch is about to take, its Door is known, 
 - A worker commits, and pushes if the batch instruction names it, only as the Authorization section allows.
 - Serialize instead of parallelizing when two issues share a file, or when a task intentionally changes shared state ([implementation dispatch](../../skills/flow-guide/references/implementation-dispatch.md)). Recommendation, not a rule from a source: give each serialized issue its own worktree or a commit boundary before the next starts.
 - The integrator (the orchestrator acting as integrator) runs the full suite and the delivery gate, not each worker. A worker verifies only its assigned scope.
-- A worker's verification list comes from `node scripts/maintainer/related-tests.js --base origin/develop` ([`scripts/maintainer/related-tests.js`](../../scripts/maintainer/related-tests.js)), which lists the test files that refer to the changed files.
 - When the merge gate requires a PR head not to be behind the target branch and the batch's PRs merge one at a time, open each issue's PR only when its turn to merge comes, in merge order. Otherwise every merge leaves the other open PRs behind and forces a rebase and a CI rerun. Before its turn, a worker may commit and push its branch when the batch instruction names those steps; it just does not open the PR ([Batch Ledger and Context Reset](../../skills/flow-guide/references/implementation-dispatch.md#batch-ledger-and-context-reset)).
 
 Exit condition: each issue has its own worktree with its work confined to its assigned files, and no file is shared between concurrently running workers. The work is committed when the batch instruction asks for delivery.
@@ -75,9 +67,8 @@ Exit condition: each issue has its own worktree with its work confined to its as
 ## Handoff acceptance
 
 - Create an evidence directory outside the tracked files, for example under `.scratchpad`. Use that directory for verification and merge.
-- Require the writer's `RESULT: DONE`. Run `node scripts/maintainer/delivery-run.js verify --root <writer-repo> --repo <owner/name> --issue <n> --head <writer-sha> --evidence <dir> [--extra-file <path>=<reason> ...]`. On a committed branch, the SHA the writer reports binds the content, so the command builds the receipt and the writer does not write one. The scope comes from the repository paths under Key interfaces of the issue's trusted Agent Brief and its corrections; a path that ends in `/` covers the files below it, a root file is written as `./NAME`, and `changelog.d/` files, generated paths, managed skill resource copies and their manifests need no name. For any other changed file, post a brief correction or pass `--extra-file` with the reason, which is recorded in `<dir>/scope.json`. Verification checks cleanliness and that scope, runs related tests into `<dir>/local.log`, then runs `npm run validate` and `npm run check:generated`.
+- Require the writer's `RESULT: DONE`, then run `node scripts/maintainer/delivery-run.js verify` for the committed branch (`--help` states the scope rule and `--extra-file`). It takes the related tests, `npm run validate` and `npm run check:generated`, and it prints a `NOTICE:` for each extra record that the gate will require.
 - For a dirty worktree without a commit, run `verify-handoff.js` with the [writer's receipt](../agent-guidance/verification-handoff.md).
-- The test list comes from `node scripts/maintainer/related-tests.js --base origin/develop` ([`scripts/maintainer/related-tests.js`](../../scripts/maintainer/related-tests.js)); `delivery-run verify` runs that selection before the repository validators.
 - Cross-check the worker's reported edited-file list against `git diff --name-only --no-renames origin/develop...HEAD` and the assigned files. Investigate any mismatch.
 - On a worker `FAIL`, an out-of-scope write, or a third failed attempt, do not mark the issue complete. Re-scope it.
 - When a worker has stopped unfinished, the orchestrator sends one fix-spec to the worker that owns the change, or to a fresh `fast-worker` when that worker cannot be continued, with file pointers and the verification command. The orchestrator does not finish the change in its own context ([ADR-0050](../adr/0050-bound-the-main-context-edit-exception.md)). Only when the Host has no sub-agent tool or the role is unavailable does it do the step itself and mark it `inline`.
@@ -104,17 +95,13 @@ Do not claim a commit, merge, release, or deployment that was not requested and 
 
 Exit condition: every acceptance criterion of the issue has a `PASS` check, or a stated `FAIL` or `NOT_RUN` with its reason.
 
-## Delivery evidence v2
+## Delivery evidence
 
-Use `dhpk.delivery-evidence.v2` and keep the local, metadata and review head, status and reviewer fields shown by the gate's `--help`. List one or two consecutive reports in `review.rounds`, starting with `{"round":1,"reportPath":"review-r1.md"}`. Keep reports inside the evidence directory. Release, sync, Dependabot and valid Brief-exempt PRs retain v1.
+`node scripts/maintainer/delivery-gate.js --help` owns the evidence schema, the run scopes, and the report formats. The order of use is:
 
-`local.scope` is optional. `"full"` (the default) needs a full local run: `npm test` ending in `PASS: N/N test file(s) passed`, or a chain ending in `VERDICT: PASS`. `"related"` accepts a run of the related test files only: `node tests/run-all.js $(node scripts/maintainer/related-tests.js --base origin/develop)` (pass the files as arguments; `run-all.js` ignores stdin), whose log must end in `PASS: N/N test file(s) passed` and carry the head SHA. With `"related"` the gate also requires the latest successful `CI` run at the head to have published a plan artifact (`dhpk-ci-plan-<run_id>-<run_attempt>`) with `mode` `full` for that head, so the full suite still runs once per head, in CI. `"validators"` accepts a log that carries the head SHA and ends in `VERDICT: PASS | npm run validate`, and requires the plan artifact at the head to have `mode` `light`. For both plan-bound scopes the gate computes the mode again from the PR's base-to-head paths with its own checkout and blocks unless it equals the artifact's, so fetch the PR head first (`git fetch origin pull/<number>/head`). See [ADR 0055](../adr/0055-accept-the-full-suite-evidence-from-ci-for-a-related-local-run.md).
-
-Generate each review report skeleton from the issue's effective Agent Brief with `node scripts/maintainer/delivery-gate.js --print-report-template --repo <owner/name> --round <k> --issue <n> --branch <name> --head <sha>`, replace the verdict line and every placeholder, then validate it with `node scripts/maintainer/delivery-gate.js --repo <owner/name> --check-report <file> --round <k> --issue <n> --branch <name> --head <sha>` before the gate run. The check reuses the gate parser, refuses any leftover placeholder with its line number, and names the expected line on failure. Round 2 verifies fixes only. The final report must approve the exact PR head.
-
-Validate a Simplification Pass report offline before evidence generation with `node scripts/maintainer/delivery-gate.js --check-simplification <file> --branch <name> --head <sha> [--pr-body <file>]`. Without `--pr-body`, the body is empty and a behavior-change finding is refused.
-
-The merge step uses `<dir>/local.log`, the review reports, and when present `simplify.md` to write `<dir>/evidence.json` in schema v2. It validates the log, reports, and head before the gate run and rejects v1 branches or Brief-exempt PRs. If a light CI plan, no related tests, or lack of merge authority prevents this flow, write evidence directly with `node scripts/maintainer/delivery-gate.js --write-evidence <dir> --repo <owner/name> --pr <number> --head <sha> --reviewers <a,b> --scope <full|related|validators>`. Then run `node scripts/maintainer/delivery-gate.js --repo <owner/name> --pr <number> --head <sha> --evidence <dir>/evidence.json` without `--execute`. When the batch instruction names the merge of this pull request, run the same command with `--execute` to merge it. After the merge readback, `--execute` also deletes the merged remote branch, or prints why it keeps it.
+1. Generate each review report skeleton with `--print-report-template`, fill it, and validate it with `--check-report` before the gate run. Keep reports inside the evidence directory. Round 2 verifies fixes only.
+2. Validate a Simplification Pass report with `--check-simplification`.
+3. `delivery-run.js merge` writes the evidence and runs the gate. If a light CI plan, no related tests, or lack of merge authority prevents this flow, write the evidence with `--write-evidence` and run the gate without `--execute`. Add `--execute` only when the batch instruction names the merge of this pull request.
 
 For added or changed tests, [`scripts/maintainer/test-value.js`](../../scripts/maintainer/test-value.js) checks which added cases already pass on the base.
 

@@ -2,7 +2,7 @@
 # post-edit-php-syntax.sh — php-5.6 module PostToolUse (Edit|Write|MultiEdit) hook.
 #
 # Surface PHP parse errors at edit time instead of at commit / PHPUnit time.
-# Dispatched (backgrounded) by scripts/hooks/post-edit-dispatch.sh.
+# No plugin dispatcher runs it: register it explicitly, see README.md.
 #
 # Design:
 #   - never blocks: always exit 0, findings go to stderr

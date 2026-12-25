@@ -263,12 +263,6 @@ This file is the consumer delta. Keep only project-specific extensions.
 EOF
 }
 
-cleanup_rules_stub_source() {
-    if [ -n "$STUB_SOURCE_DIR" ] && [ -d "$STUB_SOURCE_DIR" ]; then
-        rm -rf "$STUB_SOURCE_DIR"
-    fi
-}
-
 prepare_rules_stub_source() {
     installs_rules_stub || return 0
     STUB_SOURCE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dhpk-rules-stub.XXXXXX")"

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## 0.108.1 — 2026-12-25 — The consumer probe no longer reports a failure for Cursor, and names each surface that did not pass
+
+- **fix(install)** — `verify --consumer-probe` no longer runs `cursor-agent` for the Cursor surfaces, which report `NOT_RUN` with `NO_CLI_PROBE`, and its text output names each surface that did not pass with the reason code (#2603).
+
 ## 0.108.0 — 2026-12-25 — Grok Build is a supported native route, Cursor is retired, and the Codex and AGY command line roles apply the user's dispatch settings
 
 - **feat(package)** — The native Grok Build install is now a supported route (`grok plugin marketplace add hmj1026/dhpk`, then `grok plugin install dhpk --trust`), and the release gate asks a `PASS` record for it; the dhpk subagents in Grok Build need a release after 0.107.0 (#2544).

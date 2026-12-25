@@ -190,6 +190,9 @@ jobs:
       - name: Validate spec repository paths
         run: node scripts/ci/validate-spec-paths.js
 
+      - name: Validate script names in comments
+        run: node scripts/ci/validate-comment-scripts.js
+
       - name: Validate bilingual doc parity
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}

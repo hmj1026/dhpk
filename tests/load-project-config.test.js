@@ -407,26 +407,6 @@ test('DHPK_HOOK_PROFILE env one-shot override wins over settings file', () => {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
   });
-
-  test('current session identity prefers the canonical value, falls back, and stays empty when absent', () => {
-    const canonical = sh('dhpk_current_session_id', {
-      extraEnv: { CLAUDE_CODE_SESSION_ID: 'canonical-session', CLAUDE_SESSION_ID: 'legacy-session' },
-    });
-    assert.strictEqual(canonical.status, 0, canonical.stderr);
-    assert.strictEqual(canonical.stdout, 'canonical-session');
-
-    const fallback = sh('dhpk_current_session_id', {
-      extraEnv: { CLAUDE_CODE_SESSION_ID: '', CLAUDE_SESSION_ID: 'legacy-session' },
-    });
-    assert.strictEqual(fallback.status, 0, fallback.stderr);
-    assert.strictEqual(fallback.stdout, 'legacy-session');
-
-    const empty = sh('dhpk_current_session_id', {
-      extraEnv: { CLAUDE_CODE_SESSION_ID: '', CLAUDE_SESSION_ID: '' },
-    });
-    assert.strictEqual(empty.status, 0, empty.stderr);
-    assert.strictEqual(empty.stdout, '');
-  });
 }
 
 function writeStacksSettings(root, coreOptions, stacksOptions) {

@@ -178,7 +178,7 @@
     "skills/harness-setup/scripts/lib/install-assets-writer.sh": {
       "skill_id": "harness-setup",
       "source": "scripts/setup/install-assets.sh",
-      "sha256": "sha256:768fc752b345326ebec478665cef96c41bf2e4c7fa7eaa587b494654dba6fcca",
+      "sha256": "sha256:bc972d26095c9d2aaa8c22007b69c9e6a1d33af089316edfb0ed598a5b429c41",
       "mode": "0755"
     },
     "skills/harness-setup/templates/settings.local.example.json": {

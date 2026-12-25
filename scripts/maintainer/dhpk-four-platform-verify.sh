@@ -11,9 +11,11 @@
 # Output: "<STATUS> <check> <observed> <evidence path>" per check, then one
 # OVERALL line; the same text is in SCRATCH/00-verify-run.log. In the evidence,
 # <name> holds stdout, <name>.stderr stderr and <name>.exit the exit status.
-# A platform with no version file is not installed: its load probe is SKIP when
-# its CLI is missing too, and still runs when the CLI exists. A dangling symlink
-# is a broken install: FAIL.
+# Claude is read from its installed-plugins file, where a dangling symlink is a
+# broken install: FAIL. Codex and AGY, with a legacy AGY copy, are read from the
+# install status; a surface that it does not hold or cannot judge is UNAVAILABLE.
+# The load probe of a platform that is not installed is SKIP when its CLI is
+# missing too, and still runs when the CLI exists.
 # The claude, codex and agy load probes show that the CLI starts and answers in
 # the project, not that dhpk content was loaded.
 # version-grok and load-grok come from one `grok inspect --json`, which sends no
@@ -159,13 +161,6 @@ judge_versions() { # check evidence "label|version" lines
   report "$status" "$1" "$observed" "$2"
 }
 
-file_version() { # check file jq-field
-  local version
-  nothing_to_read "$1" "$2" && return
-  version="$(read_json "$2" "$3 | strings")" || version=""
-  judge_versions "$1" "$2" "|$version"
-}
-
 check_release() {
   local out="$SCRATCH/01-upstream-release.txt" code tag
   local pattern='^[0-9]+\.[0-9]+\.[0-9]+$'
@@ -255,6 +250,67 @@ check_install_status() {
     report FAIL install-status "exit $code" "$out"
   else
     report PASS install-status "exit 0" "$out"
+  fi
+}
+
+# jq functions for the install status. A drift finding can hide that the Codex
+# client gave no answer, so "unknown" also reads the state of that probe. A
+# record is one "label|version" line of judge_versions, so neither part may hold
+# a line break.
+# shellcheck disable=SC2016 # $tag and $name are jq variables
+STATUS_FILTERS='
+  def text: (strings | select(test("[\r\n]") | not)) // "";
+  def record($tag): "\($tag | gsub("[\r\n|]"; " "))|\(text)";
+  def unknown: .state == "UNAVAILABLE" or .state == "BLOCKED"
+    or (.cli.status | . == "PROBE_TIMEOUT" or . == "PROBE_FAILED" or . == "NOT_RUN");
+  def surface($name; judge):
+    (.surfaces // {}) | .[$name]
+    | if . == null then "unavailable"
+      elif (.installed | type) != "boolean" then error("no installed flag")
+      elif (.installed | not) and unknown then "unavailable"
+      else judge end;'
+
+# One record for each installed scope.
+# shellcheck disable=SC2016 # $scope is a jq variable
+SCOPE_RECORDS='
+  if .installed | not then "absent" else
+    [.scopes | objects | to_entries[] | select(.value.installed == true)
+      | .key as $scope | .value.installedVersion | record($scope)]
+    | if length == 0 then "user|" else .[] end
+  end'
+
+# One record for each legacy copy. The status holds the version of a copy that
+# is not the native package only when it is the only install.
+# shellcheck disable=SC2016 # $all and $copy are jq variables
+LEGACY_RECORDS='
+  if (.candidates | type) != "array" then "unavailable" else
+    . as $all
+    | [.candidates[] | select(.installed == true)] as $copies
+    | [$copies[] | select(.role | startswith("legacy")) | . as $copy
+        | (if $copy.native then $copy.native.version
+            elif ($copies | length) == 1 then $all.scopes.user.installedVersion
+            else null end)
+        | record($copy.role)]
+    | if length == 0 then "absent" else .[] end
+  end'
+
+# Reports one line from the stored install status. Fails only when the status
+# says that there is no install, so an unknown state never counts as absent.
+judge_status() { # check surface records-filter
+  local out="$SCRATCH/03-install-status-all.json" records
+  if ! has dhpk-install; then
+    report UNAVAILABLE "$1" "dhpk-install not on PATH" -
+  elif ! exit_of "$out" >/dev/null; then
+    report FAIL "$1" "exit status not written" "$out"
+  elif ! records="$(read_json "$out" "$STATUS_FILTERS surface(\"$2\"; $3)")"; then
+    report FAIL "$1" "unreadable install status" "$out"
+  elif [ "$records" = unavailable ]; then
+    report UNAVAILABLE "$1" "not known from the install status" "$out"
+  elif [ "$records" = absent ]; then
+    report SKIP "$1" "not installed" "$out"
+    return 1
+  else
+    judge_versions "$1" "$out" "$records"
   fi
 }
 
@@ -367,23 +423,15 @@ fi
 check_release
 check_cli_version
 check_claude_version
-file_version version-codex "$PROJECT_ROOT/.codex/.dhpk-installed.json" .plugin_version
+check_install_status
+CODEX_INSTALLED=1
+judge_status version-codex codex-native "$SCOPE_RECORDS" || CODEX_INSTALLED=0
 check_grok
-# Canonical and legacy AGY paths, as in scripts/lib/agy-path-contract.js.
-AGY_CANONICAL="$HOME/.gemini/config/plugins/dhpk/plugin.json"
-AGY_LEGACY="$HOME/.gemini/antigravity-cli/plugins/dhpk/plugin.json"
-file_version version-agy "$AGY_CANONICAL" .version
-file_version version-agy-legacy "$AGY_LEGACY" .version
+AGY_INSTALLED=1
+judge_status version-agy agy-plugin "$SCOPE_RECORDS" || AGY_INSTALLED=0
+judge_status version-agy-legacy agy-plugin "$LEGACY_RECORDS"
 grep '^[A-Z]* version-' "$SUMMARY" >"$SCRATCH/02-version-manifests.txt" ||
   report FAIL evidence "cannot be written" "$SCRATCH/02-version-manifests.txt"
-check_install_status
-
-CODEX_INSTALLED=0
-present "$PROJECT_ROOT/.codex/.dhpk-installed.json" && CODEX_INSTALLED=1
-AGY_INSTALLED=0
-if present "$AGY_CANONICAL" || present "$AGY_LEGACY"; then
-  AGY_INSTALLED=1
-fi
 
 CLAUDE_OUT="$SCRATCH/06-claude-load-probe.txt"
 CODEX_OUT="$SCRATCH/07-codex-load-probe.txt"
