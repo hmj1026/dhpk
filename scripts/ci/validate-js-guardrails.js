@@ -51,7 +51,7 @@ const RAW_DEREFERENCE_KEY = /[{,]\s*(?:dereference\b|'dereference'|"dereference"
 const OPENING_BRACKETS = '([{';
 const CLOSING_BRACKETS = ')]}';
 // A slash after one of these (or at the start) opens a regular expression.
-const BEFORE_REGEX = /(?:^|[(,=:[!&|?{};+\-*%<>~^])\s*$/;
+const BEFORE_REGEX = /(?:^|[(,=:[!&|?{};+\-*%<>~^]|\breturn)\s*$/;
 const COMMENT_AT = /\/\/[^\n]*|\/\*[\s\S]*?\*\//y;
 const STRING_AT = /'(?:\\[\s\S]|[^'\\\n])*'|"(?:\\[\s\S]|[^"\\\n])*"/y;
 const REGEX_AT = /\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/[a-z]*/y;

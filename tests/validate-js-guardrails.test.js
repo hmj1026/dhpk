@@ -413,6 +413,7 @@ test('comments, strings and regular expressions inside the call do not hide the 
     `fs.${COPY_SYNC}(path.join(a, ';'), b, { dereference: true });`,
     `fs.${COPY_SYNC}('http://host/x', 'a/*', { dereference: true }); /* end */`,
     `fs.${COPY_SYNC}(a, b, { filter: (s) => !/[/'")]/.test(s), dereference: true });`,
+    `fs.${COPY_SYNC}(a, b, { filter: (s) => { return /[)}]/.test(s); }, dereference: true });`,
     `fs.${COPY_SYNC}(\`\${a}//\${b(\`)\`)}\`, c, { dereference: true });`,
     `fs.${COPY_SYNC}(a, b, { filter: (s) => { count(); return s; }, dereference: true });`,
   ]) {
