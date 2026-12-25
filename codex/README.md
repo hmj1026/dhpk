@@ -47,6 +47,8 @@ callable `/dhpk:do`.
 
 Every `codex/agents/*.toml` file must declare non-empty `name`, `description`, `model_reasoning_effort`, and `developer_instructions` for Codex's documented project-local discovery path. No agent file sets `model`: every dhpk agent runs on the default model you configure for Codex (top-level `model` or `[agents]` defaults in your own `config.toml`), and the `validate_codex` gate rejects a `model` key. Agent definitions use TOML only; the plugin's `validate_codex` gate enforces the static metadata contract.
 
+Codex registers project-local roles only in a project that it trusts: in an untrusted project it skips the project `.codex/` layers ([Codex configuration documentation](https://developers.openai.com/codex/config-advanced)).
+
 Static validation and a current receipt do not prove callability. Start a fresh
 Codex session and dispatch a non-built-in custom role; built-in `explorer`
 cannot serve as the custom-registry canary. Until an actual spawn and targeted

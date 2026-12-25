@@ -32,8 +32,8 @@ runtime proof.
 
 #### Scenario: Auto-discovery works without an active config.toml
 
-- **WHEN** installed `.codex/agents/*.toml` files are present in a project
-  under normal configuration loading, and the project has no active
+- **WHEN** installed `.codex/agents/*.toml` files are present in a trusted
+  project under normal configuration loading, and the project has no active
   `config.toml` declaring `[agents.<name>]` (only `config.toml.example` was copied)
 - **THEN** Codex auto-discovers each role by the `name` in its role file and
   offers it as an `agent_type` value

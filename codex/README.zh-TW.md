@@ -56,6 +56,9 @@ agent 檔都不設定 `model`：每個 dhpk agent 都會使用你在 Codex 設�
 頂層 `model` 或 `[agents]` 預設值），`validate_codex` gate 會拒絕任何 `model` key。Agent 定義
 僅使用 TOML；plugin 的 `validate_codex` gate 會強制驗證這份靜態 metadata 契約。
 
+Codex 只在它信任的專案中註冊 project-local role；未受信任的專案會略過專案的 `.codex/` 層
+（見 [Codex 設定文件](https://developers.openai.com/codex/config-advanced)）。
+
 靜態 validation 與 current receipt 不等於可派發。必須啟動 fresh Codex session
 並實際派發一個非內建 custom role；內建 `explorer` 不能作為 custom registry
 canary。只有觀測到真實 spawn 與 targeted wait 才能記為 PASS；此前 named-role
