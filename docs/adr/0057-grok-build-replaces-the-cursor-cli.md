@@ -75,11 +75,16 @@ The closed defects of the Cursor surface share four causes:
 | Removal of `cursor/` and `cursor-sync` | #2546 | delivered |
 | Grok Build registry row, evidence record and guide | #2544 | open |
 | Removal of the probe scripts of the retired CLI | #2547 | open |
-| Host signal of a Grok Build session | #2548 | open |
+| Host signal of a Grok Build session | #2548 | closed, no change needed |
 | Check in the Cursor desktop app | #2549 | open |
 
 Until #2544 is delivered, the registry has no `grok` row and there is no
-evidence record for Grok Build. The route is decided, not proven.
+evidence record for Grok Build. Checks by hand on 2026-12-25 with Grok Build
+2.0.25, in disposable homes: the GitHub form of the marketplace command and the
+install both succeed, a package from `develop` registers 21 skills and 30
+agents, and a session dispatched one of those agents. Release 0.107.0 has no
+`.grok-plugin/plugin.json` and registers no agent, so the route needs a later
+release.
 
 ## Considered Options
 
@@ -100,6 +105,5 @@ evidence record for Grok Build. The route is decided, not proven.
   `grok plugin update dhpk` refreshes that copy.
 - An installer from 0.105.0 or earlier that points `--source` at a newer
   checkout fails, because the `cursor/` tree is gone.
-- Two facts are not verified yet: the GitHub form of the marketplace command
-  (only a local directory was tried), and the Host signal that a session started
-  as `grok` gives the dispatch selector.
+- The dispatch selector needs no change: a session started as `grok` also sets
+  `CURSOR_AGENT`, the signal of the Host id `cursor` (#2548).
