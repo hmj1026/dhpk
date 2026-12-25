@@ -5,7 +5,6 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const sandbox = require('../sandbox');
 const { parseJsonLines, emptyTrace } = require('../transcript');
-const { installRules } = require('./cursor');
 
 const BIN = '.grok/bin/grok';
 const RUNTIME = '.grok/runtime';
@@ -77,7 +76,7 @@ function preflight(opts, deps = {}) {
   }
   const version = probe(['--version']).split(/\r?\n/, 1)[0];
   if (!version.startsWith('grok')) {
-    throw new Error(`${grokBin} reported "${version}" and is not the Grok Build CLI. Use --host cursor for the legacy CLI`);
+    throw new Error(`${grokBin} reported "${version}" and is not the Grok Build CLI`);
   }
   const help = new Set(probe(['--help']).split(/[^\w-]+/));
   for (const token of ['--single', '--model', '--output-format', 'stream-json', '--always-approve', '--cwd', '--no-memory', ...TOOL_FLAG_TOKENS]) {
@@ -105,6 +104,12 @@ function prepareHome(home, env) {
   const auth = path.join(home, '.grok/auth.json');
   fs.copyFileSync(env.grokAuth, auth);
   fs.chmodSync(auth, 0o600);
+}
+
+// Consumer install: the arm's generated Cursor rules (kernel is alwaysApply) become the project rules.
+function installRules(armTree, work) {
+  fs.mkdirSync(path.join(work, '.cursor'), { recursive: true });
+  fs.cpSync(path.join(armTree, 'dist', 'plugin', 'com.cursor', 'rules'), path.join(work, '.cursor', 'rules'), { recursive: true });
 }
 
 function buildInvocation(cell, env) {

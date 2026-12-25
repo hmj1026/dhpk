@@ -17,6 +17,8 @@
 //   says dhpk cannot refresh or remove that cache and names the
 //   Plugins/Marketplace UI action. It is not the `VERSION_DRIFT` update route.
 // - Status never offers a command that deletes user-owned content.
+// - Cursor has no supported native route: a drifted local `dhpk` package gets
+//   the guide section, never a command (#2542).
 
 const planBoundary = require('./plan-boundary-envelope');
 const {
@@ -61,7 +63,7 @@ const WARNING_ONLY_CODES = Object.freeze([
 const CLAUDE_HOST_UPDATE = 'In Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`.';
 
 // The user-level Cursor packages that status reads at
-// `~/.cursor/plugins/local/<name>`. `dhpk` is the native package, a copy of
+// `~/.cursor/plugins/local/<name>`. `dhpk` is the current package, a copy of
 // `dist/plugin`, and status compares its version; the others are retired.
 const CURSOR_LOCAL_PACKAGES = Object.freeze([
   Object.freeze({ name: 'dhpk', manifest: Object.freeze(['.cursor-plugin', 'plugin.json']) }),
@@ -73,10 +75,13 @@ function docRef(section) {
   return `${section.file}#${section.anchor}`;
 }
 
-// The replacement of the native Cursor package.
+// The replacement of the local Cursor `dhpk` package.
+function cursorPackageStep() {
+  return pointToDoc('Replace the local `dhpk` package by hand; no release gate verifies its commands.', DOC_SECTIONS.nativeCursor);
+}
+
 function cursorPackageAction() {
-  const { summary, command } = nativeUpdateRemediation('cursor');
-  return `${summary} \`${command}\`. See ${docRef(DOC_SECTIONS.nativeCursor)}.`;
+  return cursorPackageStep().summary;
 }
 
 function inspect(summary, command = null) {
@@ -110,7 +115,7 @@ function inspectFile(section) {
 // A retired AGY install or retired Cursor packages (ADR-0045).
 function retiredInstall(diag, ctx) {
   if (ctx.surfaceName === 'agy-plugin') return agyNativeSteps(diag.affectedPaths || []);
-  return packageRemediation(diag.affectedPaths, ctx.env);
+  return packageRemediation(diag.affectedPaths);
 }
 
 function docAndVerify(lead, section) {
@@ -149,7 +154,7 @@ function cacheDrift(diag, ctx) {
 
 function versionDrift(diag, ctx) {
   if (ctx.surfaceName === 'cursor' && diag.packageName === 'dhpk') {
-    return [nativeUpdateRemediation('cursor'), verifyAgain(ctx)];
+    return [cursorPackageStep(), verifyAgain(ctx)];
   }
   if (ctx.surfaceName === 'agy-plugin') return [nativeUpdateRemediation('agy-plugin'), verifyAgain(ctx)];
   if (ctx.surfaceName === 'grok' && ctx.surface.nextStep) return grokFinding(diag, ctx);
@@ -275,10 +280,10 @@ function needsRemediation(diag) {
 
 /**
  * @param {object} report
- * @param {{ projectRoot: string, root: string, env?: NodeJS.ProcessEnv }} options
+ * @param {{ projectRoot: string, root: string }} options
  */
-function completeSurfaceRemediation(report, { projectRoot, root, env }) {
-  const ctx = { surface: report, surfaceName: report.surface, projectRoot, root, env };
+function completeSurfaceRemediation(report, { projectRoot, root }) {
+  const ctx = { surface: report, surfaceName: report.surface, projectRoot, root };
   const generated = [];
   const diagnostics = (report.diagnostics || []).map((diag) => {
     if (!needsRemediation(diag) || (diag.remediation || []).length > 0) return diag;

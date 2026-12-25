@@ -1,6 +1,6 @@
 'use strict';
 
-// Stub clients only: no real Codex, Cursor or AGY, and no real login file.
+// Stub clients only: no real Codex or AGY, and no real login file.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -14,8 +14,7 @@ const CODEX_NAMES = ['dhpk:alpha', 'dhpk:manual', 'architect'];
 const PLUGIN_NAMES = ['alpha', 'reviewer'];
 const LOGIN = {
   codex: '.codex/auth.json',
-  cursor: '.config/cursor/auth.json',
-  agy: '.gemini/antigravity-cli/antigravity-oauth-token',
+  agy:'.gemini/antigravity-cli/antigravity-oauth-token',
 };
 
 const STUB = `#!/usr/bin/env node
@@ -27,24 +26,17 @@ const args = process.argv.slice(2);
 if (args[0] === '--version') { console.log(env.STUB_VERSION); process.exit(0); }
 if (args[0] === 'plugin') process.exit(Number(env.STUB_INSTALL_EXIT || 0));
 const home = env.STUB_HOST === 'codex' ? env.CODEX_HOME : env.HOME;
-const logins = { codex: 'auth.json', cursor: '.config/cursor/auth.json', agy: '.gemini/antigravity-cli/antigravity-oauth-token' };
+const logins = { codex: 'auth.json', agy: '.gemini/antigravity-cli/antigravity-oauth-token' };
 const login = path.join(home, logins[env.STUB_HOST]);
 const linked = fs.existsSync(login) && fs.lstatSync(login).isSymbolicLink();
-const installed = fs.existsSync(path.join(env.HOME || '', '.cursor/plugins/local/dhpk'));
-const duplicates = fs.existsSync(path.join(process.cwd(), '.claude/agents'));
-const session = { args, linked, installed, duplicates, git: fs.existsSync('.git'), home: env.HOME, xdg: env.XDG_CONFIG_HOME, pid: process.pid };
+const session = { args, linked, git:fs.existsSync('.git'), home: env.HOME, xdg: env.XDG_CONFIG_HOME, pid: process.pid };
 fs.appendFileSync(env.STUB_LOG, JSON.stringify(session) + '\\n');
 // A client that never ends: an open interval keeps it alive until it is killed.
 if (env.STUB_HANG) {
   setInterval(Function.prototype, 1e6);
   return;
 }
-let names = JSON.parse(env.STUB_NAMES);
-if (env.STUB_HOST === 'cursor') {
-  const base = JSON.parse(env.STUB_BASE || '[]');
-  names = installed ? [...base, ...names] : base;
-  if (duplicates && env.STUB_DUPLICATE) names.push(env.STUB_DUPLICATE);
-}
+const names = JSON.parse(env.STUB_NAMES);
 console.log('SECRET-SESSION-TEXT ' + env.HOME);
 for (const name of names) console.log('NAME ' + name);
 process.exit(Number(env.STUB_EXIT || 0));
@@ -61,7 +53,6 @@ function fakeRepo(root) {
   write(path.join(plugin, 'skills/alpha/SKILL.md'), '---\nname: alpha\n---\n');
   write(path.join(plugin, 'skills/manual/SKILL.md'), '---\nname: manual\ndisable-model-invocation: true\n---\n');
   write(path.join(plugin, 'agents/reviewer.md'), '---\nname: reviewer\n---\n');
-  write(path.join(plugin, 'com.cursor/agents/reviewer.md'), '---\nname: reviewer\n---\n');
   const setup = path.join(plugin, 'skills/dhpk-setup');
   write(path.join(setup, 'data/codex-agents.json'), '{"files":{"agents/architect.toml":"","agents/worker.toml":""}}\n');
   write(path.join(setup, 'scripts/codex-agents.js'), 'process.exit(Number(process.env.STUB_SETUP_EXIT || 0));\n');
@@ -82,7 +73,7 @@ function sandbox(host, names) {
   return box;
 }
 
-const VERSIONS = { codex: 'codex-cli 0.180.0', cursor: '2026.12.15-99da7c2', agy: '1.6.3' };
+const VERSIONS = { codex: 'codex-cli 0.180.0', agy:'1.6.3' };
 
 function probeCommand(box, env, args) {
   const names = box.host === 'codex' ? [...box.names, 'dhpk:dhpk-setup'] : box.names;
@@ -194,48 +185,13 @@ test('no login file is UNAVAILABLE and is recorded when no PASS exists', () => {
   });
 });
 
-test('a cursor-agent of another product is UNAVAILABLE', () => {
-  withSandbox('cursor', PLUGIN_NAMES, (box) => {
+test('a client of another product is UNAVAILABLE', () => {
+  withSandbox('agy', PLUGIN_NAMES, (box) => {
     const result = probe(box, { env: { STUB_VERSION: 'grok 2.0.25 (abc)' } });
     assert.strictEqual(result.status, 2);
     assert.strictEqual(result.record.result, 'UNAVAILABLE');
-    assert.strictEqual(result.record.reason, 'NOT_CURSOR_CLI');
+    assert.strictEqual(result.record.reason, 'NOT_AGY_CLI');
     assert.ok(!fs.existsSync(box.log), 'no session ran');
-  });
-});
-
-test('cursor compares with a run without the package and lists duplicates once', () => {
-  withSandbox('cursor', PLUGIN_NAMES, (box) => {
-    const result = probe(box, { env: { STUB_BASE: '["account-agent"]' } });
-    assert.strictEqual(result.status, 0, result.stdout + result.stderr);
-    for (const name of ['names-listed', 'added-by-package', 'listed-once', 'invented-name']) {
-      assert.strictEqual(check(result.record, name), 'PASS', name);
-    }
-    assert.match(result.stdout, /added-by-package: PASS \(2 added\)/);
-    assert.ok(!fs.readFileSync(box.evidence, 'utf8').includes('"added":'), 'the record keeps only name and result');
-    const runs = sessions(box);
-    assert.strictEqual(runs.length, 3);
-    assert.strictEqual(runs.filter((item) => !item.installed).length, 1);
-    assert.strictEqual(runs.filter((item) => item.duplicates).length, 1);
-    assert.ok(runs.every((item) => item.linked));
-    assertCleanedUp(box);
-  });
-});
-
-test('cursor name listed twice beside .claude/agents is a FAIL', () => {
-  withSandbox('cursor', PLUGIN_NAMES, (box) => {
-    const result = probe(box, { env: { STUB_DUPLICATE: 'reviewer' } });
-    assert.strictEqual(check(result.record, 'listed-once'), 'FAIL');
-    assert.strictEqual(result.record.result, 'FAIL');
-  });
-});
-
-test('cursor baseline that already lists everything proves nothing', () => {
-  withSandbox('cursor', PLUGIN_NAMES, (box) => {
-    const result = probe(box, { env: { STUB_BASE: JSON.stringify(PLUGIN_NAMES), STUB_NAMES: '[]' } });
-    assert.strictEqual(result.status, 2);
-    assert.strictEqual(result.record.result, 'NOT_RUN');
-    assert.strictEqual(result.record.reason, 'BASELINE_COVERS_PACKAGE');
   });
 });
 
@@ -312,6 +268,12 @@ test('a failed install is a FAIL without a session', () => {
 test('wrong usage exits 64', () => {
   const result = spawnSync(process.execPath, [SCRIPT, '--host', 'claude'], { encoding: 'utf8' });
   assert.strictEqual(result.status, 64);
+});
+
+test('--host cursor is refused as an unknown Host', () => {
+  const result = spawnSync(process.execPath, [SCRIPT, '--host', 'cursor'], { encoding: 'utf8' });
+  assert.strictEqual(result.status, 64);
+  assert.match(result.stderr, /--host must be codex or agy/);
 });
 
 run('native-route-probe');

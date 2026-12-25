@@ -56,11 +56,14 @@ function withCleanWorktree(callback) {
 }
 
 const AGY_ROUTE = /agy plugin (uninstall dhpk && agy plugin )?install \S*dist\/plugin/;
-const CURSOR_ROUTE = /cp -R \S*dist\/plugin\S* ~\/\.cursor\/plugins\/local\/dhpk/;
+// Cursor has no supported native route, so its refusal ends with the step (#2542).
+const CURSOR_NEXT = '. This release has no supported native route for Cursor: ';
+const AGY_NEXT = '; Antigravity CLI installs dhpk from dist/plugin (';
+const CURSOR_ROUTE = /docs\/platform-installation\.md#native-cursor describes the local package, which is not verified\.\n$/;
 const RETIRED = [
-  ['agent-plugin', 'Cursor', CURSOR_ROUTE],
-  ['cursor-plugin', 'Cursor', CURSOR_ROUTE],
-  ['agy-plugin', 'Antigravity CLI', AGY_ROUTE],
+  ['agent-plugin', CURSOR_NEXT, CURSOR_ROUTE],
+  ['cursor-plugin', CURSOR_NEXT, CURSOR_ROUTE],
+  ['agy-plugin', AGY_NEXT, AGY_ROUTE],
 ];
 
 test('retired codex-native CLI surface points to the Portable Core', () => {
@@ -71,10 +74,10 @@ test('retired codex-native CLI surface points to the Portable Core', () => {
   }
 });
 
-test('every operation of a retired package surface ends with 64, names the native route and writes nothing', () => {
+test('every operation of a retired package surface ends with 64, names the next step and writes nothing', () => {
   withCleanWorktree((worktreeRoot) => {
     const output = path.join(path.dirname(worktreeRoot), 'package');
-    for (const [surface, hostName, route] of RETIRED) {
+    for (const [surface, next, route] of RETIRED) {
       const commands = [
         ...['generate', 'preview', 'validate', 'verify', '--help'].map((operation) => [surface, operation]),
         ['build', surface],
@@ -87,7 +90,7 @@ test('every operation of a retired package surface ends with 64, names the nativ
         const text = invoke(args, worktreeRoot);
         assert.strictEqual(text.status, 64, `${label}: ${text.stdout}${text.stderr}`);
         assert.strictEqual(text.stdout, '', label);
-        const opening = `dhpk distribution: ${surface} was retired by ADR-0045; ${hostName} installs dhpk from dist/plugin (`;
+        const opening = `dhpk distribution: ${surface} was retired by ADR-0045${next}`;
         assert.ok(text.stderr.startsWith(opening), `${label}: ${text.stderr}`);
         assert.match(text.stderr, route, label);
         const json = invoke([...args, '--json'], worktreeRoot);

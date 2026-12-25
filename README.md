@@ -6,7 +6,7 @@
 >
 > Platform installation SSOT: [English](./docs/platform-installation.md) · [繁體中文](./docs/platform-installation.zh-TW.md)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE) [![Version](https://img.shields.io/github/v/tag/hmj1026/dhpk?label=version&sort=semver)](https://github.com/hmj1026/dhpk/tags) [![CI](https://img.shields.io/github/actions/workflow/status/hmj1026/dhpk/ci.yml?branch=main&label=CI)](https://github.com/hmj1026/dhpk/actions/workflows/ci.yml) [![Claude Code Plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.claude.com/en/docs/claude-code/plugins)[![Supported native route: Codex, Cursor and AGY](https://img.shields.io/badge/native%20routes-Codex%20%7C%20Cursor%20%7C%20AGY-brightgreen)](./docs/platform-installation.md#native-codex)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE) [![Version](https://img.shields.io/github/v/tag/hmj1026/dhpk?label=version&sort=semver)](https://github.com/hmj1026/dhpk/tags) [![CI](https://img.shields.io/github/actions/workflow/status/hmj1026/dhpk/ci.yml?branch=main&label=CI)](https://github.com/hmj1026/dhpk/actions/workflows/ci.yml) [![Claude Code Plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.claude.com/en/docs/claude-code/plugins)[![Supported native route: Codex and AGY](https://img.shields.io/badge/native%20routes-Codex%20%7C%20AGY-brightgreen)](./docs/platform-installation.md#native-codex)
 
 A generic, install-and-go Claude Code harness. It ships a **role-based agent roster** (root-level agents plus one module-scoped reviewer; see [`agents/INDEX.md`](./agents/INDEX.md)), skills invoked as `/dhpk:<skill-name>`, task-shaped portable capability families, a cross-session learning DB (opt-in), advisory reviewer dispatch (code / db / sec / frontend / doc / polyfill / migration), statusline, harness scripts, and **31 opt-in stack modules** across PHP, Yii, PHPUnit, Laravel, JavaScript, Vue, Laravel Mix, Next.js, React, Python, and iOS/Swift. Modules contribute hooks at runtime via the **wrapper-dispatch** model (see [`docs/hook-extension.md`](./docs/hook-extension.md)). A curated Codex CLI projection is included for dual-assistant projects.
 
@@ -46,11 +46,11 @@ install default in [`manifests/install-profiles.json`](./manifests/install-profi
 | Host | Recommended route | First verification | Evidence boundary |
 |---|---|---|---|
 | Claude Code | `/plugin marketplace add hmj1026/dhpk`, then `/plugin install dhpk@dhpk`; add `/plugin install dhpk-stacks@dhpk` for stack modules | Start a new session and run `/dhpk:flow-guide help` | The selected default is maintained in the install-profile SSOT; detailed routes and receipt behavior are in the [platform installation guide](./docs/platform-installation.md) |
-| Codex CLI | `codex plugin marketplace add <checkout>`, `codex plugin add dhpk@dhpk`, then `$dhpk-setup` ([commands](#native-routes-for-codex-cursor-and-agy)) | `$flow-guide help` | Supported native route for Codex; recorded in `manifests/native-route-evidence.json` |
-| Cursor | `cp -R dist/plugin ~/.cursor/plugins/local/dhpk` ([commands](#native-routes-for-codex-cursor-and-agy)) | Reload Cursor and check the dhpk skills and agents | Supported native route for Cursor; recorded in `manifests/native-route-evidence.json` |
-| AGY | `agy plugin install dist/plugin` ([commands](#native-routes-for-codex-cursor-and-agy)) | Ask a new session for the dhpk agents | Supported native route for AGY; recorded in `manifests/native-route-evidence.json` |
+| Codex CLI | `codex plugin marketplace add <checkout>`, `codex plugin add dhpk@dhpk`, then `$dhpk-setup` ([commands](#native-routes-for-codex-and-agy)) | `$flow-guide help` | Supported native route for Codex; recorded in `manifests/native-route-evidence.json` |
+| Cursor | No supported native route in this release ([unverified local package](./docs/platform-installation.md#native-cursor)) | None | Not verified by a release gate |
+| AGY | `agy plugin install dist/plugin` ([commands](#native-routes-for-codex-and-agy)) | Ask a new session for the dhpk agents | Supported native route for AGY; recorded in `manifests/native-route-evidence.json` |
 
-### Native routes for Codex, Cursor and AGY
+### Native routes for Codex and AGY
 
 Run these from the root of a checkout or release source archive.
 
@@ -63,18 +63,14 @@ codex plugin remove dhpk@dhpk && codex plugin add dhpk@dhpk
 # Codex: remove, after $dhpk-setup uninstall
 codex plugin remove dhpk@dhpk && codex plugin marketplace remove dhpk
 
-# Cursor: install (the target must not exist), update, remove
-mkdir -p ~/.cursor/plugins/local && cp -R dist/plugin ~/.cursor/plugins/local/dhpk
-rm -rf ~/.cursor/plugins/local/dhpk && cp -R dist/plugin ~/.cursor/plugins/local/dhpk
-rm -rf ~/.cursor/plugins/local/dhpk
-
 # AGY: install, update, remove
 agy plugin install dist/plugin
 agy plugin uninstall dhpk && agy plugin install dist/plugin
 agy plugin uninstall dhpk
 ```
 
-These are the only install routes for Codex, Cursor and AGY. The project sync and
+These are the only supported install routes for Codex and AGY; Cursor has none in
+this release. The project sync and
 the custom AGY installer are removed
 ([ADR-0045](./docs/adr/0045-one-portable-core-with-per-host-extensions.md)). If
 you still have one of their installs, see
@@ -118,8 +114,9 @@ committed directory is now `dist/`. Run `/plugin marketplace update dhpk`, then
 `/reload-plugins` or reinstall with `/plugin install dhpk@dhpk`.
 
 The local installs of `dhpk-agent`, `dhpk-cursor`, and `dhpk-agy` are retired
-(ADR-0045). Use the native route of [Cursor](./docs/platform-installation.md#native-cursor)
-or [AGY](./docs/platform-installation.md#native-agy) instead. No release after
+(ADR-0045). Use the native route of [AGY](./docs/platform-installation.md#native-agy)
+instead; Cursor has none, see
+[the unverified local package](./docs/platform-installation.md#native-cursor). No release after
 0.105.0 attaches their archives. An installed copy keeps working at its version
 and gets no update. See
 [the last release with the archives](./docs/platform-installation.md#last-release-with-archives).

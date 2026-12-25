@@ -1,7 +1,9 @@
 'use strict';
 
 // The registry of the native Hosts (#2541): a row is complete, every consumer
-// holds the same Hosts, and no second list of them stands under scripts/.
+// holds the same Hosts, and no second list of them stands under scripts/release/
+// or scripts/maintainer/ (#2542: `codex` and `agy` alone also form unrelated
+// dispatch lists elsewhere).
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -13,8 +15,7 @@ const { ADAPTERS, INSTALL_ROUTES } = require('../scripts/maintainer/native-route
 const { failures } = require('../scripts/release/native-route-gate');
 
 const ROOT = path.join(__dirname, '..');
-const SCRIPTS = path.join(ROOT, 'scripts');
-const REGISTRY = path.join('lib', 'native-hosts.js');
+const LIST_DIRECTORIES = ['scripts/release', 'scripts/maintainer'];
 
 const ROW = Object.freeze({
   id: 'demo',
@@ -80,14 +81,14 @@ function hostLists(text, { shell = false } = {}) {
 }
 
 function secondLists() {
-  return fs.readdirSync(SCRIPTS, { recursive: true })
-    .filter((name) => /\.(?:js|sh)$/.test(name) && name !== REGISTRY)
-    .flatMap((name) => hostLists(fs.readFileSync(path.join(SCRIPTS, name), 'utf8'), { shell: name.endsWith('.sh') })
-      .map((found) => `scripts/${name}:${found.line}: ${found.list}`));
+  return LIST_DIRECTORIES.flatMap((directory) => fs.readdirSync(path.join(ROOT, directory), { recursive: true })
+    .filter((name) => /\.(?:js|sh)$/.test(name))
+    .flatMap((name) => hostLists(fs.readFileSync(path.join(ROOT, directory, name), 'utf8'), { shell: name.endsWith('.sh') })
+      .map((found) => `${directory}/${name}:${found.line}: ${found.list}`)));
 }
 
-test('the registry holds the three native Hosts in their order', () => {
-  assert.deepStrictEqual(HOST_IDS, ['codex', 'cursor', 'agy']);
+test('the registry holds the native Hosts in their order', () => {
+  assert.deepStrictEqual(HOST_IDS, ['codex', 'agy']);
   assert.deepStrictEqual(Object.keys(NATIVE_HOSTS), HOST_IDS);
 });
 
@@ -125,27 +126,27 @@ test('the gate, the evidence, the adapters and the registry hold the same Hosts'
 test('a key that one consumer lacks is reported', () => {
   const byConsumer = consumers();
   byConsumer.adapters = byConsumer.adapters.filter((id) => id !== 'agy');
-  assert.deepStrictEqual(keyProblems(HOST_IDS, byConsumer), ['adapters: holds codex, cursor, the registry holds agy, codex, cursor']);
+  assert.deepStrictEqual(keyProblems(HOST_IDS, byConsumer), ['adapters: holds codex, the registry holds agy, codex']);
 });
 
 test('a second list of the native Hosts is found', () => {
   for (const text of [
-    "const HOSTS = ['codex', 'cursor', 'agy'];",
-    'const HOSTS = [\n  "agy",\n  "codex",\n  "cursor",\n];',
-    'usage: probe --host <codex|cursor|agy>',
-    '--host must be codex, cursor or agy',
-    'records of codex, cursor, and agy.',
+    "const HOSTS = ['codex', 'agy'];",
+    'const HOSTS = [\n  "agy",\n  "codex",\n];',
+    'usage: probe --host <codex|agy>',
+    '--host must be codex or agy',
+    'records of codex, and agy.',
   ]) assert.strictEqual(hostLists(text).length, 1, text);
-  assert.strictEqual(hostLists('for host in codex cursor agy; do', { shell: true }).length, 1);
+  assert.strictEqual(hostLists('for host in codex agy; do', { shell: true }).length, 1);
   for (const text of [
-    "['claude-code', 'codex-cli', 'agy', 'cursor']",
-    'usage: x [--agent claude|codex|cursor|agy]',
-    "['codex', 'agy']",
-    "{ 'codex-native': 'codex', cursor: 'cursor', 'agy-plugin': 'agy' }",
+    "['claude-code', 'codex', 'agy']",
+    'usage: x [--agent claude|codex|agy]',
+    "['codex', 'cursor']",
+    "{ 'codex-native': 'codex', 'agy-plugin': 'agy' }",
   ]) assert.deepStrictEqual(hostLists(text), [], text);
 });
 
-test('no second list of the native Hosts stands under scripts/', () => {
+test('no second list of the native Hosts stands under scripts/release/ or scripts/maintainer/', () => {
   assert.deepStrictEqual(secondLists(), []);
 });
 

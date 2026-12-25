@@ -1,7 +1,7 @@
 'use strict';
 
 // Release gate over manifests/native-route-evidence.json: only the result and
-// the date of codex, cursor and agy decide, and no text of the file is printed.
+// the date of codex and agy decide, and no text of the file is printed.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -9,11 +9,12 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { failures } = require('../scripts/release/native-route-gate');
+const { validateEvidence } = require('../scripts/maintainer/native-route/evidence');
 
 const ROOT = path.join(__dirname, '..');
 const GATE = path.join(ROOT, 'scripts', 'release', 'native-route-gate.js');
 const EVIDENCE = path.join(ROOT, 'manifests', 'native-route-evidence.json');
-const HOSTS = ['codex', 'cursor', 'agy'];
+const HOSTS = ['codex', 'agy'];
 const MARKER = 'UNTRUSTED-TEXT-MARKER';
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Late in the UTC day, and shortly after the end of February.
@@ -101,8 +102,22 @@ for (const host of HOSTS) {
 test('a record without a valid date fails', () => {
   const invalid = [undefined, 20260315, null, '', '2026-3-15', '2026-03-15T00:00:00Z', '2026-02-30', '2026-13-01', '2026-03-17'];
   for (const date of invalid) {
-    assert.deepStrictEqual(judge('cursor', date), ['cursor: no valid date'], String(date));
+    assert.deepStrictEqual(judge('agy', date), ['agy: no valid date'], String(date));
   }
+});
+
+// #2542: the record of the retired Cursor CLI ran out on 2027-01-23.
+test('fresh codex and agy records pass at a date after 2027-01-23', () => {
+  const found = withEvidence('2027-02-20', () => undefined,
+    (file) => failures(file, new Date('2027-03-01T00:00:00Z')));
+  assert.deepStrictEqual(found, []);
+});
+
+test('the tracked evidence holds no cursor record, and one is refused as an unknown Host', () => {
+  const evidence = JSON.parse(fs.readFileSync(EVIDENCE, 'utf8'));
+  assert.deepStrictEqual(Object.keys(evidence.hosts), HOSTS);
+  evidence.hosts.cursor = evidence.hosts.codex;
+  assert.deepStrictEqual(validateEvidence(evidence), ['unknown Host: cursor']);
 });
 
 for (const host of HOSTS) {
@@ -125,7 +140,7 @@ test('the gate prints no text of the evidence file', () => {
   withCopy((evidence) => {
     evidence.hosts.codex.result = MARKER;
     evidence.hosts.codex.clientVersion = MARKER;
-    evidence.hosts.cursor.date = MARKER;
+    evidence.hosts.agy.date = MARKER;
     evidence.hosts[MARKER] = { result: 'FAIL' };
   }, (res) => {
     assert.strictEqual(res.status, 1, res.output);
@@ -133,7 +148,7 @@ test('the gate prints no text of the evidence file', () => {
   });
 });
 
-test('results other than those of the three Hosts do not decide', () => {
+test('results other than those of the native Hosts do not decide', () => {
   withCopy((evidence) => {
     evidence.hosts.codex.checks[0].result = 'FAIL';
     evidence.hosts.other = { result: 'FAIL' };

@@ -4,7 +4,7 @@
 // selection and rendering; this facade owns argument validation and the refusal
 // of the retired surfaces.
 
-const { ROUTES, retirementRemediation } = require('./retired-install-routes');
+const { ROUTES, nativeRemediation } = require('./retired-install-routes');
 
 const OPERATIONS = Object.freeze(['generate', 'validate', 'verify']);
 const SURFACES = Object.freeze(['openai-submission']);
@@ -53,11 +53,14 @@ function retiredSurfaceRefusal(words) {
   }
   if (!Object.hasOwn(RETIRED_SURFACE_ROUTES, surface)) return null;
   const route = RETIRED_SURFACE_ROUTES[surface];
-  const commands = retirementRemediation(route).map((item) => item.command).join('; ');
+  const steps = nativeRemediation(route);
+  const commands = steps.map((item) => item.command).filter(Boolean).join('; ');
+  // A Host without a supported native route has a step without a command.
+  const next = commands ? `; ${ROUTES[route].hostName} installs dhpk from dist/plugin (${commands})` : `. ${steps[0].summary}`;
   return {
     ok: false,
     status: 64,
-    error: `${surface} was retired by ADR-0045; ${ROUTES[route].hostName} installs dhpk from dist/plugin (${commands})`,
+    error: `${surface} was retired by ADR-0045${next}`,
   };
 }
 

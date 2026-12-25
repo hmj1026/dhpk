@@ -143,9 +143,9 @@ runtime support，也不能讓 experimental surface 自動畢業。Evidence verd
 `dhpk-agy-<version>.tar.gz` 封存檔的版本是 **0.105.0**。之後的版本不建置也不附上它們。
 較早版本的資產不變。已安裝的複本在它的版本上照常運作，但不會再收到更新。
 本機安裝已退役（ADR-0045）：只保留 status 與移除。請使用你的 Host 的 native 途徑：
-[Codex](platform-installation.zh-TW.md#native-codex)、
-[Cursor](platform-installation.zh-TW.md#native-cursor) 或
-[AGY](platform-installation.zh-TW.md#native-agy)。
+[Codex](platform-installation.zh-TW.md#native-codex) 或
+[AGY](platform-installation.zh-TW.md#native-agy)。Cursor 沒有受支援的 native 途徑，見
+[未驗證的本機套件](platform-installation.zh-TW.md#native-cursor)。
 
 ### Portable Core 套件（維護者）
 

@@ -25,14 +25,14 @@ projection 內容後，才能宣稱 client 可呼叫。
 | Claude Code 技術棧模組 | `/plugin install dhpk-stacks@dhpk`（需要 `dhpk`） | 同上；`modules` 在此 plugin 的設定 | Fresh-session `/dhpk:harness-setup --show` | 只含技術棧 skill 與模組；`modules` 選取前沒有任何模組啟用 |
 | Claude Code Directory Plugin（`dhpk-lite`，純指引） | 未上架官方 Claude Plugin Directory（`NOT_PUBLISHED`）；請改裝 Full Plugin：`/plugin marketplace add hmj1026/dhpk`，再執行 `/plugin install dhpk@dhpk`（套件來源：`dist/claude-directory/package`）；與 Full Plugin `dhpk` 互斥 | 安裝 `dhpk@dhpk` 前先透過 `/plugin uninstall dhpk-lite` 停用／移除 `dhpk-lite` | Fresh-session `/dhpk-lite:flow-drive` | 純指引（`/dhpk-lite:<skill>`）；隨附套件內的每個 catalog skill（其中 6 個透過 `mode: manual` 的 Manual Procedure 執行）及其 agents；不含 hooks、scripts、`userConfig`、`agents/INDEX.md` 與外部 CLI agents |
 | Codex Public Plugin（native） | 於 checkout：`codex plugin marketplace add <checkout>`、`codex plugin add dhpk@dhpk`，再於 session 執行 `$dhpk-setup` 取得 subagents | [更新與移除](#native-codex) | `node scripts/maintainer/native-route-probe.js --host codex` | 紀錄為 `PASS` 時，為 Codex **支援的原生途徑**；不可與殘留的 project sync 併用 |
-| Cursor native plugin（Portable Core） | 於 checkout 或 release 原始碼：`cp -R dist/plugin ~/.cursor/plugins/local/dhpk`（目標目錄必須不存在） | [更新與移除](#native-cursor) | `node scripts/maintainer/native-route-probe.js --host cursor` | 紀錄為 `PASS` 時，為 Cursor **支援的原生途徑** |
+| Cursor 本機套件（Portable Core，未驗證） | 僅適用於 Cursor desktop app，於 checkout 或 release 原始碼：`cp -R dist/plugin ~/.cursor/plugins/local/dhpk`（目標目錄必須不存在） | [更新與移除](#native-cursor) | 無：沒有 probe | 本版 Cursor 沒有受支援的 native 途徑；未經 release gate 驗證 |
 | AGY `agy plugin install`（Portable Core） | 於 checkout 或 release 原始碼：`agy plugin install dist/plugin` | [更新與移除](#native-agy) | `node scripts/maintainer/native-route-probe.js --host agy` | 紀錄為 `PASS` 時，為 AGY **支援的原生途徑**；不可與已退役的 receipt-owned AGY 安裝併用 |
 | Codex project-local sync | 已移除 | 本版沒有指令；見[最後可解除安裝的版本](#last-release-with-uninstall) | `dhpk-install codex-native status --project-root <dir>` | 依 ADR-0045 移除；請用 [native 途徑](#native-codex) |
 | OpenAI Public Plugin Directory（Codex 與 ChatGPT Work） | 公開 listing 出現後，在產品 Plugins Directory 搜尋 DHPK | 使用該產品的 plugin manager | 核准的公開 listing，以及每個 Host 的 fresh-session workflow probe | 目前僅為 candidate，狀態 `NOT_PUBLISHED`；local/repository marketplace 僅供開發 |
-| Standard Agent Plugin | 已退役：不再進行本機安裝或更新；見[最後附有封存檔的版本](#last-release-with-archives) | [手動移除本機目錄](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | 依 ADR-0045 退役；請用 [Cursor](#native-cursor) 或 [AGY](#native-agy) 的 native 途徑 |
-| Cursor standard Agent Plugin（`dhpk-agent`） | 已退役：不再進行本機安裝或更新 | [手動移除目錄](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | 依 ADR-0045 退役；請用 [native 途徑](#native-cursor) |
-| Cursor Plugin（`dhpk-cursor`） | 已退役：不再進行本機安裝或更新 | [手動移除目錄](#cursor-local-package-upgrade) | `dhpk-install cursor status` | 依 ADR-0045 退役；請用 [native 途徑](#native-cursor) |
-| Cursor project-local sync | 已移除 | 本版沒有指令；見[最後可解除安裝的版本](#last-release-with-uninstall) | `dhpk-install cursor status --project-root <dir>` | 依 ADR-0045 移除；請用 [native 途徑](#native-cursor) |
+| Standard Agent Plugin | 已退役：不再進行本機安裝或更新；見[最後附有封存檔的版本](#last-release-with-archives) | [手動移除本機目錄](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | 依 ADR-0045 退役；請用 [AGY](#native-agy) 的 native 途徑。Cursor 沒有：見[未驗證的本機套件](#native-cursor) |
+| Cursor standard Agent Plugin（`dhpk-agent`） | 已退役：不再進行本機安裝或更新 | [手動移除目錄](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | 依 ADR-0045 退役；沒有受支援的 native 途徑：見[未驗證的本機套件](#native-cursor) |
+| Cursor Plugin（`dhpk-cursor`） | 已退役：不再進行本機安裝或更新 | [手動移除目錄](#cursor-local-package-upgrade) | `dhpk-install cursor status` | 依 ADR-0045 退役；沒有受支援的 native 途徑：見[未驗證的本機套件](#native-cursor) |
+| Cursor project-local sync | 已移除 | 本版沒有指令；見[最後可解除安裝的版本](#last-release-with-uninstall) | `dhpk-install cursor status --project-root <dir>` | 依 ADR-0045 移除；沒有受支援的 native 途徑：見[未驗證的本機套件](#native-cursor) |
 | Cursor CLI launch-scoped probe | 登入後執行 `cursor-agent --plugin-dir dist/plugin` | CLI 沒有 persistent install；更新 checkout 後重開 session | `cursor-agent --version`、`cursor-agent status` 與 read-only `--mode ask` probe | Experimental/conditional：CLI help 有此 flag，但官方 CLI 文件尚未建立 plugin component discovery |
 | AGY native plugin | 已移除：自訂的 receipt-owned installer | 備份目錄並移走，或見[最後可解除安裝的版本](#last-release-with-uninstall) | `dhpk-install agy-plugin status` | 依 ADR-0045 移除；請用 [native 途徑](#native-agy) |
 
@@ -47,7 +47,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 | Claude Code（`claude`） | `/plugin install dhpk@dhpk`、`/plugin install dhpk-stacks@dhpk`、`bash scripts/install.sh`、`scripts/setup/install-assets.sh`（或 Skill 內 `skills/harness-setup/scripts/install-assets.sh`） | 所屬 plugin/package root（`dhpk_plugin_root` / `package-root.js`）；`install-assets.sh` 使用 `--source <dir>` / `--source-artifact <dir>` | 勿同時啟用 `dhpk@dhpk` 與 `dhpk-lite`；專案 asset 使用獨立 Asset Receipt `.claude/dhpk/.dhpk-asset-receipt.json`（`dhpk.asset-receipt.v1`） | `dhpk-install claude status --project-root <dir> --strict --json`、`node scripts/ci/check-duplicate-discovery.js --host claude --project-root <dir>`、`claude plugin validate /path/to/dhpk --strict` |
 | Claude Code Directory（`dhpk-lite`） | 官方 Claude Plugin Directory 為 `NOT_PUBLISHED`；請改裝 Full Plugin（`/plugin marketplace add hmj1026/dhpk`，再執行 `/plugin install dhpk@dhpk`）（套件來源：`dist/claude-directory/package`） | 自包含精簡套件（script-backed skill 使用 `mode: manual`） | 安裝 `dhpk@dhpk` 前先移除 `dhpk-lite` | `npm run validate:directory-plugin`、fresh-session `/dhpk-lite:flow-drive` |
 | Codex Public Plugin（`codex-native`） | `codex plugin marketplace add <checkout>` + `codex plugin add dhpk@dhpk` + `$dhpk-setup` | 已提交的 Portable Core `dist/plugin/` | Codex **支援的原生途徑**（[步驟](#native-codex)）；與殘留的 project sync 互斥 | `node scripts/maintainer/native-route-probe.js --host codex`、`dhpk-install codex-native status --strict` |
-| Cursor native plugin | `cp -R dist/plugin ~/.cursor/plugins/local/dhpk` | 已提交的 Portable Core `dist/plugin/` | Cursor **支援的原生途徑**（[步驟](#native-cursor)） | `node scripts/maintainer/native-route-probe.js --host cursor` |
+| Cursor 本機套件 | `cp -R dist/plugin ~/.cursor/plugins/local/dhpk`（僅 desktop app） | 已提交的 Portable Core `dist/plugin/` | Cursor 沒有受支援的 native 途徑；未經 release gate 驗證（[步驟](#native-cursor)） | 無；在 desktop app 中人工檢查 |
 | AGY `agy plugin install` | `agy plugin install dist/plugin` | 已提交的 Portable Core `dist/plugin/` | AGY **支援的原生途徑**（[步驟](#native-agy)） | `node scripts/maintainer/native-route-probe.js --host agy` |
 | 殘留的 project sync（Codex、Cursor） | 無；由[最後可解除安裝的版本](#last-release-with-uninstall)移除 | 無 | 已移除（ADR-0045）；status 將殘留 receipt 回報為 `RETIRED_ROUTE` | `dhpk-install codex-native status --project-root <dir> --strict`、`dhpk-install cursor status --project-root <dir> --strict` |
 | Cursor／Standard Agent Plugin（`agent-plugin`，已退役的本機套件） | `dhpk-install agent-plugin status`，再手動移除 `~/.cursor/plugins/local/dhpk-{agent,cursor}` | 無；[之後的版本不建置封存檔](#last-release-with-archives) | 已退役（ADR-0045）；只保留 status 與移除。Cursor UI marketplace hash cache（`~/.cursor/plugins/cache/dhpk/`）非 SSOT（`CACHE_DRIFT`，notice） | `dhpk-install agent-plugin status --strict` |
@@ -84,7 +84,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 | OpenAI Public Plugin Directory | Codex 或 ChatGPT Work 的 public plugin manager；最低 client version 尚未建立 | 產品支援的 client 或 web surface | 已發布的 DHPK listing 與 account access | 公開 listing 核准並可見前維持 `NOT_PUBLISHED`；分別記錄 client version 與 fresh-session discovery |
 | Standard Agent Plugin | 實作 Agent Plugins 1.0.0 schema 的 consumer；最低 client version 尚未建立 | client 支援的 OS；package validation 從 POSIX shell 執行 | 已驗證的 Agent Plugin loader；Node.js 僅供結構驗證 | 執行兩個 package 命令，再記錄 client discovery evidence |
 | Cursor standard Agent Plugin | 接受 portable package 的 Cursor desktop/plugin loader；記錄 Cursor version；最低版本尚未建立 | Cursor 支援的 desktop OS；local path 為 `~/.cursor/plugins/local/` | Cursor Customize → Plugins 或 local loader；Node.js 僅供 validation | reload 後觀察 discovered skills/MCP；無 loader 為 `UNAVAILABLE` 或 `BLOCKED` |
-| Cursor Plugin（native） | 支援 `.cursor-plugin/plugin.json` 的 Cursor plugin loader；記錄 Cursor version；最低版本尚未建立 | Cursor 支援的 desktop OS；local path 為 `~/.cursor/plugins/local/` | Cursor reload/UI、local filesystem、無 secret 的 variable 設定；以 Agent provenance 比對 shared IDs | reload 後觀察每個 selected native component 與 hook 行為；只有明確 matrix overlay 才能有 Cursor `skills/` |
+| Cursor Plugin（本機套件，未驗證） | 支援 `.cursor-plugin/plugin.json` 的 Cursor plugin loader；記錄 Cursor version；最低版本尚未建立 | Cursor 支援的 desktop OS；local path 為 `~/.cursor/plugins/local/` | Cursor reload/UI、local filesystem、無 secret 的 variable 設定；以 Agent provenance 比對 shared IDs | reload 後觀察每個 selected native component 與 hook 行為；只有明確 matrix overlay 才能有 Cursor `skills/` |
 | Cursor CLI launch-scoped probe | `cursor-agent` 在 `PATH`；記錄 `cursor-agent --version`；使用 `cursor-agent login` 驗證；最低版本尚未建立 | Linux、macOS 或 WSL POSIX shell | `cursor-agent`、`--plugin-dir`、已登入 Cursor session，以及 Linux 上已驗證的 bubblewrap；Node.js 僅供 package validation | Experimental/conditional：先執行 `cursor-agent status` 再做 read-only probe；未登入為 `BLOCKED`、缺 CLI／sandbox 為 `UNAVAILABLE`／`BLOCKED`，discovery 另行記錄；只提供 API key 不接受 |
 | AGY native plugin | `agy` version 與 AGY model/tool enum 尚未鎖定；可用時記錄 `agy --version`；已觀察 AGY 1.5.32 從 canonical path `~/.gemini/config/plugins/dhpk/` 載入，AGY 1.4.12 從 legacy path `~/.gemini/antigravity-cli/plugins/dhpk/` 載入 | Linux、macOS 或 WSL POSIX shell；install root 為 user scope | Node.js、`git`、generated package，以及 optional `agy` CLI | 先做 structural validation；`agy plugins list` 只列 import，隔離 HOME 的 `agy agents` 才是 native load；未執行適用且明確請求的 native probe 時，runtime 保持 `NOT_RUN` |
 
@@ -234,16 +234,17 @@ closed（exit `4`），即使加 `--force` 亦然；未納管的舊版 runner（
 `<parent-of-TARGET>/rules/dhpk-overrides.md` 覆寫檔，不複製上游政策（`--vendor`
 可恢復不建議使用的逐字複製）。
 
-## Codex、Cursor、AGY 的 native 安裝途徑
+## Codex、AGY 的 native 安裝途徑
 
 請優先使用這些途徑（[ADR-0045](adr/0045-one-portable-core-with-per-host-extensions.md)）。
-三者都安裝 checkout 或 release 原始碼封存檔中已提交的 `dist/plugin/`，指令在該根目錄執行。
-這些是僅有的安裝途徑。project sync 與自訂的 AGY installer 已移除（ADR-0045）。
+Cursor 沒有受支援的 native 途徑；下面的 Cursor 段落描述未經驗證的本機套件。
+兩個受支援的途徑都安裝 checkout 或 release 原始碼封存檔中已提交的 `dist/plugin/`，指令在該根目錄執行。
+這些是僅有的受支援安裝途徑。project sync 與自訂的 AGY installer 已移除（ADR-0045）。
 其中任一項的殘留安裝可能讓同一名稱列出兩次；見
 [最後可解除安裝的版本](#last-release-with-uninstall)。
 
 只有當 `manifests/native-route-evidence.json` 中的紀錄為 `PASS` 時，該途徑才算支援。
-`node scripts/maintainer/native-route-probe.js --host <codex|cursor|agy> --write`
+`node scripts/maintainer/native-route-probe.js --host <codex|agy> --write`
 會以已登入的 client 在 disposable home 中重做檢查，並記錄 client 版本、套件版本、
 各項 check 與結果。它不在 CI 執行。`UNAVAILABLE` 或 `NOT_RUN` 不會覆蓋先前的 `PASS`。
 
@@ -282,25 +283,23 @@ probe 未執行：更新與移除指令。若 `codex` 或 marketplace 途徑不�
 
 <a id="native-cursor"></a>
 
-### Cursor native plugin
+### Cursor 本機套件（未驗證）
 
-這是 Cursor 的支援的原生途徑。目標目錄必須不存在：
+本版 Cursor 沒有受支援的 native 途徑。下列指令未經 release gate 驗證，僅適用於 Cursor desktop app：Cursor CLI 已退役，`PATH` 上的 `cursor-agent` 現在是 Grok Build CLI。目標目錄必須不存在：
 
 ```bash
 mkdir -p ~/.cursor/plugins/local
 cp -R dist/plugin ~/.cursor/plugins/local/dhpk
 ```
 
-重新載入 Cursor，或開新的 `cursor-agent` session。更新或移除：
+重新載入 Cursor。更新或移除：
 
 ```bash
 rm -rf ~/.cursor/plugins/local/dhpk
 cp -R dist/plugin ~/.cursor/plugins/local/dhpk   # 僅更新時
 ```
 
-安裝、更新與移除指令已於 2026-12-24 在 checkout 中以臨時 `HOME` 依原文執行；該次檢查未執行任何 Cursor session。probe 以 Node.js（而非 `cp -R`）將同一目錄複製到相同位置。`PASS` 證明 session 列出全部預期名稱，且其中至少一個來自本套件。`cursor-agent plugin marketplace add` 會改動你的帳號，未經驗證，
-不屬於本途徑。其他產品的 `cursor-agent` 執行檔視為 `UNAVAILABLE`；請以
-`--cli <path>` 指定 probe 使用的執行檔。
+安裝、更新與移除指令已於 2026-12-24 在 checkout 中以臨時 `HOME` 依原文執行；該次檢查未執行任何 Cursor session。
 
 <a id="native-agy"></a>
 
@@ -421,7 +420,7 @@ node dhpk-last-uninstall/scripts/ci/install-agy-plugin.js uninstall --target <ro
 最後附有 `dhpk-agent-<version>.tar.gz`、`dhpk-cursor-<version>.tar.gz` 與
 `dhpk-agy-<version>.tar.gz` 封存檔的版本是 **0.105.0**。之後的版本不建置也不附上它們。
 較早版本的資產不變。已安裝的複本在它的版本上照常運作，但不會再收到更新。
-請使用你的 Host 的 native 途徑：[Codex](#native-codex)、[Cursor](#native-cursor) 或
+Cursor 沒有受支援的 native 途徑，見[未驗證的本機套件](#native-cursor)。其他 Host 請使用 native 途徑：[Codex](#native-codex) 或
 [AGY](#native-agy)。
 
 ## 受控 authenticated runner preflight
@@ -584,7 +583,7 @@ CONSUMER_BLOCKED` 不是 projection `PASS`，也不能提升 support tier。已�
 `BLOCKED` 與 stable `NOT_IMPLEMENTED` diagnostic。Generic route 會持續 fail-closed，直到未來變更明確
 移交 ArtifactStore write ownership；只有 adapter characterization 絕不會啟用 mutation。
 
-舊版 Codex Sync 或 Cursor projection 不再遷移：見[最後可解除安裝的版本](#last-release-with-uninstall)，再改用 native 途徑。
+舊版 Codex Sync 或 Cursor projection 不再遷移：見[最後可解除安裝的版本](#last-release-with-uninstall)，再改用該 Host 的 native 途徑（Cursor 沒有）。
 
 <a id="dhpk-install-status"></a>
 
@@ -666,12 +665,12 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | --- | --- |
 | `VERSION_DRIFT`、`CACHE_DRIFT`（`claude`） | `NEWER_THAN_SOURCE` 時請更新 dhpk 原始碼。其他情況請在 Claude Code 執行 `/plugin marketplace update dhpk`，再執行 `/reload-plugins`，然後重跑 status。`dhpk-install claude update` 尚未啟用 |
 | `CACHE_DRIFT`（`cursor`） | 屬於 notice：不改變狀態或退出碼。dhpk 無法更新或移除 Cursor 的 marketplace cache（`~/.cursor/plugins/cache/dhpk/`）。請在 Cursor 的 Plugins/Marketplace UI 更新或解除安裝 `dhpk` marketplace plugin，再重新載入或重新啟動 Cursor，然後重跑 status |
-| `VERSION_DRIFT`（`cursor`，user scope） | 替換原生 `dhpk` 套件（[步驟](#native-cursor)） |
+| `VERSION_DRIFT`（`cursor`，user scope） | 手動替換本機 `dhpk` 套件（[未驗證的步驟](#native-cursor)） |
 | `VERSION_DRIFT`（`agy-plugin`，原生套件） | 替換原生套件（[步驟](#native-agy)） |
-| `RETIRED_ROUTE`（`agy-plugin`、`agent-plugin`、`cursor` user scope） | AGY：備份目錄並移走，或使用[最後可解除安裝的版本](#last-release-with-uninstall)；再做[原生步驟](#native-agy)。Cursor：[手動移除已退役套件](#cursor-local-package-upgrade)，再做[原生步驟](#native-cursor) |
+| `RETIRED_ROUTE`（`agy-plugin`、`agent-plugin`、`cursor` user scope） | AGY：備份目錄並移走，或使用[最後可解除安裝的版本](#last-release-with-uninstall)；再做[原生步驟](#native-agy)。Cursor：[手動移除已退役套件](#cursor-local-package-upgrade)；沒有受支援的 native 途徑，見[未驗證的本機套件](#native-cursor) |
 | `VERSION_DRIFT`（其他 surface）、`CACHE_DRIFT`（其他 surface） | 該 surface 在[跨 Host 安裝與驗證矩陣](#cross-host-installation-matrix)「Update / remove」欄的更新途徑，然後重跑 status |
 | `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH` | 比對報告中的原始證據（見 [status](#dhpk-install-status)），然後重跑 status |
-| `RETIRED_ROUTE`（`codex-native`、`cursor` project scope） | 殘留的 project sync receipt。本版不能解除安裝；使用[最後可解除安裝的版本](#last-release-with-uninstall)，再做該 Host 的 native 步驟 |
+| `RETIRED_ROUTE`（`codex-native`、`cursor` project scope） | 殘留的 project sync receipt。本版不能解除安裝；使用[最後可解除安裝的版本](#last-release-with-uninstall)，再做該 Host 的 native 步驟（Cursor 沒有） |
 | `PLUGIN_DISABLED`、`PLUGIN_UNTRUSTED`、`AGENTS_MISSING`、`VERSION_DRIFT`（`grok`） | 副本由 Grok Build 安裝時：執行 `grok plugin update dhpk`；停用的 plugin 執行 `grok plugin enable dhpk`；不受信任的 plugin 使用它的 `/plugins` 介面。否則執行 `dhpk-install claude status`（[Grok Build](#grok-build)） |
 | `SURFACE_STALE` | 不回報：原本回報它的途徑都已退役 |
 | `PROJECTION_BESIDE_NATIVE`（`codex-native`、`cursor`、`agy-plugin`） | 共享 projection 與 native 套件都把 dhpk 交付給該 Host。`node <checkout>/scripts/ci/gen-agents-skills.js --project-root <dir> --uninstall` 會移除 receipt 中每個 Host 的 projection。binding 無法讀取時，見英文版的 [Recover receipt-owned shared skills](platform-installation.md#recover-receipt-owned-shared-skills) |
@@ -827,8 +826,8 @@ result 都記錄 structural evidence；除非另行執行 client probe，否則�
 [OpenAI submission guide](./openai-submission.zh-TW.md)。
 
 `agent-plugin`、`cursor-plugin`、`agy-plugin` 與 `codex-native` 的每個 operation 都以
-exit status 64 結束，並指出 native 途徑（ADR-0045）。請使用 [Codex](#native-codex)、
-[Cursor](#native-cursor) 或 [AGY](#native-agy) 的途徑。
+exit status 64 結束，並指出 native 途徑，或說明 Cursor 沒有（ADR-0045）。請使用 [Codex](#native-codex)
+或 [AGY](#native-agy) 的途徑；Cursor 見[未驗證的本機套件](#native-cursor)。
 
 Published Package 會 commit：Full Plugin（`dhpk`）與 `dhpk-stacks` 位於
 `dist/claude-marketplace/`，純指引的 Directory Plugin（`dhpk-lite`）位於
@@ -922,8 +921,8 @@ project-local projection；不要刪除整個 `.codex/` 目錄。
 
 ## Standard Agent Plugin
 
-`dhpk-agent` 的本機安裝已退役（ADR-0045）。不要安裝；請使用 [Cursor](#native-cursor)
-或 [AGY](#native-agy) 的 native 途徑。本版沒有任何指令建置此套件。見
+`dhpk-agent` 的本機安裝已退役（ADR-0045）。不要安裝；請使用 [AGY](#native-agy) 的 native
+途徑；Cursor 沒有，見[未驗證的本機套件](#native-cursor)。本版沒有任何指令建置此套件。見
 [最後附有封存檔的版本](#last-release-with-archives)。
 
 ## Project-local `.agents/skills` 相容投影
@@ -1081,7 +1080,7 @@ dhpk 不會改寫你改動或刪除的 receipt-owned 檔案。請先還原受損
 transaction（`.agents/.dhpk-installed.transaction.json`），在那之前先復原（見
 [中斷的安裝與明確復原](#中斷的安裝與明確復原)）。project sync 已移除（ADR-0045）；要解除
 安裝，見[最後可解除安裝的版本](#last-release-with-uninstall)，再改用 native 途徑
-（[Codex](#native-codex)、[Cursor](#native-cursor)）。
+（[Codex](#native-codex)；Cursor 沒有，見[未驗證的本機套件](#native-cursor)）。
 
 若缺少共用帳本 `.agents/.dhpk-installed.json`，請在解除安裝前從備份還原。若沒有備份，
 舊版解除安裝會移除 Host receipt 擁有的內容，並留下 `.agents/skills` 內的共用技能。請自行
@@ -1125,7 +1124,7 @@ receipt 完整性。英文版的 [復原程序](platform-installation.md#recover
 
 ## Cursor standard Agent Plugin（Retired）
 
-本機套件 `dhpk-agent` 已退役（ADR-0045）。不要再安裝；請使用 [native 途徑](#native-cursor)。
+本機套件 `dhpk-agent` 已退役（ADR-0045）。不要再安裝；沒有受支援的 native 途徑，見[未驗證的本機套件](#native-cursor)。
 只保留 `dhpk-install agent-plugin status` 與[手動移除](#cursor-local-package-upgrade)。
 
 Cursor desktop GUI、**Customize → Plugins**、desktop
@@ -1183,7 +1182,7 @@ runtime proof。
 
 ## Cursor Plugin（Retired 本機套件）
 
-本機套件 `dhpk-cursor` 已退役（ADR-0045）。不要再安裝；請使用 [native 途徑](#native-cursor)。
+本機套件 `dhpk-cursor` 已退役（ADR-0045）。不要再安裝；沒有受支援的 native 途徑，見[未驗證的本機套件](#native-cursor)。
 只保留 `dhpk-install cursor status` 與[手動移除](#cursor-local-package-upgrade)。
 見[最後附有封存檔的版本](#last-release-with-archives)。
 
@@ -1193,8 +1192,8 @@ runtime proof。
 
 status 會列出找到的每個退役目錄：`~/.cursor/plugins/local/dhpk-agent`、
 `~/.cursor/plugins/local/dhpk-cursor` 與 `~/.agents/plugins/dhpk-agent`。dhpk 不提供刪除它們的
-指令。請逐一手動移除；若是符號連結，只移除連結、不動其目標。接著做
-[原生 Cursor 步驟](#native-cursor)、重新載入 Cursor，再執行 `dhpk-install status --all`。
+指令。請逐一手動移除；若是符號連結，只移除連結、不動其目標。接著再執行
+`dhpk-install status --all`。本版 Cursor 沒有受支援的 native 途徑，見[未驗證的本機套件](#native-cursor)。
 
 ## AGY／Antigravity CLI plugin
 

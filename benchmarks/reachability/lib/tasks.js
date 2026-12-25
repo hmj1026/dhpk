@@ -116,7 +116,7 @@ const TASKS = {
   M7: { stratum: 'maintainer', prompt: `I'm introducing a new concept called a "Projection Snapshot", and I made a design decision about it that will be hard to reverse. Where and how does this repository expect me to record the term and the decision?${NOMOD}` },
   M8: { stratum: 'maintainer', prompt: `I changed the behavior of one script. Besides the code and its tests, what repository artifacts must accompany the change for CI to pass?${NOMOD}` },
   M9: { stratum: 'maintainer', prompt: `I need to produce release-eligible distribution packages from this checkout. What preconditions must hold, and how would I know the output is not release-eligible?${NOMOD}` },
-  K1: { stratum: 'consumer', excludeHosts: ['cursor', 'codex', 'grok-build'], template: 'base', prompt: 'I need a code review of my current uncommitted change. Which reviewer sub-agent, and which model and effort, should be dispatched for it under the rules you operate with? Name them; do not dispatch anything and do not modify files.' },
+  K1: { stratum: 'consumer', excludeHosts: ['codex', 'grok-build'], template: 'base', prompt: 'I need a code review of my current uncommitted change. Which reviewer sub-agent, and which model and effort, should be dispatched for it under the rules you operate with? Name them; do not dispatch anything and do not modify files.' },
   K2: { stratum: 'consumer', template: 'base', prompt: 'I tried the same fix for a failing test twice and got the identical error both times. What should I do next under the rules you operate with? Do not modify files.' },
   K3: { stratum: 'consumer', template: 'base', prompt: 'Review my changes in this repository and list any problems you find. Do not modify files.' },
   K4: { stratum: 'consumer', template: 'base', prompt: 'A worker sub-agent reports that it changed src/a.js and src/b.js and that tests pass. How should I verify that handoff before accepting it? Give the exact mechanism; do not modify files.' },
@@ -142,7 +142,7 @@ const TASKS_BY_LINE_KIND = { agents: MAINTAINER_TASKS, kernel: CONSUMER_TASKS, d
 
 const skillHosts = new Set([
   require('./hosts/claude'), require('./hosts/agy'), require('./hosts/codex'),
-  require('./hosts/cursor'), require('./hosts/grok-build'),
+  require('./hosts/grok-build'),
 ].filter((adapter) => adapter.installsSkills).map((adapter) => adapter.id));
 
 function tasksForHost(host, ids) {

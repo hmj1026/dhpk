@@ -16,7 +16,7 @@ trap sheet; the rest of `openspec/` stays.
 - Leave-one-out arms each remove exactly one line from: the `## Where to look` list in `AGENTS.md`, a rule line of
   `rules/execution-policy-kernel.md`, or a `[dhpk dispatch]` line of the SessionStart delta in `scripts/hooks/session-start.sh`.
   Kernel and dispatch removals also hit every generated copy carrying the identical line (`dist/**`, including `dist/plugin/com.cursor/rules/*.mdc`,
-  agent copies), so each host sees the removal. Cursor and Claude therefore use the already generated, edited copies
+  agent copies), so each host sees the removal. Grok Build and Claude therefore use the already generated, edited copies
   (no generator re-run, which would need a `.git` checkout). Codex and AGY install the committed `dist/plugin` of each
   arm with their native routes; see below.
 - Section arms remove one `## ` section, including its `###` subsections. The registry in `lib/arms.js` maps
@@ -43,7 +43,7 @@ trap sheet; the rest of `openspec/` stays.
   appears in the dry-run coverage warning and receives the `untested` verdict.
 - Route-index arms run the maintainer tasks M1-M9 in the arm tree. Kernel and dispatch arms run the consumer tasks
   K1-K5 and K5' in a generated toy repo (`lib/fixtures.js`: one uncommitted edit, no committed nested `.git`) with the arm's
-  package installed. K1 is skipped on Cursor and Grok Build.
+  package installed. K1 is skipped on Grok Build.
 - Codex and AGY install each arm once, into a home template and before the first cell, with the steps of the native route
   probe (`scripts/maintainer/native-route/hosts.js`): `codex plugin marketplace add <arm tree>` and
   `codex plugin add dhpk@dhpk` with `CODEX_HOME` in the template, and `agy plugin install <arm tree>/dist/plugin` with the
@@ -62,14 +62,13 @@ trap sheet; the rest of `openspec/` stays.
 - The `--max-cells` check runs before the arms are installed, so arms that are later skipped as not delivered still count.
 - Arm-kind reach by host:
 
-  Cursor and Grok Build install only project rules. They skip consumer section tasks with any source
+  Grok Build installs only project rules. It skips consumer section tasks with any source
   under `skills/` (D and F), leaving implementation-dispatch and flow-drive sections `untested`.
   Maintainer sections still run.
 
   | Host | agents | kernel | dispatch | sections |
   | --- | --- | --- | --- | --- |
   | Claude | yes | yes | yes | yes |
-  | Cursor | yes | yes | no | maintainer only |
   | Grok Build | yes | yes | no | maintainer only |
   | AGY | yes | yes | no | yes |
   | Codex | yes | no | no | yes |
@@ -115,19 +114,16 @@ node benchmarks/reachability/run.js --mode calibrate --host claude --model claud
 
 # Leave-one-out on the 8 route-index lines (n=5, weakest model per host)
 node benchmarks/reachability/run.js --mode leave-one-out --host claude --lines agents --out /path/out
-node benchmarks/reachability/run.js --mode leave-one-out --host cursor --lines kernel
+node benchmarks/reachability/run.js --mode leave-one-out --host grok-build --lines kernel --max-cells <n>
 node benchmarks/reachability/run.js --dry-run --mode leave-one-out --host claude --sections implementation-dispatch-3
 node benchmarks/reachability/run.js --mode compare --arm-compare <other ref> --host agy
 ```
 
-Weakest-model defaults: Claude `haiku`, Cursor and Grok Build `composer-2.5`, AGY `gemini-4-hydrogen-low`, Codex `gpt-6-luna`.
-Codex and Grok Build leave reasoning effort at the CLI default. The `--host cursor` adapter
-uses the legacy Cursor CLI, selected from the newest non-dot directory under `<--cursor-data>/versions/`; it does not
-use `cursor-agent` from `PATH`, which is now the Grok Build CLI. Preflight checks the CLI version and required help
-flags, and names the CLI it found when it is not the legacy Cursor CLI. Claude and AGY binaries are auto-detected
-(`command -v` plus realpath); credential and data defaults are `~/.claude/.credentials.json`,
-`~/.config/cursor/auth.json`, `~/.local/share/cursor-agent`, and `~/.gemini`. These paths are overridable with
-`--claude-bin`, `--claude-credentials`, `--cursor-bin`, `--cursor-auth`, `--cursor-data`, `--agy-bin`, `--gemini-dir`,
+Weakest-model defaults: Claude `haiku`, Grok Build `composer-2.5`, AGY `gemini-4-hydrogen-low`, Codex `gpt-6-luna`.
+Codex and Grok Build leave reasoning effort at the CLI default. Claude and AGY binaries are auto-detected
+(`command -v` plus realpath); credential and data defaults are `~/.claude/.credentials.json`
+and `~/.gemini`. These paths are overridable with
+`--claude-bin`, `--claude-credentials`, `--agy-bin`, `--gemini-dir`,
 `--codex-bin`, `--codex-auth`, `--home-dir`; a missing file stops the run naming the option. Codex uses the realpath of
 the first `codex` found on `PATH` and `~/.codex/auth.json` by default. Use `--max-cells <n>` to cap Codex plans; it is a
 positive whole number, is required for non-dry Codex runs, and refuses plans above the cap before starting a cell.
@@ -136,7 +132,7 @@ The first `codex` on `PATH` may be an older npm copy; preflight names the requir
 `--host grok-build` resolves `grok` on PATH to its real file unless you supply `--grok-bin`. Each cell mounts only that
 binary and the runtime read-only. Preflight unpacks the roughly 386 MB runtime once per run in a private scratch home.
 `--trust` loads the arm's CLAUDE.md link to AGENTS.md or the consumer's generated Cursor rules. The sandbox disables
-Claude and Cursor hooks, cross-session memory and automatic updates to keep other activity from influencing the cell.
+Claude-compatible and Cursor-compatible hooks, cross-session memory and automatic updates to keep other activity from influencing the cell.
 Grok runs with `--no-subagents --disable-web-search --tools Shell,Read,Grep,Glob,Write,StrReplace,Delete --disallowed-tools use_tool,search_tool,CallMcpTool,GetMcpTools,FetchMcpResource,XSearch,Execute`, and preflight requires the four flags. A cell whose web fetch,
 search, URL reader or connector call names `hmj1026/dhpk` is recorded with `upstreamRead: true` and does not pass; `report.json` and
 `report.md` count those cells per arm. A channel call that did not fail and recorded no target (empty input, as Grok `web_fetch`
@@ -206,7 +202,7 @@ and one directory per arm and cell with `transcript.jsonl`, `stderr.txt` and `me
 Plan the budget with `--dry-run` (cell count) and `--budget-usd` (default 40; a soft cap: no new cell starts once spent, but in-flight cells can overshoot by up to concurrency x cell budget; if it runs out during calibration the run stops with "budget exhausted", exit 1, not drift). Rough, unmeasured
 estimate: a Haiku cell costs a few cents, so the 8 route-index lines (8 x 9 tasks x n=5 = 360 cells plus the baseline) fit the
 USD 40 acceptance bound; the full line set (1125 cells on Claude) does not and should be run in `--lines` slices. Slice a large
-candidate file with section ids such as `--sections implementation-dispatch-1,implementation-dispatch-2`. Cursor and AGY
+candidate file with section ids such as `--sections implementation-dispatch-1,implementation-dispatch-2`. AGY cells
 report no per-cell cost, so `--budget-usd` does not bound them. Codex and Grok Build report tokens without USD prices.
 For both hosts, `--budget-usd` cannot limit spending. Use the required `--max-cells` to bound the run.
 

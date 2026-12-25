@@ -16,7 +16,8 @@ const { retiredRoute, LAST_UNINSTALL_RELEASE } = require('../scripts/lib/retired
 
 const CANONICAL = '.gemini/config/plugins/dhpk';
 const LEGACY = '.gemini/antigravity-cli/plugins/dhpk';
-const NATIVE_CURSOR = retiredRoute('cursor', 'install').steps[0].command;
+// The one Cursor step: a sentence without a command (#2542).
+const CURSOR_STEP = retiredRoute('cursor', 'install').steps[0].summary;
 
 function ownedInstall(env, relative = CANONICAL) {
   return writeOwnedAgyInstall(path.join(env.home, relative));
@@ -236,7 +237,7 @@ function cursorPackages(env) {
   });
 }
 
-test('the retired Cursor packages are named for removal by hand, then the native step', () => {
+test('the retired Cursor packages are named for removal by hand, then the Cursor step without a command', () => {
   for (const surface of ['cursor', 'agent-plugin']) {
     const env = setup('retired-cursor-packages');
     const directories = cursorPackages(env);
@@ -247,10 +248,11 @@ test('the retired Cursor packages are named for removal by hand, then the native
     const [drift] = report.diagnostics.filter((item) => item.severity === 'drift');
     assert.strictEqual(drift.scope, 'user');
     for (const directory of directories) assert.ok(report.remediation[0].summary.includes(directory), directory);
-    assert.deepStrictEqual(commandsOf(report.remediation), [NATIVE_CURSOR]);
+    assert.deepStrictEqual(commandsOf(report.remediation), []);
+    assert.strictEqual(report.remediation.at(-1).summary, CURSOR_STEP);
     assert.doesNotMatch(JSON.stringify([report.diagnostics, report.remediation]), /\bbuild|release archive|rm -/i);
+    assert.doesNotMatch(report.diagnostics[0].message, /takes dhpk through its native route/);
     assert.strictEqual(snapshotTree(env.home), before);
-    assert.strictEqual(runPrinted(env, NATIVE_CURSOR).status, 0, surface);
   }
 });
 
@@ -279,7 +281,8 @@ test('update --all and its reset leave a receipt-owned AGY install and the Curso
       }
       assert.strictEqual(report.verdict === 'BLOCKED', false, flags.join(' '));
       assertManualRemoval(rowOf(report, 'agy-plugin').remediation, target, flags.join(' '));
-      assert.ok(commandsOf(rowOf(report, 'cursor').remediation).includes(NATIVE_CURSOR), flags.join(' '));
+      assert.ok(rowOf(report, 'cursor').remediation.some((entry) => entry.summary === CURSOR_STEP), flags.join(' '));
+      assert.deepStrictEqual(commandsOf(rowOf(report, 'cursor').remediation), [], flags.join(' '));
       assert.strictEqual(snapshotTree(env.home), before, flags.join(' '));
     }
   }
