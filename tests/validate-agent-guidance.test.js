@@ -260,6 +260,31 @@ test('section pointers support link, quoted, root-prefixed, wrapped, and continu
   }
 });
 
+// #2578: the policy heading was renamed and its citations in these forms stayed.
+test('section pointers without a section sign are compared with the headings of the cited file', () => {
+  const pointers = [
+    '`@rules/target.md` → *Post-implementation agent gate (SSOT)*',
+    '`${CLAUDE_PLUGIN_ROOT}/rules/target.md` (`## Post-implementation agent gate`)',
+    '`## Post-implementation agent gate` of `rules/target.md`',
+    '`@rules/target.md` 的 `## Post-implementation agent gate`',
+  ];
+  const errorsFor = (heading) => {
+    const tmp = makeTempRepo({
+      'rules/target.md': `# Policy\n\n## ${heading}\n`,
+      'skills/example/guide.md': `${pointers.join('\n')}\n\`.claude/rules/own.md\` (\`## Consumer heading\`)\n`,
+    });
+    try {
+      return checkSectionPointers(tmp);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  };
+  assert.deepStrictEqual(errorsFor('Post-implementation agent gate (SSOT)'), []);
+  const errors = errorsFor('Post-implementation review gate');
+  assert.deepStrictEqual(errors.map((error) => error.split(':')[1]), ['1', '2', '3', '4'], errors.join('\n'));
+  assert.ok(errors.every((error) => error.includes('matches no heading in rules/target.md')), errors.join('\n'));
+});
+
 test('section pointer text is compared as literal text, not as a pattern', () => {
   const tmp = makeTempRepo({
     'rules/literal.md': '# API x anything\n',

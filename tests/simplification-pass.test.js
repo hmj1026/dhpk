@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const sp = require('../scripts/lib/simplification-pass');
+const { OUTPUT: CODEX_AGENTS_PAYLOAD } = require('../scripts/ci/gen-codex-agents-payload');
 
 const BRANCH = 'feat/2088-simplification-pass-gate';
 const HEAD = 'a'.repeat(40);
@@ -49,6 +50,7 @@ test('classify separates prose, generated, test and source paths', () => {
     'docs/a.md': 'prose', 'changelog.d/x.md': 'prose', 'README.md': 'prose',
     'dist/plugin/a.js': 'generated', 'codex/skills/x/SKILL.md': 'generated',
     'codex/supporting/a.md': 'generated', 'manifests/distribution-inventory.json': 'generated',
+    [CODEX_AGENTS_PAYLOAD]: 'generated',
     'tests/a.test.js': 'test', 'scripts/a.js': 'source', 'skills/x/SKILL.md': 'source', 'codex/guidance.md': 'source',
   };
   for (const [file, kind] of Object.entries(cases)) assert.strictEqual(sp.classify(file), kind, file);

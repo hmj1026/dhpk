@@ -22,7 +22,7 @@
 #                               anything else consumes stdin.
 #
 # Session-state sidecar basenames (registry — keeps hooks off bare literals):
-#   DHPK_SIDECAR_MODULE_FINDINGS       — post-edit-dispatch / stop-advisory-dispatch accumulator
+#   DHPK_SIDECAR_MODULE_FINDINGS       — stop-advisory-dispatch accumulator
 #   DHPK_SIDECAR_SUBAGENT_LOG          — per-subagent model/effort dispatch log (JSONL)
 #
 # The Review Sentinel `.pending-*`/`.active-*` mechanism and its sidecars
@@ -54,15 +54,5 @@ dhpk_sessions_dir() {
 
 dhpk_read_payload() {
     cat 2>/dev/null || true
-    return 0
-}
-
-# dhpk_current_session_id — this session's identity for orchestrator-invoked
-# (non-hook) scripts, e.g. record-resumed-obligation.sh / reconcile-resumed-review.sh.
-# Claude Code exports CLAUDE_CODE_SESSION_ID for every Bash tool call; this is
-# the same identity a hook payload's top-level `session_id` field carries, so
-# obligations recorded here match against the Stop/SubagentStop reconcile sweep.
-dhpk_current_session_id() {
-    printf '%s' "${CLAUDE_CODE_SESSION_ID:-${CLAUDE_SESSION_ID:-}}"
     return 0
 }

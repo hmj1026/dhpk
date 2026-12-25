@@ -411,11 +411,9 @@ function runHeuristics(inputs, files, gates, root, featureCtx) {
 
   // 2-4: gate-missing checks — only when there are actual changes.
   // When worktree is clean, state-drift above covers stale state.
-  // Note: stop-guard.sh enforces independently via has_code_change;
-  // this script is advisory — "reset state" is correct when nothing to review.
+  // This script is advisory — "reset state" is correct when nothing to review.
   // Gate checks use computed gates.*.required (vendor-filtered) as authoritative.
-  // Although post-edit-format.sh now also skips vendor paths, the computed gates
-  // remain the single source of truth for this advisory script.
+  // The computed gates are the single source of truth for this advisory script.
   if (hasChanges) {
     // 2. gate-missing-code: non-vendor code changed, review not passed
     if (reviewState && gates.code_review.required && !gates.code_review.passed) {

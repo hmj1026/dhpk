@@ -12,13 +12,15 @@ const SKIP_REASONS = Object.freeze(['behavior change', 'out of scope', 'false po
 
 // Trees that scripts/ci/gen-fixpoint.js rewrites from canonical sources: dist/ (build, gen-claude-marketplace-package),
 // codex/ (sync-codex-supporting, gen-codex-agents) and manifests/distribution-inventory.json
-// (gen-distribution-inventory), .claude-plugin/plugin.json (gen-claude-manifest).
+// (gen-distribution-inventory), .claude-plugin/plugin.json (gen-claude-manifest),
+// skills/dhpk-setup/data/codex-agents.json (gen-codex-agents-payload).
 const GENERATED_PATHS = Object.freeze([
   /^dist\//,
   /^codex\/(?:skills|agents|supporting)\//,
   /^codex\/(?:agent-projection-manifest\.json|config\.toml\.example)$/,
   /^manifests\/distribution-inventory\.json$/,
   /^\.claude-plugin\/plugin\.json$/,
+  /^skills\/dhpk-setup\/data\/codex-agents\.json$/,
 ]);
 
 const REPORT_PASS = 'Simplification pass: PASS';

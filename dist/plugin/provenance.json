@@ -659,10 +659,6 @@
       "sha256": "97127f494c0a178f3012d7e138d81357f2721d41fa6ce43d616256783fde68f1"
     },
     {
-      "path": "com.anthropic.claude-code/scripts/hooks/_lib/portable-stat.sh",
-      "sha256": "9290f190a41e238fd88b85ffc3fd31b22498dfc4f9124fbc03d7c4d7a2105a34"
-    },
-    {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/portable-timeout.sh",
       "sha256": "5ddee00dc3c49fa60a8652102901ee11aa1bf76bd35a4331fa8641e58097a019"
     },
@@ -676,15 +672,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/session-env.sh",
-      "sha256": "773add6ba9823c79b79cc1850fe194272db583643eac27c7b386cda3ed023f80"
+      "sha256": "c92497d378391c53db0859472c7d6c11430b8c3ef89271a87a6b5446f215bd22"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/stop-dispatch-audit.sh",
       "sha256": "0d440273a884925b478c9907a5707a17fee546c986982819dc2663a893ba5ec8"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/hooks/_lib/timestamps.sh",
-      "sha256": "25f1f525c45e34b28adf2ab34f121b3978a9d08d7cc59f09e465b9d92c63ed3f"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/transcript.sh",
@@ -708,7 +700,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/post-edit-advisory.sh",
-      "sha256": "70fb85b6d6b955c40eba6ccd6f35d50ac5c68390cd3995a7d2c43f18de227977"
+      "sha256": "f53e500756548050be179b0927408619dd875a72c0b5fdf947b74be240aa71ac"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/postcompact-restore.sh",
@@ -756,7 +748,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/stop-advisory-dispatch.sh",
-      "sha256": "b4084d0af9cf5fe451392534d6342a8a5a06b74e9372233bb17bd9190766bfe0"
+      "sha256": "b2ef185e35da6950f22c202aa7f6a062e1901117b5a1117e07c0ef26482f9597"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-verify.sh",
@@ -1860,7 +1852,7 @@
     },
     {
       "path": "skills/flow-guide/scripts/analyze.js",
-      "sha256": "a5475308eb3df1ac467441e89e39f7400188096421adac5267ac6d6ad8f1c1c9"
+      "sha256": "34ea52dae5f2338874b6c01a042749ae8a815dea39f7afe32b9b85a2f850ef73"
     },
     {
       "path": "skills/flow-guide/scripts/openspec_gate_check.py",
@@ -1944,11 +1936,11 @@
     },
     {
       "path": "skills/harness-setup/scripts/install-assets.sh",
-      "sha256": "594e90dde441daeca61ac087a4be44fb999fb5b9da19433466299006f6a5ca73"
+      "sha256": "6726bc1dc06494d541eca9f0867dd2f0ec16a5803729d2d9d31f75e3695addde"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-assets-writer.sh",
-      "sha256": "768fc752b345326ebec478665cef96c41bf2e4c7fa7eaa587b494654dba6fcca"
+      "sha256": "bc972d26095c9d2aaa8c22007b69c9e6a1d33af089316edfb0ed598a5b429c41"
     },
     {
       "path": "skills/harness-setup/templates/settings.local.example.json",

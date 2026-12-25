@@ -41,7 +41,7 @@
   "maintainer-delivery-gate-required-checks.test.js": "Issue #2469: measured 21.5 s locally; checks required checks, live rules and the develop baseline; remove when the file drops under 10 s",
   "maintainer-delivery-gate-review-scope.test.js": "Issue #2469: measured 15.4 s locally after the split; checks review rounds, report coverage and --check-report; remove when the file drops under 10 s",
   "portable-core-publish.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
-  "portable-stat.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
+  "portable-sed-timeout.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "pre-bash-guard-core.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "pre-bash-guard-git-and-env.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "pre-bash-guard-production-ssh-hardening.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",

@@ -24,9 +24,9 @@ In a fresh worktree, run `npm ci --workspace=tools/typecheck --workspace=tools/m
 | Cover absent, invalid, unavailable and untrusted inputs in Failure modes, and name existing tests with the search that found them | `scripts/maintainer/check-agent-brief.js` |
 | For PRs into develop except release, sync and Dependabot, require at least one issue and a passing trusted brief for the branch issue and every issue a closing keyword names unless a dated exemption applies | `scripts/maintainer/delivery-gate.js` |
 | Run the Simplification Pass (`skills/code-simplify`) and record it for the PR head when a develop PR changes 50 or more lines or 3 or more source files | `scripts/maintainer/delivery-gate.js` |
-| Delete an export with its last production caller; a test is not a user | `npm run validate:unused-exports` |
+| Delete an export or a shell function with its last production caller; a test is not a user | `npm run validate:unused-exports` |
+| Name only present scripts in code comments, and cite only present headings of another file | `npm run validate:comment-scripts`; `scripts/ci/validate-agent-guidance.js` (section pointers) |
 | Record human-read correct answers of two hosts for each new reachability task | `tests/reachability-recorded-answers.test.js` |
-| Regenerate canonical projections before delivery | `npm run check:generated` |
 | Open the release PR into main only after its bump commit is on develop | `scripts/ci/validate-changelog-fragments.js` (missing release bump) |
 | Verify committed writer delivery against a clean, pinned HEAD | `verify-handoff.js --require-committed` |
 | Writer roles change files with the edit tools, not the shell | `scripts/maintainer/delivery-run.js` (`verify`) judges the effect: changed files against the Agent Brief scope. The worktree write guard is early feedback for visible targets only |

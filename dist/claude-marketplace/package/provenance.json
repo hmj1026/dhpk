@@ -2393,7 +2393,7 @@
       "sourcePath": "skills/flow-guide/scripts/analyze.js",
       "destination": "skills/flow-guide/scripts/analyze.js",
       "kind": "entry",
-      "sha256": "a5475308eb3df1ac467441e89e39f7400188096421adac5267ac6d6ad8f1c1c9"
+      "sha256": "34ea52dae5f2338874b6c01a042749ae8a815dea39f7afe32b9b85a2f850ef73"
     },
     {
       "skillId": "flow-guide",
@@ -2609,7 +2609,7 @@
       "sourcePath": "skills/harness-setup/scripts/install-assets.sh",
       "destination": "skills/harness-setup/scripts/install-assets.sh",
       "kind": "entry",
-      "sha256": "594e90dde441daeca61ac087a4be44fb999fb5b9da19433466299006f6a5ca73"
+      "sha256": "6726bc1dc06494d541eca9f0867dd2f0ec16a5803729d2d9d31f75e3695addde"
     },
     {
       "skillId": "harness-setup",
@@ -2617,7 +2617,7 @@
       "sourcePath": "skills/harness-setup/scripts/lib/install-assets-writer.sh",
       "destination": "skills/harness-setup/scripts/lib/install-assets-writer.sh",
       "kind": "entry",
-      "sha256": "768fc752b345326ebec478665cef96c41bf2e4c7fa7eaa587b494654dba6fcca"
+      "sha256": "bc972d26095c9d2aaa8c22007b69c9e6a1d33af089316edfb0ed598a5b429c41"
     },
     {
       "skillId": "harness-setup",
