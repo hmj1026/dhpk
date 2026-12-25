@@ -240,12 +240,12 @@ test('an empty CLAUDE_PROJECT_DIR leaves the repository of the work directory', 
   assertDeadline(dispatch(box, { env: { CLAUDE_PROJECT_DIR: '' } }), 900, 'project:codex_timeout_secs');
 }));
 
-test('the role time-out keys ship no manifest default, and a dispatch without a key gets 360', () => withBox((box) => {
+test('the Codex time-out keys ship no manifest default, and a dispatch without a key gets 360', () => withBox((box) => {
   const { userConfig } = JSON.parse(readText('.claude-plugin', 'plugin.json'));
-  for (const role of ['worker', 'reasoner', 'reviewer']) {
-    const option = userConfig[`codex_${role}_timeout_secs`];
-    assert.ok(!('default' in option), `codex_${role}_timeout_secs must have no default`);
-    assert.match(option.description, /360 seconds apply when no .*key is set/, role);
+  for (const name of ['', '_worker', '_reasoner', '_reviewer']) {
+    const key = `codex${name}_timeout_secs`;
+    assert.ok(!('default' in userConfig[key]), `${key} must have no default`);
+    assert.match(userConfig[key].description, /360 seconds apply when no .*key is set/, key);
   }
   assertDeadline(dispatch(box), 360, 'default');
 }));

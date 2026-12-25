@@ -150,8 +150,7 @@
     "codex_timeout_secs": {
       "type": "string",
       "title": "Codex shared timeout (seconds)",
-      "description": "Shared wrapper backstop for codex-worker, codex-reasoner, and codex-reviewer. Must be an integer number of seconds >= 0; 0 intentionally disables the wrapper backstop. Precedence is project role-specific > project shared > global role-specific > global shared > this shipped default. Invalid values fail closed before dispatch. This does not control Claude's external tool wait. Default '360'.",
-      "default": "360"
+      "description": "Shared wrapper backstop for codex-worker, codex-reasoner, and codex-reviewer. Must be an integer number of seconds >= 0; 0 intentionally disables the wrapper backstop. Precedence is project role-specific > project shared > global role-specific > global shared > built-in default. Invalid values fail closed before dispatch. This does not control Claude's external tool wait. 360 seconds apply when no time-out key is set."
     },
     "codex_worker_timeout_secs": {
       "type": "string",
