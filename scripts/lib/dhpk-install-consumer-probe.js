@@ -19,8 +19,7 @@ const HOST_BY_SURFACE = Object.freeze({
 });
 // No supported Cursor CLI exists: `cursor-agent` on PATH can be another product.
 const HOSTS_WITHOUT_CLI = new Set(['cursor']);
-// `codex exec` prints this on stderr and does not start outside a Git repository
-// or a trusted project.
+// `codex exec` prints this on stderr and does not start outside a Git repository.
 const CODEX_UNTRUSTED_DIRECTORY = 'Not inside a trusted directory';
 
 function buildCanary(host, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
