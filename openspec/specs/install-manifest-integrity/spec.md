@@ -23,7 +23,7 @@ Every module shipped under `modules/<id>/module.yaml` SHALL appear as a selectab
 ### Requirement: The common selection and module presets are complete
 
 The `common` selection in `manifests/install-profiles.json` SHALL contain the
-15 public entry IDs declared by `manifests/marketplace-selection.json` and SHALL
+public entry IDs declared by `manifests/marketplace-selection.json` and SHALL
 include every unchanged `required_core_ids` value as a required subset. The core
 invariant SHALL NOT replace or shrink the common selection. Existing module
 presets SHALL retain their declared module sets and conflict exclusions. The

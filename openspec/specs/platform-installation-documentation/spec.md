@@ -47,7 +47,7 @@ contradictory command list.
 The bilingual installation guide SHALL document `bash scripts/install.sh` as
 the recommended Claude clean-install route and identify the existing
 `dhpk@dhpk` marketplace plugin as the main installation. Its default selection
-SHALL be the 15 public entries in `common`. The guide SHALL state that
+SHALL be the public entries in `common`. The guide SHALL state that
 `minimal`, `full`, and `compat-v1` are not public selection choices and
 that the retired public `--profile` option is rejected. It SHALL keep structural
 generation evidence separate from fresh-session consumer discovery.
@@ -62,7 +62,7 @@ not be automatically migrated or materialized.
 #### Scenario: Claude clean install is documented
 
 - **WHEN** a user follows the recommended Claude route
-- **THEN** the guide identifies `dhpk@dhpk`, the common 15-entry selection, dry-run, install, and fresh-session verification
+- **THEN** the guide identifies `dhpk@dhpk`, the `common` selection, dry-run, install, and fresh-session verification
 - **AND** unobserved runtime evidence remains `NOT_RUN`
 
 #### Scenario: A historical named-profile receipt is inspected or removed
@@ -93,7 +93,7 @@ and name `dist/plugin` as its replacement. Each route SHALL document
 prerequisites, exact command syntax, copy/symlink and receipt behavior,
 update/uninstall/rollback, discovery verification, and the support tier.
 
-A new project-local sync install SHALL use the 15-entry `common` selection.
+A new project-local sync install SHALL use the `common` selection.
 The guides SHALL state that retired public profile choices and the public
 `--profile` option are unavailable. Historical named-profile receipts SHALL
 retain exact stored IDs and metadata, including retired IDs, for read-only plan,

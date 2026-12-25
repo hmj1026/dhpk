@@ -35,8 +35,8 @@ checkout path rather than a consumer-relative path.
 ### Requirement: Current Codex operational docs match the projection roster
 
 The current English and Traditional Chinese operational guides SHALL describe
-the shipped Codex projection as 16 direct roles, consisting of 4
-hand-maintained roles and 12 generated roles. The role-count contract SHALL be
+the shipped Codex projection as its direct roles, consisting of the
+hand-maintained roles and the generated roles. A role count that a guide states SHALL be
 checked against `codex/agents/*.toml` and
 `codex/agent-projection-manifest.json`; historical changelog and explicitly
 historical specification text MAY retain prior counts.
@@ -45,7 +45,7 @@ historical specification text MAY retain prior counts.
 
 - **WHEN** documentation parity tests inspect
   `docs/basic-operations*` and `docs/configuration*`
-- **THEN** each current locale describes 16 roles and 12 generated roles
+- **THEN** each current locale describes the current direct and generated roles
 - **AND** the expected values come from the checked-in projection metadata
 
 #### Scenario: A role expansion cannot silently leave stale prose

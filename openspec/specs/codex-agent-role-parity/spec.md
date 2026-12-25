@@ -293,7 +293,7 @@ hand-maintained role sets SHALL be validated together.
 
 #### Scenario: Expanded role set passes metadata validation
 
-- **WHEN** all 16 direct roles are present
+- **WHEN** every direct role under `codex/agents/` is present
 - **THEN** the Codex runtime validator passes and reports no missing metadata,
   stale role handoff, or unreachable required asset
 
