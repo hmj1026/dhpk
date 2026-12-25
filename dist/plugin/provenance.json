@@ -756,7 +756,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/stop-advisory-dispatch.sh",
-      "sha256": "9de26056aa3c8b7317dd1fa6f98a15d3160385e8b78164b8aaa1add33564ac58"
+      "sha256": "8ec51002ab4633a812c8b6622e778ca59add73683fe9757d1f9783a10b54beb5"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-verify.sh",
@@ -972,7 +972,7 @@
     },
     {
       "path": "com.anthropic.claude-code/templates/graduation-candidates.md",
-      "sha256": "ecabcac2a919008dd4f83cf6fc456fa35b4a9ecd94b33125eaba832a4714df5f"
+      "sha256": "d55384e241d7d69c4679c6bfda6bbac19bc4c7f0bc4b1864d9b189e7be6824fd"
     },
     {
       "path": "com.anthropic.claude-code/templates/settings.local.example.json",
@@ -1788,7 +1788,7 @@
     },
     {
       "path": "skills/flow-guide/references/task-modes.md",
-      "sha256": "f75fc6645d817544b15fe045a5819fd96acb39da72cf5374dc67bbcc02cf629a"
+      "sha256": "703a4285ac7966167ba36dcee8bcf510de5f540fc8024ba69cbb7d10e6615367"
     },
     {
       "path": "skills/flow-guide/references/testing-policy.md",

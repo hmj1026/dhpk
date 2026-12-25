@@ -157,6 +157,8 @@ printf '%s' "$_advisory_payload" | (
     #   if the consumer has no file yet (a plugin can't assume the user scaffolded
     #   it — unlike the zdpos local origin, which required a committed template).
     # - Phase A: cumulative reference count ≥ 3 → candidate.
+    # - One session counts once, although it has many Stop runs: the state keeps
+    #   a bounded record of counted sessions, keyed by a transcript path digest.
     # - Phase B confidence (start 0.5, clamp [0,1]):
     #     clean session → +0.1 ; trap re-occurrence near a reference → −0.2.
     # - Time-span gate: promotion to rule/skill also requires the entry to have
@@ -232,7 +234,7 @@ printf '%s' "$_advisory_payload" | (
     CANDIDATES_MD="$CANDIDATES_MD" \
     HOOK_REPO_ROOT="$ROOT" \
     $TIMEOUT_CMD python3 -I -S <<'PY' || true
-import json, os, re, sys, datetime, pathlib
+import json, os, re, sys, datetime, pathlib, hashlib
 
 transcript_path = os.environ["TRANSCRIPT"]
 counts_path = os.environ["COUNTS_JSON"]
@@ -279,10 +281,12 @@ def passes_time_gate(rec):
 
 # === Load existing counts ===
 state = {"schema_version": 2, "updated_at": "", "entries": {}}
+stored_state = None  # as read; the file is rewritten only when the state differs
 try:
     with open(counts_path, "r", encoding="utf-8") as f:
         loaded = json.load(f)
         if isinstance(loaded, dict) and isinstance(loaded.get("entries"), dict):
+            stored_state = json.dumps(loaded, sort_keys=True)
             state = loaded
             state.setdefault("schema_version", 1)
             state.setdefault("entries", {})
@@ -344,6 +348,36 @@ def is_trap_reoccurred(entry_name, lines):
             return True
     return False
 
+# === Counted sessions ===
+# Oldest first. Each record holds the entries the session was counted for, with
+# the positive confidence change applied (null once the negative one applies),
+# and the orphan entries it already decayed.
+MAX_COUNTED_SESSIONS = 200
+
+def read_sessions(raw):
+    """Keep the usable part of the stored records; drop damaged ones."""
+    sessions = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict) or not isinstance(item.get("key"), str):
+            continue
+        entries, decayed = item.get("entries"), item.get("decayed")
+        sessions.append({
+            "key": item["key"],
+            "entries": {
+                name: change if isinstance(change, (int, float)) and 0 <= change <= 1 else None
+                for name, change in (entries if isinstance(entries, dict) else {}).items()
+            },
+            "decayed": [n for n in decayed if isinstance(n, str)] if isinstance(decayed, list) else [],
+        })
+    return sessions
+
+session_key = hashlib.sha256(os.fsencode(os.path.realpath(transcript_path))).hexdigest()
+sessions = read_sessions(state.get("sessions"))
+session = next((s for s in sessions if s["key"] == session_key), None)
+is_new_session = session is None
+if is_new_session:
+    session = {"key": session_key, "entries": {}, "decayed": []}
+
 # === Update state ===
 now_iso = datetime.datetime.now().astimezone().replace(microsecond=0).isoformat()
 today_date = now_iso[:10]
@@ -353,6 +387,9 @@ PRUNE_DECAY = 0.3
 for _entry, _rec in list(state["entries"].items()):
     if not memory_entry_exists(_entry):
         _rec["orphan"] = True
+        if _entry in session["decayed"]:
+            continue
+        session["decayed"].append(_entry)
         _rec["confidence"] = round(max(0.0, float(_rec.get("confidence", 0.5)) - PRUNE_DECAY), 2)
         if _rec.get("confidence", 0) <= 0.0:
             _rec["count"] = max(0, int(_rec.get("count", 0)) - 1)
@@ -361,42 +398,57 @@ for _entry, _rec in list(state["entries"].items()):
     else:
         _rec.pop("orphan", None)
 
-for entry, hit_count in filtered.items():
+CONFIDENCE_UP = 0.1
+CONFIDENCE_DOWN = 0.2
+
+def change_confidence(rec, delta):
+    cur = float(rec.get("confidence", 0.5)) + delta
+    rec["confidence"] = round(min(1.0, max(0.0, cur)), 2)
+    rec["decay_warning"] = (rec["confidence"] <= 0.2)
+
+counted = session["entries"]
+for entry in filtered:
     if not memory_entry_exists(entry):
         continue
-    rec = state["entries"].get(entry, {
-        "count": 0,
-        "first_seen": now_iso,
-        "last_seen": now_iso,
-        "confidence": 0.5,
-        "decay_warning": False,
-        "seen_dates": [],
-    })
-    rec["count"] = int(rec.get("count", 0)) + 1  # one session counts once
-    rec["last_seen"] = now_iso
-    rec.setdefault("first_seen", now_iso)
+    rec = state["entries"].get(entry)
+    if entry not in counted:
+        rec = rec or {
+            "count": 0,
+            "first_seen": now_iso,
+            "confidence": 0.5,
+            "seen_dates": [],
+        }
+        rec["count"] = int(rec.get("count", 0)) + 1
+        rec["last_seen"] = now_iso
+        rec.setdefault("first_seen", now_iso)
+        before = float(rec.get("confidence", 0.5))
+        trap = is_trap_reoccurred(entry, transcript_lines)
+        change_confidence(rec, -CONFIDENCE_DOWN if trap else CONFIDENCE_UP)
+        counted[entry] = None if trap else round(rec["confidence"] - before, 2)
+        state["entries"][entry] = rec
+    elif rec is None:
+        continue  # tombstoned since this session was counted
+    elif counted[entry] is not None and is_trap_reoccurred(entry, transcript_lines):
+        change_confidence(rec, -counted[entry] - CONFIDENCE_DOWN)
+        counted[entry] = None
 
     sd = rec.setdefault("seen_dates", [])
     if today_date not in sd:
         sd.append(today_date)
+        rec["last_seen"] = now_iso
 
-    cur = float(rec.get("confidence", 0.5))
-    if is_trap_reoccurred(entry, transcript_lines):
-        cur = max(0.0, cur - 0.2)
-    else:
-        cur = min(1.0, cur + 0.1)
-    rec["confidence"] = round(cur, 2)
-    rec["decay_warning"] = (rec["confidence"] <= 0.2)
-
-    state["entries"][entry] = rec
-
-state["updated_at"] = now_iso
+if is_new_session and (session["entries"] or session["decayed"]):
+    sessions.append(session)
+if sessions or "sessions" in state:
+    state["sessions"] = sessions[-MAX_COUNTED_SESSIONS:]
 
 # === Write counts.json atomically ===
-tmp = counts_path + ".tmp"
-with open(tmp, "w", encoding="utf-8") as f:
-    json.dump(state, f, ensure_ascii=False, indent=2, sort_keys=True)
-os.replace(tmp, counts_path)
+if json.dumps(state, sort_keys=True) != stored_state:
+    state["updated_at"] = now_iso
+    tmp = counts_path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2, sort_keys=True)
+    os.replace(tmp, counts_path)
 
 # === Regenerate AUTO-GENERATED region in candidates.md ===
 def suggested_target(entry, rec):
@@ -462,7 +514,7 @@ def build_orphan_section():
     out = ["## Orphan Entries",
            "",
            "Source memory file missing — renamed / deleted / never written (e.g. smoke-test residue).",
-           "Confidence −0.3 per round, then count −1, finally tombstoned.",
+           "Confidence −0.3 once per session, then count −1, finally tombstoned.",
            ""]
     out.append("| Entry | Count | Last Seen | Confidence |")
     out.append("|---|---|---|---|")

@@ -184,10 +184,11 @@ echo "== 9. stop-advisory-dispatch.sh (Phase 2.2) =="
 repo="$(make_repo)"
 gmem="$(mktemp -d)"; TMP_DIRS+=("$gmem")
 gout="$(mktemp -d)"; TMP_DIRS+=("$gout")
-gtx="$(mktemp)";     TMP_DIRS+=("$gtx")
+gtxd="$(mktemp -d)"; TMP_DIRS+=("$gtxd")
 printf '# trap example\n' > "$gmem/trap_foo_example.md"
-printf 'see memory/trap_foo_example.md here\n' > "$gtx"
 for _r in 1 2 3; do
+    gtx="$gtxd/session-$_r.jsonl"
+    printf 'see memory/trap_foo_example.md here\n' > "$gtx"
     (
         cd "$repo" || exit 1
         export CLAUDE_PROJECT_DIR="$repo" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" \

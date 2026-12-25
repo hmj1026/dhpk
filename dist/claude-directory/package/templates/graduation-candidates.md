@@ -9,6 +9,7 @@
 ## How it works
 
 - **Phase A**: cumulative reference count ≥ 3 across sessions → entry listed below
+  - one session counts once; a trap found later in it turns its `+0.1` into `-0.2`
 - **Phase B confidence scoring** (start `0.5`, clamped to `[0.0, 1.0]`):
   - `+0.1` per clean session (no trap re-occurrence signal near the reference)
   - `-0.2` per trap re-occurrence (`踩` / `又` / `再` near a reference ±20 lines)
@@ -18,9 +19,9 @@
   - blocks the "3 citations in one day → graduate" false positive
 - **Existence gate**: the source memory file must exist at
   `~/.claude/projects/<slug>/memory/<entry>.md`. Missing → marked `orphan`,
-  confidence `-0.3` per round; on reaching 0 the `count -1`, and a zeroed count
-  is tombstoned (removed). Low-confidence entries can tombstone on the first
-  round (no "minimum N rounds" guarantee).
+  confidence `-0.3` once per session; on reaching 0 the `count -1`, and a zeroed
+  count is tombstoned (removed). Low-confidence entries can tombstone in the first
+  session (no "minimum N sessions" guarantee).
 - **suggested_target**:
   - `orphan` → Orphan Entries section (not graduated)
   - `count ≥ 3` and `confidence ≤ 0.2` → `decay`

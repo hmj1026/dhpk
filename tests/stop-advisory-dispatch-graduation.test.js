@@ -167,6 +167,177 @@ test('high count/confidence entry never drafts under openspec/changes/', () => {
   }
 });
 
+// --- a session counts once, although it has many Stop runs ------------------
+
+const ENTRY = 'session_once_entry';
+const CITATION = `reference memory/${ENTRY}.md was useful here`;
+const TRAP = `${CITATION}\n又踩 ${ENTRY} trap`;
+
+function withScan(body) {
+  const repo = mkDir('dhpk-gs-repo-');
+  const memoryDir = mkDir('dhpk-gs-mem-');
+  const testOut = mkDir('dhpk-gs-out-');
+  const txDirs = [];
+  const countsFile = path.join(testOut, 'memory-usage-counts.json');
+  const scan = {
+    countsFile,
+    remember: () => fs.writeFileSync(path.join(memoryDir, `${ENTRY}.md`), '# entry\n'),
+    session: (text) => {
+      const tx = writeTranscript(text);
+      txDirs.push(tx.dir);
+      return tx.file;
+    },
+    stop: (transcriptPath) => {
+      const res = runHook({ transcriptPath, memoryDir, testOut, enabled: true, repo });
+      assert.strictEqual(res.status, 0, `expected exit 0: ${res.stderr}`);
+    },
+    stateText: () => fs.readFileSync(countsFile, 'utf8'),
+    report: () => fs.readFileSync(path.join(testOut, 'graduation-candidates.md'), 'utf8'),
+    entry: () => JSON.parse(scan.stateText()).entries[ENTRY],
+    seed: (state) => fs.writeFileSync(countsFile, JSON.stringify(state)),
+  };
+  try {
+    body(scan);
+  } finally {
+    for (const dir of [repo, memoryDir, testOut, ...txDirs]) fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function seededState(entry) {
+  return {
+    schema_version: 2,
+    updated_at: '',
+    entries: {
+      [ENTRY]: {
+        count: 5,
+        first_seen: '2026-07-01T00:00:00+00:00',
+        last_seen: '2026-07-10T00:00:00+00:00',
+        confidence: 0.6,
+        decay_warning: false,
+        seen_dates: ['2026-07-01', '2026-07-10'],
+        ...entry,
+      },
+    },
+  };
+}
+
+function assertScore(scan, count, confidence) {
+  const rec = scan.entry();
+  assert.deepStrictEqual([rec.count, rec.confidence], [count, confidence]);
+}
+
+test('a repeated run over the same transcript changes neither the state nor the report', () => {
+  withScan((scan) => {
+    scan.remember();
+    const tx = scan.session(CITATION);
+    scan.stop(tx);
+    const state = scan.stateText();
+    const report = scan.report();
+    scan.stop(tx);
+    assertScore(scan, 1, 0.6);
+    assert.strictEqual(scan.stateText(), state);
+    assert.strictEqual(scan.report(), report);
+    assert.ok(!state.includes(path.dirname(tx)), 'state must not hold the transcript path');
+  });
+});
+
+test('a session counted before is not counted again after another session', () => {
+  withScan((scan) => {
+    scan.remember();
+    const first = scan.session(CITATION);
+    scan.stop(first);
+    scan.stop(scan.session(CITATION));
+    scan.stop(first);
+    assertScore(scan, 2, 0.7);
+  });
+});
+
+test('a trap found later in the same session replaces its positive change', () => {
+  withScan((scan) => {
+    scan.remember();
+    const tx = scan.session(CITATION);
+    scan.stop(tx);
+    fs.appendFileSync(tx, `${TRAP}\n`);
+    scan.stop(tx);
+    assertScore(scan, 1, 0.3);
+    scan.stop(tx);
+    assertScore(scan, 1, 0.3);
+  });
+});
+
+test('a trap after a positive change clipped at 1.0 still costs one negative change', () => {
+  withScan((scan) => {
+    scan.remember();
+    scan.seed(seededState({ confidence: 1 }));
+    const tx = scan.session(CITATION);
+    scan.stop(tx);
+    fs.appendFileSync(tx, `${TRAP}\n`);
+    scan.stop(tx);
+    assertScore(scan, 6, 0.8);
+  });
+});
+
+test('an orphan entry decays once for each session', () => {
+  withScan((scan) => {
+    scan.seed(seededState({ confidence: 0.9 }));
+    const tx = scan.session('no citation here');
+    scan.stop(tx);
+    scan.stop(tx);
+    assertScore(scan, 5, 0.6);
+    scan.stop(scan.session('no citation here either'));
+    assertScore(scan, 5, 0.3);
+  });
+});
+
+test('a state file of the present schema is read and kept', () => {
+  withScan((scan) => {
+    scan.remember();
+    scan.seed(seededState());
+    scan.stop(scan.session(CITATION));
+    assertScore(scan, 6, 0.7);
+    const rec = scan.entry();
+    assert.strictEqual(rec.first_seen, '2026-07-01T00:00:00+00:00');
+    assert.deepStrictEqual(rec.seen_dates.slice(0, 2), ['2026-07-01', '2026-07-10']);
+  });
+});
+
+test('a later day of the same session adds its date without counting again', () => {
+  withScan((scan) => {
+    scan.remember();
+    const tx = scan.session(CITATION);
+    scan.stop(tx);
+    const state = JSON.parse(scan.stateText());
+    const today = state.entries[ENTRY].seen_dates[0];
+    state.entries[ENTRY].seen_dates = ['2000-01-01'];
+    scan.seed(state);
+    scan.stop(tx);
+    assertScore(scan, 1, 0.6);
+    assert.deepStrictEqual(scan.entry().seen_dates, ['2000-01-01', today]);
+  });
+});
+
+test('the record of counted sessions is bounded', () => {
+  withScan((scan) => {
+    scan.remember();
+    const sessions = Array.from({ length: 200 }, (_, i) => ({ key: `old-${i}`, entries: { [ENTRY]: null }, decayed: [] }));
+    scan.seed({ ...seededState(), sessions });
+    scan.stop(scan.session(CITATION));
+    const kept = JSON.parse(scan.stateText()).sessions;
+    assert.strictEqual(kept.length, 200);
+    assert.strictEqual(kept[0].key, 'old-1');
+  });
+});
+
+test('damaged session records do not stop the scan', () => {
+  for (const sessions of ['broken', [null, 7, { key: 1 }, { key: 'x', entries: [], decayed: 'no' }]]) {
+    withScan((scan) => {
+      scan.remember();
+      scan.seed({ ...seededState(), sessions });
+      scan.stop(scan.session(CITATION));
+      assertScore(scan, 6, 0.7);
+    });
+  }
+});
 
 // Begin merged tests from tests/stop-advisory-dispatch-completion-evidence.test.js.
 {
