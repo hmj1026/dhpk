@@ -481,7 +481,7 @@ dhpk/
 │   ├── hook-extension.md, hook-extension.zh-TW.md
 │   ├── recommended-permissions.md
 │   ├── docker-setup.md, docker-setup.zh-TW.md, subagent-prompt-template.md
-├── codex/                        # Codex CLI dual-track (Claude Code does NOT auto-load)
+├── codex/                        # Codex CLI projection (Claude Code does NOT auto-load)
 │   ├── AGENTS.md                 # Codex-specific guidance
 │   ├── README.md, README.zh-TW.md # how to install the Codex plugin
 │   ├── skills/                   # relative symlinks to canonical skills

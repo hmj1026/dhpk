@@ -459,7 +459,7 @@ dhpk/
 │   ├── hook-extension.md、hook-extension.zh-TW.md
 │   ├── recommended-permissions.md
 │   ├── docker-setup.md、docker-setup.zh-TW.md、subagent-prompt-template.md
-├── codex/                        # Codex CLI 雙軌（Claude Code 不會自動載入）
+├── codex/                        # Codex CLI 投影（Claude Code 不會自動載入）
 │   ├── AGENTS.md                 # Codex 專屬指引
 │   ├── README.md、README.zh-TW.md # 如何安裝 Codex plugin
 │   ├── skills/                   # 指向 canonical skill 的相對 symlink
