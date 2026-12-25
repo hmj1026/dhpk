@@ -757,24 +757,6 @@ function createClaudeCapabilityBundleAdapter({ root, compiled } = {}) {
       if (!actual.has('bundle-receipt.json')) throw new Error('profile bundle receipt is missing');
       return rendered;
     },
-    verify: (stage, artifact) => stage === 'structural'
-      ? {
-        verdict: 'PASS',
-        adapter: { id: 'claude-capability-bundle', version: BUNDLE_VERSION },
-        claims: [
-          'profile bundle structural evidence matches the planned output ledger',
-          'consumer runtime is not inferred from structural materialization',
-        ],
-        observedOutputs: artifact && Array.isArray(artifact.outputs) ? artifact.outputs : [],
-        diagnostics: [],
-      }
-      : {
-        verdict: 'NOT_CONFIGURED',
-        adapter: { id: 'claude-capability-bundle', version: BUNDLE_VERSION },
-        claims: [],
-        observedOutputs: [],
-        diagnostics: ['Claude consumer runtime requires the configured claude-profile probe'],
-      },
     root,
   };
 }
