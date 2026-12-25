@@ -4,7 +4,6 @@
   ".claude/artifacts/": "run-time output of skills and hooks",
   ".claude/dhpk-versions.json": "version pin in a consumer project",
   ".claude/rules/execution-policy.md": "policy override in a consumer project",
-  ".claude/settings.local.json": "local settings of a consumer project",
   ".cursor-plugin/plugin.json": "Cursor manifest of a built package",
   "agent-traps/frontend-reviewer": "named to state that the directory is not required",
   "agents/README.md": "example navigation file beside the agent definitions of a Host",
