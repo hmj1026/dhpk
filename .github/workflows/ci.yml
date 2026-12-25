@@ -187,6 +187,9 @@ jobs:
       - name: Validate spec inventory counts
         run: node scripts/ci/validate-spec-counts.js
 
+      - name: Validate spec repository paths
+        run: node scripts/ci/validate-spec-paths.js
+
       - name: Validate bilingual doc parity
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
