@@ -97,8 +97,8 @@ be rewritten solely to remove old names. REQ-7.
 #### Scenario: Canonical config wins over legacy config
 
 - **WHEN** both canonical and remaining-legacy keys are present for one Role
-- **THEN** the canonical value is selected and the legacy source is reported
-  without changing historical records
+- **THEN** the removed key is diagnosed with its replacement and blocks a launcher
+  dispatch, without changing historical records
 
 #### Scenario: Generated projections contain no duplicate provider Roles
 

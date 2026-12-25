@@ -141,7 +141,7 @@ native-only automatic selection；移除 project override 則會重新暴露 ins
 
 共用 CLI dispatcher 在建立 `0600` immutable transport context 前，會將解析後的 deadline 驗證為無號十進位秒數。空值、小數、負數或其他格式錯誤會阻擋該次派發，不會靜默退回 `360`；只有不需要 CLI transport deadline 時才明確設定 `0`。Python transport 會強制執行已證明的 deadline，並寫入 contained terminal receipt。agy 的獨立設定也同樣是已證明的 dispatch input。
 
-dispatch launcher 會讀取你在 `pluginConfigs["dhpk@dhpk"].options` 設定的 target（`worker_target`、`reasoner_target`、`planner_target`、`reviewer_target`）與 Codex time-out key：先讀 `~/.claude/settings.json`，再讀專案的 `.claude/settings.local.json`，沒有 local 檔時讀 `.claude/settings.json`。`--config-layer` 檔案排在它們之後，依傳入順序套用。專案是 `CLAUDE_PROJECT_DIR`；沒有時取 work directory 所屬 repository 的主 checkout，不在 repository 內則取 work directory 本身。只有寫在這些檔案裡的值才算數：不讀 `userConfig` 預設值，也不讀 `CLAUDE_PLUGIN_OPTION_*` 變數。settings 檔存在但無法讀取或解析時，派發會被阻擋；已移除的 key 也一樣。
+dispatch launcher 會讀取你在 `pluginConfigs["dhpk@dhpk"].options` 設定的 target（`worker_target`、`reasoner_target`、`planner_target`、`reviewer_target`）與 Codex time-out key：先讀 `CLAUDE_CONFIG_DIR`（有設定且非空時，否則為 `~/.claude`）中的 `settings.json`，再讀專案的 `.claude/settings.local.json`，沒有 local 檔時讀 `.claude/settings.json`。`--config-layer` 檔案排在它們之後，依傳入順序套用。專案是 `CLAUDE_PROJECT_DIR`；沒有時取 work directory 所屬 repository 的主 checkout，不在 repository 內則取 work directory 本身。只有寫在這些檔案裡的值才算數：不讀 `userConfig` 預設值，也不讀 `CLAUDE_PLUGIN_OPTION_*` 變數。settings 檔存在但無法讀取或解析時，派發會被阻擋；已移除的 key 也一樣。
 
 後面的 layer 優先於前面的 layer；同一 layer 內，role-specific key 優先於 `codex_timeout_secs`。所有 layer 都沒有這兩種 key 時，Codex 角色取得 `360`。context 記錄的 timeout source：來自 settings 檔時是 `global:<key>` 或 `project:<key>`，來自 `--config-layer` 檔時是 key 名稱，否則是 `default`。`codex_timeout_secs` 不會套用到 agy 派發。
 

@@ -166,7 +166,7 @@ setting is likewise an attested dispatch input.
 
 The dispatch launcher reads the targets (`worker_target`, `reasoner_target`,
 `planner_target`, `reviewer_target`) and the Codex time-out keys that you set in
-`pluginConfigs["dhpk@dhpk"].options`: first `~/.claude/settings.json`, then the
+`pluginConfigs["dhpk@dhpk"].options`: first `settings.json` in `CLAUDE_CONFIG_DIR` (when it is set and not empty, else `~/.claude`), then the
 project's `.claude/settings.local.json`, or `.claude/settings.json` when there
 is no local file. `--config-layer` files come after them, in the order given.
 The project is `CLAUDE_PROJECT_DIR`; without it, the main checkout of the work
