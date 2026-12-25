@@ -141,6 +141,8 @@ native-only automatic selection；移除 project override 則會重新暴露 ins
 
 共用 CLI dispatcher 在建立 `0600` immutable transport context 前，會將解析後的 deadline 驗證為無號十進位秒數。空值、小數、負數或其他格式錯誤會阻擋該次派發，不會靜默退回 `360`；只有不需要 CLI transport deadline 時才明確設定 `0`。Python transport 會強制執行已證明的 deadline，並寫入 contained terminal receipt。agy 的獨立設定也同樣是已證明的 dispatch input。
 
+dispatch launcher 不會讀取 Claude settings。它從 `--config-layer` 檔案取得這些值，檔案依優先序由低到高列出，因此 dispatcher 先傳全域值、再傳專案值。後面的 layer 優先於前面的 layer；同一 layer 內，role-specific key 優先於 `codex_timeout_secs`。所有 layer 都沒有這兩種 key 時，Codex 角色取得 `360`。記錄下來的 timeout source 是 key 名稱或 `default`；layer 不帶 scope 名稱。`codex_timeout_secs` 不會套用到 agy 派發。
+
 ## 0.69.0 移除的設定
 
 下列 key 不再設定派工。project、global 或 environment 設定中出現已移除的 key

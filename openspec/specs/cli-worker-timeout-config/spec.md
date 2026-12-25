@@ -8,77 +8,60 @@ Define dispatcher-resolved deadline configuration for the contained CLI runner.
 
 ### Requirement: Codex timeout budgets are first-class layered configuration
 
-The plugin SHALL expose `codex_timeout_secs` with default `360`, plus role-specific `codex_worker_timeout_secs`, `codex_reasoner_timeout_secs`, and `codex_reviewer_timeout_secs`. The removed keys `codex_fast_worker_timeout_secs`, `codex_deep_reasoner_timeout_secs`, and `codex_bridge_timeout_secs` SHALL NOT be applied from any scope. Effective configuration SHALL resolve scope first: project pluginConfigs (role-specific over shared) over global pluginConfigs (role-specific over shared) over shipped defaults. An absent role-specific key SHALL inherit the shared value in its selected scope.
+The plugin SHALL expose `codex_timeout_secs` with default `360`, plus role-specific `codex_worker_timeout_secs`, `codex_reasoner_timeout_secs`, and `codex_reviewer_timeout_secs`. The removed keys `codex_fast_worker_timeout_secs`, `codex_deep_reasoner_timeout_secs`, and `codex_bridge_timeout_secs` SHALL NOT be applied from any scope. The dispatch launcher SHALL take these keys from its ordered configuration layers, lowest precedence first, and SHALL NOT read Claude settings; the dispatcher passes global values before project values. It SHALL select the layer before role specificity: a later layer wins over an earlier one, and within a layer the role-specific key wins over the shared key. With neither key in any layer, a Codex role SHALL receive the shipped default. The shared key and the shipped default SHALL NOT apply to an AGY dispatch. The recorded timeout source SHALL be the selected key name, or `default`; a configuration layer carries no scope name.
 
 #### Scenario: Shared timeout override
 
-- **WHEN** the project config sets `codex_timeout_secs=900` and no role-specific value exists
+- **WHEN** a layer sets `codex_timeout_secs=900` and no layer has a role-specific value
 - **THEN** every Codex role receives an effective budget of `900` seconds
 
 #### Scenario: Role-specific timeout override
 
-- **WHEN** the shared value is `900` and `codex_worker_timeout_secs=1800`
-- **THEN** `codex-worker` receives `1800` and other roles retain `900`
+- **WHEN** one layer sets `codex_timeout_secs=900` and `codex_worker_timeout_secs=1800`
+- **THEN** `codex-worker` receives `1800` and other Codex roles receive `900`
 
 #### Scenario: Project value overrides global value
 
-- **WHEN** global config sets `codex_timeout_secs=900` and project config sets `codex_timeout_secs=1200`
+- **WHEN** the global layer sets `codex_timeout_secs=900` and the later project layer sets `codex_timeout_secs=1200`
 - **THEN** the effective shared value is `1200`
 
 #### Scenario: Project shared value overrides global role value
 
-- **WHEN** global config sets `codex_worker_timeout_secs=1800` and project config sets only `codex_timeout_secs=900`
-- **THEN** `codex-worker` receives `900` because project scope is selected before role specificity
+- **WHEN** the global layer sets `codex_worker_timeout_secs=1800` and the later project layer sets only `codex_timeout_secs=900`
+- **THEN** `codex-worker` receives `900` because the layer is selected before role specificity
 
 #### Scenario: Project role value overrides global shared value
 
-- **WHEN** global config sets `codex_timeout_secs=900` and project config sets `codex_worker_timeout_secs=1800`
+- **WHEN** the global layer sets `codex_timeout_secs=900` and the later project layer sets `codex_worker_timeout_secs=1800`
 - **THEN** `codex-worker` receives `1800`
 
-#### Scenario: Absent role value inherits shared value
+#### Scenario: No configured value
 
-- **WHEN** a selected scope has `codex_timeout_secs=900` and no role-specific key
-- **THEN** every role without a more specific value receives `900`
+- **WHEN** no layer sets a role-specific or shared key for a Codex role
+- **THEN** the effective budget is `360` and the source is `default`
 
 ### Requirement: Timeout values are validated before dispatch
 
-The configuration seam SHALL accept only integer seconds greater than or equal to zero. The integer `0` SHALL explicitly disable the portable runner deadline. Empty, fractional, negative, non-integer, or malformed values SHALL emit a clear configuration error and prevent the affected Codex dispatch; they SHALL never silently become an unbounded or guessed budget.
+The selected Codex value SHALL be an integer, or a string of decimal digits, greater than or equal to zero. The integer `0` SHALL explicitly disable the portable runner deadline. An empty, fractional, negative, non-integer, or otherwise malformed selected value SHALL emit a configuration error and prevent the affected Codex dispatch; no other layer or key SHALL replace it.
 
 #### Scenario: Zero disables the backstop
 
 - **WHEN** a role timeout is configured as `0`
 - **THEN** the immutable context records an intentional no-deadline invocation
-- **AND** diagnostics identify the intentional disabled state
 
 #### Scenario: Invalid timeout is rejected
 
-- **WHEN** a role timeout is `abc`, negative, fractional, or otherwise malformed
+- **WHEN** the selected timeout is `abc`, negative, fractional, or otherwise malformed
 - **THEN** configuration validation fails before Codex starts
-- **AND** the error names the key, value, and accepted form
-
-### Requirement: Legacy environment override remains dispatcher-only and validated
-
-`CODEX_WRAP_TIMEOUT_SECS` MAY remain an explicit test/operation input to the
-dispatcher resolver. Its value SHALL pass the same validation as userConfig
-values; adapters and runners SHALL never read it directly.
-
-#### Scenario: Valid environment override
-
-- **WHEN** userConfig resolves to `900` and `CODEX_WRAP_TIMEOUT_SECS=30` is explicitly supplied
-- **THEN** the effective budget is `30`
-- **AND** diagnostics identify the environment override as the source
-
-#### Scenario: Invalid environment override
-
-- **WHEN** `CODEX_WRAP_TIMEOUT_SECS=abc`
-- **THEN** dispatch context construction fails before invoking Codex
+- **AND** the error names the key and the accepted form
 
 ### Requirement: Role and effective budget bind into immutable transport context
 
 Codex `codex-worker`, `codex-reasoner`, and `codex-reviewer` dispatches SHALL bind a validated
 role marker and effective budget into `dhpk.cli.context.v1` before invoking the
 compatibility wrapper. The three-argument wrapper invocation is callable only
-when that attested context is supplied.
+when that attested context is supplied. Adapters and runners SHALL take the
+budget from that context and SHALL NOT read it from the environment.
 
 #### Scenario: Worker receives role budget
 
@@ -88,36 +71,16 @@ when that attested context is supplied.
 #### Scenario: Three-argument invocation keeps the context requirement
 
 - **WHEN** `run-codex.sh` is invoked with its three positional arguments and no override
-- **THEN** it remains callable only with dispatcher-created context carrying the resolved default
-
-### Requirement: Effective timeout diagnostics disclose alignment limits
-
-Session-start and worker diagnostics SHALL disclose a non-default effective budget and its source without secrets. When a trusted outer wait budget is available, diagnostics SHALL compare it with the inner budget and warn if the outer wait is shorter or equal. When no outer budget is available, diagnostics SHALL state `outer_budget=unknown` rather than claiming alignment.
-
-#### Scenario: Non-default budget is surfaced
-
-- **WHEN** a role-specific budget differs from the shipped default
-- **THEN** session-start or the worker report identifies the role, effective seconds, and source
-
-#### Scenario: Outer budget is shorter
-
-- **WHEN** a trusted outer wait budget is available and is less than or equal to the effective wrapper budget
-- **THEN** diagnostics emit an alignment warning
-
-#### Scenario: Outer budget is unavailable
-
-- **WHEN** no trusted outer wait budget is exposed
-- **THEN** diagnostics state `outer_budget=unknown`
-- **AND** they do not claim that the budgets are aligned
+- **THEN** it remains callable only with dispatcher-created context carrying the resolved budget
 
 ### Requirement: Timeout configuration documentation stays lockstep
 
-The plugin manifest, English and Traditional Chinese configuration docs, loader comments, session-start defaults, and catalog count SHALL describe the same four timeout keys, defaults, validation, precedence, and disabled semantics.
+The plugin manifest and the English and Traditional Chinese configuration docs SHALL describe the same timeout keys, defaults, validation, precedence, and disabled semantics.
 
 #### Scenario: Configuration documentation is checked
 
-- **WHEN** the timeout keys are added
-- **THEN** the catalog and configuration tests verify exact key coverage and count parity
+- **WHEN** a timeout key is added
+- **THEN** the catalog and configuration tests verify exact key coverage
 
 ### Requirement: Resolved timeout is runner-observed evidence
 

@@ -164,6 +164,14 @@ CLI transport deadline is required. Its Python transport enforces the
 attested deadline and writes a contained terminal receipt. The separate agy
 setting is likewise an attested dispatch input.
 
+The dispatch launcher does not read Claude settings. It takes these values from
+its `--config-layer` files, listed lowest precedence first, so the dispatcher
+passes global values before project values. A later layer wins over an earlier
+one, and within a layer the role-specific key wins over `codex_timeout_secs`.
+With neither key in any layer, a Codex role gets `360`. The recorded timeout
+source is the key name, or `default`; a layer carries no scope name.
+`codex_timeout_secs` never applies to an agy dispatch.
+
 ## Removed in 0.69.0
 
 The keys below no longer configure dispatch. A removed key found in project,
