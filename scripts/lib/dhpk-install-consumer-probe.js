@@ -19,6 +19,9 @@ const HOST_BY_SURFACE = Object.freeze({
 });
 // No supported Cursor CLI exists: `cursor-agent` on PATH can be another product.
 const HOSTS_WITHOUT_CLI = new Set(['cursor']);
+// `codex exec` prints this on stderr and does not start outside a Git repository
+// or a trusted project.
+const CODEX_UNTRUSTED_DIRECTORY = 'Not inside a trusted directory';
 
 function buildCanary(host, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
   switch (host) {
@@ -112,6 +115,9 @@ function probeHost(host, { env, cwd, run, timeoutMs }) {
     boundedTail(redactSensitiveText(text, { maxLength: Infinity }))
   ));
   if (result.timedOut) return probeOutcome('FAIL', 'PROBE_TIMEOUT', redactedCommand, exitCode, stdoutTail);
+  if (host === 'codex' && exitCode > 0 && result.stderr?.includes(CODEX_UNTRUSTED_DIRECTORY)) {
+    return probeOutcome('BLOCKED', 'DIRECTORY_NOT_TRUSTED', redactedCommand, exitCode, stdoutTail);
+  }
   if (result.error || result.outputLimited || exitCode !== 0) {
     return probeOutcome('FAIL', 'PROBE_EXIT_FAILED', redactedCommand, exitCode, stdoutTail);
   }

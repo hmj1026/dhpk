@@ -274,6 +274,19 @@ for (const { host, cli, surfaces } of HOSTS) {
   });
 }
 
+test('testConsumerProbes_CodexRefusesUntrustedDirectory_BlocksWithOwnReason', () => {
+  const refusal = 'echo "Not inside a trusted directory and --skip-git-repo-check was not specified." >&2';
+  const outcome = (cli, surface, exitCode) => {
+    const setup = fixture();
+    fakeHost(setup, cli, { stdout: '', body: refusal, exitCode });
+    const [entry] = probes(setup, [surface]).consumerProbeSurfaces;
+    return [entry.status, entry.reasonCode, entry.exitCode];
+  };
+  assert.deepStrictEqual(outcome('codex', 'codex-native', 1), ['BLOCKED', 'DIRECTORY_NOT_TRUSTED', 1]);
+  assert.deepStrictEqual(outcome('codex', 'codex-native', 0), ['FAIL', 'MARKER_MISSING', 0]);
+  assert.deepStrictEqual(outcome('claude', 'claude', 1), ['FAIL', 'PROBE_EXIT_FAILED', 1]);
+});
+
 test('testConsumerProbes_FakeHostClis_ReceiveExactArgv', () => {
   const setup = fixture();
   for (const { cli } of HOSTS) fakeHost(setup, cli);
@@ -420,6 +433,7 @@ test('testConsumerCanaries_DocumentedArgv_MatchesCodeAndLocalizedFlag', () => {
     assert.match(doc, /`dhpk-install verify --consumer-probe/);
     assert.match(doc, /`consumerProbeSurfaces`/);
     assert.match(doc, /`NO_CLI_PROBE`/);
+    assert.match(doc, /`DIRECTORY_NOT_TRUSTED`/);
   }
 });
 
