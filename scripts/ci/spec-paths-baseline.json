@@ -7,12 +7,6 @@
   "openspec/specs/codex-agent-role-parity/spec.md codex/agent-sources/docs-writer.md",
   "openspec/specs/harness-reference-integrity/spec.md rules/auto-loop.md",
   "openspec/specs/harness-reference-integrity/spec.md scripts/lib/pre-route.sh",
-  "openspec/specs/implementation-dispatch/spec.md skills/dhpk-opsx-apply-goal/SKILL.md",
-  "openspec/specs/implementation-dispatch/spec.md skills/opsx-apply-goal/references/goal-templates.md",
-  "openspec/specs/install-manifest-integrity/spec.md skills/opsx-apply-goal/scripts",
-  "openspec/specs/model-economics/spec.md skills/harness-budget",
-  "openspec/specs/nextjs-stack-modules/spec.md modules/nextjs-16/skills/nextjs-16-notes/SKILL.md",
-  "openspec/specs/opsx-goal-condition-economy/spec.md skills/opsx-apply-goal",
   "openspec/specs/policy-content-dedup/spec.md scripts/ci/gen-slots.js",
   "openspec/specs/policy-content-dedup/spec.md skills/dhpk-execution-policy/references",
   "openspec/specs/policy-content-dedup/spec.md skills/dhpk-execution-policy/references/implementation-dispatch.md",
@@ -28,9 +22,6 @@
   "openspec/specs/rules-ssot-dedup/spec.md skills/dhpk-execution-policy/references/review-gate-mechanics.md",
   "openspec/specs/rules-ssot-dedup/spec.md skills/execution-checklist/SKILL.md",
   "openspec/specs/rules-ssot-dedup/spec.md skills/tool-routing/references/decision-tree.md",
-  "openspec/specs/skill-content-hygiene/spec.md scripts/precommit-runner.js",
-  "openspec/specs/skill-content-hygiene/spec.md skills/codex-code-review/references/review-common.md",
   "openspec/specs/skill-retirement-migration/spec.md skills/dhpk-laravel",
-  "openspec/specs/skill-retirement-migration/spec.md skills/dhpk-phpunit",
-  "openspec/specs/smoke-tester-goal-gate/spec.md skills/opsx-apply-goal/SKILL.md"
+  "openspec/specs/skill-retirement-migration/spec.md skills/dhpk-phpunit"
 ]

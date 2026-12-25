@@ -7,28 +7,9 @@ has machine-readable contracts, and readable to people who use it.
 
 ## Requirements
 
-### Requirement: Shared boilerplate blocks have exactly one normative home
-
-The auto-loop banner, the codex-family Key-Rules trio (independent research / threadId / gate sentinels), and the feature-dev/bug-fix shared workflow blocks (fast-worker override handling, prohibited actions, codex-mode preamble, Test+Review phase, review-loop gate) SHALL each exist as full text in exactly one file; every other occurrence SHALL be a one-line citation of that home.
-
-#### Scenario: Auto-loop banner deduplicated
-
-- **WHEN** the repo is grepped for the auto-loop banner text after this change
-- **THEN** the full banner exists in one normative home and the former 11 carriers contain at most a one-line cite
-
-#### Scenario: Codex command wrappers cite review-common
-
-- **WHEN** a codex-* command file is read
-- **THEN** its Key-Rules section cites `skills/codex-code-review/references/review-common.md` instead of restating the trio
-
-#### Scenario: feature-dev and bug-fix share one Test+Review source
-
-- **WHEN** the Test+Review phase text is located after this change
-- **THEN** it exists once (as a shared reference) and both skills cite it; neither carries a divergent copy
-
 ### Requirement: Deterministic prose rituals are script-backed
 
-A skill or command step whose logic is fully deterministic (fixed command sequences, manifest-based detection, measurement thresholds) SHALL delegate to a script rather than restating the logic as prose. Specifically: the precommit commands SHALL delegate ecosystem detection and step ordering solely to the `precommit` Skill's package-local `scripts/precommit-runner.js`; the release flow's fixed git/gh sequence SHALL run via a release-runner script; feature-verify's health probe and API-exec harness SHALL be scripts. Whether to add a test for a script follows the risk-based script testing policy.
+A skill or command step whose logic is fully deterministic (fixed command sequences, manifest-based detection, measurement thresholds) SHALL delegate to a script rather than restating the logic as prose. Specifically: when its runner is present, the `precommit` Skill SHALL delegate ecosystem detection and step ordering to the package-local `skills/precommit/scripts/precommit-runner.js`, with `skills/precommit/references/manual-procedure.md` as the fallback when the runner is absent; the release flow's fixed git/gh sequence SHALL run via a release-runner script; feature-verify's health probe and API-exec harness SHALL be scripts. Whether to add a test for a script follows the risk-based script testing policy.
 
 #### Scenario: precommit prose fallback removed
 

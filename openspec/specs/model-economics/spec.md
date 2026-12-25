@@ -54,20 +54,6 @@ The target effort SHALL be passed on the `Agent` call's `effort` param, agent fr
 - **WHEN** a `worker_target` or `reasoner_target` holds a value the Dispatch Engine cannot parse or the running Claude Code does not support
 - **THEN** the affected field is reported `BLOCKED` with a diagnostic naming the key, the value is not applied, and other valid fields still resolve
 
-### Requirement: harness-budget reports tier economics
-
-`skills/harness-budget` SHALL include a tier-economics detection pass that, for each `agents/*.md`, reads the `model:` and `effort:` frontmatter and flags cost-posture mismatches — for example a read-only discovery role on opus, a mechanical role at `high` effort, or a high-frequency reviewer on an expensive tier. The pass SHALL complement, not replace, the existing token-size audit, and its output SHALL include a per-role tier/effort table with a cost-posture verdict.
-
-#### Scenario: Expensive-tier discovery role is flagged
-
-- **WHEN** `harness-budget` runs against an agent set containing a read-only discovery role pinned to opus
-- **THEN** the tier-economics pass flags it as a cost-posture mismatch in its per-role table
-
-#### Scenario: Size audit is preserved
-
-- **WHEN** the tier-economics pass runs
-- **THEN** the existing token-size audit (bloated descriptions, heavy files, MCP over-subscription) still runs and reports alongside it
-
 ### Requirement: Tier map covers CLI-backed fast-worker variants
 
 The model-economics SSOT SHALL name external roles with the canonical

@@ -71,20 +71,6 @@ Everywhere the plugin instructs a session to Write `.claude/dhpk-versions.json` 
 - **WHEN** a session follows the version-diff draft-entry instruction and `.claude/dhpk-versions.json` is a symlink
 - **THEN** the instruction directs it to Write to `realpath .claude/dhpk-versions.json`, avoiding the "Refusing to write through symlink" error
 
-### Requirement: Installed-plugin resolvability of policy and goal scripts is tested
-
-The plugin validation suite SHALL assert that the packaged plugin layout resolves (a) `rules/execution-policy.md` at the path the goal orientation instruction references, and (b) every statically analyzable repository-relative `require()` or shell source edge reachable from scripts under `skills/opsx-apply-goal/scripts/`. Validation SHALL recurse through static local dependencies. `node:` built-ins require no packaged file. Bare external packages and dynamic paths SHALL be explicitly allow-listed by policy or fail with a diagnostic naming the owner file and unresolved reference. A missing or relocated local file SHALL fail validation before release, preventing consumer-side `Cannot find module` errors and POLICY-UNRESOLVED fallbacks.
-
-#### Scenario: Missing script dependency fails validation
-
-- **WHEN** a script under `skills/opsx-apply-goal/scripts/` references a module path absent from the packaged layout
-- **THEN** plugin validation fails with the unresolved path named
-
-#### Scenario: Execution-policy path resolves in the packaged layout
-
-- **WHEN** the packaged plugin is validated
-- **THEN** the orientation-referenced `rules/execution-policy.md` path resolves inside the package
-
 ### Requirement: Distribution inventory and publication manifests reconcile
 
 The manifest-integrity validation SHALL reconcile the distribution inventory with canonical skill/module packages, Claude profile registrations, Codex publication inputs, module catalogs, install profiles, and compatibility receipts. Missing, duplicate, lifecycle-ineligible, retired, or undeclared consumer-reachable entries SHALL fail validation, and every profile/receipt row SHALL expose its normalized profile ID, selected stable IDs, and selection fingerprint.

@@ -125,30 +125,6 @@ SHALL restate worker/reasoner decision rows.
 - **WHEN** `--plan` resolves to an implementation-class target
 - **THEN** `dhpk-do` consults planner before the target and retains the warm-review obligation
 
-### Requirement: opsx-apply-goal emits the dispatch directive for unattended sessions
-
-When `orchestration_dispatch=on`, the Step 6 Part 0 kickoff of the `/goal` condition emitted by `skills/dhpk-opsx-apply-goal/SKILL.md` SHALL include a **compact** posture-first dispatch directive that (a) names the session as the orchestrator, (b) carries a one-line dispatch roster — bounded mechanical work to the Provider-neutral `worker` tier (implemented by `dhpk:fast-worker` where applicable), reasoning-heavy work to the Provider-neutral `reasoner` tier (implemented by `dhpk:deep-reasoner` where applicable), RED PHPUnit unit/integration tests to `dhpk:tdd-guide`, Playwright RED/E2E specs to `dhpk:e2e-runner` — (c) states that inline, worker, or parallel execution is selected from ownership, coupling, context locality, scope clarity, verification needs, and coordination benefit, with task and file counts alone not creating a gate, (d) prohibits `general-purpose` for implementation, (e) states the retired CODEX interface and its blocking deprecation diagnostic explicitly on one line, without treating it as a peer, worker, or reasoner selector, and (f) carries the self-locating pointer to `rules/execution-policy.md` — resolved via `$CLAUDE_PLUGIN_ROOT` first, then the newest installed cache path, never a filesystem scan — which the orientation step reads. The behavioral elaborations that previously rode Part 0 — the dispatch-verify procedure, the doc-consistency example, premise-verification routing (deep-reasoner vs e2e-runner/scratch-probe), and the explicit second-opinion path — reside in `rules/execution-policy.md` (§Implementation dispatch, §In-flight doubt cycle, §High-stakes second opinion after flag retirement) and SHALL NOT be restated in the emitted condition; they bind the session through the orientation-step policy read, and SHALL fail closed with an unresolved-policy handoff when the policy file cannot be resolved; the compact text is not authority to continue without the policy. The Part 1–4 stop/verification conditions retain their semantics; worker verification and applicable review outcomes remain visible to the goal gate. The skill's Verification checklist SHALL assert the compact directive's presence — orchestrator naming, the four-role roster, outcome-based routing posture, the `general-purpose` prohibition, the retired CODEX/deprecation line, and the policy pointer — when `DISPATCH_ON=true`, and SHALL assert the relocated elaborations are present in `rules/execution-policy.md` rather than in the template.
-
-#### Scenario: Dry-run output includes the compact directive
-
-- **WHEN** `/dhpk:opsx-apply-goal <change-id> --dry-run` runs with dispatch enabled
-- **THEN** the emitted `/goal` Part 0 names the session as orchestrator, carries the one-line four-role roster, states the outcome-based routing posture with no task/file-count gate, prohibits `general-purpose`, states the retired CODEX/deprecation status, and points to the self-locating execution-policy path — without restating the premise-verification, doubt-cycle, or explicit second-opinion elaborations
-
-#### Scenario: Dispatch disabled
-
-- **WHEN** `orchestration_dispatch=off`
-- **THEN** the emitted `/goal` Part 0 is the single-paste opsx:apply kickoff with the orientation instruction and policy pointer but no dispatch roster
-
-#### Scenario: Execution-policy reference stays self-locating
-
-- **WHEN** the emitted `/goal` Part 0 references execution-policy
-- **THEN** the reference resolves `$CLAUDE_PLUGIN_ROOT` first with the installed-cache fallback, never a bare repo-relative path and never a filesystem scan
-
-#### Scenario: Relocated elaborations bind via the orientation read
-
-- **WHEN** a goal session's orientation step resolves and reads `rules/execution-policy.md`
-- **THEN** the premise-verification routing, doubt-cycle announcements, and explicit second-opinion obligations apply to the session from that read, while the retired CODEX interface remains a blocking deprecation outcome rather than a dispatch trigger
-
 ### Requirement: Applicable review outcomes are preserved under worker dispatch
 
 Worker edits SHALL remain subject to the applicable post-implementation review outcomes and current project acceptance. The orchestrator SHALL derive applicable review domains from the edited-file list when required evidence is missing, and SHALL accept sufficient current external review evidence. Retired marker machinery, named reviewer prerequisites, and duplicate review receipts are not mandatory gates. Dispatch never weakens a required outcome.
@@ -411,20 +387,6 @@ The implementation dispatch policy SHALL state that explicit project hard rules,
 - **WHEN** the orchestrator is about to skip a hard rule using cost language such as "disproportionate" or "acceptable to defer"
 - **THEN** it loads the anti-rationalization guidance and re-evaluates before proceeding
 
-### Requirement: opsx-apply-goal emits retired CODEX and hard-rule guardrails
-
-When `orchestration_dispatch=on`, the `/goal` condition emitted by `skills/dhpk-opsx-apply-goal/SKILL.md` SHALL state the retired `CODEX=on`/`--codex` interface and its blocking deprecation outcome, without treating it as a peer selector. Any high-stakes independent-review triggers SHALL bind only through an explicit `--second-opinion=codex-exec` request and the orientation-read execution-policy sections that define them, not by restating a trigger list in the condition. The Repository / explicit-hard-rule guardrail SHALL remain inline in the condition (the hard-rule carve-out sentence and the Part 4 hard-rule-escalation stop clause), since it is a stop-condition safety clause. The dry-run verification checklist SHALL assert the retired CODEX/deprecation line and the inline hard-rule clauses are present, and that explicit second-opinion triggers are present in `rules/execution-policy.md`.
-
-#### Scenario: Dry-run carries the retired CODEX declaration
-
-- **WHEN** `/dhpk:opsx-apply-goal <change-id> --codex --dry-run` runs with dispatch enabled
-- **THEN** the analyzer reports `STATUS=error` with `DEPRECATED_CODEX_FLAG`, names `--worker=codex` and `--second-opinion=codex-exec` as exact replacements, and emits no `/goal`; the explicit second-opinion route remains documented in `rules/execution-policy.md`
-
-#### Scenario: Dry-run includes hard-rule guardrail inline
-
-- **WHEN** `/dhpk:opsx-apply-goal <change-id> --dry-run` runs with dispatch enabled
-- **THEN** the emitted `/goal` text states inline that explicit project hard rules cannot be deferred because a prior design chose a cheaper implementation, and Part 4 carries the hard-rule-escalation stop clause
-
 ### Requirement: Unattended goal-mode hard-rule conflicts default to compliance and halt outright when blocked
 
 When `orchestration_dispatch` operates inside an unattended `/goal`-driven session (`opsx-apply-goal`), an explicit project hard-rule conflict SHALL NOT be resolved by proceeding without human authorization, and SHALL NOT be resolved by waiting indefinitely for a human who is not present. The orchestrator SHALL default to strict compliance with the hard rule; if compliance is genuinely blocked pending a human decision, the orchestrator SHALL halt the goal loop immediately, write a hard-rule escalation artifact under the active change directory identifying the rule, the conflicting decision, and file:line evidence, and end the turn. It SHALL NOT silently defer, downgrade, or treat "no human available" as implicit permission to proceed.
@@ -443,29 +405,6 @@ When `orchestration_dispatch` operates inside an unattended `/goal`-driven sessi
 
 - **WHEN** the orchestrator is about to reason that the absence of a human implies permission to bypass a hard rule
 - **THEN** it treats that reasoning itself as a rationalization requiring the anti-rationalization guidance (`rules/anti-rationalization.md`), and defaults to halt-and-report instead of proceeding
-
-### Requirement: opsx-apply-goal Part 0 carves out hard-rule conflicts from "without stopping for confirmation"
-
-`skills/dhpk-opsx-apply-goal/SKILL.md` Part 0 SHALL state that "without stopping for confirmation" governs ordinary implementation judgment calls only, and SHALL NOT be read to authorize proceeding past an explicit project hard-rule conflict; Part 4 SHALL carry a corresponding stop clause that writes the hard-rule escalation artifact and ends the turn.
-
-#### Scenario: Part 0 states the carve-out explicitly
-
-- **WHEN** `opsx-apply-goal` emits Part 0 (either `orchestration_dispatch` setting)
-- **THEN** the emitted text states the "without stopping for confirmation" instruction does not cover an explicit hard-rule conflict
-
-#### Scenario: Dry-run asserts the carve-out and halt clause are present
-
-- **WHEN** `/dhpk:opsx-apply-goal <change-id> --dry-run` runs
-- **THEN** the emitted `/goal` text includes both the Part 0 carve-out sentence and the Part 4 hard-rule-escalation stop clause
-
-### Requirement: The emitted opsx-apply-goal roster names tdd-guide for RED PHPUnit dispatch
-
-When `orchestration_dispatch=on`, the dispatch roster embedded in the `/goal` condition emitted by `skills/opsx-apply-goal/references/goal-templates.md` SHALL name `dhpk:tdd-guide` as the dispatch target for a RED PHPUnit unit/integration test (authored test-first, run against a live DB), alongside `dhpk:e2e-runner` for Playwright RED/E2E specs. This closes the roster gap in which all RED work appeared to route to `e2e-runner` (Playwright-only), which had misled the orchestrator into dispatching `tdd-guide` roster-out on judgment alone. The Part 1–4 stop/verification conditions remain unchanged.
-
-#### Scenario: Goal roster lists tdd-guide for RED PHPUnit
-
-- **WHEN** `/dhpk:opsx-apply-goal <change-id> --dry-run` runs with dispatch enabled
-- **THEN** the emitted `/goal` roster names `dhpk:tdd-guide` for RED PHPUnit unit/integration specs, distinct from `dhpk:e2e-runner` for Playwright RED/E2E
 
 ### Requirement: Explicit second-opinion session-end evidence remains honest
 
