@@ -1126,8 +1126,7 @@ receipt 完整性。英文版的 [復原程序](platform-installation.md#recover
 只保留 `dhpk-install agent-plugin status` 與[手動移除](#cursor-local-package-upgrade)。
 
 Cursor desktop GUI、**Customize → Plugins**、desktop
-`cursor` binary 與 project-local `.cursor/` 檔案是不同安裝路徑，不是
-`cursor-agent` runtime proof。
+`cursor` binary 與 project-local `.cursor/` 檔案是不同安裝路徑。
 
 ## Cursor Plugin（Retired 本機套件）
 

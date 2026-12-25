@@ -1373,8 +1373,7 @@ Only `dhpk-install agent-plugin status` and
 [removal by hand](#cursor-local-package-upgrade) remain.
 
 Cursor desktop GUI, **Customize → Plugins**, the desktop `cursor` binary, and
-project-local `.cursor/` files are separate installation paths and are not
-`cursor-agent` runtime proof.
+project-local `.cursor/` files are separate installation paths.
 
 ## Cursor Plugin (Retired local package)
 
