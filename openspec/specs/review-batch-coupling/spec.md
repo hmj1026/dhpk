@@ -2,7 +2,8 @@
 
 ## Purpose
 
-TBD - created by archiving change harden-opsx-goal-policy-fallbacks. Update Purpose after archive.
+Define the `doc-reviewer` check of normatively coupled documents in one review
+batch.
 
 ## Requirements
 

@@ -144,80 +144,23 @@ report; it SHALL fail closed with retirement guidance naming `codex-worker` or
   outcome with the exact missing command and does not silently run a global
   shared-state validator
 
-### Requirement: Goal generation embeds the fast-worker clause only when an eligible batch exists
+### Requirement: Removed worker flags select no target
 
-`opsx-apply-goal` SHALL classify every unchecked top-level checkbox before a heading whose normalized text is `Verification` as an implementation task. Each SHALL use one exact, immediately-following metadata line:
+`flow-guide` `route` SHALL report `--worker=<value>` as a retired option and
+SHALL keep `--fast-worker=<value>` as ordinary query text. Neither flag SHALL
+select or constrain a worker target. The removed `fast_worker_*` configuration
+keys are governed by `orchestration-model-config`.
 
-```text
-  - **Mechanical:** yes|no; **Files:** path/a, path/b|none
-```
+#### Scenario: Retired worker flag
 
-Only `Mechanical: yes` tasks are fast-worker candidates. The scanner SHALL normalize and count distinct repository-relative file paths, with `none` counting as zero. `goal-context.js` SHALL own `MAX_INLINE_FILES = 2` as the generator-side SSOT and derive eligibility as `count > MAX_INLINE_FILES`, without a separate `3` literal. The generator SHALL omit the FAST_WORKER_CLAUSE and skip worker-target resolution only when every implementation task has conclusive metadata and every mechanical task is within the inline limit. Missing or malformed metadata, invalid mechanical values, globs, directories, and placeholders are inconclusive: the generator SHALL fail open, embed the clause, and log the offending task id.
-
-#### Scenario: No eligible batch omits the clause
-
-- **WHEN** every implementation task has valid metadata and every `Mechanical: yes` task names 2 or fewer distinct files
-- **THEN** the emitted goal string contains no FAST_WORKER_CLAUSE and no Provider-neutral worker-target selection text
-
-#### Scenario: Eligible batch embeds the clause
-
-- **WHEN** at least one conclusively annotated `Mechanical: yes` implementation task names 3 or more distinct files
-- **THEN** the emitted goal string carries the FAST_WORKER_CLAUSE with the selected Provider-neutral worker target
-
-#### Scenario: Unparseable tasks.md fails open
-
-- **WHEN** the scanner encounters an implementation task with absent or invalid `Mechanical`/`Files` metadata
-- **THEN** the generator embeds the clause and logs that the footprint scan was inconclusive
-
-#### Scenario: Non-mechanical and verification tasks do not create eligibility
-
-- **WHEN** a conclusively annotated task has `Mechanical: no`, or a checkbox occurs under the `## Verification` heading
-- **THEN** that task does not cause the FAST_WORKER_CLAUSE to be embedded
-
-#### Scenario: No eligible work does not probe or block on a worker target
-
-- **WHEN** all implement steps are conclusively within the inline limit and configured worker-target evidence is unavailable
-- **THEN** worker-target resolution is skipped, the clause is omitted, and goal generation is not blocked by that unavailable target
-
-### Requirement: Legacy backend override is compatibility-only at the dispatch edge
-
-The compatibility edge SHALL accept the `--worker=<claude|codex|agy|auto>`
-input for `/dhpk:do` and `dhpk:opsx-apply-goal`, parsed and stripped before
-route matching. The edge SHALL translate it to an explicit
-`<target-agent>/<model>[:<effort>]` target for the selector (`claude` to
-`claude-code`, `codex` to `codex-cli`, `agy`; `auto` to the current Host's Role
-Default) and SHALL NOT select a Provider-bound Role or define a Host-independent
-default. The removed `fast_worker_backend` userConfig key SHALL NOT be read; its
-presence is reported by the dispatch configuration diagnostic. Invalid flag
-values SHALL warn and fall back to canonical Host-aware resolution rather than
-failing the route. The preserved invocation context SHALL be named
-`WORKER_OVERRIDE`.
-
-#### Scenario: Flag overrides userConfig for one session
-
-- **WHEN** a canonical `worker_target` is configured and the user invokes
-  `/dhpk:do --worker=agy ...`
-- **THEN** this invocation records an AGY target constraint subject to Host
-  policy and availability, while later sessions without the flag use the
-  canonical configured or Host-aware resolution
-
-#### Scenario: Goal generator embeds the override
-
-- **WHEN** `dhpk:opsx-apply-goal` runs with `--worker=codex`
-- **THEN** the emitted goal string carries the resolved explicit target so the
-  unattended session invokes the selector without reading userConfig
-
-#### Scenario: Invalid flag value
-
-- **WHEN** the flag value is not one of `claude|codex|agy|auto`
-- **THEN** a one-line warning is printed and resolution falls back to canonical
-  Host-aware configuration; the route proceeds
+- **WHEN** a route query contains `--worker=codex`
+- **THEN** the route result names the flag as retired and leaves it out of the
+  cleaned query
 
 #### Scenario: Legacy spelling flows through as task text
 
-- **WHEN** an invocation contains `--fast-worker=codex`
-- **THEN** it is not parsed as a backend override and no deprecation shim
-  intervenes
+- **WHEN** a route query contains `--fast-worker=codex`
+- **THEN** the cleaned query keeps it and no deprecation shim intervenes
 
 ### Requirement: Provider-neutral workers preserve assigned-file boundaries in a shared checkout
 
@@ -236,8 +179,3 @@ cleanup based on sibling changes.
 
 - **WHEN** a compatibility alias resolves a parallel batch to the Codex CLI Adapter
 - **THEN** the wrapper passes the marker and assigned files to the CLI prompt and derives worker-owned changes only from assigned paths
-
-#### Scenario: Compatibility target remains observable
-
-- **WHEN** a parallel task carries a legacy `claude`, `codex`, `agy`, or `auto` override
-- **THEN** the compatibility edge records the requested alias while the Dispatch Engine applies current Host policy, capability checks, fallback, scope, and verification accounting

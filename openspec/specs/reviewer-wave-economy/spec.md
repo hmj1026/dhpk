@@ -72,7 +72,7 @@ All reviewers applicable to an implementation wave (code, database, doc, and any
 
 #### Scenario: Codex-bridge review is escalation-only
 
-- **WHEN** a goal session explicitly requests `--second-opinion=codex-exec`
+- **WHEN** a session explicitly requests `--second-opinion=codex-exec`
 - **THEN** `codex-bridge` review is dispatched at most once per change and only as an explicit escalation (high-stakes path), never as a default extra round on top of the consolidated batch; retired `CODEX=on`/`--codex` flags do not dispatch it
 
 ### Requirement: Review telemetry distinguishes attempts, verdicts, and artifacts

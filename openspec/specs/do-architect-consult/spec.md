@@ -2,32 +2,9 @@
 
 ## Purpose
 
-TBD - created by archiving change do-flags-and-harness-consolidation. Update Purpose after archive.
+Define the default tier of the `architect` role.
 
 ## Requirements
-
-### Requirement: Architect consult on architecture-relevant `--plan`/`--opsx` invocations
-
-When `dhpk-do` entered through either host has PLAN or OPENSPEC on and the query
-requires architecture judgment, it SHALL dispatch the verified architect role
-before downstream work and fold conclusions into planner or authoring input.
-Mechanical/single-module work SHALL skip it. Missing role SHALL return truthful
-`UNAVAILABLE` or `BLOCKED` before downstream work.
-
-#### Scenario: OPENSPEC architecture task gets a consult
-
-- **WHEN** an architecture-relevant authoring task has a callable architect
-- **THEN** architect runs first and conclusions enter authoring input
-
-#### Scenario: Mechanical task skips the consult
-
-- **WHEN** a single-file mechanical task uses `--plan`
-- **THEN** no architect runs
-
-#### Scenario: Architect is unavailable
-
-- **WHEN** consultation is required but the role is undiscovered
-- **THEN** downstream authoring/implementation does not start
 
 ### Requirement: Architect default tier is fable/low
 
