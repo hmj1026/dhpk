@@ -167,18 +167,18 @@ Dispatch, follow-up handoff, corrected retry, artifact readiness, evidence produ
 - **WHEN** a request has no shared scope, journey, artifact, or accumulated context with the prior task
 - **THEN** orchestration creates a new canonical task identity rather than attaching its evidence to the prior lifecycle
 
-### Requirement: Evidence persistence is separate from gate enforcement
+### Requirement: Evidence persistence is separate from acceptance
 
-Artifact stores and consumer adapters SHALL persist and report evidence but SHALL NOT clear review sentinels or mark orchestration tasks complete. Orchestration SHALL present current evidence to the existing enforcement boundary, and acceptance SHALL require both a terminal orchestration lifecycle state and every applicable Sentinel gate to be resolved.
+Artifact stores and consumer adapters SHALL persist and report evidence but SHALL NOT mark orchestration tasks complete. Acceptance SHALL require both a terminal orchestration lifecycle state and current evidence for every applicable review outcome.
 
 #### Scenario: Verification adapter reports PASS
 
 - **WHEN** a consumer adapter persists a passing `EvidenceResult`
-- **THEN** the result becomes eligible input to reconciliation but does not itself clear a sentinel or complete the task
+- **THEN** the result becomes eligible input to reconciliation but does not itself complete the task
 
-#### Scenario: Lifecycle is terminal but sentinel remains armed
+#### Scenario: Lifecycle is terminal but review evidence is missing
 
-- **WHEN** a worker and reviewer have reached terminal states but current qualifying Sentinel evidence is absent
+- **WHEN** a worker and reviewer have reached terminal states but current qualifying review evidence is absent
 - **THEN** orchestration reports incomplete review closure and does not declare completion
 
 ### Requirement: REQ-851-02 Per-capability reuse is exact and execution-authority separated

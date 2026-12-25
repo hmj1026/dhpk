@@ -27,9 +27,11 @@ unavailable or unobserved target SHALL NOT be replaced with another route.
 
 #### Scenario: No observation is supplied
 
-- **WHEN** `route --go` matches a target and no availability is observed
+- **WHEN** `route --go` matches an implicit-eligible target and no availability
+  is observed
 - **THEN** the result keeps that target with `not-configured` availability and a
-  `blocked` disposition
+  `blocked` disposition; an explicit-only target gives `explicit-required`
+  (`skill-invocation-policy`)
 
 #### Scenario: The target is not available
 

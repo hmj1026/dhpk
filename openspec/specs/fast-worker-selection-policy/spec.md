@@ -164,7 +164,7 @@ keys are governed by `orchestration-model-config`.
 
 ### Requirement: Provider-neutral workers preserve assigned-file boundaries in a shared checkout
 
-The Provider-neutral worker contract and any compatibility adapter SHALL pass
+The Provider-neutral worker contract and any CLI Adapter SHALL pass
 the exact assigned file list and parallel-dispatch marker without changing
 Dispatch Engine target semantics. A worker SHALL use the assigned list as the
 boundary for before/after accounting and SHALL never perform repository-wide
@@ -175,7 +175,7 @@ cleanup based on sibling changes.
 - **WHEN** the Dispatch Engine resolves a parallel batch to the provider-neutral in-process worker tier
 - **THEN** the worker receives the marker and exact assigned files and reports path-scoped verification
 
-#### Scenario: Legacy CLI adapter receives parallel scope
+#### Scenario: CLI adapter receives parallel scope
 
-- **WHEN** a compatibility alias resolves a parallel batch to the Codex CLI Adapter
+- **WHEN** a parallel batch resolves to the Codex CLI Adapter
 - **THEN** the wrapper passes the marker and assigned files to the CLI prompt and derives worker-owned changes only from assigned paths

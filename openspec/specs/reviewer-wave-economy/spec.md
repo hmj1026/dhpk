@@ -70,10 +70,10 @@ All reviewers applicable to an implementation wave (code, database, doc, and any
 - **WHEN** an implementation wave arms `.pending-review`, `.pending-db-review`, and `.pending-doc-review`
 - **THEN** code-reviewer, database-reviewer, and doc-reviewer are dispatched together in one parallel batch, not as sequential separate rounds
 
-#### Scenario: Codex-bridge review is escalation-only
+#### Scenario: Second opinion is escalation-only
 
 - **WHEN** a session explicitly requests `--second-opinion=codex-exec`
-- **THEN** `codex-bridge` review is dispatched at most once per change and only as an explicit escalation (high-stakes path), never as a default extra round on top of the consolidated batch; retired `CODEX=on`/`--codex` flags do not dispatch it
+- **THEN** an independent second-opinion dispatch runs at most once per change and only as an explicit escalation (high-stakes path), never as a default extra round on top of the consolidated batch; retired `CODEX=on`/`--codex` flags do not dispatch it
 
 ### Requirement: Review telemetry distinguishes attempts, verdicts, and artifacts
 

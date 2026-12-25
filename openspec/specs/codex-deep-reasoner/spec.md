@@ -9,7 +9,7 @@ the Codex deep-reasoning agent.
 
 ### Requirement: codex-deep-reasoner is a CLI-backed read-only reasoning agent
 
-`agents/codex-reasoner.md` SHALL define a CLI-backed deep-reasoning agent mirroring `codex-worker`'s shell (one-shot `codex exec`, BLOCKED-never-simulated) but with `deep-reasoner`'s read-only contract: it SHALL run codex in a read-only sandbox, SHALL NOT modify the working tree, and SHALL return the deep-reasoner conclusion contract (conclusion + file:line evidence + fast-worker-ready next actions). Default model/effort SHALL be `gpt-6.1-sol` @ `high`, overridable per the `--reasoner` precedence chain. The retired forwarder identity `codex-deep-reasoner` SHALL NOT remain an invokable agent. REQ-7.
+`agents/codex-reasoner.md` SHALL define a CLI-backed deep-reasoning agent mirroring `codex-worker`'s shell (one-shot `codex exec`, BLOCKED-never-simulated) but with `deep-reasoner`'s read-only contract: it SHALL run codex in a read-only sandbox, SHALL NOT modify the working tree, and SHALL return the deep-reasoner conclusion contract (conclusion + file:line evidence + fast-worker-ready next actions). Model and effort SHALL come from `reasoner_target` when it names a `codex-cli` target; without a bound value the Codex CLI default applies. The `codex-cli` Host profile's `reasoner` Role Default is `gpt-6.1-sol` @ `high`. The retired forwarder identity `codex-deep-reasoner` SHALL NOT remain an invokable agent. REQ-7.
 
 #### Scenario: Read-only execution
 
@@ -32,7 +32,7 @@ Codex reasoner model and effort SHALL be carried by the canonical `reasoner_targ
 
 #### Scenario: userConfig override applies
 
-- **WHEN** `reasoner_target` is `codex-cli/gpt-6.1-sol:medium` and no flag segment overrides it
+- **WHEN** `reasoner_target` is `codex-cli/gpt-6.1-sol:medium`
 - **THEN** effort `medium` applies to `codex-reasoner` dispatches
 
 #### Scenario: Removed key is diagnosed

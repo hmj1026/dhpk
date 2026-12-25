@@ -559,9 +559,9 @@ Architecture migration SHALL reuse the current dispatch table, applicable review
 - **WHEN** a new coordinator attempts to establish acceptance independently of the project review contract
 - **THEN** the duplicate acceptance path is not accepted
 
-### Requirement: Live QA execution, documentation authoring, and exploration have typed dispatch rows
+### Requirement: Live QA execution, documentation authoring, and exploration have typed roles
 
-The execution-policy dispatch table and the implementation-dispatch reference SHALL route:
+The `general-purpose` reassignment paragraph of the implementation-dispatch reference SHALL route (the execution-policy dispatch table also holds the `Explore` row):
 - live manual QA-case execution against a running environment to `qa-executor`
 - assigned documentation authoring or revision from confirmed sources to `docs-writer`
 - read-only codebase or environment exploration to Explore, or the Host's equivalent read-only explorer role
@@ -571,17 +571,17 @@ The implementation-dispatch reference SHALL state that `general-purpose` is not 
 #### Scenario: Manual QA batch
 
 - **WHEN** the orchestrator needs QA-manual cases executed on a live environment
-- **THEN** the dispatch table selects `qa-executor`, not `general-purpose`
+- **THEN** the reference selects `qa-executor`, not `general-purpose`
 
 #### Scenario: QA manual revision
 
 - **WHEN** the orchestrator needs a QA manual corrected from recorded results
-- **THEN** the dispatch table selects `docs-writer`
+- **THEN** the reference selects `docs-writer`
 
 #### Scenario: Read-only diagnosis
 
 - **WHEN** the orchestrator needs read-only evidence gathering with no file writes
-- **THEN** the dispatch table selects Explore or the Host's read-only explorer role
+- **THEN** the reference selects Explore or the Host's read-only explorer role
 
 ### Requirement: A blocked report is not completion
 

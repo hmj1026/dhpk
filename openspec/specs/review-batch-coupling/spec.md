@@ -61,5 +61,4 @@ The coupled-document check SHALL use the existing reviewer contract for scope, e
 #### Scenario: Existing reviewer wave is active
 
 - **WHEN** a coupled finding is discovered during a consolidated review wave
-- **THEN** it remains in that reviewer artifact and does not create a second dispatch or a new
-  sentinel lifecycle
+- **THEN** it remains in that reviewer artifact and does not create a second dispatch
