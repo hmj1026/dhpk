@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { runUntilKilled } = require('./_lib/run-until-killed');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'maintainer', 'native-route-probe.js');
 const CANARY = 'dhpk-phantom-reviewer';
@@ -417,12 +418,19 @@ test('no grok and another product named grok are UNAVAILABLE', () => {
   });
 });
 
-test('a grok that does not end is NOT_RUN with TIMEOUT', () => {
+test('a grok inspect that does not end is NOT_RUN with TIMEOUT', () => {
   withSandbox('grok', [], (box) => {
-    const result = probe(box, { env: { STUB_HANG: '1' }, args: ['--timeout-ms', '1500'] });
+    const { result } = runUntilKilled({
+      limitMs: 1000,
+      run: (limit) => {
+        fs.rmSync(box.log, { force: true });
+        return probe(box, { env: { STUB_HANG: '1' }, args: ['--timeout-ms', String(limit)] });
+      },
+      killed: (done) => done.record?.reason === 'TIMEOUT',
+      reached: () => fs.existsSync(box.log) && sessions(box).some((call) => call.args[0] === 'inspect'),
+    });
     assert.strictEqual(result.status, 2, result.stdout + result.stderr);
     assert.strictEqual(result.record.result, 'NOT_RUN');
-    assert.strictEqual(result.record.reason, 'TIMEOUT');
     assertCleanedUp(box);
   });
 });
