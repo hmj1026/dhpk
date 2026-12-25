@@ -226,6 +226,8 @@ test('SIGTERM cleans up worktree, temp directory, and running child', async () =
   const readyFile = path.join(markerDir, 'ready.pid');
   let hangPid = null;
   let tempWorktree = null;
+  let child = null;
+  let closed = null;
   try {
     git(repo, ['checkout', '-b', 'feature']);
     writeRepoFile(repo, 'tests/hang.test.js', [
@@ -240,17 +242,23 @@ test('SIGTERM cleans up worktree, temp directory, and running child', async () =
     git(repo, ['add', '.']);
     git(repo, ['commit', '-m', 'add hanging test']);
 
-    const child = spawn(process.execPath, [SCRIPT, '--root', repo, '--base', 'main', '--head', 'feature'], {
+    child = spawn(process.execPath, [SCRIPT, '--root', repo, '--base', 'main', '--head', 'feature'], {
       cwd: repo,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
+    closed = new Promise((resolve) => {
+      child.once('close', (code, signal) => resolve({ code, signal }));
+    });
+
+    // The file exists before its content is written, so wait for the content.
+    const readPid = () => (fs.existsSync(readyFile) ? fs.readFileSync(readyFile, 'utf8') : '');
     const deadline = Date.now() + ANSWER_LIMIT_MS;
-    while (!fs.existsSync(readyFile) && Date.now() < deadline) {
+    while (!readPid() && Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 25));
     }
-    assert.ok(fs.existsSync(readyFile), 'hanging test child never started');
-    hangPid = Number.parseInt(fs.readFileSync(readyFile, 'utf8'), 10);
+    assert.ok(readPid(), 'hanging test child never started');
+    hangPid = Number.parseInt(readPid(), 10);
     assert.ok(Number.isInteger(hangPid) && isPidAlive(hangPid), 'expected hanging test child to be running');
 
     const activeWorktrees = listWorktrees(repo);
@@ -258,16 +266,17 @@ test('SIGTERM cleans up worktree, temp directory, and running child', async () =
     assert.ok(tempWorktree, `expected temporary worktree in: ${activeWorktrees.join(', ')}`);
     const tempRoot = path.dirname(tempWorktree);
 
-    const exitPromise = new Promise((resolve) => {
-      child.once('close', (code, signal) => resolve({ code, signal }));
-    });
     child.kill('SIGTERM');
-    const exitResult = await exitPromise;
+    const exitResult = await closed;
     assert.strictEqual(exitResult.code, 143);
     assert.strictEqual(listWorktrees(repo).length, 1);
     assert.strictEqual(fs.existsSync(tempRoot), false);
     assert.strictEqual(isPidAlive(hangPid), false);
   } finally {
+    if (closed && child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGTERM');
+      await closed;
+    }
     if (hangPid && isPidAlive(hangPid)) {
       try { process.kill(hangPid, 'SIGKILL'); } catch {}
     }

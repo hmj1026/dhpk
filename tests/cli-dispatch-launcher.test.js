@@ -82,7 +82,7 @@ test('descriptor-relative context writer stays in the pinned parent during a par
       'while [ ! -f "$1" ]; do sleep 0.001; done',
       'mv "$2" "$3"',
       'ln -s "$4" "$2"',
-      'while [ ! -f "$5" ]; do sleep 0.001; done',
+      'while [ ! -s "$5" ]; do sleep 0.001; done',
     ].join('\n'), 'swap', ready, parent, backup, outside, done], { encoding: 'utf8' });
     assert.strictEqual(swapper.status, 0, swapper.stderr);
     assert.strictEqual(fs.readFileSync(done, 'utf8'), 'ok');
