@@ -20,7 +20,7 @@ const canonicalMetadataDocument = JSON.parse(fs.readFileSync(METADATA_SOURCE_PAT
 const contractFixture = JSON.parse(fs.readFileSync(FIXTURE_PATH, 'utf8'));
 
 const EXPECTED_ACTIVE_USER_CONFIG_COUNT = 21;
-const EXPECTED_ACTIVE_USER_CONFIG_SHA256 = '4c726b1b5a1d4a3a864aa89beea76172b34c344c90f2961536ae95480d9cbc5c';
+const EXPECTED_ACTIVE_USER_CONFIG_SHA256 = 'b0428bf54a4531df6a38f65eb6b4aa418c2b49e393c5b871fea9f337d6b4ec86';
 const EXPECTED_CANONICAL_ROLE_CONFIG_KEYS = [
   'production_ssh_hosts',
   'context_reset_advisory_tokens',

@@ -8,7 +8,7 @@
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "1758c761ec1a981da215494d41a73d88162339cbd62bd35a15490a7d283b5ae1"
+      "sha256": "f0671860b47307c5356257c0cb2b9acdf3691abf575814d3be85d255430076d6"
     },
     {
       "path": ".codex-plugin/plugin.json",
@@ -884,7 +884,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/plugin-settings.js",
-      "sha256": "4a9a3ed3a030f65f88e4adcffa2685867ef0f5ef4509f4b36abf40231ca3e923"
+      "sha256": "3e96d6759020fc6447bd1cbff3fbbac68116dbe0873d8cdecd2448ae7fbe975e"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/portable-skill-metadata.js",
@@ -1248,7 +1248,7 @@
     },
     {
       "path": "scripts/lib/plugin-settings.js",
-      "sha256": "4a9a3ed3a030f65f88e4adcffa2685867ef0f5ef4509f4b36abf40231ca3e923"
+      "sha256": "3e96d6759020fc6447bd1cbff3fbbac68116dbe0873d8cdecd2448ae7fbe975e"
     },
     {
       "path": "skills/change-verdict/SKILL.md",

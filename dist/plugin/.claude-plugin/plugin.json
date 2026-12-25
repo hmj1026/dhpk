@@ -156,20 +156,17 @@
     "codex_worker_timeout_secs": {
       "type": "string",
       "title": "codex-worker timeout (seconds)",
-      "description": "Timeout for codex-worker; it takes precedence over the shared codex_timeout_secs of the same scope.",
-      "default": "360"
+      "description": "Timeout for codex-worker; it takes precedence over the shared codex_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
     },
     "codex_reasoner_timeout_secs": {
       "type": "string",
       "title": "codex-reasoner timeout (seconds)",
-      "description": "Timeout for codex-reasoner; it takes precedence over the shared codex_timeout_secs of the same scope.",
-      "default": "360"
+      "description": "Timeout for codex-reasoner; it takes precedence over the shared codex_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
     },
     "codex_reviewer_timeout_secs": {
       "type": "string",
       "title": "codex-reviewer timeout (seconds)",
-      "description": "Timeout for codex-reviewer; it takes precedence over the shared codex_timeout_secs of the same scope.",
-      "default": "360"
+      "description": "Timeout for codex-reviewer; it takes precedence over the shared codex_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
     },
     "review_trigger_extra_paths": {
       "type": "string",
