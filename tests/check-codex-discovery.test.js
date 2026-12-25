@@ -331,14 +331,9 @@ test('check-codex-discovery blocks a dangling project-local skill with structure
     assert.match(invalid.sourcePath, /project\/\.codex\/skills\/dangling-demo/);
     assert.match(invalid.fingerprintError, /ENOENT|no such file|dangling|missing/i);
     assert.doesNotMatch(result.stdout, new RegExp(root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
-    assert.match(report.nextAction, /--update/i);
-    assert.match(report.nextAction, /(?:receipt[- ]owned|\b(?:if|when|only)\b)/i);
-    assert.match(report.nextAction, /\bowned\b/i);
-    assert.match(report.nextAction, /unowned/i);
-    assert.match(report.nextAction, /manual/i);
-    assert.match(report.nextAction, /inspect/i);
-    assert.match(report.nextAction, /repair/i);
-    assert.match(report.nextAction, /remov/i);
+    assert.doesNotMatch(report.nextAction, /--update/i);
+    assert.match(report.nextAction, /inspect the leftover entry/i);
+    assert.match(report.nextAction, /remove it by hand/i);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -385,14 +380,9 @@ test('check-codex-discovery blocks a dangling project-local agent with structure
     assert.match(invalid.sourcePath, /project\/\.codex\/agents\/dangling-agent/);
     assert.match(invalid.fingerprintError, /ENOENT|no such file|dangling|missing/i);
     assert.doesNotMatch(result.stdout, new RegExp(root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
-    assert.match(report.nextAction, /--update/i);
-    assert.match(report.nextAction, /(?:receipt[- ]owned|\b(?:if|when|only)\b)/i);
-    assert.match(report.nextAction, /\bowned\b/i);
-    assert.match(report.nextAction, /unowned/i);
-    assert.match(report.nextAction, /manual/i);
-    assert.match(report.nextAction, /inspect/i);
-    assert.match(report.nextAction, /repair/i);
-    assert.match(report.nextAction, /remov/i);
+    assert.doesNotMatch(report.nextAction, /--update/i);
+    assert.match(report.nextAction, /inspect the leftover entry/i);
+    assert.match(report.nextAction, /remove it by hand/i);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

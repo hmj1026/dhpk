@@ -64,26 +64,12 @@ The manifest-integrity checks SHALL run as part of the repository's standard tes
 
 ### Requirement: Version-pin write guidance resolves symlinks
 
-Everywhere the plugin instructs a session to Write `.claude/dhpk-versions.json` or a consumer `CLAUDE.md` (version-diff draft entry, check-plugin-version advisory, claude-health plugin-sync fix delegation, install-rules, project-setup, and harness-fill), the guidance SHALL state that if the target is a symlink the session must resolve and Write the realpath, because the Write tool refuses symlinked targets.
+Everywhere the plugin instructs a session to Write `.claude/dhpk-versions.json` (version-diff draft entry and check-plugin-version advisory), the guidance SHALL state that if the target is a symlink the session must resolve and Write the realpath, because the Write tool refuses symlinked targets.
 
 #### Scenario: Pin file is a symlink
 
 - **WHEN** a session follows the version-diff draft-entry instruction and `.claude/dhpk-versions.json` is a symlink
 - **THEN** the instruction directs it to Write to `realpath .claude/dhpk-versions.json`, avoiding the "Refusing to write through symlink" error
-
-### Requirement: Installed-plugin resolvability of policy and goal scripts is tested
-
-The plugin validation suite SHALL assert that the packaged plugin layout resolves (a) `rules/execution-policy.md` at the path the goal orientation instruction references, and (b) every statically analyzable repository-relative `require()` or shell source edge reachable from scripts under `skills/opsx-apply-goal/scripts/`. Validation SHALL recurse through static local dependencies. `node:` built-ins require no packaged file. Bare external packages and dynamic paths SHALL be explicitly allow-listed by policy or fail with a diagnostic naming the owner file and unresolved reference. A missing or relocated local file SHALL fail validation before release, preventing consumer-side `Cannot find module` errors and POLICY-UNRESOLVED fallbacks.
-
-#### Scenario: Missing script dependency fails validation
-
-- **WHEN** a script under `skills/opsx-apply-goal/scripts/` references a module path absent from the packaged layout
-- **THEN** plugin validation fails with the unresolved path named
-
-#### Scenario: Execution-policy path resolves in the packaged layout
-
-- **WHEN** the packaged plugin is validated
-- **THEN** the orientation-referenced `rules/execution-policy.md` path resolves inside the package
 
 ### Requirement: Distribution inventory and publication manifests reconcile
 
@@ -114,9 +100,9 @@ fingerprints in addition to bytes and paths.
 
 REQ-2, REQ-3, REQ-6: The same entry point SHALL also drift-check generated
 per-skill aggregates compiled from Skill directories (inventory per-skill
-fields, skill-resources, skill-directory-coverage, command-skill-dispositions,
-and generated `commands/*.md` once that phase is active). A manual edit of a
-generated per-skill field or front-door file SHALL fail without updating
+fields, skill-resources, skill-directory-coverage, and
+command-skill-dispositions). A manual edit of a
+generated per-skill field SHALL fail without updating
 publication surfaces. Hand-editing `dist/` outputs remains forbidden.
 
 #### Scenario: Manual manifest edit bypasses the inventory
@@ -136,10 +122,10 @@ publication surfaces. Hand-editing `dist/` outputs remains forbidden.
 #### Scenario: Manual per-skill aggregate edit bypasses the Skill directory
 
 - **WHEN** a contributor edits a generated per-skill inventory, coverage,
-  resource, or disposition row, or a generated `commands/*.md` file, without
+  resource, or disposition row without
   changing the owning Skill directory
-- **THEN** the corresponding `--check` exits non-zero and names the Skill or
-  command identity
+- **THEN** the corresponding `--check` exits non-zero and names the Skill
+  identity
 
 ### Requirement: Static and installed validations have distinct verdicts
 
@@ -204,28 +190,3 @@ fixture execution and Host probes stay separate evidence states.
   runs
 - **THEN** the check fails until `--write` updates the aggregate, and the
   completeness validator still fails if the file is required and missing
-
-### Requirement: Per-skill manifest migration is phased and reversible
-
-REQ-6: Generators SHALL migrate one aggregate at a time (coverage, resource
-map, inventory per-skill fields, command dispositions, then command front-door
-files). After each phase, `--check` for already-migrated aggregates AND
-existing checks for not-yet-migrated aggregates SHALL pass. Rollback of a
-phase SHALL restore the prior checked-in bytes of that aggregate without
-requiring Skill-directory rewrites or hand-edits of `dist/` outputs. Host
-publication surfaces and install behaviour SHALL remain unchanged by the
-migration.
-
-#### Scenario: One aggregate is migrated
-
-- **WHEN** only the coverage aggregate has been switched to directory
-  generation
-- **THEN** coverage `--check` passes against Skill directories, and the
-  remaining inventory, resource, disposition, and command-file checks that
-  still use their prior sources also pass
-
-#### Scenario: A phase is rolled back
-
-- **WHEN** a migrated aggregate's prior checked-in bytes are restored and
-  `--check` runs in the pre-phase mode
-- **THEN** that aggregate's check passes and other aggregates are unaffected

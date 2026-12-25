@@ -19,13 +19,6 @@ directory that the skill writes. Shared trap sheets and reviewer contracts SHALL
 declared as `supporting_assets` in the distribution inventory and written with the roles,
 while any remaining contract text is explicitly inlined in the role.
 
-Auto-discovery is conditional on the consuming session, not on the role file:
-Codex populates the `spawn_agent` `agent_type` enumeration from
-`.codex/agents/*.toml` only when the project directory is trusted in the
-effective `$CODEX_HOME/config.toml` and configuration loading is not
-suppressed. Documentation and validation SHALL state that precondition rather
-than treating an unregistered role as a defective role file.
-
 Every installed role SHALL additionally be a physical regular file. Static
 source validation and receipt discovery SHALL NOT be reported as named-role
 runtime proof.
@@ -39,7 +32,7 @@ runtime proof.
 
 #### Scenario: Auto-discovery works without an active config.toml
 
-- **WHEN** installed `.codex/agents/*.toml` files are present in a trusted project
+- **WHEN** installed `.codex/agents/*.toml` files are present in a project
   under normal configuration loading, and the project has no active
   `config.toml` declaring `[agents.<name>]` (only `config.toml.example` was copied)
 - **THEN** Codex auto-discovers each role by the `name` in its role file and
@@ -48,15 +41,6 @@ runtime proof.
   by Codex (the declared file is skipped from auto-discovery), not double-loaded, only when
   its `config_file` names that role file; without one, Codex 0.180.0 reports a duplicate
   role name and ignores the file
-
-#### Scenario: Untrusted project does not register roles
-
-- **WHEN** the same well-formed role files are present but the project
-  directory is not trusted in the effective `$CODEX_HOME/config.toml`, or the
-  session runs with `--ignore-user-config`
-- **THEN** no `agent_type` value is offered for those roles
-- **AND** the condition is attributed to the unloaded project role source, not
-  to the role files or role names
 
 #### Scenario: A clean install resolves every referenced asset
 
@@ -80,20 +64,20 @@ runtime proof.
 ### Requirement: Codex agent role files are generated from canonical agents
 
 The repository SHALL generate the curated Codex direct-role projection from
-canonical agent sources. Provider-specific roles SHALL use canonical IDs,
-including `codex-worker`, `codex-reasoner`, and `codex-reviewer` where their
-read/write contracts are supported. Retired names `codex-fast-worker` and
+canonical agent sources. The coverage map SHALL classify the provider-specific
+canonical IDs: `codex-worker` is merged into `worker`, `codex-reasoner` into
+`deep-reasoner`, and `codex-reviewer` is capability-gated. Retired names `codex-fast-worker` and
 `codex-deep-reasoner` SHALL NOT be accepted as executable boundary inputs and
 SHALL not produce generated role files. Previously retired `codex-bridge`
 SHALL not produce any generated role file. Generic native Codex roles
 remain target-runtime roles and are not renamed by this provider vocabulary
 change. REQ-7.
 
-#### Scenario: Canonical Codex worker is generated once
+#### Scenario: Canonical Codex worker is covered once
 
 - **WHEN** the Codex generator runs against canonical sources
-- **THEN** the write-capable provider role is emitted as `codex-worker` and no
-  second `codex-fast-worker` projection is generated
+- **THEN** `codex-worker` is covered by the `worker` role and no
+  `codex-fast-worker` projection is generated
 
 #### Scenario: Native Codex reviewer remains capability-gated
 
@@ -120,8 +104,9 @@ change. REQ-7.
 #### Scenario: e2e-runner keeps its execution boundary
 
 - **WHEN** the generator emits `e2e-runner`
-- **THEN** the role remains `workspace-write` and reports `BLOCKED` when its
-  required browser capability is unavailable
+- **THEN** the role sets no `sandbox_mode`, so the parent session owns the
+  sandbox, and reports `BLOCKED` when its required browser capability is
+  unavailable
 
 #### Scenario: Generator remains idempotent
 
@@ -130,22 +115,22 @@ change. REQ-7.
 
 ### Requirement: Validation guardrail rejects malformed codex role files
 
-The codex validation path (`multi_ai_sync_lib.validation.validate_codex`) SHALL assert that every `codex/agents/*.toml` declares non-empty `name`, `description`, and `developer_instructions`, SHALL require filename/name equality, SHALL validate model, reasoning-effort, and sandbox values against the running Codex catalog, and SHALL fail when a generated role contains an unreachable required asset reference, ghost target, unavailable supporting handoff, or stale package-owned TOML outside the ownership manifest. Generated and hand-maintained roles SHALL be validated together, while explicitly declared workspace-local extensions SHALL be reported separately. For roles named by the ownership manifest's `generated_roles`, generation SHALL validate the final adapted description and body before writing, and committed plus fresh-consumer projection validation SHALL reapply the same role-neighbor fence. The fence SHALL use `codex/agent-role-map.json` as its sole role-status authority: a known fenced role token MUST have `direct` status regardless of nearby prose and its matrix target MUST be declared by the ownership manifest's `package_roles`. Generation MUST resolve that target against the complete preflight output set plus existing hand-maintained package roles without depending on write order; committed and consumer validation MUST resolve it to a physical TOML in the complete role root being checked. An unknown fenced role-shaped token MUST fail only when it occurs in the same logical line, list item, or table cell as an exact lower-case dispatch, delegate, handoff, hand off, invoke, or spawn context; fenced code blocks are excluded, and the role candidate MUST be a single-backtick inline identifier matching `[a-z][a-z0-9]*(?:-[a-z0-9]+)*`. The fence MUST NOT infer or auto-map a replacement for a non-direct or unknown token, MUST exclude the ownership manifest's hand-maintained package roles from this new scan, and MUST report the source role, token, matrix status or `unknown`, and the required direct-role or explicit-manual-fallback remediation.
+The codex validation path (`collectCodexRuntimeErrors` in `scripts/ci/_lib/codex-runtime.js`, run by `scripts/ci/validate-agents.js`) SHALL assert that every `codex/agents/*.toml` declares non-empty `name`, `description`, `model_reasoning_effort`, and `developer_instructions`, SHALL require filename/name equality, SHALL reject an unknown reasoning effort and any `model` or `sandbox_mode` key, and SHALL fail when a generated role contains an unreachable required asset reference, ghost target, unavailable supporting handoff, or stale package-owned TOML outside the ownership manifest. Generated and hand-maintained roles SHALL be validated together, while explicitly declared workspace-local extensions SHALL be reported separately. For roles named by the ownership manifest's `generated_roles`, generation SHALL validate the final adapted description and body before writing, and committed plus fresh-consumer projection validation SHALL reapply the same role-neighbor fence. The fence SHALL use `codex/agent-role-map.json` as its sole role-status authority: a known fenced role token MUST have `direct` status regardless of nearby prose and its matrix target MUST be declared by the ownership manifest's `package_roles`. Generation MUST resolve that target against the complete preflight output set plus existing hand-maintained package roles without depending on write order; committed and consumer validation MUST resolve it to a physical TOML in the complete role root being checked. An unknown fenced role-shaped token MUST fail only when it occurs in the same logical line, list item, or table cell as an exact lower-case dispatch, delegate, handoff, hand off, invoke, or spawn context; fenced code blocks are excluded, and the role candidate MUST be a single-backtick inline identifier matching `[a-z][a-z0-9]*(?:-[a-z0-9]+)*`. The fence MUST NOT infer or auto-map a replacement for a non-direct or unknown token, MUST exclude the ownership manifest's hand-maintained package roles from this new scan, and MUST report the source role, token, matrix status or `unknown`, and the required direct-role or explicit-manual-fallback remediation. A retired role name (`agy-fast-worker`, `codex-fast-worker`, `codex-deep-reasoner`) is the exception: the fence SHALL fail it with or without dispatch context, and its diagnostic names the location, the retired name, the successor, and the rollback pin instead of a status.
 
 #### Scenario: Missing name fails validation
 
 - **WHEN** a `codex/agents/*.toml` lacks a non-empty `name`
-- **THEN** `validate_codex` reports a failure identifying the file and the missing field
+- **THEN** validation reports a failure identifying the file and the missing field
 
 #### Scenario: Invalid metadata fails validation
 
-- **WHEN** a role has a filename/name mismatch or an unknown model, effort, or sandbox value
-- **THEN** `validate_codex` reports the file and invalid field and exits non-zero
+- **WHEN** a role has a filename/name mismatch, an unknown effort, or a `model` or `sandbox_mode` key
+- **THEN** validation reports the file and invalid field and exits non-zero
 
 #### Scenario: Well-formed role files pass validation
 
 - **WHEN** all package-owned role files declare required fields, valid metadata, and resolvable references
-- **THEN** `validate_codex` passes with no agent-role errors
+- **THEN** validation passes with no agent-role errors
 
 #### Scenario: Broken reviewer contract link fails validation
 
@@ -275,7 +260,8 @@ aliases are allowed only in documented migration/compatibility contexts.
 ### Requirement: Codex direct role metadata is complete
 
 Every `codex/agents/*.toml` SHALL declare non-empty `name`, `description`,
-`model`, `model_reasoning_effort`, and `developer_instructions`. Generated and
+`model_reasoning_effort`, and `developer_instructions`, and no `model`, so that
+the user's Codex default model applies. Generated and
 hand-maintained role sets SHALL be validated together.
 
 #### Scenario: Expanded role set passes metadata validation
@@ -305,7 +291,7 @@ The generated Codex projection SHALL include a `qa-executor` role derived from t
 #### Scenario: Projection includes qa-executor
 
 - **WHEN** the Codex agent generator runs on a clean checkout
-- **THEN** it writes `codex/agents/qa-executor.toml` with non-empty `name`, `description`, `model`, `model_reasoning_effort`, and `developer_instructions`
+- **THEN** it writes `codex/agents/qa-executor.toml` with non-empty `name`, `description`, `model_reasoning_effort`, and `developer_instructions`
 
 #### Scenario: Coverage matrix records qa-executor
 

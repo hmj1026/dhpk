@@ -116,7 +116,7 @@ function run(argv) {
     reasonCode = 'CODEX_ACTIVATION_UNKNOWN';
   }
   const nextAction = report.invalidProviders.length > 0
-    ? 'Use --update only for receipt-owned entries; unowned entries require manual inspect, repair, or removal.'
+    ? 'Inspect the leftover entry and remove it by hand; dhpk has no command that repairs it.'
     : report.duplicateInvokableNames.length > 0
       ? `Native Codex plugin dhpk@dhpk is enabled; run \`${CODEX_PLUGIN_REMOVE}\` and start a new Codex session, or use a disposable isolated CODEX_HOME for the native experiment.`
       : reasonCode === 'CODEX_ACTIVATION_UNKNOWN'
