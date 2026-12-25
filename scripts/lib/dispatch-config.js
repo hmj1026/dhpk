@@ -479,6 +479,7 @@ function codexTimeout(config, roleKey) {
 // from the canonical `<role>_target` when it names the Role's Target Agent. The timeout
 // of a Codex role comes from codexTimeout; any other comes from `<prefix>_timeout_secs`.
 // Removed keys are never read.
+/** @param {{ role?: string, config?: object, provider?: string }} [options] */
 function resolveRoleConfig({ role, config = {}, provider } = {}) {
   const entry = Object.prototype.hasOwnProperty.call(ROLE_CONFIG, role) ? ROLE_CONFIG[role] : null;
   if (!entry) return Object.freeze({ status: 'BLOCKED', reason: `unknown role: ${role}` });
