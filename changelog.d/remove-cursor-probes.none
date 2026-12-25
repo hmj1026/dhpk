@@ -1,1 +1,0 @@
-Removes maintainer probe scripts of the retired Cursor CLI and lets the maintainer host check ask Grok Build; no installed package changes (#2547).

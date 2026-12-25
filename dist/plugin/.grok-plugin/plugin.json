@@ -1,6 +1,6 @@
 {
   "name": "dhpk",
-  "version": "0.107.0",
+  "version": "0.108.0",
   "description": "Reusable Claude Code harness with role-based agents, skills, hooks, and advisory reviewer dispatch, plus a parallel Codex CLI projection. Stack modules and stack skills ship separately in dhpk-stacks.",
   "skills": "./skills/",
   "hooks": "./com.anthropic.claude-code/hooks.json",
