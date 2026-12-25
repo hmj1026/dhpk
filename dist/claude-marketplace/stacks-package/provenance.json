@@ -1127,7 +1127,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/session-env.sh",
-      "sha256": "a22a06a80422da692ef5d769c35a769c2e4ad5a679b30c8b89de05daa4669079"
+      "sha256": "773add6ba9823c79b79cc1850fe194272db583643eac27c7b386cda3ed023f80"
     },
     {
       "destination": "scripts/hooks/_lib/writer-roles.txt",

@@ -1148,6 +1148,11 @@ function verifyManifestFiles(root, paths, fingerprints, label) {
 
 // 2.x 專案投影 manifest 沒有 receipt seal；只以現場指紋證明所有權，發布時改走觀察式採用。
 function adoptProjectProjectionManifest(roots, legacyPath, manifest) {
+  // A marker-less manifest is accepted; the value of a wrong marker is not printed.
+  if (Object.prototype.hasOwnProperty.call(manifest, 'fingerprint_algorithm')
+    && manifest.fingerprint_algorithm !== TREE_FINGERPRINT_ALGORITHM) {
+    throw fail('LEGACY_UNBOUND', 'project projection manifest fingerprint_algorithm is not recognized');
+  }
   if (manifest.claudeManagedRoot !== undefined && manifest.claudeManagedRoot !== roots.claudeManagedRootRelative) {
     throw fail('LEGACY_UNBOUND', 'project projection manifest Claude root does not match this project');
   }

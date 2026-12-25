@@ -6,8 +6,8 @@ Operational detail for `${POLICY_BUNDLE_ROOT}/rules/execution-policy.md` (`## Or
 
 The main session is the high-capability owner of the requested outcome. Its implement-phase job is **decide → assign ownership → verify**. Choose inline work, a worker, or independent parallel scopes from ownership, coupling, context locality, scope clarity, verification needs, and coordination benefit. Task and file counts alone do not trigger delegation. Confirmed implementation workflows bind the selected project policy during orientation and carry the applicable roster and policy pointer.
 
-Apply the canonical `Decision: CLEAR | REASONER_REQUIRED | HUMAN_REQUIRED |
-BLOCKED` contract in `rules/execution-policy.md` before selecting a writer. A
+Apply the `Decision: CLEAR | REASONER_REQUIRED | HUMAN_REQUIRED |
+BLOCKED` contract below before selecting a writer. A
 settled static fact may be `CLEAR`; do not slice a cohesive step by individual
 edit. A non-trivial unresolved root cause, algorithm, architecture, cross-file,
 data-shape, behavioral, runtime, or public-contract choice is
@@ -41,8 +41,7 @@ require planner.
 
 A scope named in the consult brief selects `auto`, `bounded`, or `discovery`.
 When no scope is named, use `auto`. The orchestrator selects scope from the
-supplied brief according to the single policy in
-`${POLICY_BUNDLE_ROOT}/rules/execution-policy.md` (`## Orchestration & dispatch`).
+supplied brief according to this single policy.
 For `auto`, bounded requires a clear consult question and intended outcome,
 named sources sufficient within the bounded limit (including required protocol
 reads), and no named Material Risk Signal. Otherwise select discovery and name
@@ -70,7 +69,7 @@ replay context.
 
 **`general-purpose` is prohibited for implementation while `orchestration_dispatch=on`.** It carries no dhpk policy context, inherits the main-session model regardless of task cost, and has no defined input/output contract — use `deep-reasoner` / `fast-worker` / inline per the dispatch table instead.
 
-`general-purpose` is also not a substitute when a typed role fits the work. When a skill only says "dispatch a sub-agent", reassign by work shape: review to `code-reviewer`, implementation to `fast-worker`, documentation authoring to `docs-writer`, live manual QA execution (DEV QA) to `qa-executor` (it and `smoke-tester` have no MCP tools: the caller owns DB and server-log verification), and search or read-only exploration to Explore or an equivalent read-only explorer role (Codex `explorer`). The `model` and `effort` each built-in role must carry, including any remaining `general-purpose` dispatch, and the escalation rules are owned by `${POLICY_BUNDLE_ROOT}/rules/model-economics.md`.
+`general-purpose` is also not a substitute when a typed role fits the work. When a skill only says "dispatch a sub-agent", reassign by work shape: review to `code-reviewer`, implementation to `fast-worker`, documentation authoring to `docs-writer`, live manual QA execution (DEV QA) to `qa-executor` (it and `smoke-tester` have no MCP tools: the caller owns DB and server-log verification), and search or read-only exploration to Explore or an equivalent read-only explorer role (Codex `explorer`). The role tiers and the escalation rules are owned by `${POLICY_BUNDLE_ROOT}/rules/model-economics.md`.
 
 ## Orchestration identity and evidence presentation
 
@@ -189,8 +188,8 @@ hundreds of turns with a very large prompt; rounds keep each dispatch bounded.
 - **Long runs.** Run a long suite in the Host's background mode with bounded
   log or result reads. Wait at most 270 seconds per check, or the shorter
   limit the Host or command sets. The limit is a ceiling, not a polling
-  cadence, and it covers the worker's own run only; the no-block-polling rule
-  running worker still applies to the orchestrator.
+  cadence, and it covers the worker's own run only; `## No block-polling a
+  running worker` still applies to the orchestrator.
 - **Routing.** Multi-round production implementation goes to the designated
   implementation owner: `fast-worker`, or `deep-reasoner` then `fast-worker`
   when it needs analysis. `tdd-guide` keeps test design, RED, and an
@@ -239,7 +238,7 @@ The six-file batch guideline lives in `## Dispatch size and fresh context` above
 
 ## Live CI/deploy verification loops are dispatchable work
 
-Watching a live CI run (`gh run watch`), triaging its run logs, and babysitting retries is dispatchable work — route it to `dhpk:smoke-tester` (read-only probe) or a background `fast-worker`, per the `## Orchestration & dispatch` table row, so the main context consumes only the resulting merge/fix decision rather than running the poll/triage loop inline.
+Watching a live CI run (`gh run watch`), triaging its run logs, and babysitting retries is dispatchable work — route it to `dhpk:smoke-tester` (read-only probe) or a background `fast-worker`, so the main context consumes only the resulting merge/fix decision rather than running the poll/triage loop inline.
 
 ## Gate preservation (edited-file-list back-stop)
 
@@ -272,10 +271,10 @@ The dispatch table governs the **implement phase**. OpenSpec artifact authoring 
 
 ## Dispatch-time role decision
 
-**Dispatch-time decision, operational steps.** The rule is in `rules/execution-policy.md` (`## Orchestration & dispatch`); the architect vs deep-reasoner distinction and tiers are in `${POLICY_BUNDLE_ROOT}/rules/model-economics.md` (`## Architect vs deep-reasoner`).
+**Dispatch-time decision, operational steps.** The architect vs deep-reasoner distinction and tiers are in `${POLICY_BUNDLE_ROOT}/rules/model-economics.md` (`## Architect vs deep-reasoner`).
 
 1. Name the question type, then the role, before writing the dispatch.
-2. For a dhpk role with a Role Default in its frontmatter, omit `model` and `effort` on the call; add one only when the problem needs a raise, and record the reason in the handoff. Built-in roles (`Explore`, `general-purpose`) have no frontmatter, so pass the parameters their model-economics tier-map row requires.
+2. For a dhpk role with a Role Default in its frontmatter, omit `model` and `effort` on the call; add one only when the problem needs a raise, and record the reason in the handoff. Built-in roles (`Explore`, `general-purpose`) have no frontmatter, so pass `model` and `effort` on the call; the `Explore` default is in the model-economics tier map.
 3. Count automatic raises for the session; before the 3rd, ask the user instead of raising.
 4. Do not re-consult a role for a decision it already returned; resume or sanity-check that result (next section).
 

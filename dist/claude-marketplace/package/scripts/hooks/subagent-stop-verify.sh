@@ -6,10 +6,10 @@
 # unresolved-verdict sidecar, lifecycle event emission) was entirely keyed to
 # `.pending-*` sentinel state and retired with the rest of Sentinel
 # (#376/#377) — no Review-Gate-native replacement exists at this hook layer
-# today. What remains: clearing a stopped fast-worker's liveness marker, and
-# appending one record per stopped subagent (any agent_type) to the dispatch
-# log so its effective model/effort is retrievable later. The log write is
-# silent (no stdout/stderr, never injected into context) and best-effort.
+# today. What remains: appending one record per stopped subagent (any
+# agent_type) to the dispatch log so its effective model/effort is retrievable
+# later. The log write is silent (no stdout/stderr, never injected into
+# context) and best-effort.
 #
 # Trigger: SubagentStop event (wired once in hooks/hooks.json).
 # Cost: two jq calls (payload parse + record), no python3/date, <20ms.
@@ -32,8 +32,8 @@ PAYLOAD="$(dhpk_read_payload)"
 # schema differs across Claude Code versions: the current (verified) schema
 # delivers the identity in top-level `agent_type`, prefixed with the plugin
 # namespace (e.g. `dhpk:doc-reviewer`); the other candidates are kept for
-# back-compat / forward-compat; empty values are skipped like null (the old
-# python fallback did the same). LOG_ATYPE deliberately reads agent_type only.
+# back-compat / forward-compat; empty values are skipped like null.
+# LOG_ATYPE deliberately reads agent_type only.
 # PARSED_BY_JQ=1 means the fields are authoritative.
 SUBAGENT="" LOG_ATYPE="" LOG_AID="" LOG_TPATH="" LOG_EFFORT="" LOG_LASTMSG="" PARSED_BY_JQ=0
 INTERRUPT_KIND=""
@@ -63,50 +63,6 @@ parse_payload() {
     case "$fields" in *$'\n'*) SUBAGENT="" ;; esac
     PARSED_BY_JQ=1
     return 0
-}
-
-# No-jq (or jq-failed) fallback for the subagent name only; the dispatch log
-# needs jq and is skipped silently without it.
-python_subagent_name() {
-    local payload="$1" out=""
-    [ -z "$payload" ] && return 0
-    command -v python3 >/dev/null 2>&1 || return 0
-    out="$(printf '%s' "$payload" | python3 -I -S -c '
-import sys, json
-try:
-    d = json.load(sys.stdin)
-    print(
-        d.get("agent_type")
-        or d.get("subagent_type")
-        or d.get("subagent")
-        or d.get("agent_name")
-        or d.get("tool_input", {}).get("subagent_type")
-        or ""
-    )
-except Exception:
-    pass
-' 2>/dev/null || true)"
-    printf '%s' "$out"
-}
-
-remove_matching_active_entry() {
-    local file="$1" agent="$2" tmp=""
-    [ -f "$file" ] || return 0
-    tmp="$(mktemp 2>/dev/null || printf '%s.tmp.%s' "$file" "$$")"
-    awk -v wanted="${agent##*:}" '
-        BEGIN { removed=0 }
-        {
-            candidate=$2
-            sub(/^.*:/, "", candidate)
-            if (!removed && candidate == wanted) { removed=1; next }
-            print
-        }
-    ' "$file" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 0; }
-    if [ -s "$tmp" ]; then
-        mv -f "$tmp" "$file" 2>/dev/null || rm -f "$tmp"
-    else
-        rm -f "$tmp" "$file"
-    fi
 }
 
 # Append one JSONL dispatch record. Skips silently without jq (PARSED_BY_JQ=0).
@@ -188,17 +144,6 @@ emit_interrupt_advisory() {
 
 parse_payload "$PAYLOAD"
 log_subagent_dispatch >/dev/null 2>&1 || true
-
-# jq absent or its parse failed: recover the name via python3 (clearing the
-# fast-worker liveness marker must still work without jq).
-[ "$PARSED_BY_JQ" = 1 ] || SUBAGENT="$(python_subagent_name "$PAYLOAD")"
-
-case "${SUBAGENT##*:}" in
-    fast-worker|codex-worker|agy-worker)
-        remove_matching_active_entry "$SESS/$DHPK_SIDECAR_FAST_WORKER_ACTIVE" "$SUBAGENT"
-        ;;
-esac
-
 emit_interrupt_advisory
 
 exit 0

@@ -2,7 +2,7 @@
 
 workflow type 確定後，若需要 planning/implementation dispatch、post-implementation checklist、next command 或流程圖才讀取本檔。
 
-沿用能說明範圍、outcomes、evidence、ownership、dependencies 與 gaps 的既有計畫。只有必要 planning outcome 仍缺失或 caller 明確要求 consult 時，才使用 `rules/execution-policy.md`（`## Orchestration & dispatch`）選擇適用的 planner。Task/file count 不會單獨要求 planner 或 worker。Read this file for implementation dispatch, reviewer batching, failure handling, next commands, and diagrams. Planning completion is an adequate reused plan, the specific missing outcome resolved, an explicit consult result, or a recorded `none` when no planning outcome is needed.
+沿用能說明範圍、outcomes、evidence、ownership、dependencies 與 gaps 的既有計畫。只有必要 planning outcome 仍缺失或 caller 明確要求 consult 時，才依 [implementation-dispatch](implementation-dispatch.md) 的 `## Plan sufficiency and planner selection` 選擇適用的 planner。Task/file count 不會單獨要求 planner 或 worker。Read this file for implementation dispatch, reviewer batching, failure handling, next commands, and diagrams. Planning completion is an adequate reused plan, the specific missing outcome resolved, an explicit consult result, or a recorded `none` when no planning outcome is needed.
 
 Claude 的預設 discovery artifact 是由 inventory 產生的實體化 `minimal`
 profile；`full` 與 `compat-v1` 必須明確 opt-in。Codex MCP surface 已完成
@@ -27,7 +27,7 @@ SSOT 是 `@rules/execution-policy.md` 的 `## Orchestration & dispatch`；本表
 
 ## Post-Implementation Agent Gates
 
-回覆必須列出 `@rules/execution-policy.md` → *Post-implementation agent gate (SSOT)* 定義的 implementation specialist 與建議派遣的 reviewer。每個 implementation wave 的適用 reviewer 合併成一批 parallel batch；reviewer 為建議性質，非強制 gate；`tdd-guide` 與 `e2e-runner` 不是 post-edit reviewer。
+回覆必須列出 `@rules/execution-policy.md` 中 `## Orchestration & dispatch` 定義的 implementation specialist，與 `## Post-implementation review gate` 建議派遣的 reviewer。每個 implementation wave 的適用 reviewer 合併成一批 parallel batch；reviewer 為建議性質，非強制 gate；`tdd-guide` 與 `e2e-runner` 不是 post-edit reviewer。
 
 Reviewer 有 findings 時：合併成一份 fix-spec；CRITICAL 須在回報完成前修正；依 ownership、coupling、context locality、verification needs 與 coordination benefit 選擇 inline 或 selector-resolved fast worker；TDD/E2E 修正回到原 specialist 的驗證命令。
 

@@ -55,7 +55,7 @@ roster navigation for the shipped worker/reasoner roles.
 
 Role models are configurable per project via `userConfig.reasoner_target` / `userConfig.worker_target` (see `rules/execution-policy.md` `## Orchestration & dispatch`) — frontmatter above shows the shipped default, not necessarily the effective value.
 
-Selector and alias forwarding: see `rules/execution-policy.md` `## Orchestration & dispatch`. This index only lists the shipped roles above.
+Target selection is owned by `scripts/fast-worker-selector.js`. This index only lists the shipped roles above.
 
 ## Situational
 
@@ -79,19 +79,19 @@ Selector and alias forwarding: see `rules/execution-policy.md` `## Orchestration
 | [smoke-tester](smoke-tester.md) | sonnet | Read-only live-runtime probe: drives the real running system with one orchestrator-supplied concrete scenario and asserts on observed values (`Verdict:`-first-line contract). No MCP tools: the caller owns DB and server-log checks. Distinct from e2e-runner (authors/runs Playwright specs, write-capable, web-scoped) and the feature-verify skill (main-context P0-P5, not a dispatchable isolated agent) |
 | [qa-executor](qa-executor.md) | sonnet | Live manual QA executor: runs assigned QA-manual cases through a browser skill, writes one verdict per case with observed evidence into one assigned results file; live-data writes only inside an explicit authorized fixture scope. No MCP tools: the caller owns DB and server-log checks. Distinct from smoke-tester (one scenario, no Skill tool), e2e-runner (authors specs), and ui-ux-verifier (page-vs-spec audit) |
 
-> **How situational agents are reached** (none are unconditional post-edit roles). Trigger
-> ownership is the AI-judgment back-stop list in
+> **How situational agents are reached** (none are unconditional post-edit roles).
+> The semantic review back-stops are in `## Post-implementation review gate` of
 > `${CLAUDE_PLUGIN_ROOT}/rules/execution-policy.md`. This list is navigation
 > only:
 > - `architect` ← `flow-guide` classification / architecture handoff
 > - `code-simplify` ← `/simplify` (Simplification Pass counterpart; `refactor-cleaner` remains the back-stop for >800-line splits / cross-file dedup / multi-module dead-code sweep)
-> - `silent-failure-hunter`, `type-design-analyzer` ← `code-reviewer` Delegate table (+ execution-policy back-stop) — so they ride the code review in `change-verdict` and confirmed implementation workflows
-> - `doc-updater` ← execution-policy back-stop on structural change (it runs `/dhpk:doc-maintain codemap` + `/dhpk:doc-maintain update`)
-> - `docs-lookup` ← execution-policy back-stop (current library/API docs, Context7)
+> - `silent-failure-hunter`, `type-design-analyzer` ← `code-reviewer` Delegate table (`silent-failure-hunter` also has an execution-policy back-stop) — so they ride the code review in `change-verdict` and confirmed implementation workflows
+> - `doc-updater` ← a structural change that makes docs stale (it runs `/dhpk:doc-maintain codemap` + `/dhpk:doc-maintain update`)
+> - `docs-lookup` ← a question about current library/API docs (Context7)
 > - `tdd-guide` / `tdd-workflow` ← unit/integration post-development routes; the TDD capability is `UNAVAILABLE` when its configured test stack or dispatch backend is absent, and must not be silently remapped.
 > - `e2e-runner` ← Playwright route-table entry (`agent:e2e-runner`); report `UNAVAILABLE` when the Playwright agent capability is absent, without substituting another route.
-> - `smoke-tester`, `qa-executor`, `docs-writer` ← `rules/execution-policy.md` `## Orchestration & dispatch` table
-> - `build-resolver`, `version-matrix-impact-reviewer` ← execution-policy back-stop; Python and Swift require their active language module, while Cargo is eligible without a Rust module
+> - `smoke-tester`, `qa-executor`, `docs-writer` ← `## Orchestrator posture` in `skills/flow-guide/references/implementation-dispatch.md`
+> - `build-resolver`, `version-matrix-impact-reviewer` ← their own descriptions; Python and Swift require their active language module, while Cargo is eligible without a Rust module
 
 ## Module-shipped agents
 
