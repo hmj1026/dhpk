@@ -53,8 +53,8 @@ separately from the bounded consumer result. A silent timeout MUST remain
 unexecuted route MUST remain `BLOCKED`, `UNAVAILABLE`, or `NOT_RUN`
 respectively and SHALL NOT be promoted to runtime discovery support. The release consumer route
 MUST resolve a Cursor executable from `PATH` and require a non-empty valid JSON
-response containing positive evidence for the requested dhpk skills, commands,
-agents, and rules before returning consumer `PASS`; clear negative/no-result
+response containing positive evidence for the requested dhpk skills, agents,
+and rules before returning consumer `PASS`; clear negative/no-result
 responses SHALL remain `BLOCKED`. The probe child SHALL receive an allowlisted
 environment and MUST NOT inherit arbitrary credential variables. The release
 consumer route MUST pass `--trust` so the client does not wait for an
@@ -103,7 +103,7 @@ Direct home-root and direct `.local` executables SHALL be rejected.
 #### Scenario: Negative capability response is blocked
 
 - **WHEN** the client returns valid JSON explicitly saying that the requested
-  dhpk skills, commands, agents, or rules were not discovered
+  dhpk skills, agents, or rules were not discovered
 - **THEN** the probe returns `BLOCKED` rather than treating keyword presence
   as positive discovery evidence
 
