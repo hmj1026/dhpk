@@ -88,7 +88,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-config.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/dispatch-config.js",
-      "sha256": "sha256:63627e940508c9e985b04869859bbe3c15faf68d494dcd315aa3a96f4139554b",
+      "sha256": "sha256:802adbe8d541b70a28d483c0353560c0e0af1354bab8d34f7b5542b86ef7cca5",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-contract.js": {

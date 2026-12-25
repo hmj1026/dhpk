@@ -8,6 +8,7 @@ const { spawnSync } = require('node:child_process');
 const { buildContext } = require('./build-cli-dispatch-context');
 const { createSessionDiagnostics } = require('./cli-role-resolver');
 const { writePhysicalImmutable } = require('./physical-file');
+const { readDispatchSettings } = require('../../lib/plugin-settings');
 
 const SESSION_DIAGNOSTICS = createSessionDiagnostics((message) => {
   process.stderr.write(`launch-cli-dispatch: WARNING: ${message}\n`);
@@ -302,13 +303,18 @@ function launch(options) {
   requireFileParent(options.scope, 'scope');
   requireFile(options.scope, 'scope');
   const scope = validateScope(readJsonObject(options.scope, 'scope'));
-  const config = loadConfigLayers(options['config-layer']);
-  return launchWithInputs(options, scope, config);
+  // The user's settings come first, so every layer file wins over them.
+  const settings = readDispatchSettings({ workdir: options.workdir });
+  if (settings.unreadable) {
+    throw new CliError(`settings file cannot be used (${settings.unreadable.reason}): ${settings.unreadable.path}`);
+  }
+  const config = [...settings.layers, ...loadConfigLayers(options['config-layer'])];
+  return launchWithInputs(options, scope, config, undefined, settings.scopes);
 }
 
 // The caller supplies resolved records; the same physical-path and immutable
 // context checks apply to CLI and parent-session dispatch alike.
-function launchWithInputs(options, suppliedScope, config, expectedPromptEvidence) {
+function launchWithInputs(options, suppliedScope, config, expectedPromptEvidence, configScopes) {
   requireAbsolutePath(options.workdir, 'workdir');
   requireAbsolutePath(options.prompt, 'prompt');
   if (!isContained(options.workdir, options.prompt)) throw new CliError('prompt must be lexically contained by workdir');
@@ -333,6 +339,7 @@ function launchWithInputs(options, suppliedScope, config, expectedPromptEvidence
     prompt_file: options.prompt,
     prompt_evidence: evidence,
     config,
+    config_scopes: configScopes,
     ...scope,
   }, {
     diagnostics: SESSION_DIAGNOSTICS,
@@ -376,4 +383,4 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) process.exitCode = main();
 
-module.exports = Object.freeze({ main, launchWithInputs, readJsonObject, promptEvidence });
+module.exports = Object.freeze({ main, launchWithInputs, parseArgs, readJsonObject, promptEvidence });

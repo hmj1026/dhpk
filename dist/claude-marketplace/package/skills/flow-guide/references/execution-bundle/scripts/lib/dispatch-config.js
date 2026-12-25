@@ -454,26 +454,28 @@ const flatConfig = (layers) => Object.assign({}, ...layers);
 // Deadline of a Codex role. The last layer that holds either key is selected, then
 // its role-specific key over its shared key; with no such layer, the default.
 // A malformed value of the selected key blocks; no other key replaces it.
-function codexTimeout(layers, roleKey) {
+// `scopes` names the leading layers; the source of a named layer is `<scope>:<key>`.
+/** @param {object[]} layers @param {string} roleKey @param {readonly string[]} [scopes] */
+function codexTimeout(layers, roleKey, scopes = []) {
   const keys = [roleKey, SHARED_CODEX_TIMEOUT_KEY];
   const holds = (layer, key) => Object.prototype.hasOwnProperty.call(layer, key);
-  const layer = layers.findLast((candidate) => keys.some((key) => holds(candidate, key)));
-  if (!layer) return { value: DEFAULT_CODEX_TIMEOUT_SECS, source: 'default' };
-  const key = keys.find((candidate) => holds(layer, candidate));
-  const raw = layer[key];
+  const index = layers.reduce((found, candidate, at) => (keys.some((key) => holds(candidate, key)) ? at : found), -1);
+  if (index < 0) return { value: DEFAULT_CODEX_TIMEOUT_SECS, source: 'default' };
+  const key = keys.find((candidate) => holds(layers[index], candidate));
+  const raw = layers[index][key];
   const value = typeof raw === 'string' && /^[0-9]+$/.test(raw) ? Number(raw) : raw;
   if (!Number.isSafeInteger(value) || value < 0) {
     return { error: `${key} must be an integer number of seconds >= 0 (0 disables the deadline)` };
   }
-  return { value, source: key };
+  return { value, source: scopes[index] ? `${scopes[index]}:${key}` : key };
 }
 
 // Per-Role model, effort, and timeout from a flat config or its layers. Model and effort
 // come from the canonical `<role>_target` when it names the Role's Target Agent. The
 // timeout of a Codex role comes from codexTimeout; any other comes from
 // `<prefix>_timeout_secs`. Removed keys are never read.
-/** @param {{ role?: string, config?: object, provider?: string }} [options] */
-function resolveRoleConfig({ role, config = {}, provider } = {}) {
+/** @param {{ role?: string, config?: object, provider?: string, scopes?: readonly string[] }} [options] */
+function resolveRoleConfig({ role, config = {}, provider, scopes } = {}) {
   const entry = Object.prototype.hasOwnProperty.call(ROLE_CONFIG, role) ? ROLE_CONFIG[role] : null;
   if (!entry) return Object.freeze({ status: 'BLOCKED', reason: `unknown role: ${role}` });
   const targetKey = `${entry.role}_target`;
@@ -489,7 +491,7 @@ function resolveRoleConfig({ role, config = {}, provider } = {}) {
   const timeoutKey = `${entry.prefix}_timeout_secs`;
   // The bare `worker` role can be dispatched to AGY, which never takes a Codex deadline.
   const isCodex = entry.prefix.startsWith('codex_') && provider !== 'agy';
-  const timeout = isCodex ? codexTimeout(layers, timeoutKey) : roleConfigEntry(flat[timeoutKey], timeoutKey);
+  const timeout = isCodex ? codexTimeout(layers, timeoutKey, scopes) : roleConfigEntry(flat[timeoutKey], timeoutKey);
   if (timeout.error) return Object.freeze({ status: 'BLOCKED', reason: timeout.error });
   return Object.freeze({
     model: roleConfigEntry(applies ? target.model_id : undefined, targetKey),

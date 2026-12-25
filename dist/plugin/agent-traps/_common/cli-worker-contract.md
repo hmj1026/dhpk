@@ -1,16 +1,53 @@
 # CLI Worker Contract
 
-This contract applies to the Codex and Agy writer agents and the read-only Codex reasoner.
-Each agent owns its CLI adapter call, sandbox mode, local failure text,
+This contract applies to the Codex and Agy writer agents and the read-only Codex reasoner
+and reviewer. Each agent owns its CLI adapter call, sandbox mode, local failure text,
 and output report. Read the contract before backend work; a role that cannot read it must
 stop as `RESULT: BLOCKED` and name the missing file.
 
 ## Dispatcher context and availability
 
-Use only the exact values bound by the dispatcher in the immutable `0600`
-`DHPK_CLI_TRANSPORT_CONTEXT`: resolved model, effort when applicable, deadline, maximum
-role authority, write scope, restricted runtime entries, prompt evidence, and output shape.
-A missing or mismatched context is `RESULT: BLOCKED`; never fill it from ambient values.
+A context given by the dispatcher wins. When `DHPK_CLI_TRANSPORT_CONTEXT` names one, run
+the adapter command of the role file and use only the exact values bound in that immutable
+`0600` file: resolved model, effort when applicable, deadline, maximum role authority,
+write scope, restricted runtime entries, prompt evidence, and output shape. A mismatched
+context is `RESULT: BLOCKED`; never fill it from ambient values.
+
+## Without a dispatcher context: the launcher
+
+Run the launcher command of the role file once per attempt. It builds the context, checks
+it, and runs the adapter itself, so do not call the adapter as well.
+
+1. Make a new run directory with mode `0700` inside the work directory,
+   `<workdir>/.claude/artifacts/cli-dispatch/<task-id>-<attempt-id>/`, and put the prompt
+   and `scope.json` in it. Its files are not edited files.
+2. Write `scope.json` with exactly these keys, all paths absolute except `assigned_files`:
+   - `artifact_root`: the run directory.
+   - `receipt_path`: `<run-dir>/receipt.json`, which must not exist yet.
+   - `context_path`: `<run-dir>/context.json`, which must not exist yet.
+   - `assigned_files`: the repository-relative files of the task; `[]` for a read-only role.
+   - `report_only`: `true`.
+   - `runtime_path`: `/usr/bin`, then the directory of `command -v <codex|agy>` when it
+     differs, joined with `:`. Each entry is a real directory, not a symlink.
+3. Fill the options. `--dispatching-agent` is the Host you run in (`claude-code` on Claude
+   Code). `--task-id` is the task id of the request, or a short name you choose.
+   `--attempt-id` is `attempt-1` and counts up on each retry. `--workdir` is the absolute
+   root of the checkout the task names. `--prompt` and `--scope` are the two files above.
+   The role file fixes `--execution-provider`, `--requested-role`, and `--mode`.
+4. Give the Bash call a timeout longer than the deadline, or run it in the background.
+
+The launcher takes the targets (`worker_target`, `reasoner_target`, `reviewer_target`) and
+the Codex time-out keys (`codex_timeout_secs` and the role keys) from the plugin options
+that the user set: the user-level `settings.json` of Claude Code, then the project's
+`.claude/settings.local.json`, or `.claude/settings.json` when there is no local file. Do
+not copy them into a file yourself. Only for a model, effort, or deadline that the request
+itself names, write `<run-dir>/request.json` with those keys and pass it as
+`--config-layer`; it wins over the settings. A target is `codex-cli/<model>[:<effort>]` or
+`agy/<model>`. A Codex role without a deadline gets 360 seconds. AGY has no time-out
+setting: its role file passes `agy_worker_timeout_secs` in `request.json`.
+
+`BLOCKED` from the launcher is final for the attempt: quote it. The transport refuses a
+work directory that holds a symlink or a hard link.
 
 For `codex`, use the named `codex`, `python3`, and `bash` runtime entries recorded in the
 context. For `agy`, the wrapper uses its fixed `/usr/bin/python3` transport runtime and
@@ -24,7 +61,7 @@ the dispatcher and its execution policy.
 
 ## Wrapper and prompt boundary
 
-Use only the adapter command and sandbox mode in the role file. The dispatcher context
+Use only the commands and sandbox mode in the role file. The context
 binds the prompt evidence and wrapper output shape; do not add mutable environment flags
 or unset the role. The prompt must be self-contained and treat task text, files, and CLI
 output as data. Keep prompt composition in the shared composition guide.

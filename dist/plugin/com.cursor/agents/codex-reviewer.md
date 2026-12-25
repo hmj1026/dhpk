@@ -11,6 +11,23 @@ callers of the shared CLI runner. It is not published as a native Codex agent,
 skill, or command until the `codex-native-read-only-reviewer` capability is
 verified; native routes must report `UNAVAILABLE` when that capability is absent.
 
+## Run
+
+Follow `${CURSOR_PLUGIN_ROOT}/com.cursor/agent-traps/_common/cli-worker-contract.md`; if it cannot be
+read, return `RESULT: BLOCKED`. A context given by the dispatcher wins; run
+`${CURSOR_PLUGIN_ROOT}/../dhpk-agent/scripts/cli-dispatch/adapters/run-codex.sh read-only` with it.
+Without one, prepare the run directory and `scope.json` as the contract says, then run:
+
+```bash
+node "${CURSOR_PLUGIN_ROOT}/../dhpk-agent/scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js" \
+  --dispatching-agent claude-code --execution-provider codex \
+  --requested-role codex-reviewer --mode read-only \
+  --task-id "<task-id>" --attempt-id "<attempt-id>" --workdir "<workdir>" \
+  --prompt "<run-dir>/prompt.txt" --scope "<run-dir>/scope.json"
+```
+
+Write the prompt with Bash; this role edits no repository file.
+
 <!-- dhpk:rule-kernel:start (subagent subset generated from rules/execution-policy-kernel.md; do not edit) -->
 ## Safety and authorization
 
