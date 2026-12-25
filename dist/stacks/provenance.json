@@ -707,7 +707,7 @@
     },
     {
       "path": "modules/php-5.6/hooks/post-edit-php-syntax.sh",
-      "sha256": "4b402a53831f3390eb6bae39a30681c2d94faf2531bf47b7610c9ef206b6e3e0"
+      "sha256": "92546a50af30ef1f002a4d249aead19ed227818efc2c615cebf80f20529c34e3"
     },
     {
       "path": "modules/php-5.6/module.yaml",
@@ -1035,7 +1035,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "9799d22331029a0f3ef072417d20bc1e717c9730cfd28aab677820e4fc6fa8fb"
+      "sha256": "c9f5306477d9ad3ee116ea399994504627ca9ab25fab7e5fd2ecb62d2dbcd038"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1135,7 +1135,7 @@
     },
     {
       "path": "scripts/hooks/_lib/session-env.sh",
-      "sha256": "773add6ba9823c79b79cc1850fe194272db583643eac27c7b386cda3ed023f80"
+      "sha256": "c92497d378391c53db0859472c7d6c11430b8c3ef89271a87a6b5446f215bd22"
     },
     {
       "path": "scripts/hooks/_lib/writer-roles.txt",
