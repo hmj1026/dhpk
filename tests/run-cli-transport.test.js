@@ -400,6 +400,16 @@ test('an assigned file that is reached through a link blocks before provider lau
   }
 });
 
+test('an assigned name with a NUL character blocks before provider launch', () => {
+  withRequest(({ root, request }) => {
+    request.assigned_files = ['a\0b'];
+    const result = invoke(root, request);
+    assert.strictEqual(result.status, 65, result.stderr);
+    assert.ok(/assigned_files must be bounded/.test(result.stderr), result.stderr);
+    assert.ok(!fs.existsSync(path.join(root, 'allowed.txt')));
+  });
+});
+
 test('the runner rejects adapter argv injection before provider execution', () => {
   withRequest(({ root, request }) => {
     request.command.splice(1, 0, '--ephemeral');
