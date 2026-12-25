@@ -7,6 +7,9 @@
 const REPOSITORY = 'hmj1026/dhpk';
 // The package of a checkout; remediation text puts the real path here.
 const PACKAGE = '<source>/dist/plugin';
+// The Codex commands that messages outside the registry print too.
+const CODEX_PLUGIN_ADD = 'codex plugin add dhpk@dhpk';
+const CODEX_PLUGIN_REMOVE = 'codex plugin remove dhpk@dhpk';
 
 const ROWS = [
   {
@@ -14,9 +17,9 @@ const ROWS = [
     name: 'Codex',
     client: 'codex',
     version: /^codex-cli (\d+\.\d+\.\d+\S*)/m,
-    install: [`codex plugin marketplace add ${REPOSITORY}`, 'codex plugin add dhpk@dhpk'],
-    update: ['codex plugin remove dhpk@dhpk', 'codex plugin add dhpk@dhpk'],
-    remove: ['codex plugin remove dhpk@dhpk', 'codex plugin marketplace remove dhpk'],
+    install: [`codex plugin marketplace add ${REPOSITORY}`, CODEX_PLUGIN_ADD],
+    update: [CODEX_PLUGIN_REMOVE, CODEX_PLUGIN_ADD],
+    remove: [CODEX_PLUGIN_REMOVE, 'codex plugin marketplace remove dhpk'],
   },
   {
     id: 'agy',
@@ -82,4 +85,6 @@ function commandArgs(command, replacements) {
 const NATIVE_HOSTS = loadNativeHosts(ROWS);
 const HOST_IDS = Object.freeze(Object.keys(NATIVE_HOSTS));
 
-module.exports = { HOST_IDS, NATIVE_HOSTS, PACKAGE, REPOSITORY, commandArgs, loadNativeHosts };
+module.exports = {
+  CODEX_PLUGIN_ADD, CODEX_PLUGIN_REMOVE, HOST_IDS, NATIVE_HOSTS, PACKAGE, REPOSITORY, commandArgs, loadNativeHosts,
+};
