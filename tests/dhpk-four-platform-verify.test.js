@@ -513,7 +513,7 @@ test('a missing exit status file is FAIL', () => {
   expect(r, 'load-claude', 'FAIL', /exit status not written/);
 });
 
-test('dangling symlinks at a package, a version file or its directory are FAIL', () => {
+test('dangling symlinks at a package manifest or the Claude plugin file are FAIL', () => {
   const f = fixture();
   const dangle = (file) => {
     fs.rmSync(file, { recursive: true, force: true });
