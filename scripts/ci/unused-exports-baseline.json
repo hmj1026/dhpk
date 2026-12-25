@@ -133,7 +133,7 @@
   "scripts/lib/content-fingerprint.js versionBoundaryMessage",
   "scripts/lib/cross-cli-parity.js compareHarnesses",
   "scripts/lib/cursor-harness-adapt.js rewriteCursorSupportingAssetBody",
-  "scripts/lib/cursor-plugin-package.js CURSOR_SECRET_PATTERNS",
+  "scripts/lib/cursor-package-validator.js CURSOR_SECRET_PATTERNS",
   "scripts/lib/cursor-plugin-package.js cursorSkillProjection",
   "scripts/lib/dhpk-install-consumer-probe.js buildCanary",
   "scripts/lib/dhpk-install-consumer-probe.js selectProbeHosts",

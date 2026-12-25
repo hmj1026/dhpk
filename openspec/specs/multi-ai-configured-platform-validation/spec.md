@@ -269,7 +269,7 @@ MUST NOT expose session contents.
 
 #### Scenario: AGY runtime connectivity fails
 
-- **WHEN** an allowlisted session is cloned but the bounded Subagent invocation reports DNS, transport, or timeout failure inside the controlled shared-network sandbox
+- **WHEN** an allowlisted session is cloned but the bounded Subagent invocation reports DNS, transport, or timeout failure inside the probe sandbox
 - **THEN** the runtime capability is `UNAVAILABLE` with a connectivity reason code and the release remains non-complete
 
 ### Requirement: Configured platform validation covers resolved execution targets

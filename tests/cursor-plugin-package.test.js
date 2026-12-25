@@ -3,7 +3,7 @@
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { builtPackage } = require('./_lib/on-demand-packages-fixture');
-const { validateCursorPackage } = require('../scripts/lib/cursor-plugin-package');
+const { validateCursorPackage } = require('../scripts/lib/cursor-package-validator');
 
 const ROOT = path.join(__dirname, '..');
 const INVENTORY = JSON.parse(require('node:fs').readFileSync(path.join(ROOT, 'manifests/distribution-inventory.json'), 'utf8'));

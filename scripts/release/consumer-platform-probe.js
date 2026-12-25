@@ -18,11 +18,8 @@ const {
 } = require('../lib/host-cli-probe');
 const { validateAgentPluginPackage } = require('../lib/agent-plugin-package');
 const { checkPackage, validatePortableCoreProvenance } = require('../build/check-package');
-const {
-  assertPhysicalPackageRoot,
-  networkSandboxProbe,
-  sandboxInvocation,
-} = require('../lib/cursor-plugin-package');
+const { assertPhysicalPackageRoot } = require('../lib/cursor-package-validator');
+const { networkSandboxProbe, sandboxInvocation } = require('../lib/probe-sandbox');
 const { redactSensitiveText, redactedErrorText } = require('../lib/redaction');
 const { normalizeConsumerEvidence } = require('../lib/release-evidence');
 const { validateRelocatableAgentsSkillsProjection } = require('../lib/project-agent-projection-publisher');
@@ -196,7 +193,7 @@ function executeWithSandbox(command, args, options) {
     timeoutMs = DEFAULT_CODEX_PROBE_TIMEOUT_MS,
     maxOutputBytes = DEFAULT_CODEX_PROBE_MAX_OUTPUT_BYTES,
   } = options;
-  const sandbox = networkSandboxProbe(pathValue, 'disabled', true);
+  const sandbox = networkSandboxProbe(pathValue);
   if (!sandbox) {
     return refusedHostCliProbe(
       Object.assign(new Error('OS filesystem/network sandbox is unavailable'), { code: 'DHPK_NETWORK_SANDBOX_UNAVAILABLE' }),

@@ -11,12 +11,11 @@ const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const {
   compileCursorPackage,
-  validateCursorPackage,
-  assertPhysicalPackageRoot,
   fingerprintDir,
   fingerprintPath,
   cursorSkillProjection,
 } = require('../scripts/lib/cursor-plugin-package');
+const { validateCursorPackage, assertPhysicalPackageRoot } = require('../scripts/lib/cursor-package-validator');
 const { writeCursorPackage } = require('./_lib/on-demand-packages-fixture');
 
 const tmpDir = (prefix = 'dhpk-cursor-') => fs.mkdtempSync(path.join(os.tmpdir(), prefix));

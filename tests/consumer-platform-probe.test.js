@@ -8,7 +8,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const { OUTER_LIMIT_MS, CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
 const { killRecorded } = require('./_lib/poll-until');
 const { exportPortableCore } = require('../scripts/lib/portable-core-export');
-const { networkSandboxProbe, sandboxInvocation } = require('../scripts/lib/cursor-plugin-package');
+const { networkSandboxProbe, sandboxInvocation } = require('../scripts/lib/probe-sandbox');
 const { AGENT_PLUGIN_SCHEMA } = require('../scripts/lib/agent-plugin-package');
 const { redactSensitiveText } = require('../scripts/lib/redaction');
 const { materializeAgentsSkillsProjection } = require('../scripts/lib/agents-skills-package');
@@ -28,7 +28,7 @@ const mk = (prefix) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 const mkdirs = (...dirs) => dirs.forEach((dir) => fs.mkdirSync(dir, { recursive: true }));
 const writeExe = (file, content) => fs.writeFileSync(file, content, { mode: 0o755 });
 const lines = (...rows) => [...rows, ''].join('\n');
-const sandboxAvailable = (mode) => process.platform === 'linux' && Boolean(networkSandboxProbe(process.env.PATH, mode, true));
+const sandboxAvailable = () => process.platform === 'linux' && Boolean(networkSandboxProbe(process.env.PATH));
 const at = (obj, dotted) => dotted.split('.').reduce((value, key) => value[key], obj);
 const envWithBin = (bin, extra = {}) => ({ ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH || ''}`, ...extra });
 const codexEnv = (bin, extra = {}) => envWithBin(bin, { DHPK_CONSUMER_PROBE_EXECUTE: '', ...extra });
@@ -47,8 +47,8 @@ function withTmp(prefixes, body) {
   return cleaned(dirs, () => body(...dirs));
 }
 
-function sandboxed(mode, body) {
-  return () => (sandboxAvailable(mode) ? body() : undefined);
+function sandboxed(body) {
+  return () => (sandboxAvailable() ? body() : undefined);
 }
 
 function expectFields(payload, expected) {
@@ -216,15 +216,8 @@ test('Codex discovery reports UNAVAILABLE before NOT_RUN when the CLI is absent'
   assert.strictEqual(payload.status, 'UNAVAILABLE', JSON.stringify(payload));
 }));
 
-test('disabled sandbox argv unshares the network and dies with its parent', sandboxed('disabled', () => {
-  const { prefix } = networkSandboxProbe(process.env.PATH, 'disabled', true);
-  assert.ok(prefix.includes('--unshare-net'), JSON.stringify(prefix));
-  assert.ok(prefix.includes('--die-with-parent'), JSON.stringify(prefix));
-  assert.strictEqual(prefix.includes('--share-net'), false, JSON.stringify(prefix));
-}));
-
-test('sandbox invocation rejects writable paths that are not physical directories inside the private root', sandboxed('shared', () => withTmp(['dhpk-probe-writable-'], (root) => {
-  const sandbox = networkSandboxProbe(process.env.PATH, 'shared', true);
+test('sandbox invocation rejects writable paths that are not physical directories inside the private root', sandboxed(() => withTmp(['dhpk-probe-writable-'], (root) => {
+  const sandbox = networkSandboxProbe(process.env.PATH);
   const privateRoot = fs.realpathSync(os.tmpdir());
   const physical = fs.realpathSync(root);
   const link = path.join(physical, 'link');
@@ -248,13 +241,13 @@ test('network sandbox probe ignores symlinked, non-regular and user-owned wrappe
     writeExe(path.join(bins[2], 'bwrap'), wrapper);
     // A root test runner owns its files, so the user-owned case proves nothing there.
     const refused = process.getuid() === 0 ? bins.slice(0, 2) : bins;
-    for (const bin of refused) assert.strictEqual(networkSandboxProbe(bin, 'disabled', true), null, bin);
+    for (const bin of refused) assert.strictEqual(networkSandboxProbe(bin), null, bin);
     assert.strictEqual(fs.existsSync(sentinel), false, 'a sandbox wrapper was executed');
   });
 });
 
-test('shared sandbox argv keeps namespace, secret masks, and private binds ordered', sandboxed('shared', () => withTmp(['dhpk-probe-argv-'], (root) => {
-  const sandbox = networkSandboxProbe(process.env.PATH, 'shared', true);
+test('sandbox argv keeps namespace, secret masks, and private binds ordered', sandboxed(() => withTmp(['dhpk-probe-argv-'], (root) => {
+  const sandbox = networkSandboxProbe(process.env.PATH);
   const invocation = sandboxInvocation(sandbox, process.execPath, ['-e', 'process.exit(0)'], [root], os.tmpdir());
   assert.ok(invocation, 'sandbox invocation should be available');
   const argv = invocation[1];
@@ -262,12 +255,10 @@ test('shared sandbox argv keeps namespace, secret masks, and private binds order
   assert.strictEqual(argv[1], '/');
   assert.ok(argv.includes('--tmpfs') && argv.includes('/home'), JSON.stringify(argv));
   assert.ok(argv.includes('--tmpfs') && argv.includes('/root'), JSON.stringify(argv));
-  const unshareAll = argv.indexOf('--unshare-all');
-  const shareNet = argv.indexOf('--share-net');
-  const writable = argv.indexOf('--bind');
-  assert.ok(unshareAll >= 0 && shareNet > unshareAll, JSON.stringify(argv));
-  assert.strictEqual(argv.includes('--unshare-net'), false, JSON.stringify(argv));
-  assert.ok(writable > shareNet, JSON.stringify(argv));
+  const unshareNet = argv.indexOf('--unshare-net');
+  assert.ok(unshareNet >= 0 && argv.includes('--die-with-parent'), JSON.stringify(argv));
+  assert.strictEqual(argv.includes('--share-net'), false, JSON.stringify(argv));
+  assert.ok(argv.indexOf('--bind') > unshareNet, JSON.stringify(argv));
   assert.strictEqual(argv[argv.indexOf('--') + 1], fs.realpathSync(process.execPath));
 })));
 
@@ -279,7 +270,7 @@ function userHome() {
 }
 
 function assertSandboxRejects(command) {
-  const sandbox = networkSandboxProbe(process.env.PATH, 'shared', true);
+  const sandbox = networkSandboxProbe(process.env.PATH);
   if (!sandbox) return;
   assert.strictEqual(sandboxInvocation(sandbox, command, [], [], os.tmpdir()), null);
 }
@@ -307,7 +298,7 @@ test('sandbox invocation rejects broken symlinks inside a home client runtime bi
   });
 });
 
-test('Codex --execute uses a sandboxed CODEX_HOME and reports PASS only after the route exits zero', sandboxed('disabled', () => withTmp(['dhpk-probe-execute-', 'dhpk-probe-bin-'], (root, bin) => {
+test('Codex --execute uses a sandboxed CODEX_HOME and reports PASS only after the route exits zero', sandboxed(() => withTmp(['dhpk-probe-execute-', 'dhpk-probe-bin-'], (root, bin) => {
   writeAgentManifest(root);
   writeExe(path.join(bin, 'codex'), '#!/bin/sh\nif [ "$1" = "--version" ]; then echo codex-test; exit 0; fi\nif [ "$1" = "plugin" ] && [ -n "$CODEX_HOME" ]; then test -d "$CODEX_HOME"; exit $?; fi\nexit 1\n');
   const result = runProbe('codex', root, ['--execute'], codexEnv(bin, { DHPK_CONSUMER_PROBE_ALLOW_UNSANDBOXED_EXECUTION: '1' }));
@@ -319,7 +310,7 @@ test('Codex --execute uses a sandboxed CODEX_HOME and reports PASS only after th
   assert.ok(payload.surfaceEvidence.commands.length > 0);
 })));
 
-test('Codex route never executes a user-owned unshare shim or unsandboxed fallback', sandboxed('disabled', () => withTmp(['dhpk-probe-codex-shim-', 'dhpk-probe-codex-shim-bin-'], (root, bin) => {
+test('Codex route never executes a user-owned unshare shim or unsandboxed fallback', sandboxed(() => withTmp(['dhpk-probe-codex-shim-', 'dhpk-probe-codex-shim-bin-'], (root, bin) => {
   const sentinel = path.join(bin, 'unshare-executed');
   writeAgentManifest(root);
   writeExe(path.join(bin, 'unshare'), `#!/bin/sh\nprintf executed > ${JSON.stringify(sentinel)}\nexit 0\n`);
@@ -331,7 +322,7 @@ test('Codex route never executes a user-owned unshare shim or unsandboxed fallba
   if (payload.status === 'PASS') assert.strictEqual(payload.network, 'disabled', JSON.stringify(payload));
 })));
 
-test('Codex version check runs inside the trusted sandbox and cannot write the host', sandboxed('disabled', () => {
+test('Codex version check runs inside the trusted sandbox and cannot write the host', sandboxed(() => {
   const sentinel = path.join(os.tmpdir(), `dhpk-codex-version-host-${process.pid}`);
   return withTmp(['dhpk-probe-codex-version-sandbox-', 'dhpk-probe-codex-version-bin-'], (root, bin) => cleaned([sentinel], () => {
     writeAgentManifest(root);
@@ -344,7 +335,7 @@ test('Codex version check runs inside the trusted sandbox and cannot write the h
   }));
 }));
 
-test('Codex version probe applies timeout and output bounds before marketplace execution', sandboxed('disabled', () => withTmp(['dhpk-probe-codex-version-timeout-', 'dhpk-probe-codex-version-timeout-bin-'], (root, bin) => {
+test('Codex version probe applies timeout and output bounds before marketplace execution', sandboxed(() => withTmp(['dhpk-probe-codex-version-timeout-', 'dhpk-probe-codex-version-timeout-bin-'], (root, bin) => {
   writeAgentManifest(root);
   writeExe(path.join(bin, 'codex'), '#!/bin/sh\nsleep 5\necho VERSION_PROBE_FINISHED\n');
   const result = runProbe('codex', root, ['--execute'], codexEnv(bin, { DHPK_CONSUMER_PROBE_TIMEOUT_MS: '100' }));
@@ -359,7 +350,7 @@ test('Codex version probe applies timeout and output bounds before marketplace e
   assert.ok(!payload.probe.stderrTail.includes('VERSION_PROBE_FINISHED'), 'child must not be allowed to finish');
 })));
 
-test('Codex version output cap blocks oversized diagnostics before marketplace execution', sandboxed('disabled', () => withTmp(['dhpk-probe-codex-version-output-', 'dhpk-probe-codex-version-output-bin-'], (root, bin) => {
+test('Codex version output cap blocks oversized diagnostics before marketplace execution', sandboxed(() => withTmp(['dhpk-probe-codex-version-output-', 'dhpk-probe-codex-version-output-bin-'], (root, bin) => {
   writeAgentManifest(root);
   writeExe(path.join(bin, 'codex'), '#!/bin/sh\nif [ "$1" = "--version" ]; then dd if=/dev/zero bs=1024 count=2 2>/dev/null; exit 0; fi\nexit 1\n');
   const payload = payloadOf(runProbe('codex', root, ['--execute'], codexEnv(bin, { DHPK_CONSUMER_PROBE_MAX_OUTPUT_BYTES: '100' })));
@@ -443,7 +434,7 @@ test('Codex probe rejects Portable Core when sourceVersion differs from its targ
   assertStructuralFail(CODEX_PACKAGE, /sourceVersion.*99\.99\.99/i, ['--version', '99.99.99']);
 });
 
-test('Claude project probe inner exit 124 is BLOCKED with outer exit 124, not an exit-0 UNAVAILABLE', sandboxed('disabled', () => withProjectFixture('claude-project-inner-124', 'claude', (projectRoot, bin) => {
+test('Claude project probe inner exit 124 is BLOCKED with outer exit 124, not an exit-0 UNAVAILABLE', sandboxed(() => withProjectFixture('claude-project-inner-124', 'claude', (projectRoot, bin) => {
   writeExe(path.join(bin, 'claude'), '#!/bin/sh\necho "request timeout after 30s" >&2\nexit 124\n');
   const result = runProbe('claude-project', projectRoot, ['--execute'], codexEnv(bin));
   assert.strictEqual(result.status, 124, out(result));
@@ -455,7 +446,7 @@ test('Claude project probe inner exit 124 is BLOCKED with outer exit 124, not an
   assert.match(payload.probe.stderrTail, /request timeout after 30s/);
 })));
 
-test('Claude project probe non-zero exit keeps the exact inner exit code in the envelope', sandboxed('disabled', () => withProjectFixture('claude-project-inner-7', 'claude', (projectRoot, bin) => {
+test('Claude project probe non-zero exit keeps the exact inner exit code in the envelope', sandboxed(() => withProjectFixture('claude-project-inner-7', 'claude', (projectRoot, bin) => {
   writeExe(path.join(bin, 'claude'), '#!/bin/sh\necho "skill loader crashed" >&2\nexit 7\n');
   const result = runProbe('claude-project', projectRoot, ['--execute'], codexEnv(bin));
   assert.strictEqual(result.status, 1, out(result));
@@ -465,7 +456,7 @@ test('Claude project probe non-zero exit keeps the exact inner exit code in the 
   assert.strictEqual(payload.probe.timedOut, false);
 })));
 
-test('Codex probe timeout keeps bounded partial stderr and exits 124', sandboxed('disabled', () => withTmp(['dhpk-probe-codex-partial-timeout-', 'dhpk-probe-codex-partial-bin-'], (root, bin) => {
+test('Codex probe timeout keeps bounded partial stderr and exits 124', sandboxed(() => withTmp(['dhpk-probe-codex-partial-timeout-', 'dhpk-probe-codex-partial-bin-'], (root, bin) => {
   writeAgentManifest(root);
   const pids = path.join(bin, 'pids');
   writeExe(path.join(bin, 'codex'), `#!/bin/sh\necho $$ >> '${pids}'\necho "PARTIAL_CODEX_DIAG" >&2\nsleep ${CHILD_LIFETIME_MS / 1000}\necho LATE_CODEX_DIAG >&2\n`);
