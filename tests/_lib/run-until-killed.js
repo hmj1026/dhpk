@@ -9,6 +9,7 @@
 // waits for its end, and the case ends it in its cleanup (killRecorded in
 // poll-until.js).
 
+const { spawnSync } = require('node:child_process');
 const { assert } = require('./tinytest');
 
 const ANSWER_LIMIT_MS = 30000;
@@ -44,4 +45,28 @@ function runUntilKilled({ limitMs, run, killed, reached }) {
   return assert.fail(`the child did not get far enough in ${limits.at(-1)} ms\n${describe(result)}`);
 }
 
-module.exports = { ANSWER_LIMIT_MS, OUTER_LIMIT_MS, CHILD_LIFETIME_MS, runUntilKilled };
+// Reads the module, the export and its JSON arguments, and prints the result.
+const CALL = `const [file, name] = process.argv.slice(1);
+const args = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+Promise.resolve(require(file)[name](...args)).then((value) => process.stdout.write(JSON.stringify(value,
+  (key, item) => (item instanceof Error ? { code: item.code, message: item.message } : item))));`;
+
+// Calls an export of a module in a process of its own, inside an outer limit.
+// A call whose own time limit is lost then fails the case, and the cleanup of
+// the case still runs: in this process a blocked spawnSync would last until
+// run-all ends the file. Arguments and result are JSON; an Error keeps its code
+// and message.
+function callWithOuterLimit(file, name, args, limitMs = OUTER_LIMIT_MS) {
+  const result = spawnSync(process.execPath, ['-e', CALL, file, name], {
+    input: JSON.stringify(args),
+    encoding: 'utf8',
+    timeout: limitMs,
+    killSignal: 'SIGKILL',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  assert.strictEqual(result.error?.code, undefined, `${name} did not return within ${limitMs} ms\n${describe(result)}`);
+  assert.strictEqual(result.status, 0, describe(result));
+  return JSON.parse(result.stdout);
+}
+
+module.exports = { ANSWER_LIMIT_MS, OUTER_LIMIT_MS, CHILD_LIFETIME_MS, runUntilKilled, callWithOuterLimit };

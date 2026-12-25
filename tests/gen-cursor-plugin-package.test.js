@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { pollUntil, processGone, killRecorded } = require('./_lib/poll-until');
-const { CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
+const { CHILD_LIFETIME_MS, runUntilKilled, callWithOuterLimit } = require('./_lib/run-until-killed');
 // The code of a probed child that must be killed, and the line that records its pid for the cleanup.
 const HANG_NODE = `setTimeout(() => {}, ${CHILD_LIFETIME_MS});`;
 const recordPid = (file) => `require('node:fs').appendFileSync(${JSON.stringify(file)}, process.pid + '\\n');`;
@@ -52,9 +52,14 @@ const fx = (name, fn) => test(name, () => {
   try { fn(root, out); } finally { rm(root, out); }
 });
 const linuxOnly = (name, count, fn) => tt(name, count, (...dirs) => { if (process.platform === 'linux') fn(...dirs); });
-const nodeProbe = (out, code, options = {}, tail = []) => runCursorConsumerProbe({
+const nodeProbeOptions = (out, code, options = {}, tail = []) => ({
   packageRoot: out, executable: process.execPath, args: ['-e', code, ...tail], ...options,
 });
+const nodeProbe = (...args) => runCursorConsumerProbe(nodeProbeOptions(...args));
+// For a probed child that lives until it is killed: a probe without its limit
+// fails at the outer one, and the cleanup of the case runs.
+const hungNodeProbe = (...args) => callWithOuterLimit(require.resolve('../scripts/lib/cursor-plugin-package'),
+  'runCursorConsumerProbe', [nodeProbeOptions(...args)]);
 const streamProbe = (out, script, options) => nodeProbe(out, script, options, ['--', '--output-format', 'stream-json']);
 const loginHome = (hostHome) => write(path.join(hostHome, '.config', 'cursor', 'auth.json'), '{"token":"fixture"}\n', 0o600);
 function withEnv(key, value, fn) {
@@ -758,7 +763,7 @@ tt('hung Cursor consumer probes return BLOCKED timeout evidence when they alread
   try {
     observed = runUntilKilled({
       limitMs: 1000,
-      run: (timeoutMs) => nodeProbe(out, code, { pathValue: '', allowUnauthenticatedFixture: true, timeoutMs }),
+      run: (timeoutMs) => hungNodeProbe(out, code, { pathValue: '', allowUnauthenticatedFixture: true, timeoutMs }),
       killed: (result) => result.timed_out === true,
       reached: (result) => result.no_stdout === false,
     });
@@ -818,7 +823,7 @@ tt('Cursor probe timeout cleans up ordinary descendants in the probe group', 1, 
       limitMs: 1000,
       run: (timeoutMs) => {
         fs.rmSync(pidFile, { force: true });
-        return nodeProbe(out, probeCode, { pathValue: '', allowUnauthenticatedFixture: true, timeoutMs });
+        return hungNodeProbe(out, probeCode, { pathValue: '', allowUnauthenticatedFixture: true, timeoutMs });
       },
       killed: (result) => result.timed_out === true,
       // A positive integer in the pid file: the fixture spawned its descendant.

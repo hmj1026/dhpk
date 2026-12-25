@@ -366,6 +366,17 @@ test('grok: a failed or over-limit inspect or --version is FAIL on both lines', 
   }
 });
 
+test('grok: a command whose exit status was not written is FAIL on both lines', () => {
+  const f = fixture();
+  // A directory where the status belongs: the status of this command is lost.
+  const status = path.join(f.scratch, '09-grok-version.txt.exit');
+  f.grokStub({ version: `mkdir '${status}'; echo 'grok 2.0.25 (0000000)'` });
+  const r = verify(f);
+  expectExit(r, 1);
+  for (const check of GROK) expect(r, check, 'FAIL', /exit status not written/);
+  assert.deepStrictEqual(grokCalls(f), ['--version']);
+});
+
 test('grok: a manifest without a readable version is FAIL on version-grok', () => {
   for (const content of [null, 'not json', '{}', '{"version":7}', '{"version":""}',
     '{"version":"1.2.3\\n|1.2.3"}', `{"version":"${VERSION}"}{}`]) {

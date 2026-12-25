@@ -205,7 +205,7 @@ test('the Bash guard ignores CRLF, padding, blank and comment lines in writer-ro
     for (const [role, isWriter] of [
       ['fast-worker', true],
       ['zz-writer', true],
-      ['comment-role', false],
+      ['#comment-role', false],
       ['outside-role', false],
     ]) {
       const result = runHookRaw(path.join(hooksDir, 'pre-bash-guard.sh'), {

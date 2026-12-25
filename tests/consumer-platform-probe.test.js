@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
-const { CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
+const { OUTER_LIMIT_MS, CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
 const { killRecorded } = require('./_lib/poll-until');
 const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 const { exportPortableCore } = require('../scripts/lib/portable-core-export');
@@ -19,8 +19,8 @@ const SCRIPT = path.join(ROOT, 'scripts/release/consumer-platform-probe.js');
 // A bytecode-free export of dist/plugin: hooks cache bytecode in the live directory (ADR 0047).
 const CODEX_PACKAGE = exportPortableCore();
 
-function runProbe(platform, packageRoot, extra = [], env = process.env) {
-  return spawnSync(process.execPath, [SCRIPT, '--platform', platform, '--package-root', packageRoot, ...extra], { encoding: 'utf8', env });
+function runProbe(platform, packageRoot, extra = [], env = process.env, timeout = undefined) {
+  return spawnSync(process.execPath, [SCRIPT, '--platform', platform, '--package-root', packageRoot, ...extra], { encoding: 'utf8', env, timeout });
 }
 
 const out = (result) => result.stdout + result.stderr;
@@ -704,7 +704,8 @@ test('Codex probe timeout keeps bounded partial stderr and exits 124', sandboxed
   try {
     observed = runUntilKilled({
       limitMs: 1000,
-      run: (limit) => runProbe('codex', root, ['--execute'], codexEnv(bin, { DHPK_CONSUMER_PROBE_TIMEOUT_MS: String(limit) })),
+      // The outer limit ends a probe that lost its own, so the cleanup runs.
+      run: (limit) => runProbe('codex', root, ['--execute'], codexEnv(bin, { DHPK_CONSUMER_PROBE_TIMEOUT_MS: String(limit) }), OUTER_LIMIT_MS),
       killed: (probed) => probed.status === 124,
       reached: (probed) => /PARTIAL_CODEX_DIAG/.test(payloadOf(probed).probe.stderrTail),
     });

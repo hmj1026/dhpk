@@ -1,7 +1,10 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { runUntilKilled, ANSWER_LIMIT_MS, OUTER_LIMIT_MS, CHILD_LIFETIME_MS } = require('./_lib/run-until-killed');
+const { makeTempDir } = require('./_lib/temp-dir');
+const { runUntilKilled, callWithOuterLimit, ANSWER_LIMIT_MS, OUTER_LIMIT_MS, CHILD_LIFETIME_MS } = require('./_lib/run-until-killed');
 
 // Runs the helper on a child that is killed at every limit and gets far enough
 // from `reachedAt` on. Returns the limits that were tried and the outcome.
@@ -91,6 +94,24 @@ test('the outer limit leaves room for an answer case to end first', () => {
 
 test('a child that must be killed outlives every limit that waits for its end', () => {
   assert.ok(CHILD_LIFETIME_MS >= 10 * OUTER_LIMIT_MS, String(CHILD_LIFETIME_MS));
+});
+
+function fixtureModule() {
+  const file = path.join(makeTempDir('dhpk-outer-call-'), 'calls.js');
+  fs.writeFileSync(file, [
+    "exports.answer = async (value) => ({ value, error: Object.assign(new Error('late'), { code: 'ETIMEDOUT' }) });",
+    "exports.block = () => require('node:child_process').spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 20000)']);",
+  ].join('\n'));
+  return file;
+}
+
+test('a call in an outer limit returns the result with the code of an Error', () => {
+  assert.deepStrictEqual(callWithOuterLimit(fixtureModule(), 'answer', [{ a: 1 }]),
+    { value: { a: 1 }, error: { code: 'ETIMEDOUT', message: 'late' } });
+});
+
+test('a call that stays blocked fails at the outer limit', () => {
+  assert.throws(() => callWithOuterLimit(fixtureModule(), 'block', [], 500), /block did not return within 500 ms/);
 });
 
 run('run-until-killed');
