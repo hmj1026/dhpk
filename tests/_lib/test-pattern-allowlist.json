@@ -207,10 +207,10 @@
   },
   "run-bounded-node-test.test.js": {
     "fixed-wait": {
-      "count": 8,
-      "reason": "child scripts that hang (setTimeout 5000) or write a late marker (1000, 1500 ms) so timeout and kill paths are exercised (#2107), plus one spawnSync('sleep', ['2']) wait in the test process before checking a detached descendant marker file (#2136)"
+      "count": 5,
+      "reason": "child scripts that hang (setTimeout 5000) or write a late marker (1000 ms) so timeout and kill paths are exercised; #2107"
     },
-    "short-time-limit": { "count": 4, "reason": "expects a kill: 4" }
+    "short-time-limit": { "count": 3, "reason": "expects a kill: 3" }
   },
   "run-cli-transport.test.js": {
     "fixed-wait": {

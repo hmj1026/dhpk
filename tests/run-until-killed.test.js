@@ -100,7 +100,8 @@ function fixtureModule() {
   const file = path.join(makeTempDir('dhpk-outer-call-'), 'calls.js');
   fs.writeFileSync(file, [
     "exports.answer = async (value) => ({ value, error: Object.assign(new Error('late'), { code: 'ETIMEDOUT' }) });",
-    "exports.block = () => require('node:child_process').spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 20000)']);",
+    // Blocks without a child, so the kill leaves no process behind.
+    "exports.block = () => { for (;;); };",
   ].join('\n'));
   return file;
 }
