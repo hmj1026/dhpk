@@ -127,13 +127,13 @@ function inspectAnswer(done) {
 // The dhpk entry that Grok Build installed into the disposable home.
 function installedPlugin(plugins, home) {
   const disposable = fs.realpathSync(home);
-  return plugins.find((item) => item?.name === 'dhpk' && fs.existsSync(String(item.path))
-    && inside(disposable, fs.realpathSync(item.path)));
+  return plugins.find((item) => item?.name === 'dhpk' && typeof item.path === 'string'
+    && fs.existsSync(item.path) && inside(disposable, fs.realpathSync(item.path)));
 }
 
 function installedVersion(plugin) {
   const file = path.join(plugin.path, '.grok-plugin', 'plugin.json');
-  return fs.existsSync(file) ? readJson(fs.readFileSync(file, 'utf8'))?.version : null;
+  return fs.existsSync(file) && fs.statSync(file).isFile() ? readJson(fs.readFileSync(file, 'utf8'))?.version : null;
 }
 
 // The names that Grok Build registered from the files of that plugin.

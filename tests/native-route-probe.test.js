@@ -64,12 +64,21 @@ function grok() {
   process.exitCode = Number(env.STUB_EXIT || 0);
   if (options.raw !== undefined) return process.stdout.write(options.raw);
   const installed = options.outside || path.join(env.GROK_HOME, 'installed-plugins', 'p1');
+  if (options.linkTo) {
+    fs.mkdirSync(options.linkTo, { recursive: true });
+    fs.mkdirSync(path.dirname(installed), { recursive: true });
+    fs.symlinkSync(options.linkTo, installed);
+  }
   fs.mkdirSync(path.join(installed, '.grok-plugin'), { recursive: true });
   const manifest = { name: 'dhpk', version: options.version || '9.9.9' };
-  fs.writeFileSync(path.join(installed, '.grok-plugin', 'plugin.json'), JSON.stringify(manifest));
-  const source = (file) => ({ type: 'plugin', plugin_name: options.from || 'dhpk', path: installed + '/./' + file });
+  const manifestFile = path.join(installed, '.grok-plugin', 'plugin.json');
+  if (options.manifestDirectory) fs.mkdirSync(manifestFile);
+  else fs.writeFileSync(manifestFile, JSON.stringify(manifest));
+  const sourceRoot = options.sourceRoot || installed;
+  const source = (file) => ({ type: 'plugin', plugin_name: options.from || 'dhpk', path: sourceRoot + '/./' + file });
+  const pluginPath = options.pathValue === undefined ? installed : options.pathValue;
   return console.log(JSON.stringify({
-    plugins: [{ name: 'dhpk', path: installed, enabled: options.enabled !== false, trusted: options.trusted !== false }],
+    plugins: [{ name: 'dhpk', path: pluginPath, enabled: options.enabled !== false, trusted: options.trusted !== false }],
     skills: (options.skills || JSON.parse(env.STUB_SKILLS))
       .map((name) => ({ name, description: 'SECRET-SESSION-TEXT', source: source('skills/' + name + '/SKILL.md') })),
     agents: [{ name: 'explore', source: { type: 'builtin' } }].concat((options.agents || JSON.parse(env.STUB_AGENTS))
@@ -359,6 +368,36 @@ test('grok counts only names that the installed plugin registered', () => {
     assert.strictEqual(check(result.record, 'skills-listed'), 'FAIL');
     assert.strictEqual(check(result.record, 'agents-listed'), 'FAIL');
   });
+});
+
+test('grok does not count names whose source is outside the installed plugin', () => {
+  withSandbox('grok', [], (box) => {
+    const result = grokProbe(box, { sourceRoot: path.join(box.dir, 'other-copy') });
+    assert.strictEqual(check(result.record, 'plugin-enabled'), 'PASS', result.stdout + result.stderr);
+    assert.strictEqual(check(result.record, 'skills-listed'), 'FAIL');
+    assert.strictEqual(check(result.record, 'agents-listed'), 'FAIL');
+  });
+});
+
+test('a grok plugin path that links out of the disposable home is not the installed copy', () => {
+  withSandbox('grok', [], (box) => {
+    const result = grokProbe(box, { linkTo: path.join(box.dir, 'linked-copy') });
+    assert.strictEqual(result.status, 1, result.stdout + result.stderr);
+    assert.strictEqual(check(result.record, 'plugin-enabled'), 'FAIL');
+  });
+});
+
+test('a hostile shape of the grok answer or package fails a check', () => {
+  for (const [options, name] of [
+    [{ pathValue: { toString: 1, valueOf: 1 } }, 'plugin-enabled'],
+    [{ manifestDirectory: true }, 'package-version'],
+  ]) {
+    withSandbox('grok', [], (box) => {
+      const result = grokProbe(box, options);
+      assert.strictEqual(result.record?.result, 'FAIL', result.stdout + result.stderr);
+      assert.strictEqual(check(result.record, name), 'FAIL', JSON.stringify(options));
+    });
+  }
 });
 
 test('grok fails on a disabled, untrusted or other plugin copy and on another version', () => {

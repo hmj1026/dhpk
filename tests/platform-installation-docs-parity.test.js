@@ -419,6 +419,21 @@ test('both release guides name the Hosts of the registry for the native route ga
   }
 });
 
+// The alt text and the URL of the native routes badge of a README.
+function routeBadge(markdown) {
+  const badge = /\[!\[([^\]]*)\]\((https:\/\/img\.shields\.io\/badge\/native%20routes-[^)]*)\)\]/;
+  const [, alt = '', url = ''] = badge.exec(markdown) || [];
+  return [alt, decodeURIComponent(url)];
+}
+
+test('both README badges name every Host of the registry', () => {
+  for (const rel of ['README.md', 'README.zh-TW.md']) {
+    for (const text of routeBadge(readDoc(rel))) {
+      assert.deepStrictEqual(HOST_IDS.filter((id) => !HOST_NAMES[id].test(text)), [], `${rel}: ${text}`);
+    }
+  }
+});
+
 test('the native-cursor section keeps its commands and says that no release gate verifies them', () => {
   for (const [rel, unverified, desktop] of [
     ['docs/platform-installation.md', /not verified by a release gate/, /Cursor desktop app only/],
