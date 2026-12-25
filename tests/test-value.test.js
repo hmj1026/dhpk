@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
-const { ANSWER_LIMIT_MS, CHILD_LIFETIME_MS } = require('./_lib/run-until-killed');
+const { ANSWER_LIMIT_MS, CHILD_LIFETIME_MS, callWithOuterLimit } = require('./_lib/run-until-killed');
 const { killRecorded } = require('./_lib/poll-until');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'maintainer', 'test-value.js');
@@ -191,8 +191,7 @@ test('reports fails on base, passes on base, no information on load or signal fa
   }
 });
 
-test('reports no information with reason timed out when a test file hangs and removes worktree', async () => {
-  const { analyzeTestValue } = require(SCRIPT);
+test('reports no information with reason timed out when a test file hangs and removes worktree', () => {
   const repo = createRepoFixture({ 'src/a.js': 'module.exports = 1;\n' });
   const pids = path.join(repo, '.git', 'hang-pids');
   try {
@@ -209,7 +208,7 @@ test('reports no information with reason timed out when a test file hangs and re
     git(repo, ['add', '.']);
     git(repo, ['commit', '-m', 'add hanging test']);
 
-    const report = await analyzeTestValue({ root: repo, baseRef: 'main', headRef: 'feature', timeoutMs: 250 });
+    const report = callWithOuterLimit(SCRIPT, 'analyzeTestValue', [{ root: repo, baseRef: 'main', headRef: 'feature', timeoutMs: 250 }]);
     assert.strictEqual(report.entries.length, 1);
     assert.strictEqual(report.entries[0].status, 'no information');
     assert.strictEqual(report.entries[0].file, 'tests/hang.test.js');

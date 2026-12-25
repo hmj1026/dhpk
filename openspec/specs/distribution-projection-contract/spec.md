@@ -63,12 +63,12 @@ A `DistributionPlan` SHALL carry its schema/compiler version, input and inventor
 
 ### Requirement: Materialization is isolated behind ProjectionArtifactStore
 
-The distribution layer SHALL expose `materializeDistribution(plan, adapter, artifactStore) -> DistributionArtifact`. `ProjectionArtifactStore` SHALL be the only projection-pipeline port permitted to create directories, write files, create permitted links, stage outputs, replace generated roots, or calculate post-write filesystem observations for managed projection trees that dhpk generates into its own checkout. Install-time writes into a consumer project remain owned by the Projection Receipt lifecycle owner and are outside this port. The materializer MUST follow the plan exactly, MUST NOT perform inventory selection, consumer verification, or active-root replacement, and MUST return a complete staged candidate for a separate activation gate to evaluate. The built plugin and stack trees under `dist/`, the Claude marketplace package, the Claude profile bundles, Cursor sync, and the in-checkout local skills sync SHALL publish only through this port.
+The distribution layer SHALL expose `materializeDistribution(plan, adapter, artifactStore) -> DistributionArtifact`. `ProjectionArtifactStore` SHALL be the only projection-pipeline port permitted to create directories, write files, create permitted links, stage outputs, replace generated roots, or calculate post-write filesystem observations for managed projection trees that dhpk generates into its own checkout. Install-time writes into a consumer project remain owned by the Projection Receipt lifecycle owner and are outside this port. The materializer MUST follow the plan exactly, MUST NOT perform inventory selection or consumer verification, and MUST replace the store's publish root only with a complete staged tree that matches the plan. The built plugin and stack trees under `dist/`, the Claude marketplace package, the Claude profile bundles, and the in-checkout local skills sync SHALL publish only through this port.
 
 #### Scenario: Plan materializes successfully
 
 - **WHEN** the adapter renders every planned output and the artifact store confirms the staged writes match the plan
-- **THEN** materialization returns a staged `DistributionArtifact` bound to the plan and selection fingerprints and containing the physical output manifest and observed fingerprints without changing the active root
+- **THEN** the store activates the staged tree as its publish root, and materialization returns a `DistributionArtifact` bound to the plan and selection fingerprints and containing the physical output manifest and observed fingerprints
 
 #### Scenario: Adapter emits an unplanned output
 
@@ -79,11 +79,6 @@ The distribution layer SHALL expose `materializeDistribution(plan, adapter, arti
 
 - **WHEN** a write, link, digest, receipt, or atomic replacement fails in the staging area
 - **THEN** the previously accepted generated surface and active receipt remain intact and the result identifies the failed planned output
-
-#### Scenario: Activation waits for required evidence
-
-- **WHEN** a staged artifact has not yet received `PASS` evidence for every inventory-declared required runtime surface
-- **THEN** the separate activation gate leaves the prior active root and receipt unchanged and reports the missing or non-pass surface rows
 
 #### Scenario: Build-time generator has no private writer
 
@@ -449,7 +444,7 @@ The in-checkout branch of `materializeAgentsSkillsProjection` SHALL publish `.ag
 
 ### Requirement: Host Adapters expose the operations that have a caller
 
-A Host Adapter SHALL expose an operation only where it has a caller. The Cursor plugin adapter SHALL expose `compile`. The AGY adapter SHALL expose `compile` and is verified by `validateAgyPluginPackage`. The Cursor sync, Claude marketplace, and Claude capability bundle adapters SHALL expose `compile`, `materialize`, and `verify`, and the Claude projection adapter SHALL expose `compile` and `verify`. The Agent Plugin keeps only package validation. `render` and `validate` are consumed by `materializeDistribution`. The Claude compile, skill-root generation, and verify operations SHALL live in a Claude Host Adapter module outside `scripts/lib/distribution-inventory.js`, with unchanged behavior for existing callers.
+A Host Adapter SHALL expose an operation only where it has a caller. The Cursor plugin adapter SHALL expose `compile`. The AGY adapter SHALL expose `compile` and is verified by `validateAgyPluginPackage`. The Claude marketplace adapter SHALL expose `compile`, `materialize`, and `verify`, the Claude capability bundle adapter SHALL expose `compile` and `materialize`, and the Claude projection adapter SHALL expose `compile` and `verify`. The Agent Plugin keeps only package validation. `render` and `validate` are consumed by `materializeDistribution`. The Claude compile, skill-root generation, and verify operations SHALL live in a Claude Host Adapter module outside `scripts/lib/distribution-inventory.js`, with unchanged behavior for existing callers.
 
 #### Scenario: Adapter lacks an operation
 

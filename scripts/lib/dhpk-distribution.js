@@ -5,6 +5,7 @@
 // of the retired surfaces.
 
 const { ROUTES, nativeRemediation } = require('./retired-install-routes');
+const { CODEX_PLUGIN_ADD } = require('./native-hosts');
 
 const OPERATIONS = Object.freeze(['generate', 'validate', 'verify']);
 const SURFACES = Object.freeze(['openai-submission']);
@@ -48,7 +49,7 @@ function retiredSurfaceRefusal(words) {
     return {
       ok: false,
       status: 64,
-      error: 'codex-native was retired by ADR-0045; Codex installs dhpk from dist/plugin (codex plugin add dhpk@dhpk)',
+      error: `codex-native was retired by ADR-0045; Codex installs dhpk from dist/plugin (${CODEX_PLUGIN_ADD})`,
     };
   }
   if (!Object.hasOwn(RETIRED_SURFACE_ROUTES, surface)) return null;
@@ -177,4 +178,4 @@ function execute(argv, root) {
   }
 }
 
-module.exports = { OPERATIONS, SURFACES, parseRequest, helpFor, execute };
+module.exports = { SURFACES, parseRequest, helpFor, execute };

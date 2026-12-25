@@ -7,7 +7,8 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { commandPath, roleContract: baseRoleContract, promptEvidence } = require('./_lib/cli-adapter-fixture');
-const { ANSWER_LIMIT_MS, OUTER_LIMIT_MS } = require('./_lib/run-until-killed');
+const { ANSWER_LIMIT_MS, OUTER_LIMIT_MS, CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
+const { pollUntil, processGone, killRecorded } = require('./_lib/poll-until');
 
 const ROOT = path.join(__dirname, '..');
 const RUNNER = path.join(ROOT, 'scripts', 'cli-dispatch', 'transport', 'run-cli-transport.py');
@@ -525,6 +526,37 @@ test('transport receipts classify timeout without changing the requested provide
     assert.strictEqual(receipt.failure_class, 'TIMEOUT_OR_INTERRUPTION');
     assert.strictEqual(receipt.requested_provider, 'codex');
     assert.strictEqual(receipt.effective_provider, 'codex');
+  });
+});
+
+test('a runner timeout ends every process of the provider group', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    // Outside the workdir, where a new file would be an out-of-scope write.
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-transport-group-'));
+    const pids = path.join(scratch, 'pids');
+    const recorded = () => (fs.existsSync(pids) ? Number(fs.readFileSync(pids, 'utf8')) : 0);
+    // The sleeper holds no pipe of the runner, so only the group kill reaches it.
+    writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt",
+      `sleep ${CHILD_LIFETIME_MS / 1000} >/dev/null 2>&1 &\necho $! > '${pids}'\nwait`));
+    try {
+      const { result } = runUntilKilled({
+        limitMs: 1000,
+        run: (limit) => {
+          fs.rmSync(pids, { force: true });
+          fs.rmSync(request.receipt_path, { force: true });
+          request.timeout_secs = limit / 1000;
+          return invoke(root, request);
+        },
+        killed: (answer) => answer.status === 124,
+        // The provider recorded its sleeper.
+        reached: () => recorded() > 0,
+      });
+      assert.strictEqual(result.status, 124, result.stderr);
+      assert.strictEqual(pollUntil(() => processGone(recorded())), true, 'a process of the provider group survived the timeout');
+    } finally {
+      killRecorded(pids);
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
   });
 });
 

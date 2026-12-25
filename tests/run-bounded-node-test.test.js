@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
-const { pollUntil, killRecorded } = require('./_lib/poll-until');
+const { pollUntil, processGone, killRecorded } = require('./_lib/poll-until');
 const { OUTER_LIMIT_MS, CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
 
 const ROOT = path.join(__dirname, '..');
@@ -92,18 +92,28 @@ test('command exceeding timeout is terminated with code 124', () => {
 
 test('timeout cleanup kills a detached descendant before it can write after the wrapper exits', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-bounded-detached-'));
-  const marker = path.join(root, 'detached-ran');
+  const pids = path.join(root, 'pids');
+  const recorded = () => (fs.existsSync(pids) ? Number(fs.readFileSync(pids, 'utf8')) : 0);
   const child = [
     "const { spawn } = require('node:child_process');",
-    `spawn(process.execPath, ['-e', ${JSON.stringify(`setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'late'), 1500)`)}], { detached: true, stdio: 'ignore' });`,
-    'setTimeout(() => {}, 5000);',
+    `const detached = spawn(process.execPath, ['-e', 'setTimeout(() => {}, ${CHILD_LIFETIME_MS})'], { detached: true, stdio: 'ignore' });`,
+    `require('node:fs').writeFileSync(${JSON.stringify(pids)}, String(detached.pid));`,
+    `setTimeout(() => {}, ${CHILD_LIFETIME_MS});`,
   ].join('\n');
   try {
-    const res = runBounded(['node', '-e', child], { TIMEOUT_SECONDS: '1s' });
+    const { result: res } = runUntilKilled({
+      limitMs: 1000,
+      run: (limit) => {
+        fs.rmSync(pids, { force: true });
+        return runBounded(['node', '-e', child], { TIMEOUT_SECONDS: `${limit / 1000}s` });
+      },
+      killed: (result) => result.status === 124,
+      reached: () => recorded() > 0,
+    });
     assert.strictEqual(res.status, 124, `${res.stdout}\n${res.stderr}`);
-    spawnSync('sleep', ['2']);
-    assert.strictEqual(fs.existsSync(marker), false, 'detached descendants must be killed with the complete cgroup');
+    assert.strictEqual(pollUntil(() => processGone(recorded())), true, 'detached descendants must be killed with the complete cgroup');
   } finally {
+    killRecorded(pids);
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

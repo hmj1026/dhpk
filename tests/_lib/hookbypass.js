@@ -9,6 +9,7 @@ const { spawnSync } = require('node:child_process');
 const { assert } = require('./tinytest');
 const { mkRepo, rmRepo, runHook } = require('./hookharness');
 const { currentPhase, unguarded } = require('./hookreplay');
+const { OUTER_LIMIT_MS } = require('./run-until-killed');
 
 const BLOCK = 2;
 const ALLOW = 0;
@@ -63,6 +64,8 @@ function bashHook(hook, command, { cwd, env = {} } = {}) {
     payload: { tool_input: { command } },
     env,
     deleteEnv: ['DHPK_ALLOW_NO_VERIFY', 'DHPK_BRANCH_SAFETY'],
+    // A case expects an answer, so load must not reach the limit of the replay.
+    timeout: OUTER_LIMIT_MS,
   });
 }
 

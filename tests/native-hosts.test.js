@@ -87,6 +87,36 @@ function secondLists() {
       .map((found) => `${directory}/${name}:${found.line}: ${found.list}`)));
 }
 
+const REGISTRY = 'scripts/lib/native-hosts.js';
+// A message that writes one of these by hand goes stale when the registry changes.
+const CODEX_COMMAND = /codex plugin (?:add|remove) dhpk@dhpk/;
+
+function handWrittenCommands(files) {
+  return files.filter(([file]) => file !== REGISTRY).flatMap(([file, text]) => text.split('\n')
+    .flatMap((line, index) => (CODEX_COMMAND.test(line) ? [`${file}:${index + 1}`] : [])));
+}
+
+function scriptFiles() {
+  return fs.readdirSync(path.join(ROOT, 'scripts'), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.join(entry.parentPath, entry.name))
+    .map((file) => [path.relative(ROOT, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf8')]);
+}
+
+test('a hand-written Codex plugin command is found outside the registry', () => {
+  const files = [
+    [REGISTRY, "'codex plugin add dhpk@dhpk'"],
+    ['scripts/a.js', "x\nrun `codex plugin add dhpk@dhpk` again"],
+    ['scripts/b.sh', 'codex plugin remove dhpk@dhpk'],
+    ['scripts/c.js', 'codex plugin marketplace remove dhpk'],
+  ];
+  assert.deepStrictEqual(handWrittenCommands(files), ['scripts/a.js:2', 'scripts/b.sh:1']);
+});
+
+test('no file under scripts/ writes a Codex plugin command of the registry by hand', () => {
+  assert.deepStrictEqual(handWrittenCommands(scriptFiles()), []);
+});
+
 test('the registry holds the native Hosts in their order', () => {
   assert.deepStrictEqual(HOST_IDS, ['codex', 'agy', 'grok']);
   assert.deepStrictEqual(Object.keys(NATIVE_HOSTS), HOST_IDS);

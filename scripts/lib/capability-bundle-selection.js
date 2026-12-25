@@ -5,7 +5,6 @@
 // the filesystem, mutates a profile definition, or activates an artifact.
 
 const {
-  canonicalize,
   fingerprint,
   projectionError,
 } = require('./distribution-projection-contract');
@@ -721,7 +720,6 @@ function bindSurfaceSelection({ selection, surface, supportedStableIds = null, e
 }
 
 module.exports = {
-  canonicalize,
   fingerprint,
   resolveCapabilitySelection,
   validateProfileDefinitions,

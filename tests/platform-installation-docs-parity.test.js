@@ -340,28 +340,30 @@ function passingEvidence() {
   return { schema: 'dhpk.native-route-evidence.v1', hosts: Object.fromEntries(HOST_IDS.map((id) => [id, record])) };
 }
 
-// A line that the guide marks as part of the update is no part of the removal.
-const UPDATE_ONLY = /#\s*(?:update only|僅更新時)\s*$/;
-
 function commandBlocks(markdown, anchor) {
   const [, rest = ''] = markdown.split(`<a id="${anchor}"></a>`);
   const section = rest.split('<a id=')[0];
   return [...section.matchAll(/^```bash\n([\s\S]*?)^```/gm)].map((match) => match[1].trim().split('\n'));
 }
 
-// The blocks of a native section are install, update and removal, in that order.
-// Where the update and the removal share a block, the update-only lines mark it.
+// The blocks of a native section are install, update and removal, in that order;
+// Grok Build adds a check of the installed plugin.
+const NATIVE_BLOCKS = { codex: 3, agy: 3, grok: 4 };
+
 function nativeCommandProblems(rel, markdown) {
   return Object.values(NATIVE_HOSTS).flatMap((host) => {
-    const [install = [], update = [], remove] = commandBlocks(markdown, `native-${host.id}`);
-    const given = { install, update, remove: remove ?? update.filter((line) => !UPDATE_ONLY.test(line)) };
-    return Object.entries(given).flatMap(([field, lines]) => {
+    const blocks = commandBlocks(markdown, `native-${host.id}`);
+    const [install = [], update = [], remove = []] = blocks;
+    const count = blocks.length === NATIVE_BLOCKS[host.id]
+      ? []
+      : [`${rel}: ${host.id} section has ${blocks.length} command blocks, expected ${NATIVE_BLOCKS[host.id]}`];
+    return count.concat(Object.entries({ install, update, remove }).flatMap(([field, lines]) => {
       const found = lines.map((line) => line.replace(/\s+#.*$/, ''));
       const wanted = host[field].map((command) => command.replace(PACKAGE, 'dist/plugin'));
       return JSON.stringify(found) === JSON.stringify(wanted)
         ? []
         : [`${rel}: ${host.id} ${field} gives ${JSON.stringify(found)}, the registry gives ${JSON.stringify(wanted)}`];
-    });
+    }));
   });
 }
 
@@ -385,6 +387,14 @@ test('one command that differs in a guide is reported', () => {
       const problems = nativeCommandProblems(rel, markdown.replace(from, to));
       assert.ok(problems.some((problem) => problem.startsWith(`${rel}: ${field} `)), `${field}: ${problems.join('\n')}`);
     }
+  }
+});
+
+test('a command block that a native section gains is reported', () => {
+  for (const rel of INSTALL_GUIDES) {
+    const anchor = '<a id="native-codex"></a>';
+    const grown = readDoc(rel).replace(anchor, `${anchor}\n\n\`\`\`bash\ncodex plugin list\n\`\`\`\n`);
+    assert.ok(nativeCommandProblems(rel, grown).includes(`${rel}: codex section has 4 command blocks, expected 3`), rel);
   }
 });
 

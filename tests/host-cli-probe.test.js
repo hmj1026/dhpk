@@ -4,7 +4,7 @@ const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { pollUntil, processGroupGone, killRecorded } = require('./_lib/poll-until');
-const { CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
+const { CHILD_LIFETIME_MS, runUntilKilled, callWithOuterLimit } = require('./_lib/run-until-killed');
 const {
   runHostCliProbe,
   hostCliProbeEvidence,
@@ -27,6 +27,11 @@ function withRecordedShell(body) {
 }
 
 const HANG_SHELL = `sleep ${CHILD_LIFETIME_MS / 1000}`;
+
+// For a probed shell that lives until it is killed: a probe without its limit
+// fails at the outer one, and the cleanup of the case runs.
+const probeHungShell = (script, options) => callWithOuterLimit(require.resolve('../scripts/lib/host-cli-probe'),
+  'runHostCliProbe', [SH, ['-c', script], options]);
 
 test('exit 0 reports exact exit code, no signal, no timeout, duration, and both tails', () => {
   const result = runHostCliProbe(SH, ['-c', 'printf out-ok; printf err-ok >&2'], { timeoutMs: 10000 });
@@ -74,7 +79,7 @@ test('elapsed duration reflects real child run time', () => {
 test('a runner timeout kills the process group and keeps bounded partial output', () => withRecordedShell((record) => {
   const { result } = runUntilKilled({
     limitMs: 300,
-    run: (timeoutMs) => runHostCliProbe(SH, ['-c', `${record}echo PARTIAL_OUT; echo PARTIAL_ERR >&2; ${HANG_SHELL}`], { timeoutMs }),
+    run: (timeoutMs) => probeHungShell(`${record}echo PARTIAL_OUT; echo PARTIAL_ERR >&2; ${HANG_SHELL}`, { timeoutMs }),
     killed: (probe) => probe.timedOut === true,
     reached: (probe) => probe.stdoutTail === 'PARTIAL_OUT\n' && probe.stderrTail === 'PARTIAL_ERR\n',
   });
@@ -103,7 +108,7 @@ test('stdout and stderr tails are byte-bounded, keep the newest bytes, and never
 
 test('output beyond maxBuffer is reported as outputLimited with partial tails and a reaped group', () => withRecordedShell((record) => {
   // `yes` ends by itself on the closed pipe; only the background sleep shows a group that was not reaped.
-  const result = runHostCliProbe(SH, ['-c', `${record}${HANG_SHELL} & echo FIRST_LINE; yes overflow`], { timeoutMs: 10000, maxBuffer: 4096, tailBytes: 32 });
+  const result = probeHungShell(`${record}${HANG_SHELL} & echo FIRST_LINE; yes overflow`, { timeoutMs: 10000, maxBuffer: 4096, tailBytes: 32 });
   assert.strictEqual(result.outputLimited, true);
   assert.strictEqual(result.timedOut, false);
   assert.strictEqual(result.exitCode, null);

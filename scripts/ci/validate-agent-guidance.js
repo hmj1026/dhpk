@@ -747,5 +747,4 @@ module.exports = {
   checkNumberedRuleReferences,
   checkSectionPointers,
   validateCommitMessage,
-  githubSlug,
 };

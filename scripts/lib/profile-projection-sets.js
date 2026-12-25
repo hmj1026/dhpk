@@ -109,7 +109,6 @@ function describeDrift(entry) {
 module.exports = {
   SCHEMA,
   MANIFEST_REL,
-  HOST_SURFACES,
   computeProfileProjectionSets,
   formatProfileProjectionSets,
   diffProfileProjectionSets,

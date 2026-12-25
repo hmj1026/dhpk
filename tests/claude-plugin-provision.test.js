@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
+const { CHILD_LIFETIME_MS, runUntilKilled, callWithOuterLimit } = require('./_lib/run-until-killed');
 const { killRecorded } = require('./_lib/poll-until');
 
 const provision = require('../scripts/lib/host-observation');
@@ -859,7 +859,8 @@ test('testProbe_realClaudeHang_timesOutWithPartialStderr', () => {
   try {
     observedRun = runUntilKilled({
       limitMs: 300,
-      run: (timeoutMs) => provision.probeClaudePluginProvision({ projectRoot, env: { PATH: binDir }, timeoutMs }),
+      run: (timeoutMs) => callWithOuterLimit(require.resolve('../scripts/lib/host-observation'), 'probeClaudePluginProvision',
+        [{ projectRoot, env: { PATH: binDir }, timeoutMs }]),
       killed: (observed) => observed.probe.timedOut === true,
       reached: (observed) => /contacting marketplace/.test(observed.probe.stderrTail),
     });

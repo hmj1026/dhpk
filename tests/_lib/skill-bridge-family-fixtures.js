@@ -636,16 +636,8 @@ function registerBridgeFamilyFixtures() {
   return getFixtures();
 }
 
-function runBridgeFamilyFixture(fixtureDefinition, context) {
-  const prepared = fixtureDefinition.prepare ? fixtureDefinition.prepare(context) : undefined;
-  const result = fixtureDefinition.run(context, prepared);
-  fixtureDefinition.assert(result, context, prepared);
-  return { result, evidenceKind: 'fixture', hostStatus: 'NOT_RUN' };
-}
-
 module.exports = {
   registerBridgeFamilyFixtures,
-  runBridgeFamilyFixture,
   outputText,
   bridgeFamilyFixtureIds: Object.freeze(DEFINITIONS.map(({ id }) => id)),
   bridgeFamilySources: Object.freeze({

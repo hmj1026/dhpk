@@ -38,6 +38,7 @@ const {
   readNativeAgyPackage,
 } = require('./agy-plugin-install');
 const { inspectGrokSurface } = require('./dhpk-install-status-grok');
+const { CODEX_PLUGIN_ADD } = require('./native-hosts');
 
 const STATUS_SCHEMA = 'dhpk.install-status.v1';
 const MAX_READ_BYTES = 4 * 1024 * 1024;
@@ -1275,7 +1276,7 @@ const ABSENT_PROBE_DIAGNOSTICS = Object.freeze({
   },
   AVAILABLE: {
     code: 'CODEX_CLI_LISTED_NO_DHPK',
-    message: (cwd) => `${CODEX_PLUGIN_LIST_COMMAND} (cwd ${cwd}) listed no dhpk@dhpk; run \`codex plugin add dhpk@dhpk\`, or re-run with --project-root set to the directory where Codex trusts the plugin`,
+    message: (cwd) => `${CODEX_PLUGIN_LIST_COMMAND} (cwd ${cwd}) listed no dhpk@dhpk; run \`${CODEX_PLUGIN_ADD}\`, or re-run with --project-root set to the directory where Codex trusts the plugin`,
   },
   NOT_RUN: {
     code: 'CODEX_PROBE_NOT_RUN',
@@ -1467,7 +1468,7 @@ function inspectCodexNativeSurface({
   diagnostics.push(...codexRoleFileDiagnostics(projectRoot, codexHome));
   if (effectivePaths.some((entry) => entry.exists && entry.legacyReason === RETIRED_CODEX_PACKAGE_REASON)) {
     remediation.push(...planBoundary.manualRemediation(
-      'Reinstall dhpk from dist/plugin by running `codex plugin add dhpk@dhpk` from the repository marketplace.',
+      `Reinstall dhpk from dist/plugin by running \`${CODEX_PLUGIN_ADD}\` from the repository marketplace.`,
     ));
   }
 

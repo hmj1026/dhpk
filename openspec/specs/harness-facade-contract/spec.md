@@ -104,9 +104,8 @@ The harness SHALL delegate projection selection/materialization to the canonical
 
 ### Requirement: Release aggregation requires required consumer evidence
 
-The release phase SHALL support the six canonical Q239 consumer surface IDs:
-`claude-core`, `codex-sync`, `codex-native`, `cursor-plugin`,
-`agent-plugin`, and `agy-plugin`. For a current schema-v2 CONSUMER result, the
+The release phase SHALL support the two canonical consumer surface IDs:
+`claude-core` and `codex-native`. For a current schema-v2 CONSUMER result, the
 acceptance scope SHALL be derived from the unchanged requirements declaration,
 an explicit surface selection, or the consumer gate's deterministic configured
 scope, in that order. The harness MUST NOT add a surface because a client is on
@@ -118,7 +117,7 @@ consumer gate owns configured markers and selected installation checks as
 specified in the [consumer acceptance contract](../../../docs/contracts/consumer-acceptance.md).
 
 The inventory platform matrix SHALL retain an explicit `required_surfaces`
-list containing all six IDs above. A full distribution plan copies and
+list containing both IDs above. A full distribution plan copies and
 identity-checks that list; directory discovery and adapter defaults MUST NOT
 add or remove entries. An absent, incomplete, duplicated, or unmapped list
 blocks a full plan before it is emitted. A scoped non-full-release plan MAY
@@ -140,8 +139,7 @@ deployment.
 
 The legacy full-release path SHALL retain the characterized inventory
 `required_runtime_surfaces` list as the ordered subset
-`claude-core`, `codex-sync`, `codex-native`, `cursor-plugin`, `agent-plugin`,
-and `agy-plugin`. Legacy `COMPLETE` requires fresh
+`claude-core` and `codex-native`. Legacy `COMPLETE` requires fresh
 runtime PASS for that subset. These legacy
 rules do not turn raw runtime observations into implicit obligations in the
 current selected-scope acceptance path.

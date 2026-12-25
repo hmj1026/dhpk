@@ -227,20 +227,83 @@ rejects('an untrusted brief', {
   comments: [{ author_association: 'NONE', body: brief(['old.js', 'new.js']) }],
 }, 'Agent Brief');
 
-for (const [name, args] of Object.entries({
-  'extra file without a reason': ['--extra-file', 'new.js'],
-  'extra file with a blank reason': ['--extra-file', 'new.js= '],
-  'extra file outside the repository': ['--extra-file', '../x=why'],
-  'absolute extra file': ['--extra-file', '/x=why'],
-  'duplicate extra file': ['--extra-file', 'x=why', '--extra-file', './x=again'],
-  'invalid --issue': ['--issue', 'x'],
-  'invalid --repo': ['--repo', 'a'],
-  'no --repo': [],
-  'no --issue': [],
+const COPY = 'skills/a/scripts/lib/shared.js';
+const LEDGER = 'manifests/skill-resource-copies.json';
+const ledgerOf = (...files) => JSON.stringify({ files: Object.fromEntries(files.map(file => [file, {}])) });
+// Make a managed copy part of the base branch, so that a case can change what manages it.
+function baseCopy({ cwd, write }) {
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...args], { cwd });
+  git('checkout', '-q', 'develop');
+  write(COPY, 'copy');
+  write(LEDGER, ledgerOf(COPY));
+  git('add', '-A');
+  git('commit', '-qm', 'base copy');
+  git('update-ref', 'refs/remotes/origin/develop', 'HEAD');
+  git('checkout', '-q', 'feature');
+  git('merge', '-q', '--no-edit', 'develop');
+}
+
+rejects('a root file says how to name it', {
+  change: ({ write }) => write('LICENSE', 'x'),
+}, 'LICENSE', 'write a root file as ./NAME');
+accepts('a root file named with ./', {
+  comments: ownerBrief('old.js', 'new.js', './LICENSE'), change: ({ write }) => write('LICENSE', 'x'),
+});
+accepts('managed skill resource copies and their manifests need no name', {
+  change: ({ write }) => {
+    write('manifests/skill-resources.json', '{}');
+    write(LEDGER, ledgerOf(COPY));
+    write(COPY, 'copy');
+  },
+});
+accepts('a removed managed copy needs no name', {
+  change: context => {
+    baseCopy(context);
+    fs.unlinkSync(path.join(context.cwd, COPY));
+    context.write(LEDGER, ledgerOf());
+  },
+});
+accepts('a removed copy that develop stopped managing after the branch point', {
+  change: context => {
+    baseCopy(context);
+    const git = (...args) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...args], { cwd: context.cwd });
+    git('checkout', '-q', 'develop');
+    context.write(LEDGER, ledgerOf());
+    git('commit', '-qam', 'develop moves the copy');
+    git('update-ref', 'refs/remotes/origin/develop', 'HEAD');
+    git('checkout', '-q', 'feature');
+    fs.unlinkSync(path.join(context.cwd, COPY));
+    context.write(LEDGER, ledgerOf());
+  },
+});
+rejects('a file beside a managed copy', {
+  change: ({ write }) => {
+    write(LEDGER, ledgerOf(COPY));
+    write(COPY, 'copy');
+    write('skills/a/scripts/lib/own.js', 'x');
+  },
+}, 'skills/a/scripts/lib/own.js');
+rejects('a copy that is no longer managed but still changes', {
+  change: context => {
+    baseCopy(context);
+    context.write(LEDGER, ledgerOf());
+    context.write(COPY, 'by hand');
+  },
+}, COPY);
+
+for (const [name, { args, given = scope }] of Object.entries({
+  'extra file without a reason': { args: ['--extra-file', 'new.js'] },
+  'extra file with a blank reason': { args: ['--extra-file', 'new.js= '] },
+  'extra file outside the repository': { args: ['--extra-file', '../x=why'] },
+  'absolute extra file': { args: ['--extra-file', '/x=why'] },
+  'duplicate extra file': { args: ['--extra-file', 'x=why', '--extra-file', './x=again'] },
+  'invalid --issue': { args: ['--issue', 'x'], given: scope.slice(0, 2) },
+  'invalid --repo': { args: ['--repo', 'a'], given: scope.slice(2) },
+  'no --repo': { args: [], given: scope.slice(2) },
+  'no --issue': { args: [], given: scope.slice(0, 2) },
 })) {
   test(name + ' exits 2', () => {
-    const base = { 'invalid --issue': scope.slice(0, 2), 'invalid --repo': scope.slice(2), 'no --repo': scope.slice(2), 'no --issue': scope.slice(0, 2) };
-    const result = spawnSync(process.execPath, [cli, 'verify', '--root', __dirname, '--evidence', __dirname, ...base[name] ?? scope, ...args], { encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [cli, 'verify', '--root', __dirname, '--evidence', __dirname, ...given, ...args], { encoding: 'utf8' });
     assert.strictEqual(result.status, 2, result.stdout + result.stderr);
   });
 }
@@ -250,6 +313,7 @@ test('help lists actions and exit statuses', () => {
   assert.strictEqual(result.status, 0);
   assert.match(result.stdout, /verify .*--head/);
   assert.match(result.stdout, /merge .*--reviewers/);
+  assert.match(result.stdout, /Simplification Pass report is simplify\.md/);
   assert.match(result.stdout, /exit.*0.*1.*2/is);
 });
 

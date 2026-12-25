@@ -11,10 +11,30 @@ const HELP = `usage: node scripts/maintainer/delivery-run.js verify --root <work
        node scripts/maintainer/delivery-run.js merge --repo <owner/name> --pr <number> --head <40-hex sha> --evidence <dir> --reviewers <a,b>
 
 Use an existing evidence directory. Merge requires local.log and review-r1.md.
+When the gate asks for a Simplification Pass, the Simplification Pass report is simplify.md there.
 Verify fails on a changed file that the issue's trusted Agent Brief does not name under Key interfaces
-(a path ending in "/" covers the files below it; changelog.d/ and generated paths need no name).
+(a path ending in "/" covers the files below it, and a root file is written as ./NAME; changelog.d/,
+generated paths, managed skill resource copies and their manifests need no name).
 Name such a file in a brief correction, or pass --extra-file; verify records it in <evidence>/scope.json.
 Exit status: 0 success, 1 failed step, 2 invalid or missing input.`;
+
+// The manifests that declare the managed skill resource copies; the second one lists the copies.
+const RESOURCE_MAP = 'manifests/skill-resources.json';
+const RESOURCE_LEDGER = 'manifests/skill-resource-copies.json';
+
+/**
+ * The generated skill resource files: both manifests, each copy that the ledger of the worktree
+ * lists, and each copy of the base ledger that the worktree no longer has.
+ * @param {string} root @param {string} baseSha the merge base that the changed list starts from
+ */
+function skillResourceFiles(root, baseSha) {
+  const copiesOf = (/** @type {string} */ ledger) => Object.keys(JSON.parse(ledger).files);
+  const ledger = path.join(root, RESOURCE_LEDGER);
+  const managed = fs.existsSync(ledger) ? copiesOf(fs.readFileSync(ledger, 'utf8')) : [];
+  const base = spawnSync('git', ['show', baseSha + ':' + RESOURCE_LEDGER], { cwd: root, encoding: 'utf8' });
+  const removed = base.status === 0 ? copiesOf(base.stdout).filter(file => !fs.existsSync(path.join(root, file))) : [];
+  return new Set([RESOURCE_MAP, RESOURCE_LEDGER, ...managed, ...removed]);
+}
 
 /** @param {Map<string, string>} extra @param {string} value */
 function addExtraFile(extra, value) {
@@ -37,15 +57,17 @@ function covers(entry, file) {
 /**
  * Judge the changed files by the Agent Brief scope; returns the lines to print with the verdict.
  * @param {string[]} changed @param {Record<string, string>} values @param {Map<string, string>} extra @param {string} evidence
+ * @param {Set<string>} resources generated skill resource files
  */
-function checkScope(changed, values, extra, evidence) {
+function checkScope(changed, values, extra, evidence, resources) {
   const named = keyInterfacePaths(effectiveBrief(values['--repo'], values['--issue']));
   const isNamed = file => named.some(entry => covers(entry, file));
-  const outside = changed.filter(file => !isNamed(file) && !extra.has(file) &&
+  const outside = changed.filter(file => !isNamed(file) && !extra.has(file) && !resources.has(file) &&
     !file.startsWith('changelog.d/') && !GENERATED_PATHS.some(pattern => pattern.test(file)));
   if (outside.length) {
     throw new Error('changed files outside the Agent Brief scope: ' + outside.join(', ') +
-      '; name them under Key interfaces in a brief correction, or pass --extra-file <path>=<reason>');
+      '; name them under Key interfaces in a brief correction (write a root file as ./NAME),' +
+      ' or pass --extra-file <path>=<reason>');
   }
   const unneeded = [...extra.keys()].filter(file => !changed.includes(file) || isNamed(file));
   if (unneeded.length) {
@@ -138,9 +160,11 @@ function run({ action, root, evidence, extra, values }) {
     if (values['--head'] && values['--head'].toLowerCase() !== headSha) {
       throw new Error('HEAD differs from reported ' + values['--head']);
     }
+    const baseSha = git('base', 'merge-base', 'origin/develop', 'HEAD');
+    // The last step before the scope check: a scope failure is reported under it.
     const changed = git('assigned', 'diff', '--name-only', '--no-renames', '-z', 'origin/develop...HEAD')
       .split('\0').filter(Boolean);
-    notes = checkScope(changed, values, extra, evidence);
+    notes = checkScope(changed, values, extra, evidence, skillResourceFiles(root, baseSha));
     const journeysPath = path.join(root, 'scripts/maintainer/journeys.json');
     if (fs.statSync(journeysPath, { throwIfNoEntry: false })?.isFile()) {
       const journeys = JSON.parse(fs.readFileSync(journeysPath, 'utf8'));

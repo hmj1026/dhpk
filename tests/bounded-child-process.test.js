@@ -6,7 +6,7 @@ const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { pollUntil, processGroupGone, killRecorded } = require('./_lib/poll-until');
 const { runNodeTest } = require('../scripts/lib/bounded-child-process');
-const { CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
+const { CHILD_LIFETIME_MS, runUntilKilled, callWithOuterLimit } = require('./_lib/run-until-killed');
 
 // The child hangs; its grandchild writes `started` at once and `marker` late, and
 // hangs too. Both record their pid in `pids`.
@@ -39,7 +39,8 @@ function runUntilStarted({ child, marker, started, write }) {
       fs.rmSync(marker, { force: true });
       // Late enough that the grandchild cannot write before the kill.
       write(limit + 6000);
-      return runNodeTest(child, { timeoutMs: limit, env: process.env });
+      return callWithOuterLimit(require.resolve('../scripts/lib/bounded-child-process'), 'runNodeTest',
+        [child, { timeoutMs: limit, env: process.env }]);
     },
     killed: (result) => result.error?.code === 'ETIMEDOUT',
     reached: () => fs.existsSync(started),
