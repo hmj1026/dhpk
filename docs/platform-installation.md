@@ -631,13 +631,14 @@ configuration, so use this flag only on trusted checkouts.
 | --- | --- |
 | Claude | `claude -p '/dhpk:flow-guide help'` |
 | Codex | `codex exec '$flow-guide help'` |
-| Cursor | `cursor-agent -p '/flow-guide help'` |
 | AGY | `agy --print-timeout 119s -p '/flow-guide help'` |
 
 Exit 0 with `Available Codex skills (read-only usage catalog):` in stdout is `PASS`; so is exit 0 with every public skill name from the usage catalog in stdout as a whole token, which accepts a catalog whose header a reply-language instruction translated. A missing executable is `BLOCKED`.
 Each canary has a 120 s limit per Host. A timeout, non-zero exit, or missing marker is `FAIL`. Both `FAIL` and `BLOCKED`
 raise the verify exit code to at least 1. Absent surfaces and structurally blocked checks
-report `NOT_RUN`. The report includes `consumerProbe` and per-surface results in
+report `NOT_RUN`. The `cursor` and `agent-plugin` surfaces have no CLI to test, so they
+report `NOT_RUN` with `NO_CLI_PROBE` and do not change the result. The text output names
+each surface that is not `PASS` and its reason code. The report includes `consumerProbe` and per-surface results in
 `consumerProbeSurfaces` with redacted commands and bounded, redacted stdout tails.
 
 The accepted canonical surfaces are `claude`,

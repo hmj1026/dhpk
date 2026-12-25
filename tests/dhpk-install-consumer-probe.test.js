@@ -18,9 +18,9 @@ const SOURCE_VERSION = require('../package.json').version;
 const HOSTS = [
   { host: 'claude', cli: 'claude', surfaces: ['claude'], args: ['-p', '/dhpk:flow-guide help'] },
   { host: 'codex', cli: 'codex', surfaces: ['codex-native'], args: ['exec', '$flow-guide help'] },
-  { host: 'cursor', cli: 'cursor-agent', surfaces: ['agent-plugin', 'cursor'], args: ['-p', '/flow-guide help'] },
   { host: 'agy', cli: 'agy', surfaces: ['agy-plugin'], args: ['--print-timeout', '119s', '-p', '/flow-guide help'] },
 ];
+const CURSOR_SURFACES = ['agent-plugin', 'cursor'];
 
 function writeFile(file, content, mode) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -246,7 +246,7 @@ test('testConsumerProbes_AllConfiguredSurfaces_PassOncePerHost', () => {
 });
 
 for (const { host, cli, surfaces } of HOSTS) {
-  const label = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor', agy: 'Agy' }[host];
+  const label = { claude: 'Claude', codex: 'Codex', agy: 'Agy' }[host];
   test(`testConsumerProbes_${label}NonzeroExitOrMissingMarker_Fails`, () => {
     const setup = fixture();
     fakeHost(setup, cli, { exitCode: 7 });
@@ -278,12 +278,41 @@ test('testConsumerProbes_FakeHostClis_ReceiveExactArgv', () => {
   const setup = fixture();
   for (const { cli } of HOSTS) fakeHost(setup, cli);
   const fallback = makeTempDir('dhpk-probe-path-');
-  writeFile(path.join(fallback, 'cursor-agent'), '#!/bin/sh\nexit 99\n', 0o700);
+  writeFile(path.join(fallback, 'codex'), '#!/bin/sh\nexit 99\n', 0o700);
   setup.env.PATH += path.delimiter + fallback;
   assert.strictEqual(probes(setup, HOSTS.flatMap(({ surfaces }) => surfaces)).consumerProbe, 'PASS');
   for (const { cli, args } of HOSTS) {
     assert.strictEqual(fs.readFileSync(path.join(setup.log, cli), 'utf8'), `${args.join('\n')}\n`, cli);
   }
+});
+
+test('testConsumerProbes_ConfiguredCursorSurfaces_RunNoCliAndKeepOverallResult', () => {
+  const setup = fixture();
+  fakeHost(setup, 'claude');
+  fakeHost(setup, 'cursor-agent', { stdout: 'ordinary output' });
+  const alone = probes(setup, CURSOR_SURFACES);
+  assert.strictEqual(alone.consumerProbe, 'NOT_RUN');
+  assert.deepStrictEqual(
+    alone.consumerProbeSurfaces.map(({ surface, status, reasonCode, command }) => [surface, status, reasonCode, command]).sort(),
+    CURSOR_SURFACES.map((surface) => [surface, 'NOT_RUN', 'NO_CLI_PROBE', null]),
+  );
+  assert.strictEqual(probes(setup, ['claude', ...CURSOR_SURFACES]).consumerProbe, 'PASS');
+  assert.deepStrictEqual(fs.readdirSync(setup.log), ['claude']);
+});
+
+test('testConsumerVerify_TextOutput_NamesOnlySurfacesThatDidNotPass', () => {
+  const setup = fixture({ claude: true });
+  fakeHost(setup, 'claude', { stdout: 'ordinary output' });
+  const failed = invoke(setup, ['verify'], ['--consumer-probe']);
+  assert.strictEqual(failed.status, 1, failed.stderr);
+  assert.match(failed.stdout, /^ {2}claude: FAIL \[MARKER_MISSING\]$/m);
+  assert.match(failed.stdout, /^ {2}codex-native: NOT_RUN \[SURFACE_ABSENT\]$/m);
+
+  fakeHost(setup, 'claude');
+  const passed = invoke(setup, ['verify'], ['--consumer-probe']);
+  assert.strictEqual(passed.status, 0, passed.stderr);
+  assert.doesNotMatch(passed.stdout, /^ {2}claude: /m);
+  assert.doesNotMatch(invoke(setup, ['verify']).stdout, /SURFACE_ABSENT/);
 });
 
 test('testConsumerVerify_AbsentSurfaces_SkipTheirHostClis', () => {
@@ -380,8 +409,8 @@ test('testConsumerCanaries_DocumentedArgv_MatchesCodeAndLocalizedFlag', () => {
   const { buildCanary } = require(PROBE);
   const english = fs.readFileSync(path.join(ROOT, 'docs', 'platform-installation.md'), 'utf8');
   const chinese = fs.readFileSync(path.join(ROOT, 'docs', 'platform-installation.zh-TW.md'), 'utf8');
-  const rows = [...english.matchAll(/^\| (Claude|Codex|Cursor|AGY) \| `([^`]+)` \|$/gm)];
-  assert.strictEqual(rows.length, HOSTS.length);
+  const rows = [...english.matchAll(/^\| ([^|]+) \| `([^`]+)` \|$/gm)];
+  assert.deepStrictEqual(rows.map(([, label]) => label.toLowerCase()).sort(), HOSTS.map(({ host }) => host).sort());
   for (const [, label, documented] of rows) {
     const { command, args } = buildCanary(label.toLowerCase());
     const argv = [command, ...args.map((arg) => arg.includes(' ') ? `'${arg}'` : arg)];
@@ -390,6 +419,7 @@ test('testConsumerCanaries_DocumentedArgv_MatchesCodeAndLocalizedFlag', () => {
   for (const doc of [english, chinese]) {
     assert.match(doc, /`dhpk-install verify --consumer-probe/);
     assert.match(doc, /`consumerProbeSurfaces`/);
+    assert.match(doc, /`NO_CLI_PROBE`/);
   }
 });
 

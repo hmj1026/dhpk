@@ -252,6 +252,9 @@ function formatConsumerVerifyReport(report) {
   const lines = [];
   const sha = report.source?.commitSha ? report.source.commitSha.slice(0, 12) : 'unknown';
   lines.push(`dhpk-install verify verdict=${report.structural.verdict} pass=${report.structural.pass} consumerProbe=${report.consumerProbe} source=${report.source?.version || 'unknown'} (${sha}) project=${report.projectRoot}${report.offline ? ' [offline]' : ''}${report.strict ? ' [strict]' : ''}`);
+  for (const { surface, status, reasonCode } of report.consumerProbeSurfaces || []) {
+    if (status !== 'PASS') lines.push(`  ${surface}: ${status} [${reasonCode}]`);
+  }
   for (const [name, surface] of Object.entries(report.structural.surfaces || {})) {
     lines.push(`- ${name}: state=${surface.state} installed=${surface.installed} projectInstalled=${surface.projectInstalled}`);
   }
