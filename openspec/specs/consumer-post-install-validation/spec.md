@@ -40,86 +40,27 @@ The consumer validation stage SHALL run `claude plugin validate <manifest> --str
 
 ### Requirement: Consumer checks detect stale or duplicate Codex surfaces
 
-Supported Codex consumer validation, as implemented by `scripts/release/consumer-gate.js` under the `consumer-post-install-validation` contract, SHALL compare the canonical source fingerprint, installed receipt/version, discovered project-local fallback entries, and native package entries. A stale receipt, duplicate dhpk surface with differing content, or legacy fallback set that shadows canonical names SHALL produce an actionable BLOCKED or legacy surface-matrix WARN according to that surface matrix and SHALL never be presented as a clean supported install. The result SHALL retain a normalized per-surface evidence record with the checked fingerprints, paths, commands, diagnostics, remediation reasons, and any compatibility `WARN` status separately from its canonical evidence verdict.
+`scripts/ci/check-codex-discovery.js` SHALL compare the entries of a leftover
+project-local Codex projection and its receipt with the native package entries,
+using the discovery of `scripts/release/consumer-gate.js`. A public name that
+both providers expose while `dhpk@dhpk` is enabled SHALL be `BLOCKED` with
+`DUPLICATE_CODEX_PROVIDER`. The report SHALL retain the providers, paths,
+fingerprints, and the integrity verdict separately from the runtime verdict.
 
-When a named-role native check is explicitly required, `codex-sync` runtime
-validation SHALL verify that every receipt-managed agent role is a physical
-file and SHALL run a bounded named-role probe through a fresh Codex CLI
-session. The probe SHALL run under a
-gate-owned disposable `CODEX_HOME` that references existing credentials by
-symlink without copying them, SHALL pre-seed only
-`[projects."<disposable project path>"] trust_level = "trusted"` into that
-disposable home, SHALL NOT pass `--ignore-user-config`, and SHALL NOT pass
-`--ephemeral` (which would suppress the rollout JSONL persistence that is the
-only named-role evidence surface in this CLI version). The probe SHALL
-assert that `spawn_agent` accepted the exact role ID through its `agent_type`
-parameter, sourced from rollout-JSONL ground truth. A receipt/discovery-only result, an unexecuted probe, an untyped
-fallback spawn, `ELOOP`, or `agent type is currently not available` SHALL not
-produce consumer-runtime PASS. Evidence SHALL retain the Codex version, role
-IDs, the supplied trust precondition, exit status, and bounded redacted
-diagnostics.
+#### Scenario: Native and leftover entries share a name
 
-#### Scenario: Physical project-local roles dispatch successfully
+- **WHEN** the native plugin is enabled and a leftover project-local entry exposes the same public name
+- **THEN** the report is `BLOCKED` with `DUPLICATE_CODEX_PROVIDER` and lists the name
 
-- **WHEN** the current receipt owns only physical agent TOMLs and the fresh
-  Codex probe runs under the disposable trusted-project preconditions and
-  dispatches the required named roles through `agent_type`
-- **THEN** `codex-sync` records consumer-runtime PASS with the observed role IDs
-  and the supplied trust precondition
+#### Scenario: The native plugin is not enabled
 
-#### Scenario: Static install passes but named role loading fails
+- **WHEN** an overlapping name exists and the native plugin is not enabled
+- **THEN** the name is listed as an inactive duplicate and is not a duplicate provider
 
-- **WHEN** receipt and source checks pass, the registry preconditions were
-  supplied, but Codex reports a symbolic-link loop or unavailable named role
-- **THEN** `codex-sync` reports FAIL with bounded remediation evidence and does
-  not promote static discovery to runtime proof
+#### Scenario: Activation cannot be determined
 
-#### Scenario: Built-in role cannot prove custom registry discovery
-
-- **WHEN** built-in `explorer` can run but an exact-ID non-built-in role backed
-  by a physical TOML reports `unknown agent_type`
-- **THEN** `codex-sync` records `CUSTOM_AGENT_REGISTRY_UNAVAILABLE`, the CLI
-  version, and bounded redacted diagnostics
-- **AND** the reason is reported as an unloaded project role source, naming the
-  missing trust entry or suppressed configuration loading, not as an upstream
-  CLI defect
-- **AND** it does not prescribe a role rename, model replacement, or user or
-  project configuration rewrite as remediation
-
-#### Scenario: Untyped fallback spawn is not a pass
-
-- **WHEN** the custom-role registry is empty, `spawn_agent` exposes no
-  `agent_type` parameter, and the session falls back to an untyped spawn that
-  still returns the requested marker text
-- **THEN** `codex-sync` reports FAIL with
-  `CUSTOM_AGENT_REGISTRY_UNAVAILABLE` and does not accept the marker text or
-  the child reply as named-role evidence
-
-#### Scenario: Other platforms retain independent evidence
-
-- **WHEN** Cursor, AGY, or Claude agents are evaluated in the same release
-- **THEN** each platform uses its own applicable runtime adapter and reports
-  PASS, BLOCKED, UNAVAILABLE, or a documented N/A independently
-
-#### Scenario: Clean project has one current projection
-
-- **WHEN** a clean project contains the expected canonical fallback entries, matching receipt fingerprint, and no conflicting native surface
-- **THEN** the supported Codex consumer result is PASS and records the discovered names, fingerprint, and normalized evidence fields
-
-#### Scenario: Existing project has a stale receipt and legacy mirrors
-
-- **WHEN** the project receipt predates the current native naming scheme and legacy physical entries coexist with canonical entries
-- **THEN** validation reports the exact stale receipt, duplicate paths, and required migration/update command in normalized evidence, and does not report PASS
-
-#### Scenario: Native and fallback content differs
-
-- **WHEN** a native package and project-local fallback expose the same skill name with different fingerprints
-- **THEN** validation reports a deterministic conflict verdict and retains both paths and fingerprints for remediation
-
-#### Scenario: Non-blocking surface warning is normalized
-
-- **WHEN** the duplicate-surface matrix returns `WARN` because a receipt-owned project-local fallback takes precedence over experimental native content
-- **THEN** the normalized result preserves `WARN` as compatibility surface status and warnings metadata, keeps the canonical evidence verdict vocabulary unchanged, and does not report a clean supported install
+- **WHEN** the activation state is unavailable and an inactive overlapping name exists
+- **THEN** the report is `WARN` with `CODEX_ACTIVATION_UNKNOWN`
 
 ### Requirement: Portable candidate consumer evidence binds exact artifact and session
 
@@ -180,26 +121,6 @@ CONSUMER report SHALL preserve installation and runtime observations
 separately; an installation PASS MUST NOT rewrite runtime evidence or establish
 `runtimeVerified`.
 
-#### Scenario: Codex sync installation passes without native execution
-
-- **WHEN** `consumer-gate.js` evaluates only `codex-sync` and its installer,
-  ownership, physical materialization, resource closure, and discovery checks
-  pass
-- **THEN** the required installation check and `acceptance.verdict` are PASS
-- **AND** `runtimeEvidence.status` remains `NOT_RUN`
-- **AND** no Codex prompt or named-role native probe is invoked
-
-#### Scenario: Projected consumer package passes installation only
-
-- **WHEN** a selected `agent-plugin` or `cursor-plugin` package passes its
-  package, manifest, and structural installation checks without an authorized
-  isolated native probe
-- **THEN** its installation evidence MAY satisfy the installation acceptance
-  check
-- **AND** its raw runtime observation remains `NOT_RUN` or `UNAVAILABLE`
-- **AND** CI presence or inherited `DHPK_CONSUMER_PROBE_EXECUTE` MUST NOT
-  activate plugin-directory runtime execution
-
 #### Scenario: Installation acceptance does not graduate support
 
 - **WHEN** an installation contract passes while native runtime evidence is
@@ -222,9 +143,8 @@ satisfied by installation evidence. Native, `activation-defect`, and
 `explicit-native` requirements cannot be satisfied by installation evidence.
 An out-of-scope requirement SHALL remain BLOCKED regardless of authorization.
 A selected requirement without a fixed adapter or with missing prerequisites
-SHALL remain BLOCKED; authorization alone SHALL NOT imply a PASS. Conditional
-native execution and its supported capability map are defined by
-REQ-850-01.
+SHALL remain BLOCKED; authorization alone SHALL NOT imply a PASS. The
+supported capability map is defined by REQ-850-01.
 
 For each declared check, the CONSUMER report SHALL retain a requirement
 evidence object at `surfaceResults.<surface>.requirementEvidence.checkN`, where
@@ -238,10 +158,10 @@ The fixed Host mapping SHALL be checked as part of input validation:
 | Consumer surface | Host |
 | --- | --- |
 | `claude-core` | `claude` |
-| `codex-sync` | `codex` |
 | `codex-native` | `codex` |
-| `agent-plugin` | `cursor` |
-| `cursor-plugin` | `cursor` |
+
+A requirements document that names `codex-sync`, `cursor-sync`,
+`agent-plugin`, `cursor-plugin`, or `agy-plugin` SHALL be refused by that name.
 
 The accepted trigger values are `new-host`, `loader-change`,
 `role-registration-change`, `tool-mapping-change`, `activation-defect`, and
@@ -265,7 +185,7 @@ the [consumer acceptance contract](../../../docs/contracts/consumer-acceptance.m
 
 #### Scenario: Unsupported native check remains blocked without an adapter
 
-- **WHEN** a selected `codex-sync` check requests an unsupported native
+- **WHEN** a selected `codex-native` check requests an unsupported native
   capability and declares authorization
 - **THEN** the requirement remains BLOCKED and acceptance is BLOCKED
 - **AND** the gate invokes no native adapter, even when CI or
@@ -292,57 +212,22 @@ the [consumer acceptance contract](../../../docs/contracts/consumer-acceptance.m
 The consumer gate SHALL evaluate each declared requirement against a finite
 surface, capability, and effective evidence-kind map. Every declared check
 remains required. Only the existing `installation-contract`/`contract` pair
-may use the selected installation record across all six supported surfaces.
-The conditional map adds `codex-sync` `named-role-<role>` contract evidence
-from the exact role/resource receipt binding, with native evidence from one
-exact role dispatch; `agent-plugin` and `cursor-plugin` `package-loader`
-contract evidence from their fixed package validators, with native evidence
-from their existing challenged loader routes. The Codex role MUST be listed by
-the canonical projection manifest and have a concrete TOML and current receipt
-entry. No requirements field may select a command, executable, adapter path,
-model, or additional role.
+may use the selected installation record, and the gate has no other capability
+adapter and no native adapter. No requirements field may select a command,
+executable, adapter path, or model.
 
 Applicability SHALL remain distinct from authorization. The `explicit-native`
 trigger SHALL force effective evidence kind `native` even when the requested
-kind is `contract`. A supported native adapter SHALL run only when the check is
-in scope, its exact contract prerequisites pass, and
-`authorization.authorized` is true. Unsupported, unauthorized, out-of-scope,
-or prerequisite-missing requirements SHALL remain BLOCKED without a native
-call; an observed execution failure SHALL remain FAIL. A contract PASS MUST
-resolve to the matching capability observation, and a native PASS MUST resolve
-to typed adapter proof for that same capability. Fixtures, generic PASS
-objects, and installation evidence cannot satisfy a native check. Only the
-individual requirement evidence covered by valid native proof MAY carry
-`runtimeVerified: true`; a partial check MUST NOT mark the full surface or
-envelope runtime-verified.
+kind is `contract`. Every requirement outside the installation pair SHALL
+remain BLOCKED without a native call, and installation evidence cannot satisfy
+a native check.
 
-#### Scenario: One authorized Codex role check runs as a singleton
+#### Scenario: Native work is not authorized
 
-- **WHEN** a selected `codex-sync` requirement names one supported role, its
-  exact role TOML and referenced resources match the current receipt, the
-  contract prerequisites pass, and authorization is true
-- **THEN** the gate invokes the fixed Codex adapter for that role only and
-  records the role/resource binding and singleton native proof on the matching
-  requirement evidence
-- **AND** no unrelated optional role is dispatched or made required
-
-#### Scenario: Applicable native work is not authorized
-
-- **WHEN** a selected requirement resolves to a supported native adapter but
-  authorization is false
+- **WHEN** a selected requirement resolves to effective evidence kind `native`
+  and authorization is false
 - **THEN** the requirement remains BLOCKED and no native command is invoked,
   even when CI or an inherited execute variable is present
-
-#### Scenario: Challenged package-loader evidence resolves only its own check
-
-- **WHEN** an authorized `package-loader` requirement uses the fixed Agent or
-  Cursor loader route and the response verifies its package challenge,
-  loader attestation, successful exit, authenticated session, and bounded
-  network policy
-- **THEN** only that loader requirement may pass and carry
-  `runtimeVerified: true`
-- **AND** missing or invalid proof is BLOCKED, an observed loader failure is
-  FAIL, and fixture or unrestricted output is not native evidence
 
 ### Requirement: REQ-849-05 Unscoped consumer acceptance follows configured local markers
 
@@ -409,35 +294,6 @@ satisfied.
 - **THEN** the absent optional surface remains excluded as
   `NOT_CONFIGURED`
 - **AND** no required Host or `scope.configuration` check is added
-
-### Requirement: REQ-853-01 AGY installation acceptance is bounded and non-executing
-
-The consumer gate SHALL map `agy-plugin` to Host `agy` and verify its
-configured package or project installation using the bounded routes in the
-[consumer acceptance contract](../../../docs/contracts/consumer-acceptance.md).
-Installation acceptance MUST remain separate from native-runtime evidence;
-unsupported native AGY obligations remain required and `BLOCKED`.
-
-#### Scenario: Current AGY package is installed only in a temporary home
-
-- **WHEN** `agy-plugin` is selected and its package matches current inventory and version inputs
-- **THEN** the gate installs it in a temporary home at the inventory-owned canonical path and accepts only a current AGY-owned inspection with valid receipt and no changed, missing, or unsafe files
-- **AND** it removes the temporary home and records runtime `NOT_RUN`
-
-#### Scenario: Present AGY project receipt is malformed
-
-- **WHEN** `.agents/.dhpk-installed.json` exists but is unsafe, unreadable, malformed, or lacks the concrete AGY direct-file binding
-- **THEN** the gate fails closed and does not fall back to package installation
-
-#### Scenario: Valid AGY project binding is structural only
-
-- **WHEN** `.agents/.dhpk-installed.json` contains a concrete AGY direct-file binding and its artifact passes the fixed `agy-project` probe
-- **THEN** the gate records installation acceptance while preserving the raw native runtime status as `NOT_RUN`
-
-#### Scenario: AGY native obligation is unsupported
-
-- **WHEN** a requirements declaration makes native AGY execution required but no fixed native adapter is supported
-- **THEN** the requirement remains `BLOCKED`, no native call occurs, and installation evidence cannot satisfy it
 
 ### Requirement: Consumer gate verifies receipt fingerprints only by tree-merkle-v1
 

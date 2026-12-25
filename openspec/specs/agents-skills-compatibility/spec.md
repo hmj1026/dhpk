@@ -61,6 +61,16 @@ The generator SHALL write a versioned receipt containing the inventory revision,
 - **WHEN** a receipt-owned generated file has been modified outside the generator
 - **THEN** update reports an ownership/fingerprint collision and does not delete or overwrite that entry
 
+### Requirement: Runtime bytecode is not materialized
+
+The generator SHALL skip every `__pycache__` entry and `*.pyc` file of a canonical skill. Such a file SHALL NOT be materialized in the projection and SHALL NOT contribute to its source digests.
+
+#### Scenario: A canonical skill holds Python bytecode
+
+- **WHEN** a canonical skill holds a `__pycache__/` directory or a `.pyc` file
+- **THEN** the projection holds the other files of the skill and no bytecode path
+- **AND** adding, changing, or removing the bytecode does not change the source digests
+
 ### Requirement: Structural validation is separate from runtime evidence
 
 The validator SHALL verify the receipt schema, inventory selection, source and generated fingerprints, Cursor directory shape, AGY direct-file shape, path containment, and absence of symlinks or secrets in the generated tree. It SHALL report structural PASS independently from optional Cursor or AGY consumer-runtime probes.
