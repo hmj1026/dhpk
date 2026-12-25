@@ -1,8 +1,10 @@
 'use strict';
 
 // One adapter per Host: client identity, login file, native install route and
-// the checks on the names that a read-only session lists.
+// the checks on the names that the client lists. An adapter without a login file
+// asks a client command and starts no session.
 
+const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { NATIVE_HOSTS, PACKAGE, REPOSITORY, commandArgs } = require('../../lib/native-hosts');
@@ -21,6 +23,7 @@ function installSteps(id, placeholder) {
 const INSTALL_ROUTES = {
   codex: installSteps('codex', REPOSITORY),
   agy: installSteps('agy', PACKAGE),
+  grok: installSteps('grok', REPOSITORY),
 };
 
 // The registry row gives the client and the version pattern of an adapter.
@@ -100,6 +103,71 @@ async function runAgy(ctx) {
   return [installed, present('skills-listed', skills, bareListed), present('agents-listed', agents, bareListed), invented(listed)];
 }
 
+// A path from the client counts only when it is absolute and stays inside `dir`.
+function inside(dir, file) {
+  if (typeof file !== 'string' || !path.isAbsolute(file)) return false;
+  const relative = path.relative(dir, file);
+  return relative !== '..' && !relative.startsWith(`..${path.sep}`);
+}
+
+function readJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+// The answer of `grok inspect --json`, or null when it is not the expected object.
+function inspectAnswer(done) {
+  const data = done.status === 0 ? readJson(done.stdout) : null;
+  return ['plugins', 'skills', 'agents'].every((key) => Array.isArray(data?.[key])) ? data : null;
+}
+
+// The dhpk entry that Grok Build installed into the disposable home.
+function installedPlugin(plugins, home) {
+  const disposable = fs.realpathSync(home);
+  return plugins.find((item) => item?.name === 'dhpk' && fs.existsSync(String(item.path))
+    && inside(disposable, fs.realpathSync(item.path)));
+}
+
+function installedVersion(plugin) {
+  const file = path.join(plugin.path, '.grok-plugin', 'plugin.json');
+  return fs.existsSync(file) ? readJson(fs.readFileSync(file, 'utf8'))?.version : null;
+}
+
+// The names that Grok Build registered from the files of that plugin.
+function registeredNames(items, plugin) {
+  if (!plugin) return [];
+  return items
+    .filter((item) => item?.source?.plugin_name === 'dhpk' && inside(plugin.path, item.source.path))
+    .map((item) => item.name);
+}
+
+// `inspect` lists the explicit-only skills too, so every skill is compared.
+function grokChecks(ctx, answer, home) {
+  const plugin = installedPlugin(answer.plugins, home);
+  const skills = names.packageSkills(ctx.plugin).map((skill) => skill.name);
+  const agents = names.markdownNames(path.join(ctx.plugin, 'agents')).map((name) => `dhpk:${name}`);
+  return [
+    result('plugin-enabled', plugin?.enabled === true && plugin.trusted === true),
+    result('package-version', Boolean(plugin) && installedVersion(plugin) === names.packageVersion(ctx.plugin)),
+    present('skills-listed', skills, registeredNames(answer.skills, plugin)),
+    present('agents-listed', agents, registeredNames(answer.agents, plugin)),
+  ];
+}
+
+// No session and no login: `inspect` says what Grok Build loaded.
+async function runGrok(ctx) {
+  const home = ctx.workspace.directory('home');
+  const env = { ...homeEnv(ctx.env, home), GROK_HOME: path.join(home, '.grok') };
+  const installed = await install(ctx, INSTALL_ROUTES.grok(ctx.root), env);
+  if (installed.result !== 'PASS') return [installed];
+  const answer = inspectAnswer(await ctx.client(['inspect', '--json'], { env, cwd: ctx.project }));
+  if (!answer) return [installed, result('inspect', false)];
+  return [installed, result('inspect', true), ...grokChecks(ctx, answer, home)];
+}
+
 const ADAPTERS = {
   codex: adapter('codex', {
     foreign: 'NOT_CODEX_CLI',
@@ -110,6 +178,10 @@ const ADAPTERS = {
     foreign: 'NOT_AGY_CLI',
     login: (env) => path.join(realHome(env), '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
     run: runAgy,
+  }),
+  grok: adapter('grok', {
+    foreign: 'NOT_GROK_BUILD',
+    run: runGrok,
   }),
 };
 

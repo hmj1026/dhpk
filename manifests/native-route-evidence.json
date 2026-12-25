@@ -52,6 +52,38 @@
           "result": "PASS"
         }
       ]
+    },
+    "grok": {
+      "result": "PASS",
+      "clientVersion": "2.0.25",
+      "date": "2026-12-25",
+      "packageVersion": "0.107.0",
+      "checks": [
+        {
+          "name": "install",
+          "result": "PASS"
+        },
+        {
+          "name": "inspect",
+          "result": "PASS"
+        },
+        {
+          "name": "plugin-enabled",
+          "result": "PASS"
+        },
+        {
+          "name": "package-version",
+          "result": "PASS"
+        },
+        {
+          "name": "skills-listed",
+          "result": "PASS"
+        },
+        {
+          "name": "agents-listed",
+          "result": "PASS"
+        }
+      ]
     }
   }
 }

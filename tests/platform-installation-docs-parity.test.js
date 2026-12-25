@@ -314,7 +314,7 @@ const GUIDE_DOCS = [
   'README.zh-TW.md',
 ];
 const NATIVE_CLAIM = /Supported native route|支援的原生途徑/;
-const HOST_NAMES = { codex: /\bCodex\b/, cursor: /\bCursor\b/, agy: /\bAGY\b/ };
+const HOST_NAMES = { codex: /\bCodex\b/, cursor: /\bCursor\b/, agy: /\bAGY\b/, grok: /\bGrok Build\b/ };
 
 // A guide line claims support for every Host that it names beside the phrase.
 function nativeClaimProblems(docs, evidence) {
@@ -378,6 +378,8 @@ test('one command that differs in a guide is reported', () => {
     for (const [from, to, field] of [
       ['codex plugin marketplace remove dhpk\n', 'codex plugin marketplace remove other\n', 'codex remove'],
       ['```bash\nagy plugin install dist/plugin\n', '```bash\nagy plugin add dist/plugin\n', 'agy install'],
+      ['grok plugin install dhpk --trust\n', 'grok plugin install dhpk\n', 'grok install'],
+      ['grok plugin marketplace remove dhpk\n', 'grok plugin marketplace remove other\n', 'grok remove'],
     ]) {
       assert.ok(markdown.includes(from), `${rel}: ${from}`);
       const problems = nativeCommandProblems(rel, markdown.replace(from, to));
@@ -398,7 +400,7 @@ test('a supported native route without a PASS record is reported by Host', () =>
 
 // #2542: Cursor has no record, so no guide line may claim it.
 test('a claim of a supported Cursor route is reported', () => {
-  const docs = { 'guide.md': '**Supported native route** for Codex, Cursor and AGY.' };
+  const docs = { 'guide.md': '**Supported native route** for Codex, Cursor, AGY and Grok Build.' };
   assert.deepStrictEqual(nativeClaimProblems(docs, passingEvidence()),
     ['guide.md: calls the cursor native route supported, but its record is undefined']);
 });

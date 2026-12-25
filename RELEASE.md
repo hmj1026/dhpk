@@ -351,8 +351,8 @@ creates a GitHub Release from those notes. If the GitHub Release already
 exists, a rerun preserves it rather than editing its metadata.
 
 The Release workflow attaches no package archive. `release-verify.sh` fails
-unless `manifests/native-route-evidence.json` holds `PASS` for `codex` and
-`agy`, and it runs `node scripts/build/build.js --check`. The
+unless `manifests/native-route-evidence.json` holds `PASS` for `codex`,
+`agy` and `grok`, and it runs `node scripts/build/build.js --check`. The
 post-publish consumer job reads the committed package of the tagged commit.
 CI validates that package with the real `claude` and `agy` clients.
 

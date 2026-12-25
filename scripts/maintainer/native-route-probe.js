@@ -2,8 +2,9 @@
 'use strict';
 
 // Installs dist/plugin through the native route of one Host into a disposable
-// home, asks one read-only session for the names it lists, and compares them
-// with the package. It needs a logged-in client, so CI does not run it.
+// home, asks the client for the names it lists, and compares them with the
+// package. Codex and AGY answer in one read-only session of a logged-in client;
+// Grok Build answers `inspect` without a login. CI does not run it.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -52,13 +53,13 @@ function createContext(options, workspace, env) {
     adapter, workspace, env, run, client, newProject,
     root: options.root,
     plugin: path.join(options.root, 'dist', 'plugin'),
-    login: adapter.login(env),
+    login: adapter.login?.(env),
   };
 }
 
 async function identify(ctx) {
   const home = ctx.workspace.directory('identity');
-  const env = { ...ctx.env, HOME: home, CODEX_HOME: home, XDG_CONFIG_HOME: path.join(home, '.config') };
+  const env = { ...ctx.env, HOME: home, CODEX_HOME: home, GROK_HOME: home, XDG_CONFIG_HOME: path.join(home, '.config') };
   const done = await ctx.client(['--version'], { env, cwd: home });
   const version = done.status === 0 ? ctx.adapter.version.exec(done.output)?.[1] : null;
   if (!version) throw new Stop('UNAVAILABLE', ctx.adapter.foreign);
@@ -67,7 +68,7 @@ async function identify(ctx) {
 
 async function probe(ctx, outcome) {
   outcome.clientVersion = await identify(ctx);
-  if (!fs.existsSync(ctx.login)) throw new Stop('UNAVAILABLE', 'NO_LOGIN');
+  if (ctx.login && !fs.existsSync(ctx.login)) throw new Stop('UNAVAILABLE', 'NO_LOGIN');
   ctx.project = await ctx.newProject('project');
   outcome.checks = await ctx.adapter.run(ctx);
   const failed = outcome.checks.filter((item) => item.result !== 'PASS');

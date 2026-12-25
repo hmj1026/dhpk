@@ -211,7 +211,7 @@ Release gate 分三層：
    的 `main` 驗證 SOURCE + PACKAGE（包含 provenance）；通過後才建立 annotated semver tag。
 7. Push tag，等待 release workflow 與 GitHub Release 完成。Release workflow 會再次執行
    `scripts/ci/verify-release-parity.js` 與 `scripts/release/extract-notes.sh`，不附上任何
-   套件封存檔。除非 `manifests/native-route-evidence.json` 對 `codex` 與 `agy`
+   套件封存檔。除非 `manifests/native-route-evidence.json` 對 `codex`、`agy` 與 `grok`
    都記錄 `PASS`，否則 `release-verify.sh` 會失敗；它也執行
    `node scripts/build/build.js --check`。紀錄日期超過 30 天也會失敗；請對被指名的
    Host 執行 `node scripts/maintainer/native-route-probe.js --host <host> --write`，

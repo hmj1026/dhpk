@@ -57,6 +57,7 @@ dhpk deliberately exposes several surfaces with different support tiers:
 | Codex native plugin | Supported native route | First choice for Codex, with `$dhpk-setup` for the subagents ([commands](#native-routes)). |
 | Cursor local package | Not verified | No supported native route for Cursor in this release ([details](./platform-installation.md#native-cursor)). |
 | AGY `agy plugin install` | Supported native route | First choice for AGY ([commands](#native-routes)). |
+| Grok Build `grok plugin install` | Supported native route | First choice for Grok Build ([commands](#native-routes)). |
 | OpenAI Public Plugin Directory | Submission candidate (`NOT_PUBLISHED`) | Intended daily-use route for Codex and ChatGPT Work after platform approval and publication; local/repository marketplaces are development/testing sources. |
 | Antigravity / AGY sync | Adapter/package | Antigravity project skills use `.agents/skills` mapping while rules/workflows remain under `.agent`; AGY uses its native plugin package and validator. |
 
@@ -80,9 +81,9 @@ local package; Codex enters through `$flow-guide` /
 
 <a id="native-routes"></a>
 
-### Codex and AGY: native routes first
+### Codex, AGY and Grok Build: native routes first
 
-Run these from the root of a checkout or release source archive. Details and
+Run the Codex and AGY commands from the root of a checkout or release source archive. Details and
 evidence: [platform installation](./platform-installation.md#native-codex).
 
 Codex, the **Supported native route** (then run `$dhpk-setup` in a session):
@@ -106,6 +107,14 @@ AGY, the **Supported native route**:
 agy plugin install dist/plugin                                  # install
 agy plugin uninstall dhpk && agy plugin install dist/plugin     # update
 agy plugin uninstall dhpk                                       # remove
+```
+
+Grok Build, the **Supported native route** ([details](./platform-installation.md#grok-build)):
+
+```bash
+grok plugin marketplace add hmj1026/dhpk && grok plugin install dhpk --trust   # install
+grok plugin update dhpk                                                        # update
+grok plugin uninstall dhpk && grok plugin marketplace remove dhpk              # remove
 ```
 
 ### Claude Code

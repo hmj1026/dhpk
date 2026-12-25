@@ -27,6 +27,15 @@ const ROWS = [
     update: ['agy plugin uninstall dhpk', `agy plugin install ${PACKAGE}`],
     remove: ['agy plugin uninstall dhpk'],
   },
+  {
+    id: 'grok',
+    name: 'Grok Build',
+    client: 'grok',
+    version: /^grok (\d+\.\d+\.\d+)/m,
+    install: [`grok plugin marketplace add ${REPOSITORY}`, 'grok plugin install dhpk --trust'],
+    update: ['grok plugin update dhpk'],
+    remove: ['grok plugin uninstall dhpk', 'grok plugin marketplace remove dhpk'],
+  },
 ];
 
 const isText = (value) => typeof value === 'string' && value !== '';

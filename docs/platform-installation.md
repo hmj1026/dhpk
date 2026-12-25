@@ -54,7 +54,7 @@ Use this matrix as the single linkable entry index for Host entrypoints, explici
 | Leftover project sync (Codex, Cursor) | None; [the last release with the uninstall](#last-release-with-uninstall) removes it | None | Removed (ADR-0045); status reports a leftover receipt as `RETIRED_ROUTE` | `dhpk-install codex-native status --project-root <dir> --strict`, `dhpk-install cursor status --project-root <dir> --strict` |
 | Cursor / Standard Agent Plugin (`agent-plugin`, retired local packages) | `dhpk-install agent-plugin status`, then remove `~/.cursor/plugins/local/dhpk-{agent,cursor}` by hand | None; [no release builds the archives](#last-release-with-archives) | Retired (ADR-0045); only status and removal remain. Cursor UI marketplace hash cache (`~/.cursor/plugins/cache/dhpk/`) is not SSOT (`CACHE_DRIFT`, a notice) | `dhpk-install agent-plugin status --strict` |
 | AGY custom install (`agy-plugin`, installer removed) | `dhpk-install agy-plugin status` | Canonical target `~/.gemini/config/plugins/dhpk/`; legacy `$HOME/.gemini/antigravity-cli/plugins/dhpk/` | Removed (ADR-0045); status reports the install. `FOREIGN_CHECKOUT` and `AMBIGUOUS_TARGETS` fail closed | `dhpk-install agy-plugin status --strict` |
-| Grok Build (`grok`, status only) | `dhpk-install grok status`; [Grok Build](#grok-build) | None: status reads the path that Grok Build reports | dhpk installs, updates and removes nothing for Grok Build. A copy that Grok Build installed is its own; any other copy belongs to Claude Code | `dhpk-install grok status --project-root <dir> --strict --json`, `grok inspect` |
+| Grok Build (`grok`, status only) | `grok plugin marketplace add hmj1026/dhpk` + `grok plugin install dhpk --trust`; `dhpk-install grok status`; [Grok Build](#grok-build) | None: status reads the path that Grok Build reports | **Supported native route** for Grok Build ([steps](#native-grok)). `dhpk-install` installs, updates and removes nothing for Grok Build. A copy that Grok Build installed is its own; any other copy belongs to Claude Code | `dhpk-install grok status --project-root <dir> --strict --json`, `grok inspect` |
 | Cross-Host diagnostics | `dhpk-install status --all`, `node scripts/ci/check-duplicate-discovery.js`, `node scripts/release/release-rehearsal.js` | Owning checkout/package root (`scripts/lib/package-root.js`); Install History uses `DHPK_INSTALL_HISTORY_FILE` / `XDG_STATE_HOME` | Never pass bare `codex` to `dhpk-install` (exit 64); use `codex-native` | `dhpk-install status --all --project-root <dir> --strict --json`, `node scripts/ci/check-duplicate-discovery.js --project-root <dir>` |
 
 <a id="dhpk-installer-root-contract"></a>
@@ -245,20 +245,23 @@ unowned legacy runners (`precommit-runner.js`, `verify-runner.js`,
 `--install all` writes `<parent-of-TARGET>/rules/dhpk-overrides.md` instead of
 copying upstream policy (`--vendor` restores the discouraged verbatim copy).
 
-## Native install routes for Codex and AGY
+## Native install routes for Codex, AGY and Grok Build
 
 Use these routes first ([ADR-0045](adr/0045-one-portable-core-with-per-host-extensions.md)).
 Cursor has no supported native route; its section below describes an unverified
-local package. Both supported routes install the committed `dist/plugin/` of a checkout or of a release
-source archive. Run the commands from that root. These routes are the only
+local package. The Codex and AGY routes install the committed `dist/plugin/` of a checkout or of a release
+source archive. Run their commands from that root. The
+[Grok Build route](#grok-build) adds this repository as a marketplace. These routes,
+with the Claude Code marketplace, are the only
 supported install routes. The project sync and the custom AGY installer are removed
 (ADR-0045). A leftover install of one of them can list one name twice; see
 [the last release with the uninstall](#last-release-with-uninstall).
 
 A route is supported only while its record in
 `manifests/native-route-evidence.json` is `PASS`.
-`node scripts/maintainer/native-route-probe.js --host <codex|agy> --write`
-repeats the check with a logged-in client in a disposable home and records the
+`node scripts/maintainer/native-route-probe.js --host <codex|agy|grok> --write`
+repeats the check in a disposable home, with a logged-in client for Codex and AGY
+and with no login for Grok Build, and records the
 client version, package version, checks and result. It does not run in CI.
 `UNAVAILABLE` or `NOT_RUN` leaves an earlier `PASS` in place.
 
@@ -352,12 +355,45 @@ with the absolute path of `dist/plugin`. Not run by the probe: the update and
 remove commands. AGY does not list explicit-only skills to the model.
 
 <a id="grok-build"></a>
+<a id="native-grok"></a>
 
 ### Grok Build
 
-Grok Build needs no dhpk install step of its own. It finds the dhpk plugin that
-Claude Code installed, so install dhpk for Claude Code (see above). Check what
-Grok Build loaded:
+This is the **Supported native route** for Grok Build:
+
+```bash
+grok plugin marketplace add hmj1026/dhpk
+grok plugin install dhpk --trust
+```
+
+For the stack modules, also run `grok plugin install dhpk-stacks --trust`. The
+subagents need a release after 0.107.0: the published 0.107.0 has no
+`.grok-plugin` manifest and registers no dhpk agent. From a checkout,
+`grok plugin marketplace add <checkout>` adds the local copy instead. The
+marketplace then has the name of that directory, so remove it by that name.
+
+Update (for the stack modules, also `grok plugin update dhpk-stacks`):
+
+```bash
+grok plugin update dhpk
+```
+
+Remove. The removal of the marketplace also uninstalls the `dhpk-stacks` that
+came from it:
+
+```bash
+grok plugin uninstall dhpk
+grok plugin marketplace remove dhpk
+```
+
+The probe runs the two install commands with the checkout form and compares
+`grok inspect --json` with the package. It starts no session and sends no prompt.
+Not run by the probe: the update and remove commands. Outside of the probe, a
+real session dispatched `dhpk:doc-reviewer` from a marketplace install of the
+develop package on 2026-12-25 and got the right answer.
+
+Grok Build also finds the dhpk plugin that Claude Code installed; when both
+copies exist, the Grok Build copy is used. Check what Grok Build loaded:
 
 ```bash
 grok inspect

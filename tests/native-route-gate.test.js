@@ -1,7 +1,7 @@
 'use strict';
 
 // Release gate over manifests/native-route-evidence.json: only the result and
-// the date of codex and agy decide, and no text of the file is printed.
+// the date of each native Host decide, and no text of the file is printed.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -14,7 +14,7 @@ const { validateEvidence } = require('../scripts/maintainer/native-route/evidenc
 const ROOT = path.join(__dirname, '..');
 const GATE = path.join(ROOT, 'scripts', 'release', 'native-route-gate.js');
 const EVIDENCE = path.join(ROOT, 'manifests', 'native-route-evidence.json');
-const HOSTS = ['codex', 'agy'];
+const HOSTS = ['codex', 'agy', 'grok'];
 const MARKER = 'UNTRUSTED-TEXT-MARKER';
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Late in the UTC day, and shortly after the end of February.

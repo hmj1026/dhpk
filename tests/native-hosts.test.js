@@ -88,8 +88,18 @@ function secondLists() {
 }
 
 test('the registry holds the native Hosts in their order', () => {
-  assert.deepStrictEqual(HOST_IDS, ['codex', 'agy']);
+  assert.deepStrictEqual(HOST_IDS, ['codex', 'agy', 'grok']);
   assert.deepStrictEqual(Object.keys(NATIVE_HOSTS), HOST_IDS);
+});
+
+test('the Grok Build row holds the commands of the supported route', () => {
+  const { client, install, update, remove, version } = NATIVE_HOSTS.grok;
+  assert.strictEqual(client, 'grok');
+  assert.deepStrictEqual(install, ['grok plugin marketplace add hmj1026/dhpk', 'grok plugin install dhpk --trust']);
+  assert.deepStrictEqual(update, ['grok plugin update dhpk']);
+  assert.deepStrictEqual(remove, ['grok plugin uninstall dhpk', 'grok plugin marketplace remove dhpk']);
+  assert.strictEqual(version.exec('grok 2.0.25 (d45bc0d81417) [unified]\n')?.[1], '2.0.25');
+  assert.strictEqual(version.exec('grok-cli 1.0.0\n'), null);
 });
 
 test('the registry is frozen data', () => {
@@ -126,21 +136,21 @@ test('the gate, the evidence, the adapters and the registry hold the same Hosts'
 test('a key that one consumer lacks is reported', () => {
   const byConsumer = consumers();
   byConsumer.adapters = byConsumer.adapters.filter((id) => id !== 'agy');
-  assert.deepStrictEqual(keyProblems(HOST_IDS, byConsumer), ['adapters: holds codex, the registry holds agy, codex']);
+  assert.deepStrictEqual(keyProblems(HOST_IDS, byConsumer), ['adapters: holds codex, grok, the registry holds agy, codex, grok']);
 });
 
 test('a second list of the native Hosts is found', () => {
   for (const text of [
-    "const HOSTS = ['codex', 'agy'];",
-    'const HOSTS = [\n  "agy",\n  "codex",\n];',
-    'usage: probe --host <codex|agy>',
-    '--host must be codex or agy',
-    'records of codex, and agy.',
+    "const HOSTS = ['codex', 'agy', 'grok'];",
+    'const HOSTS = [\n  "grok",\n  "agy",\n  "codex",\n];',
+    'usage: probe --host <codex|agy|grok>',
+    '--host must be codex, agy or grok',
+    'records of codex, agy, and grok.',
   ]) assert.strictEqual(hostLists(text).length, 1, text);
-  assert.strictEqual(hostLists('for host in codex agy; do', { shell: true }).length, 1);
+  assert.strictEqual(hostLists('for host in codex agy grok; do', { shell: true }).length, 1);
   for (const text of [
-    "['claude-code', 'codex', 'agy']",
-    'usage: x [--agent claude|codex|agy]',
+    "['claude-code', 'codex', 'agy', 'grok']",
+    'usage: x [--agent claude|codex|agy|grok]',
     "['codex', 'cursor']",
     "{ 'codex-native': 'codex', 'agy-plugin': 'agy' }",
   ]) assert.deepStrictEqual(hostLists(text), [], text);

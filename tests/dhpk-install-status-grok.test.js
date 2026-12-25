@@ -11,7 +11,7 @@ const { spawnSync } = require('node:child_process');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const { ANSWER_LIMIT_MS, OUTER_LIMIT_MS, runUntilKilled } = require('./_lib/run-until-killed');
-const { inspectGrokSurface } = require('../scripts/lib/dhpk-install-status-grok');
+const { GROK_REFUSAL, inspectGrokSurface } = require('../scripts/lib/dhpk-install-status-grok');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
@@ -395,6 +395,11 @@ test('grok status without a client is not ABSENT and passes strict', () => {
   assert.strictEqual(result.status, 0, result.stderr);
   assert.strictEqual(JSON.parse(result.stdout).summary.verdict, 'UNAVAILABLE');
   assert.match(cli(fx, ['grok', 'status']).stdout, /verdict=UNAVAILABLE[\s\S]*not found on PATH/);
+});
+
+test('the refusal keeps its text when the commands come from the registry', () => {
+  assert.strictEqual(GROK_REFUSAL, 'dhpk-install has only `status` for Grok Build. Grok Build manages its plugins itself: '
+    + '`grok plugin update dhpk`, `grok plugin uninstall dhpk`; `grok inspect` shows what it loads.');
 });
 
 test('every other action is refused with the Grok commands and starts no client', () => {
