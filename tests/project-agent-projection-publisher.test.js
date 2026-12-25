@@ -968,6 +968,24 @@ const noBackups = (projectRoot) => !fs.readdirSync(path.join(projectRoot, '.agen
     }
   });
 
+  test('testAdoptLegacyManifest_wrongFingerprintMarker_failsClosedWithoutChanges', () => {
+    for (const generatorVersion of ['2.0.0', '2.1.0']) {
+      const wrongMarker = (manifest) => {
+        asGenerator200Manifest(manifest);
+        Object.assign(manifest, { generatorVersion, fingerprint_algorithm: 'wrong-marker-value' });
+      };
+      using(receiptlessManifestFixture(wrongMarker), (ctx) => {
+        const before = fs.readFileSync(ctx.manifestPath);
+        const payload = fs.readFileSync(ctx.p(SAMPLE_SKILL));
+        assert.throws(() => ctx.mat(ADOPT_UPDATE), (error) => error.projectionCode === 'LEGACY_UNBOUND'
+          && /fingerprint_algorithm/.test(error.message) && !error.message.includes('wrong-marker-value'));
+        assert.deepStrictEqual(fs.readFileSync(ctx.manifestPath), before);
+        assert.deepStrictEqual(fs.readFileSync(ctx.p(SAMPLE_SKILL)), payload);
+        assert.strictEqual(fs.existsSync(ctx.receiptPath), false);
+      });
+    }
+  });
+
   test('testAdoptLegacyManifest_unknownGeneratorOrSurface_failsClosedWithoutChanges', () => {
     for (const mutate of [
       (manifest) => { asGenerator200Manifest(manifest); manifest.generatorVersion = '9.9.9'; },
