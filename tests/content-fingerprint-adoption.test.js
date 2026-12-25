@@ -11,7 +11,8 @@ const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 const { fingerprintDir: agentFingerprintDir } = require('../scripts/lib/agent-plugin-package');
-const { fingerprintPath: cursorFingerprintPath, validateCursorPackage } = require('../scripts/lib/cursor-plugin-package');
+const { fingerprintPath: cursorFingerprintPath } = require('../scripts/lib/cursor-plugin-package');
+const { validateCursorPackage } = require('../scripts/lib/cursor-package-validator');
 
 const ROOT = path.resolve(__dirname, '..');
 const ADVERSARIAL = path.join(__dirname, 'fixtures', 'content-fingerprint', 'adversarial');

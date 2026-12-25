@@ -295,7 +295,8 @@ test('cross-version rehearsal resolves v(N-1), upgrades, reruns, rolls back, mig
   assert.strictEqual(report.stages.duplicateDiscovery.report.hosts.codex.live.verdict, 'UNAVAILABLE');
   assert.strictEqual(report.stages.duplicateDiscovery.report.hosts.claude.live.verdict, 'UNAVAILABLE');
 
-  for (const host of ['claude', 'codex', 'cursor', 'agy']) {
+  assert.deepStrictEqual(Object.keys(report.stages.liveFreshSession.hosts), ['claude', 'codex', 'agy']);
+  for (const host of ['claude', 'codex', 'agy']) {
     assert.strictEqual(report.stages.liveFreshSession.hosts[host].status, 'UNAVAILABLE');
     assert.notStrictEqual(report.stages.liveFreshSession.hosts[host].status, 'PASS');
   }
@@ -322,7 +323,6 @@ test('stubbed Host CLIs verify generated/ -> dist/ marketplace migration, live d
   assert.strictEqual(report.stages.duplicateDiscovery.report.hosts.claude.live.verdict, 'PASS');
   assert.strictEqual(report.stages.liveFreshSession.hosts.claude.status, 'NOT_RUN');
   assert.strictEqual(report.stages.liveFreshSession.hosts.codex.status, 'NOT_RUN');
-  assert.strictEqual(report.stages.liveFreshSession.hosts.cursor.status, 'UNAVAILABLE');
   assert.strictEqual(report.stages.liveFreshSession.hosts.agy.status, 'UNAVAILABLE');
 });
 

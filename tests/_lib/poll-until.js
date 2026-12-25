@@ -34,6 +34,13 @@ function pollUntil(predicate, options = {}) {
   }
 }
 
+// True when a signal file has content. A file exists before its content is
+// written, so a wait for existence alone can read an empty file.
+function hasContent(file) {
+  const stat = fs.statSync(file, { throwIfNoEntry: false });
+  return stat !== undefined && stat.size > 0;
+}
+
 function signalZeroGone(target, pid) {
   requirePositiveSafeInteger(pid, 'pid', TypeError);
   try {
@@ -70,4 +77,4 @@ function killRecorded(pidFile) {
   }
 }
 
-module.exports = { pollUntil, processGone, processGroupGone, killRecorded };
+module.exports = { pollUntil, hasContent, processGone, processGroupGone, killRecorded };

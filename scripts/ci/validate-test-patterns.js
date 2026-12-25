@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Ratchet for four test-writing patterns in tests/**/*.test.js. Each file's
+// Ratchet for five test-writing patterns in tests/**/*.test.js. Each file's
 // count per kind must equal the committed allowlist
 // (tests/_lib/test-pattern-allowlist.json): above it fails (a new hit), below
 // it fails (lower the count or delete the entry), so the totals only shrink.
@@ -46,6 +46,14 @@
 //     fixtures) do not count.
 //     Fix: ANSWER_LIMIT_MS or runUntilKilled in tests/_lib/run-until-killed.js.
 //
+//   existence-wait: a loop that waits until a file exists: `while (` or the
+//     condition of `for (` with `!existsSync(`, pollUntil with `existsSync(`
+//     that is not negated, or a shell `while [ ! -f`, `while ! [ -f`,
+//     `until [ -f` (also with -e, `[[` or `test`). The file exists before its
+//     content is written, so the next read can be empty (#2601). A wait for the
+//     removal of a file, and a walk up with path.dirname, do not count.
+//     Fix: hasContent in tests/_lib/poll-until.js, or `-s` in a shell loop.
+//
 // Exemptions live only in the allowlist file; no inline comment is supported.
 
 const fs = require('node:fs');
@@ -76,7 +84,21 @@ const KINDS = {
     matches: (line) => !/\bassert\b/.test(line) && hasShortTimeLimit(line),
     scansLib: true,
   },
+  'existence-wait': {
+    fix: 'a file exists before its content is written; wait with hasContent in tests/_lib/poll-until.js, or with -s in a shell loop',
+    matches: (line) => !WALK_UP.test(line) && EXISTENCE_WAIT.some((re) => re.test(line)),
+  },
 };
+
+// `existsSync(` alone, on fs, or on an inline require, also in an escaped child script.
+const EXISTS_CALL = String.raw`(?:fs\.|require\(\\?['"](?:node:)?fs\\?['"]\)\.)?existsSync\(`;
+const EXISTENCE_WAIT = [
+  new RegExp(String.raw`\b(?:while\s*\(|for\s*\([^;]*;[^;]*).*!\s*` + EXISTS_CALL),
+  new RegExp(String.raw`\bpollUntil\(.*(?<![!\w.])` + EXISTS_CALL),
+  /\bwhile\s+(?:!\s+(?:\[\[?|test)|(?:\[\[?|test)\s+!)\s+-[ef]\s/,
+  /\buntil\s+(?:\[\[?|test)\s+-[ef]\s/,
+];
+const WALK_UP = /\bpath\.dirname\(/;
 
 const MIN_TIME_LIMIT_MS = 10000;
 // Digits with an optional unit; not a fraction and not the first factor of a product.

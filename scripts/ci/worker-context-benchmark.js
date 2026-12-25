@@ -18,7 +18,6 @@ const FORMAL_FIXTURE_FLOOR = 2;
 const CLIENTS = Object.freeze({
   claude: Object.freeze({ model: 'claude-sonnet-5', effort: 'high' }),
   codex: Object.freeze({ model: 'gpt-6-luna', effort: 'high' }),
-  cursor: Object.freeze({ model: 'cursor-grok-4.6-high', effort: 'high' }),
   agy: Object.freeze({ model: 'gemini-3.8-flash-high', effort: 'high' }),
 });
 
@@ -173,27 +172,6 @@ function invokeCodex(prompt, cwd, timeoutMs) {
   };
 }
 
-function cursorResponse(payload) {
-  if (!payload || typeof payload !== 'object') return '';
-  if (typeof payload.result === 'string') return payload.result;
-  if (typeof payload.response === 'string') return payload.response;
-  return '';
-}
-
-function invokeCursor(prompt, cwd, timeoutMs) {
-  const result = spawnSync('cursor-agent', ['-p', '--mode', 'ask', '--sandbox', 'enabled', '--trust', '--model', CLIENTS.cursor.model, '--output-format', 'json', '--workspace', cwd, prompt], { cwd, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 });
-  const payload = parseJsonObject(result.stdout);
-  const observed = payload && payload.usage || {};
-  return {
-    status: result.status === 0 && payload && !payload.is_error ? 'PASS' : 'BLOCKED',
-    requestedModel: CLIENTS.cursor.model,
-    effectiveModel: null,
-    rawResponse: cursorResponse(payload),
-    usage: usage(observed.inputTokens || 0, observed.outputTokens || 0),
-    diagnosticCode: result.error ? (result.error.code || 'SPAWN_ERROR') : (result.status === 0 ? null : 'CLIENT_EXIT_NONZERO'),
-  };
-}
-
 function invokeAgy(prompt, cwd, timeoutMs) {
   const result = spawnSync('agy', ['--mode', 'plan', '--sandbox', '--disable-slash-commands', '--model', CLIENTS.agy.model, '--effort', 'high', '--output-format', 'json', '--print-timeout', '60s', `-p=${prompt}`], { cwd, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, killSignal: 'SIGKILL' });
   const payload = parseJsonObject(result.stdout);
@@ -212,7 +190,7 @@ async function defaultInvoke(request) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-worker-benchmark-'));
   try {
     const prompt = promptFor(request.context, request.fixture);
-    const adapters = { claude: invokeClaude, codex: invokeCodex, cursor: invokeCursor, agy: invokeAgy };
+    const adapters = { claude: invokeClaude, codex: invokeCodex, agy: invokeAgy };
     return adapters[request.client](prompt, cwd, 90000);
   } finally {
     fs.rmSync(cwd, { recursive: true, force: true });
@@ -458,7 +436,6 @@ module.exports = {
   buildBenchmarkPlan,
   buildClaudeArgs,
   buildCodexArgs,
-  cursorResponse,
   scoreResponse,
   runBenchmark,
   parseArgs,

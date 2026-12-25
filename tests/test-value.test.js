@@ -6,7 +6,7 @@ const path = require('node:path');
 const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { ANSWER_LIMIT_MS, CHILD_LIFETIME_MS, callWithOuterLimit } = require('./_lib/run-until-killed');
-const { killRecorded } = require('./_lib/poll-until');
+const { hasContent, killRecorded } = require('./_lib/poll-until');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'maintainer', 'test-value.js');
 const TINYTEST_SRC = fs.readFileSync(path.join(__dirname, '_lib', 'tinytest.js'), 'utf8');
@@ -251,14 +251,12 @@ test('SIGTERM cleans up worktree, temp directory, and running child', async () =
       child.once('close', (code, signal) => resolve({ code, signal }));
     });
 
-    // The file exists before its content is written, so wait for the content.
-    const readPid = () => (fs.existsSync(readyFile) ? fs.readFileSync(readyFile, 'utf8') : '');
     const deadline = Date.now() + ANSWER_LIMIT_MS;
-    while (!readPid() && Date.now() < deadline) {
+    while (!hasContent(readyFile) && Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 25));
     }
-    assert.ok(readPid(), 'hanging test child never started');
-    hangPid = Number.parseInt(readPid(), 10);
+    assert.ok(hasContent(readyFile), 'hanging test child never started');
+    hangPid = Number.parseInt(fs.readFileSync(readyFile, 'utf8'), 10);
     assert.ok(Number.isInteger(hangPid) && isPidAlive(hangPid), 'expected hanging test child to be running');
 
     const activeWorktrees = listWorktrees(repo);

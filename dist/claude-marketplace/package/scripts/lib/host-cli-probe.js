@@ -1,9 +1,9 @@
 'use strict';
 
 // One bounded subprocess runner for external Host CLI probes (codex, claude,
-// cursor-agent, agy). Every caller gets the exact inner exit status, the
-// timeout state, elapsed time, and bounded output tails, so a probe failure or
-// timeout is never reported as a silent success.
+// agy). Every caller gets the exact inner exit status, the timeout state,
+// elapsed time, and bounded output tails, so a probe failure or timeout is
+// never reported as a silent success.
 
 const { spawnSync } = require('node:child_process');
 const { terminateProcessGroup } = require('./terminate-process-group');

@@ -290,7 +290,7 @@ test('receipt validation rejects an owner or surface swap', () => {
     const fs = require('node:fs');
     const path = require('node:path');
     const { validateAgentPluginPackage } = require('../scripts/lib/agent-plugin-package');
-    const { validateCursorPackage } = require('../scripts/lib/cursor-plugin-package');
+    const { validateCursorPackage } = require('../scripts/lib/cursor-package-validator');
 
     const ROOT = path.join(__dirname, '..');
     const INVENTORY = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests/distribution-inventory.json'), 'utf8'));

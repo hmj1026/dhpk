@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { pollUntil, processGroupGone, killRecorded } = require('./_lib/poll-until');
+const { pollUntil, hasContent, processGroupGone, killRecorded } = require('./_lib/poll-until');
 const { runNodeTest } = require('../scripts/lib/bounded-child-process');
 const { CHILD_LIFETIME_MS, runUntilKilled, callWithOuterLimit } = require('./_lib/run-until-killed');
 
@@ -120,7 +120,7 @@ test('successful Node test does not kill a descendant that is still flushing its
   try {
     const result = runNodeTest(child, { timeoutMs: 10000, env: process.env });
     assert.strictEqual(result.status, 0, result.error && result.error.message);
-    assert.strictEqual(pollUntil(() => fs.existsSync(marker)), true, 'normal completion must not race descendant output cleanup');
+    assert.strictEqual(pollUntil(() => hasContent(marker)), true, 'normal completion must not race descendant output cleanup');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

@@ -832,7 +832,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-cli-probe.js",
-      "sha256": "759e1197866962785d82effb03948d96674a324749bcfdbbb5341d3a76e46f08"
+      "sha256": "003730b8cc40c1281b7192b187ab085c066cedc767ed811d2219892dd6c26895"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-observation.js",

@@ -87,7 +87,7 @@ The validator SHALL verify the receipt schema, inventory selection, source and g
 
 #### Scenario: Consumer CLI is unavailable
 
-- **WHEN** the AGY or Cursor CLI is not installed or a configured runtime probe is not executed
+- **WHEN** the AGY CLI is not installed, Cursor has no supported runtime client, or a configured runtime probe is not executed
 - **THEN** the projection remains structurally verifiable and the runtime evidence is reported as `NOT_RUN`, `UNAVAILABLE`, or `NOT_CONFIGURED`, never as `PASS`
 
 ### Requirement: Platform boundaries are documented

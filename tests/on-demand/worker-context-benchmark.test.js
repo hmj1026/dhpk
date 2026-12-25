@@ -8,7 +8,6 @@ const {
   buildBenchmarkPlan,
   buildClaudeArgs,
   buildCodexArgs,
-  cursorResponse,
   scoreResponse,
   runBenchmark,
   parseArgs,
@@ -64,12 +63,6 @@ test('fixed fixture and independent oracle score deterministically', () => {
     },
   });
   assert.strictEqual(scoreResponse('{"decision":"APPLY","may_edit":true}', fixture.oracle).passed, false);
-});
-
-test('Cursor response normalization accepts both observed CLI payload shapes', () => {
-  assert.strictEqual(cursorResponse({ result: '{"decision":"BLOCKED"}' }), '{"decision":"BLOCKED"}');
-  assert.strictEqual(cursorResponse({ response: '{"decision":"BLOCKED"}' }), '{"decision":"BLOCKED"}');
-  assert.strictEqual(cursorResponse({}), '');
 });
 
 test('Codex adapter disables agent tools and ignores ambient rules', () => {
@@ -344,13 +337,13 @@ test('a dry run is never quota gated', async () => {
   const receipt = await runBenchmark({
     root: ROOT,
     argv: [],
-    clients: ['claude', 'codex', 'cursor', 'agy'],
+    clients: ['claude', 'codex', 'agy'],
     sessions: 3,
     now: () => '2026-09-17T00:00:00.000Z',
     gitInfo: () => ({ commit: 'abc123', tree: 'def456', dirty: false }),
   });
-  assert.strictEqual(receipt.runs.length, 108);
-  assert.strictEqual(receipt.aggregate.plannedCalls, 108);
+  assert.strictEqual(receipt.runs.length, 81);
+  assert.strictEqual(receipt.aggregate.plannedCalls, 81);
   assert.ok(receipt.runs.every((entry) => entry.status === 'NOT_RUN'));
   assert.ok(receipt.aggregate.cells.every((cell) => cell.stability === 'NOT_RUN'));
 });

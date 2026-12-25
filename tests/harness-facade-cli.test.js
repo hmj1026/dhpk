@@ -49,18 +49,18 @@ const repoInventory = () => fs.readFileSync(path.join(ROOT, 'manifests', 'distri
 const executable = (file, content) => fs.writeFileSync(file, content, { mode: 0o755 });
 const script = (...rows) => `${rows.join('\n')}\n`;
 
-// Simulated developer machine: an ambient `cursor-agent` is first on the
-// parent PATH.  Every invocation is recorded and creates the log directory the
-// real CLI leaves in TMPDIR.  The hermetic default PATH below must keep it
-// from ever being discovered.
-function writeCursorAgentStub(directory, { createLogs }) {
+// Simulated developer machine: an ambient `agy` is first on the parent PATH.
+// Every invocation is recorded and creates a log directory in TMPDIR, as a real
+// CLI can.  The hermetic default PATH below must keep it from ever being
+// discovered.
+function writeClientStub(directory, { createLogs }) {
   fs.mkdirSync(directory, { recursive: true });
   const invocationLog = path.join(directory, 'invocations.log');
-  executable(path.join(directory, 'cursor-agent'), [
+  executable(path.join(directory, 'agy'), [
     '#!/bin/sh',
     `echo "$0 $*" >> '${invocationLog}'`,
-    createLogs ? 'mkdir -p "${TMPDIR:-/tmp}/cursor-agent-logs-$(id -u)"' : ':',
-    'echo "cursor-agent 0.0.0-stub"',
+    createLogs ? 'mkdir -p "${TMPDIR:-/tmp}/agy-logs-$(id -u)"' : ':',
+    'echo "agy 0.0.0-stub"',
     '',
   ].join('\n'));
   return invocationLog;
@@ -71,8 +71,8 @@ function invocationCount(invocationLog) {
   return fs.readFileSync(invocationLog, 'utf8').split('\n').filter(Boolean).length;
 }
 
-const AMBIENT_STUB_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ambient-cursor-agent-'));
-const AMBIENT_STUB_LOG = writeCursorAgentStub(AMBIENT_STUB_ROOT, { createLogs: true });
+const AMBIENT_STUB_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ambient-client-'));
+const AMBIENT_STUB_LOG = writeClientStub(AMBIENT_STUB_ROOT, { createLogs: true });
 process.env.PATH = [AMBIENT_STUB_ROOT, process.env.PATH].filter(Boolean).join(path.delimiter);
 process.on('exit', () => fs.rmSync(AMBIENT_STUB_ROOT, { recursive: true, force: true }));
 
@@ -1369,15 +1369,15 @@ test('probe facade does not trust CI=false as permission for shared consumer pro
   assert.strictEqual(payload.surfaceResults[0].runtimeEvidence.status, 'NOT_RUN');
 });
 
-test('ambient cursor-agent is never invoked by any harness case in this file', () => {
+test('an ambient client is never invoked by any harness case in this file', () => {
   assert.strictEqual(invocationCount(AMBIENT_STUB_LOG), 0,
-    `ambient cursor-agent was invoked:\n${fs.existsSync(AMBIENT_STUB_LOG) ? fs.readFileSync(AMBIENT_STUB_LOG, 'utf8') : ''}`);
+    `ambient client was invoked:\n${fs.existsSync(AMBIENT_STUB_LOG) ? fs.readFileSync(AMBIENT_STUB_LOG, 'utf8') : ''}`);
 });
 
-test('explicit per-test PATH override still exposes an owned cursor-agent stub', () => {
-  const stubRoot = tmpDir('dhpk-owned-cursor-agent-');
-  const ownedLog = writeCursorAgentStub(stubRoot, { createLogs: false });
-  invokeWithReceipts(ROOT, ['preflight', '--task-id', 'facade-owned-cursor-stub', '--json'], {
+test('explicit per-test PATH override still exposes an owned client stub', () => {
+  const stubRoot = tmpDir('dhpk-owned-client-');
+  const ownedLog = writeClientStub(stubRoot, { createLogs: false });
+  invokeWithReceipts(ROOT, ['preflight', '--task-id', 'facade-owned-client-stub', '--json'], {
     PATH: [stubRoot, NODE_BASH_ONLY_PATH].join(path.delimiter),
   });
   assert.ok(invocationCount(ownedLog) >= 1, 'explicit PATH override was not honored');

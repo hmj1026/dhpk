@@ -143,7 +143,6 @@ test('coordinator runs isolated child probes and reports each surface result', (
     home: path.join(root, 'host-home'),
     profile: path.join(root, 'host-profile'),
     codex: path.join(root, 'host-codex'),
-    cursor: path.join(root, 'host-cursor'),
     agy: path.join(root, 'host-agy'),
   };
 
@@ -192,7 +191,6 @@ test('coordinator runs isolated child probes and reports each surface result', (
     '            xdgCache: process.env.XDG_CACHE_HOME,',
     '            codexHome: process.env.CODEX_HOME,',
     '            hostCodexHome: process.env.DHPK_CONSUMER_PROBE_HOST_CODEX_HOME,',
-    '            cursorHostHome: process.env.DHPK_CURSOR_HOST_HOME,',
     '            agyHostHome: process.env.DHPK_AGY_HOST_HOME,',
     '          },',
     '        };',
@@ -223,7 +221,6 @@ test('coordinator runs isolated child probes and reports each surface result', (
         HOME: hostPaths.home,
         USERPROFILE: hostPaths.profile,
         CODEX_HOME: hostPaths.codex,
-        DHPK_CURSOR_HOST_HOME: hostPaths.cursor,
         DHPK_AGY_HOST_HOME: hostPaths.agy,
       },
     });
@@ -282,7 +279,6 @@ test('coordinator runs isolated child probes and reports each surface result', (
       assert.ok(env.xdgCache.startsWith(env.home));
       assert.ok(env.codexHome.startsWith(env.home));
       assert.strictEqual(env.hostCodexHome, hostPaths.codex);
-      assert.strictEqual(env.cursorHostHome, hostPaths.cursor);
       assert.strictEqual(env.agyHostHome, hostPaths.agy);
       assert.ok(!fs.existsSync(env.home), 'private worker home must be removed after aggregation');
       assert.ok(!fs.existsSync(env.receiptRoot), 'private receipt root must be removed after aggregation');

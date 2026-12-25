@@ -79,7 +79,7 @@ test('descriptor-relative context writer stays in the pinned parent during a par
   try {
     const swapper = spawnSync('/bin/sh', ['-c', [
       'set -eu',
-      'while [ ! -f "$1" ]; do sleep 0.001; done',
+      'while [ ! -s "$1" ]; do sleep 0.001; done',
       'mv "$2" "$3"',
       'ln -s "$4" "$2"',
       'while [ ! -s "$5" ]; do sleep 0.001; done',

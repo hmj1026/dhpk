@@ -10,7 +10,7 @@ const {
   validateAgentPluginPackage,
 } = require('../scripts/lib/agent-plugin-package');
 const { validateAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
-const { validateCursorPackage } = require('../scripts/lib/cursor-plugin-package');
+const { validateCursorPackage } = require('../scripts/lib/cursor-package-validator');
 const { writeAgyPackage, writeCursorPackage } = require('./_lib/on-demand-packages-fixture');
 const { compileOpenaiSubmissionPackage } = require('../scripts/lib/openai-submission-package');
 const {
