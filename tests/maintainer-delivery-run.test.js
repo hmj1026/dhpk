@@ -352,8 +352,8 @@ test('verify blocks before tests when pr-body.md omits Journey contract for edit
     fs.mkdirSync(evidence);
     const prBody = path.join(evidence, 'pr-body.md');
     fs.writeFileSync(prBody, 'Closes #1\n');
-    const runVerify = () => spawnSync(process.execPath, [
-      cli, 'verify', '--root', cwd, '--evidence', evidence, ...scope,
+    const runVerify = (...extra) => spawnSync(process.execPath, [
+      cli, 'verify', '--root', cwd, '--evidence', evidence, ...scope, ...extra,
     ], {
       cwd, encoding: 'utf8',
       env: { ...process.env, PATH: tmp + path.delimiter + process.env.PATH, TRACE: trace },
@@ -367,6 +367,15 @@ test('verify blocks before tests when pr-body.md omits Journey contract for edit
     const ok = runVerify();
     assert.strictEqual(ok.status, 0, ok.stdout + ok.stderr);
     assert.match(ok.stdout, /VERDICT: PASS \|/);
+    assert.doesNotMatch(ok.stdout, /NOTICE:/);
+    fs.unlinkSync(prBody);
+    assert.match(runVerify().stdout, /^NOTICE: .*Journey contract:.*tests\/owner\.test\.js$/m);
+    write('scripts/big.js', 'x();\n'.repeat(60));
+    git('add', '-A');
+    git('-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'large source change');
+    const large = runVerify('--extra-file', 'scripts/big.js=fixture');
+    assert.strictEqual(large.status, 0, large.stdout + large.stderr);
+    assert.match(large.stdout, /^NOTICE: .*skills\/code-simplify.*simplify\.md/m);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
