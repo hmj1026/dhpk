@@ -23,7 +23,7 @@ Each `modules/nextjs-<version>/module.yaml` SHALL declare a `name` equal to its 
 
 ### Requirement: Frontend triggers use the existing frontend trigger contract
 
-Both `nextjs-15.5` and `nextjs-16` module.yaml triggers blocks SHALL use the same trigger slot key that `modules/js/module.yaml` already uses for frontend file triggers (not an invented or PHP-oriented slot name), with `extensions` covering at minimum `.tsx`, `.ts`, `.jsx`, `.js`.
+Both `nextjs-15.5` and `nextjs-16` module.yaml triggers blocks SHALL use the same trigger slot key that `modules/js/module.yaml` already uses for frontend file triggers (not an invented or PHP-oriented slot name), with `extensions` covering `.tsx` and `.jsx`; `.ts` and `.js` files are caught through the block's source-root `paths`, not by extension.
 
 #### Scenario: Trigger key matches the shipped frontend contract
 
@@ -32,14 +32,14 @@ Both `nextjs-15.5` and `nextjs-16` module.yaml triggers blocks SHALL use the sam
 
 ### Requirement: Both modules are registered at all machine-readable points
 
-Shipping `nextjs-15.5` and `nextjs-16` SHALL include registering both module ids in `manifests/module-catalog.json` (satisfying the existing install-manifest-integrity "catalog-selectable" requirement), classifying both in `manifests/install-profiles.json`'s `full` profile (satisfying the existing "full profile is complete" requirement), and shipping their skill under the `skills` directory that `.claude-plugin/plugin.json` `skills[]` registers. Documentation may report computed inventory counts, but prose count synchronization is not a catalog gate.
+Shipping `nextjs-15.5` and `nextjs-16` SHALL include registering both module ids in `manifests/module-catalog.json` (satisfying the existing install-manifest-integrity "catalog-selectable" requirement), and shipping their skill `skills/nextjs` as a stack skill (`STACK_SKILL_IDS`) that the `dhpk-stacks` package compiles. Documentation may report computed inventory counts, but prose count synchronization is not a catalog gate.
 
-#### Scenario: A module ships without full registration
+#### Scenario: A module ships without catalog registration
 
-- **WHEN** a shipped module lacks a selectable catalog entry, full-profile classification, or plugin skill path
-- **THEN** the module-catalog and plugin validators report the missing machine-readable registration; documentation count wording remains informational
+- **WHEN** a shipped module lacks a selectable catalog entry
+- **THEN** the module-catalog test reports it; documentation count wording remains informational
 
 #### Scenario: Both modules are fully registered
 
-- **WHEN** both modules have `module-catalog.json` entries, `install-profiles.json` classification (in `full.modules` or `full.excludes`), and a skill under a registered `skills[]` directory
+- **WHEN** both modules have `module-catalog.json` entries and `nextjs` is a stack skill of the `dhpk-stacks` package
 - **THEN** `node scripts/ci/validate-modules.js`, `node scripts/ci/validate-plugin.js`, `node scripts/ci/catalog.js --check`, and `node tests/run-all.js` all pass

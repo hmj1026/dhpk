@@ -3,7 +3,7 @@
 ## Purpose
 
 Keep execution-policy prose compact by assigning normative detail to its
-canonical reference files.
+canonical reference files and preserving a single definition for exemptions.
 
 ## Requirements
 
@@ -24,3 +24,12 @@ Sections needed only mid-task (multi-AI independence, in-flight doubt cycle, scr
 
 - **WHEN** a session needs the in-flight doubt cycle detail
 - **THEN** it loads `skills/flow-guide/references/premise-verification.md`
+
+### Requirement: The append-only exemption has exactly one normative definition
+
+`docs/subagent-prompt-template.md` SHALL be the one definition of the conditions of the append-only exemption from `gitnexus_impact`. The exemption applies only when a new function, method or class is added without touching existing symbols, no existing signature, body, PHPDoc or typehint changes, and no module-level state (imports, top-level constants) changes; the change is labelled `append-only — gitnexus_impact skipped`.
+
+#### Scenario: A change to module-level state is not exempt
+
+- **WHEN** a change adds a function and also changes an import or top-level constant
+- **THEN** the exemption does not apply

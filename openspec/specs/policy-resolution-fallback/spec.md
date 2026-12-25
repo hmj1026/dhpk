@@ -21,29 +21,15 @@ A reference from an agent or skill definition to the project override `.claude/r
 - **WHEN** `agents/harness-reviser.md`'s reviewer-policy reference is inspected
 - **THEN** its `execution-policy.md` reference SHALL state both the project-local path and the `${CLAUDE_PLUGIN_ROOT}` fallback
 
-### Requirement: rules/execution-policy.md documents its own resolution order
+### Requirement: The policy kernel states how the policy base resolves
 
-`rules/execution-policy.md` SHALL state, near its top, the `POLICY_BUNDLE_ROOT`
-self-locating resolution mechanism — and so SHALL any execution-bundle mirror
-of it shipped inside a Skill's
-`references/execution-bundle/rules/execution-policy.md` (per
-`skill-directory-self-containment`): resolve the real path of the selected
-`<bundle-root>/rules/execution-policy.md`, derive `POLICY_BUNDLE_ROOT` as the
-real parent of that file's containing `rules` directory (the repository root
-for the canonical policy, or the Skill's `references/execution-bundle`
-directory for a raw Skill), and resolve required references beneath that
-base. It SHALL explicitly state that the base is not inferred from an active
-Skill, environment variable, checkout search, or fallback chain —
-superseding the prior two-tier project-override / `${CLAUDE_PLUGIN_ROOT}`
-fallback description for these self-locating files specifically. The
-"Project overrides" note (a project's own short delta file) remains a
-separate, unrelated concept and MAY still mention the bare project-local
-path without restating this file's own resolution mechanism.
+`rules/execution-policy-kernel.md`, and each execution-bundle copy of it, SHALL
+state that `POLICY_BUNDLE_ROOT` resolves from the owning skill bundle or the
+repository root. The `flow-guide` Skill SHALL resolve its bundled policy
+resources from that bundle only, with no checkout, sibling Skill, environment
+variable, or upward search.
 
-#### Scenario: Resolution order stated at the top of the file
+#### Scenario: A bundled resource is missing
 
-- **WHEN** the first section of `rules/execution-policy.md` (or one of its
-  execution-bundle mirrors) is read
-- **THEN** it SHALL explicitly state the `POLICY_BUNDLE_ROOT` self-locating
-  resolution mechanism and the prohibition on inferring the base from an
-  environment variable, checkout search, or fallback chain
+- **WHEN** `flow-guide` cannot find a required resource inside its bundle
+- **THEN** it reports `BLOCKED_RESOURCE_MISSING` and does not search elsewhere

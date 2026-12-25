@@ -9,65 +9,40 @@ TBD - created by archiving change orchestrator-token-economics. Update Purpose a
 ### Requirement: Model-economics SSOT document
 
 `rules/model-economics.md` SHALL remain the single source of truth for model
-tier and cost guidance and SHALL include a Codex projection map separate from
-Claude-side dispatch routing. The Codex map SHALL document each direct role's
-model, effort, workload rationale, and escalation condition. It SHALL state
-that `worker` and `tdd-guide` intentionally use `gpt-6-luna` at `max` as a
-quality-first exception, while the global default remains `gpt-6-luna` at
-`medium`.
+tier selection and cost-escalation guidance. It SHALL name the owners of live
+model IDs and Codex projections (`agents/*.md`, the Host and model manifests,
+and the Codex agent generator) rather than restate them.
 
-#### Scenario: Codex tier guidance resolves to one document
+#### Scenario: Tier guidance resolves to one document
 
-- **WHEN** a reader needs the model or effort rationale for a Codex role
-- **THEN** the role projection and related guidance point to
-  `rules/model-economics.md`
+- **WHEN** a reader needs the cost rationale for a role's tier
+- **THEN** related guidance points to `rules/model-economics.md`
 - **AND** dispatch routing is referenced from `execution-policy` rather than
   duplicated
 
-#### Scenario: Maximum-effort exception is documented
-
-- **WHEN** a reader compares `worker` or `tdd-guide` with other high-frequency
-  roles
-- **THEN** the document explains the quality and retry-cost reason for `max`
-  and identifies it as an explicit exception, not the global default
-
 ### Requirement: Worker-scoped effort and evidence-gather configuration
 
-`.claude-plugin/plugin.json` SHALL expose the `evidence_gather` `userConfig` key (default `on` to activate the gather-first lever, with `off` restoring prior behavior). Worker and reasoner effort SHALL be carried by the effort segment of the canonical `worker_target` and `reasoner_target` settings (`agent/model[:effort]`), not by separate effort keys; the removed `deep_reasoner_effort` and `fast_worker_effort` keys SHALL NOT drive dispatch.
+Worker and reasoner effort SHALL be carried by the effort segment of the canonical `worker_target` and `reasoner_target` settings (`agent/model[:effort]`), not by separate effort keys; the removed `deep_reasoner_effort` and `fast_worker_effort` keys SHALL NOT drive dispatch.
 
-- `evidence_gather` — default `on`; when `off`, the evidence-gather-before-reasoning lever is disabled.
-
-The target effort SHALL be passed on the `Agent` call's `effort` param, agent frontmatter is never edited, an invalid value is reported `BLOCKED` for that field only and is never applied, and the effective values are announced at session start only when they differ from the shipped defaults. No reviewer-effort key is added; reviewers keep the sonnet floor and the review gate is unchanged.
+The target effort SHALL be passed on the `Agent` call's `effort` param, agent frontmatter is never edited, and an invalid value is reported `BLOCKED` for that field only and is never applied. No reviewer-effort key is added; reviewers keep their default tiers and the review gate is unchanged.
 
 #### Scenario: Effort override is applied per dispatch without editing frontmatter
 
 - **WHEN** `worker_target` is configured with effort `low` and a `fast-worker` dispatch occurs
 - **THEN** the orchestrator passes `effort=low` on that `Agent` call and the agent's frontmatter file is left unmodified
 
-#### Scenario: All-defaults path stays silent
-
-- **WHEN** no worker, reasoner, or evidence-gather setting differs from its shipped default
-- **THEN** session start emits no additional announcement for them (token discipline preserved)
-
 #### Scenario: Invalid effort value falls back, never fails
 
 - **WHEN** a `worker_target` or `reasoner_target` holds a value the Dispatch Engine cannot parse or the running Claude Code does not support
 - **THEN** the affected field is reported `BLOCKED` with a diagnostic naming the key, the value is not applied, and other valid fields still resolve
 
-### Requirement: Tier map covers CLI-backed fast-worker variants
+### Requirement: CLI-backed roles use the canonical vocabulary
 
-The model-economics SSOT SHALL name external roles with the canonical
-vocabulary (`codex-worker`, `codex-reasoner`, `codex-reviewer`, and
-`agy-worker`) and SHALL keep provider, model, effort, workload rationale, and
-escalation condition as separate fields. Legacy names MAY appear only in a
-bounded migration note. Model selection and runtime success SHALL remain
-separate concerns.
-
-#### Scenario: Role rationale is unambiguous
-
-- **WHEN** an operator compares Codex worker and reviewer tiers
-- **THEN** the economics table identifies their distinct mode/authority and
-  does not infer runtime execution from the role label
+External roles SHALL be named with the canonical vocabulary (`codex-worker`,
+`codex-reasoner`, `codex-reviewer`, and `agy-worker`), with their provider,
+model, and effort defaults held in `manifests/host-profiles.json`. Legacy names
+MAY appear only in a bounded migration note. Model selection and runtime success
+SHALL remain separate concerns.
 
 #### Scenario: Legacy name is not a second authority
 
@@ -75,50 +50,26 @@ separate concerns.
 - **THEN** it is either a compatibility note or historical fixture, not a
   competing model-economics definition
 
-#### Scenario: Tier rationale resolves to one document
-
-- **WHEN** a reader needs the cost rationale for choosing `agy-worker` over
-  `fast-worker`
-- **THEN** `rules/model-economics.md` carries the provider-specific row and
-  routing is referenced rather than duplicated
-
-#### Scenario: Tunable roles enumerated accurately
-
-- **WHEN** the document lists runtime-tunable roles
-- **THEN** it includes canonical external workers alongside the existing
-  deep-reasoner and fast-worker configuration keys
-
-#### Scenario: Shipped rule file does not contradict its governing requirement
-
-- **WHEN** a canonical external role's default model changes
-- **THEN** the quoted requirement and the rule table are updated together
-
 ### Requirement: Codex role model and effort metadata follows the approved map
 
-The generator runtime metadata and committed Codex role files SHALL use this
-map:
+The generator runtime metadata and committed Codex role files SHALL set no
+model and SHALL use this effort map:
 
-| Roles | Model | Effort |
-|---|---|---|
-| `architect`, `bug-investigator`, `deep-reasoner`, `security-reviewer`, `migration-reviewer`, `planner` | `gpt-6.1-sol` | `high` |
-| `code-reviewer` | `gpt-6.1-sol` | `medium` |
-| `database-reviewer`, `frontend-reviewer`, `e2e-runner` | `gpt-6.1-sol` | `high` |
-| `explorer` | `gpt-6.1-sol` | `medium` |
-| `worker`, `tdd-guide` | `gpt-6-luna` | `max` |
-| `doc-reviewer` | `gpt-6-luna` | `medium` |
-| `monitor` | `gpt-6-luna` | `low` |
+| Roles | Effort |
+|---|---|
+| `architect`, `deep-reasoner`, `security-reviewer`, `migration-reviewer`, `planner`, `database-reviewer`, `doc-reviewer`, `tdd-guide`, `explorer` | `high` |
+| `bug-investigator`, `code-reviewer`, `frontend-reviewer`, `e2e-runner`, `ui-verifier`, `docs-writer`, `qa-executor`, `scoped-worker`, `quick-worker`, `worker` | `medium` |
+| `monitor` | `low` |
 
 #### Scenario: Role metadata matches the approved map
 
 - **WHEN** runtime contract tests inspect every direct role
-- **THEN** each role's model and effort equal the map above
-- **AND** every active Codex role uses the GPT-6 family
+- **THEN** no role sets `model` and each role's effort equals the map above
 
-#### Scenario: Global defaults do not erase role exceptions
+#### Scenario: The configuration example holds the subagent defaults
 
-- **WHEN** a role file explicitly sets model or effort
-- **THEN** its explicit values take precedence over the global defaults
-- **AND** the global defaults are `gpt-6-luna` and `medium`
+- **WHEN** `codex/config.toml.example` is inspected
+- **THEN** its subagent defaults are `gpt-6.1-sol` and `medium`
 
 ### Requirement: Subagent turn caps are not used as a safety net
 
@@ -163,19 +114,12 @@ Explicitly empty values SHALL retain the existing warning behavior and
 ### Requirement: Model selection accounts for token and retry cost
 
 The model policy SHALL prefer the cheapest model expected to pass the role's
-acceptance contract, shall reserve `max` for quality-first work with a stated
-reason, and shall consider total accepted-outcome cost (including retries and
+acceptance contract, shall raise tier or effort only on evidence, and shall consider total accepted-outcome cost (including retries and
 parallel subagent work) rather than sticker price alone. It SHALL NOT invent a
 Codex custom-agent token-limit field that the runtime does not support.
 
 #### Scenario: High-frequency review avoids unnecessary frontier cost
 
 - **WHEN** a normal code review has no high-risk escalation trigger
-- **THEN** it runs on the approved Terra/medium baseline
-- **AND** a higher-cost escalation is reserved for a documented risk condition
-
-#### Scenario: Quality-first implementation keeps max effort
-
-- **WHEN** `worker` or `tdd-guide` is dispatched for implementation/test-first
-  work
-- **THEN** it uses Luna/max as the approved quality-first exception
+- **THEN** it runs on the role's default tier
+- **AND** a higher-cost escalation is reserved for a concrete risk condition

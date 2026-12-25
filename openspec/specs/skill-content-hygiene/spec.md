@@ -23,17 +23,17 @@ A skill or command step whose logic is fully deterministic (fixed command sequen
 
 ### Requirement: Skill metadata and resources retain machine-readable validation
 
-Shared validators SHALL continue to parse skill frontmatter and check structural metadata contracts. Resource-integrity tools SHALL continue to verify that required referenced resources resolve. These checks SHALL use small fixtures for parser behavior and SHALL NOT assert the prose, headings, examples, section order, or body length of an individual skill.
+Shared validators SHALL continue to parse skill frontmatter and check structural metadata contracts. Resource-integrity tools SHALL continue to verify that required referenced resources resolve. These checks SHALL use small fixtures for parser behavior and SHALL NOT assert the prose, headings, examples, section order, or line count of an individual skill. A `SKILL.md` over 8192 bytes SHALL fail validation unless `scripts/ci/skill-size-allowlist.json` records it, and a recorded size SHALL only shrink.
 
 #### Scenario: Frontmatter structure is valid
 
 - **WHEN** the skill validator reads a skill with valid frontmatter
-- **THEN** it validates the machine-readable fields without enforcing a body-length budget
+- **THEN** it validates the machine-readable fields without enforcing a line budget
 
-#### Scenario: Long skill prose passes structural validation
+#### Scenario: An oversized SKILL.md fails
 
-- **WHEN** a skill body exceeds a former line budget but its machine-readable metadata is valid
-- **THEN** validation does not fail due to line count
+- **WHEN** a `SKILL.md` exceeds 8192 bytes and has no entry in `scripts/ci/skill-size-allowlist.json`
+- **THEN** validation fails and says to move detail into `references/`
 
 #### Scenario: Resource integrity remains enforced
 
