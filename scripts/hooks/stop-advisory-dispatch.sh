@@ -286,7 +286,7 @@ try:
     with open(counts_path, "r", encoding="utf-8") as f:
         loaded = json.load(f)
         if isinstance(loaded, dict) and isinstance(loaded.get("entries"), dict):
-            stored_state = json.dumps(loaded, sort_keys=True)
+            stored_state = json.dumps(loaded)
             state = loaded
             state.setdefault("schema_version", 1)
             state.setdefault("entries", {})
@@ -310,15 +310,10 @@ except OSError:
 
 # === Extract memory entry references ===
 pattern = re.compile(r"memory/([a-z0-9][a-z0-9_-]*)\.md", re.IGNORECASE)
-matches = pattern.findall(transcript_text)
-seen_this_session = {}
-for name in matches:
-    key = name.lower()
-    seen_this_session[key] = seen_this_session.get(key, 0) + 1
+cited = {name.lower() for name in pattern.findall(transcript_text)}
 
 # Filter noise: MEMORY (uppercase index) + very short names (< 4 chars)
-filtered = {k: v for k, v in seen_this_session.items()
-            if k not in ("memory",) and len(k) >= 4}
+filtered = {k for k in cited if k not in ("memory",) and len(k) >= 4}
 
 # === Phase B trap re-occurrence heuristic ===
 RE_OCCUR_SIGNAL = re.compile(
@@ -349,34 +344,32 @@ def is_trap_reoccurred(entry_name, lines):
     return False
 
 # === Counted sessions ===
-# Oldest first. Each record holds the entries the session was counted for, with
-# the positive confidence change applied (null once the negative one applies),
-# and the orphan entries it already decayed.
+# Keyed by the session digest, least recently used first. Each record holds the
+# entries the session was counted for, with the positive confidence change
+# applied (null once the negative one applies), and the orphan entries it
+# already decayed.
 MAX_COUNTED_SESSIONS = 200
 
 def read_sessions(raw):
     """Keep the usable part of the stored records; drop damaged ones."""
-    sessions = []
-    for item in raw if isinstance(raw, list) else []:
-        if not isinstance(item, dict) or not isinstance(item.get("key"), str):
+    sessions = {}
+    for key, item in (raw if isinstance(raw, dict) else {}).items():
+        if not isinstance(item, dict):
             continue
         entries, decayed = item.get("entries"), item.get("decayed")
-        sessions.append({
-            "key": item["key"],
+        sessions[key] = {
             "entries": {
-                name: change if isinstance(change, (int, float)) and 0 <= change <= 1 else None
+                # The range also rejects NaN and infinity; the type rejects booleans.
+                name: change if type(change) in (int, float) and 0 <= change <= 1 else None
                 for name, change in (entries if isinstance(entries, dict) else {}).items()
             },
             "decayed": [n for n in decayed if isinstance(n, str)] if isinstance(decayed, list) else [],
-        })
+        }
     return sessions
 
 session_key = hashlib.sha256(os.fsencode(os.path.realpath(transcript_path))).hexdigest()
 sessions = read_sessions(state.get("sessions"))
-session = next((s for s in sessions if s["key"] == session_key), None)
-is_new_session = session is None
-if is_new_session:
-    session = {"key": session_key, "entries": {}, "decayed": []}
+session = sessions.pop(session_key, None) or {"entries": {}, "decayed": []}
 
 # === Update state ===
 now_iso = datetime.datetime.now().astimezone().replace(microsecond=0).isoformat()
@@ -407,7 +400,7 @@ def change_confidence(rec, delta):
     rec["decay_warning"] = (rec["confidence"] <= 0.2)
 
 counted = session["entries"]
-for entry in filtered:
+for entry in sorted(filtered):
     if not memory_entry_exists(entry):
         continue
     rec = state["entries"].get(entry)
@@ -437,17 +430,24 @@ for entry in filtered:
         sd.append(today_date)
         rec["last_seen"] = now_iso
 
-if is_new_session and (session["entries"] or session["decayed"]):
-    sessions.append(session)
+if session["entries"] or session["decayed"]:
+    sessions[session_key] = session  # last: the one used most recently
 if sessions or "sessions" in state:
-    state["sessions"] = sessions[-MAX_COUNTED_SESSIONS:]
+    state["sessions"] = dict(list(sessions.items())[-MAX_COUNTED_SESSIONS:])
 
 # === Write counts.json atomically ===
-if json.dumps(state, sort_keys=True) != stored_state:
+def serialized_form(data):
+    """Keys sorted, except in `sessions`, whose order is the eviction order."""
+    document = json.loads(json.dumps(data, sort_keys=True))
+    if "sessions" in data:
+        document["sessions"] = data["sessions"]
+    return document
+
+if json.dumps(serialized_form(state)) != stored_state:
     state["updated_at"] = now_iso
     tmp = counts_path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(state, f, ensure_ascii=False, indent=2, sort_keys=True)
+        json.dump(serialized_form(state), f, ensure_ascii=False, indent=2)
     os.replace(tmp, counts_path)
 
 # === Regenerate AUTO-GENERATED region in candidates.md ===

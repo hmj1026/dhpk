@@ -17,6 +17,7 @@
 // CLAUDE_HOOK_TEST_MODE redirects all state into CLAUDE_HOOK_TEST_OUTDIR, so
 // this suite never touches the real project's state files.
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -24,6 +25,9 @@ const { test, run, assert } = require('./_lib/tinytest');
 const { runHook: runHookRaw } = require('./_lib/hookharness');
 
 const HOOK = 'stop-advisory-dispatch.sh';
+// The hook dates its records in local time. A zone where the suite starts at
+// noon keeps every run of a test on one date.
+const NOON_TZ = `XXX${new Date().getUTCHours() - 12}`;
 
 function mkDir(prefix) {
   return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
@@ -37,7 +41,7 @@ function writeTranscript(text) {
 }
 
 function runHook({ transcriptPath, memoryDir, testOut, enabled, repo }) {
-  const envOverrides = {};
+  const envOverrides = { TZ: NOON_TZ };
   if (testOut) {
     envOverrides.CLAUDE_HOOK_TEST_MODE = '1';
     envOverrides.CLAUDE_HOOK_TEST_OUTDIR = testOut;
@@ -170,6 +174,7 @@ test('high count/confidence entry never drafts under openspec/changes/', () => {
 // --- a session counts once, although it has many Stop runs ------------------
 
 const ENTRY = 'session_once_entry';
+const LATE_ENTRY = 'session_late_entry';
 const CITATION = `reference memory/${ENTRY}.md was useful here`;
 const TRAP = `${CITATION}\n又踩 ${ENTRY} trap`;
 
@@ -181,7 +186,7 @@ function withScan(body) {
   const countsFile = path.join(testOut, 'memory-usage-counts.json');
   const scan = {
     countsFile,
-    remember: () => fs.writeFileSync(path.join(memoryDir, `${ENTRY}.md`), '# entry\n'),
+    remember: (name = ENTRY) => fs.writeFileSync(path.join(memoryDir, `${name}.md`), '# entry\n'),
     session: (text) => {
       const tx = writeTranscript(text);
       txDirs.push(tx.dir);
@@ -193,7 +198,7 @@ function withScan(body) {
     },
     stateText: () => fs.readFileSync(countsFile, 'utf8'),
     report: () => fs.readFileSync(path.join(testOut, 'graduation-candidates.md'), 'utf8'),
-    entry: () => JSON.parse(scan.stateText()).entries[ENTRY],
+    entry: (name = ENTRY) => JSON.parse(scan.stateText()).entries[name],
     seed: (state) => fs.writeFileSync(countsFile, JSON.stringify(state)),
   };
   try {
@@ -284,6 +289,7 @@ test('an orphan entry decays once for each session', () => {
     scan.stop(tx);
     scan.stop(tx);
     assertScore(scan, 5, 0.6);
+    assert.strictEqual(scan.entry().orphan, true);
     scan.stop(scan.session('no citation here either'));
     assertScore(scan, 5, 0.3);
   });
@@ -316,20 +322,67 @@ test('a later day of the same session adds its date without counting again', () 
   });
 });
 
+function otherSessions(length) {
+  return Object.fromEntries(Array.from({ length }, (_, i) => [`old-${i}`, { entries: { [ENTRY]: null }, decayed: [] }]));
+}
+
+const sessionKey = (tx) => crypto.createHash('sha256').update(fs.realpathSync(tx)).digest('hex');
+
 test('the record of counted sessions is bounded', () => {
   withScan((scan) => {
     scan.remember();
-    const sessions = Array.from({ length: 200 }, (_, i) => ({ key: `old-${i}`, entries: { [ENTRY]: null }, decayed: [] }));
-    scan.seed({ ...seededState(), sessions });
-    scan.stop(scan.session(CITATION));
-    const kept = JSON.parse(scan.stateText()).sessions;
+    scan.seed({ ...seededState(), sessions: otherSessions(200) });
+    const tx = scan.session(CITATION);
+    scan.stop(tx);
+    const kept = Object.keys(JSON.parse(scan.stateText()).sessions);
     assert.strictEqual(kept.length, 200);
-    assert.strictEqual(kept[0].key, 'old-1');
+    assert.deepStrictEqual([kept[0], kept[199]], ['old-1', sessionKey(tx)]);
+  });
+});
+
+test('an active session is not counted again after 200 newer ones', () => {
+  withScan((scan) => {
+    scan.remember();
+    const active = scan.session(CITATION);
+    scan.stop(active);
+    const state = JSON.parse(scan.stateText());
+    scan.seed({ ...state, sessions: { ...state.sessions, ...otherSessions(199) } });
+    scan.stop(active);
+    scan.stop(scan.session(CITATION));
+    scan.stop(active);
+    assertScore(scan, 2, 0.7);
+  });
+});
+
+test('an entry first cited in a later run of a counted session is counted', () => {
+  withScan((scan) => {
+    scan.remember();
+    const tx = scan.session('no citation yet');
+    scan.seed(seededState());
+    scan.stop(scan.session(CITATION));
+    scan.remember(LATE_ENTRY);
+    fs.appendFileSync(tx, `memory/${LATE_ENTRY}.md\n`);
+    scan.stop(tx);
+    fs.appendFileSync(tx, `${CITATION}\n`);
+    scan.stop(tx);
+    assertScore(scan, 7, 0.8);
+    assert.strictEqual(scan.entry(LATE_ENTRY).count, 1);
+  });
+});
+
+test('a damaged record of the current session changes no score', () => {
+  withScan((scan) => {
+    scan.remember();
+    const tx = scan.session(TRAP);
+    const record = { entries: { [ENTRY]: true }, decayed: 'no' };
+    scan.seed({ ...seededState(), sessions: { [sessionKey(tx)]: record } });
+    scan.stop(tx);
+    assertScore(scan, 5, 0.6);
   });
 });
 
 test('damaged session records do not stop the scan', () => {
-  for (const sessions of ['broken', [null, 7, { key: 1 }, { key: 'x', entries: [], decayed: 'no' }]]) {
+  for (const sessions of ['broken', [{ key: 'x' }], { a: null, b: 7, c: { entries: [], decayed: 'no' } }]) {
     withScan((scan) => {
       scan.remember();
       scan.seed({ ...seededState(), sessions });

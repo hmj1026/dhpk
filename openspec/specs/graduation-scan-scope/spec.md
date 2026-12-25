@@ -22,7 +22,7 @@ The graduation-scan advisory of `scripts/hooks/stop-advisory-dispatch.sh` SHALL 
 
 ### Requirement: A session counts once in the graduation scan
 
-A session SHALL add at most one to the count of each memory entry it cites, SHALL apply at most one confidence change to that entry, and SHALL decay each orphan entry at most once, however many times the Stop event runs for it and whether or not other sessions run in between. When a later run of the same session finds a repeated trap, the confidence change of that session SHALL become the negative one in place of the positive one. A run on a later day of the same session MAY record that date for the time-span gate. The scan SHALL keep a record of counted sessions of bounded size that holds no transcript path in clear text; a session older than that bound can be counted again.
+A session SHALL add at most one to the count of each memory entry it cites, SHALL apply at most one confidence change to that entry, and SHALL decay each orphan entry at most once, however many times the Stop event runs for it and whether or not other sessions run in between. When a later run of the same session finds a repeated trap, the confidence change of that session SHALL become the negative one in place of the positive one. A run on a later day of the same session MAY record that date for the time-span gate. The scan SHALL keep a record of counted sessions of bounded size that holds no transcript path in clear text; the least recently used sessions leave the record first, and a session that left it can be counted again.
 
 #### Scenario: A repeated run changes nothing
 
@@ -32,7 +32,7 @@ A session SHALL add at most one to the count of each memory entry it cites, SHAL
 #### Scenario: A trap appears later in a counted session
 
 - **WHEN** a session already counted as clean for an entry shows a repeated trap for it in a later run
-- **THEN** the entry keeps its count, and its confidence is what it would be had the session been counted with the trap
+- **THEN** the entry keeps its count, the positive confidence change that was applied for the session is removed, and the negative one is applied
 
 #### Scenario: An orphan entry survives repeated runs of one session
 

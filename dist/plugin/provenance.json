@@ -756,7 +756,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/stop-advisory-dispatch.sh",
-      "sha256": "8ec51002ab4633a812c8b6622e778ca59add73683fe9757d1f9783a10b54beb5"
+      "sha256": "5012f88d88e3b460649295be20a2f18c3e9ddc70c39d2a303c7f15b4772e97d0"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-verify.sh",
