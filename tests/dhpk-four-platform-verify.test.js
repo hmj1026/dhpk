@@ -576,6 +576,15 @@ test('codex and agy versions come from the install status, also when it reports 
   assert.match(read(f, '02-version-manifests.txt'), /^PASS version-agy 1\.2\.3 /m);
 });
 
+test('an agy version that differs from the release is FAIL and leaves codex alone', () => {
+  const f = fixture();
+  f.status(statusOf(surface(), agySurface({ version: '0.7.0', state: 'DRIFT' })));
+  const r = verify(f);
+  expectExit(r, 1);
+  expect(r, 'version-agy', 'FAIL', /0\.7\.0 != release 1\.2\.3/);
+  expect(r, 'version-codex', 'PASS');
+});
+
 test('every installed scope of a surface is compared with the release', () => {
   const f = fixture();
   const scopes = {
@@ -631,6 +640,17 @@ test('a surface that the status does not hold or cannot judge is UNAVAILABLE', (
     for (const name of ['codex', 'agy']) f.drop(name);
     const r = verify(f);
     for (const check of [...STATUS_VERSIONS, 'load-codex', 'load-agy']) expect(r, check, 'UNAVAILABLE');
+  }
+});
+
+test('a codex probe without an answer is UNAVAILABLE when drift hides it, and a leftover receipt alone is SKIP', () => {
+  for (const [cliStatus, status] of [
+    ['PROBE_TIMEOUT', 'UNAVAILABLE'], ['PROBE_FAILED', 'UNAVAILABLE'], ['NOT_RUN', 'UNAVAILABLE'],
+    ['AVAILABLE', 'SKIP'], ['CLI_NOT_INSTALLED', 'SKIP'],
+  ]) {
+    const f = fixture();
+    f.status(statusOf({ ...ABSENT, state: 'DRIFT', cli: { status: cliStatus } }));
+    expect(verify(f), 'version-codex', status);
   }
 });
 

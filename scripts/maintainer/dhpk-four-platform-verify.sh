@@ -253,17 +253,21 @@ check_install_status() {
   fi
 }
 
-# jq functions for the install status. A record is one "label|version" line of
-# judge_versions, so neither part may hold a line break.
+# jq functions for the install status. A drift finding can hide that the Codex
+# client gave no answer, so "unknown" also reads the state of that probe. A
+# record is one "label|version" line of judge_versions, so neither part may hold
+# a line break.
 # shellcheck disable=SC2016 # $tag and $name are jq variables
 STATUS_FILTERS='
   def text: (strings | select(test("[\r\n]") | not)) // "";
   def record($tag): "\($tag | gsub("[\r\n|]"; " "))|\(text)";
+  def unknown: .state == "UNAVAILABLE" or .state == "BLOCKED"
+    or (.cli.status | . == "PROBE_TIMEOUT" or . == "PROBE_FAILED" or . == "NOT_RUN");
   def surface($name; judge):
     (.surfaces // {}) | .[$name]
     | if . == null then "unavailable"
       elif (.installed | type) != "boolean" then error("no installed flag")
-      elif .state == "UNAVAILABLE" or (.state == "BLOCKED" and (.installed | not)) then "unavailable"
+      elif (.installed | not) and unknown then "unavailable"
       else judge end;'
 
 # One record for each installed scope.
