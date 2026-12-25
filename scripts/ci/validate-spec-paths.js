@@ -10,7 +10,8 @@
 //
 // spec-paths-allowed.json gives a reason for each path that exists only at run
 // time, in a consumer project or in a built package; a key that ends in "/"
-// also allows what is below it. spec-paths-baseline.json lists the other known
+// also allows what is below it, and an entry can name the only specs it applies
+// to. spec-paths-baseline.json lists the other known
 // cases by spec and path, and it only shrinks. Spec text is only matched: no
 // path from it is opened or run.
 //
@@ -85,9 +86,12 @@ function specFiles(root) {
   return files.map((file) => `${SPECS}/${file.split(path.sep).join('/')}`).sort();
 }
 
-function isAllowed(name, allowed) {
-  return Object.keys(allowed)
-    .some((entry) => (entry.endsWith('/') ? `${name}/`.startsWith(entry) : name === entry));
+// A value is the reason, or { reason, specs } to allow the path in those specs only.
+function isAllowed(spec, name, allowed) {
+  return Object.entries(allowed).some(([entry, value]) => (
+    (entry.endsWith('/') ? `${name}/`.startsWith(entry) : name === entry)
+      && (!value.specs || value.specs.includes(spec))
+  ));
 }
 
 /** @param {string} root */
@@ -97,12 +101,12 @@ function checkSpecPaths(root) {
   const allowed = readJson(root, ALLOWED);
   const { tracked, topLevel } = trackedPaths(root);
   const unknown = files.flatMap((spec) => namedPaths(fs.readFileSync(path.join(root, spec), 'utf8'), topLevel)
-    .filter(({ name }) => !tracked.has(name) && !isAllowed(name, allowed))
+    .filter(({ name }) => !tracked.has(name) && !isAllowed(spec, name, allowed))
     .map(({ name, line }) => ({ spec, name, line, key: `${spec} ${name}` })));
   const known = new Set(baseline);
   const current = new Set(unknown.map(({ key }) => key));
   return [
-    ...Object.entries(allowed).filter(([, reason]) => !reason)
+    ...Object.entries(allowed).filter(([, value]) => !(typeof value === 'string' ? value : value.reason))
       .map(([entry]) => `${ALLOWED}: '${entry}' has no reason`),
     ...unknown.filter(({ key }) => !known.has(key)).map(({ spec, name, line }) => (
       `${spec}:${line}: '${name}' is not a tracked file or directory; correct the spec, or add a path that exists only outside the repository to ${ALLOWED} with its reason`

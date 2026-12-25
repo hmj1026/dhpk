@@ -15,7 +15,13 @@
   "docs/evidence": "local evidence, ignored by Git",
   "docs/knowledge": "legacy local notes, ignored by Git",
   "openspec/changes": "local change proposals, ignored by Git",
-  "plugins/dhpk": "retired Codex package path, named for its retirement and for the legacy binding that status reports",
+  "plugins/dhpk": {
+    "reason": "retired Codex package path, named for its retirement and for the legacy binding that status reports",
+    "specs": [
+      "openspec/specs/codex-native-publication/spec.md",
+      "openspec/specs/portable-core-package/spec.md"
+    ]
+  },
   "scripts/app-server-broker.mjs": "script of the external openai/codex-plugin-cc plugin",
   "scripts/codex-companion.mjs": "script of the external openai/codex-plugin-cc plugin",
   "scripts/runner.pyc": "example of a rejected mapping entry",

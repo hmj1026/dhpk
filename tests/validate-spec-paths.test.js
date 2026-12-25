@@ -70,6 +70,16 @@ test('an allowed path passes, by name or below an allowed directory', () => {
   assert.strictEqual(result.status, 0, result.stderr);
 });
 
+test('an allow entry that names specs allows the path in those specs only', () => {
+  const spec = 'The package `plugins/dhpk/` is retired.\n';
+  const entry = (specs) => ({ 'plugins/dhpk': { reason: 'named for its retirement', specs } });
+  const listed = validateRepo({ spec, allowed: entry([SPEC]) });
+  assert.strictEqual(listed.status, 0, listed.stderr);
+  const other = validateRepo({ spec, allowed: entry(['openspec/specs/other/spec.md']) });
+  assert.strictEqual(other.status, 1, other.stdout);
+  assert.match(other.stderr, /openspec\/specs\/sample\/spec\.md:1: 'plugins\/dhpk'/);
+});
+
 test('an allow entry without a reason fails', () => {
   const result = validateRepo({ spec: '`scripts/verify.env`\n', allowed: { 'scripts/verify.env': '' } });
   assert.strictEqual(result.status, 1, result.stdout);
