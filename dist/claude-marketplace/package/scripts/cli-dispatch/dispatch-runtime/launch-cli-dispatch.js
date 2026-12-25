@@ -8,6 +8,7 @@ const { spawnSync } = require('node:child_process');
 const { buildContext } = require('./build-cli-dispatch-context');
 const { createSessionDiagnostics } = require('./cli-role-resolver');
 const { writePhysicalImmutable } = require('./physical-file');
+const { mergeConfigLayers } = require('../../lib/dispatch-config');
 
 const SESSION_DIAGNOSTICS = createSessionDiagnostics((message) => {
   process.stderr.write(`launch-cli-dispatch: WARNING: ${message}\n`);
@@ -237,15 +238,13 @@ function validateScope(scope) {
 }
 
 function loadConfigLayers(filePaths) {
-  let config = Object.freeze({});
-  for (const filePath of filePaths) {
+  return mergeConfigLayers(filePaths.map((filePath) => {
     const layer = readJsonObject(filePath, 'config layer');
     for (const key of Object.keys(layer)) {
       if (!/^[a-z][a-z0-9_]*$/.test(key)) throw new CliError(`config layer contains invalid key: ${key}`);
     }
-    config = Object.freeze({ ...config, ...layer });
-  }
-  return config;
+    return layer;
+  }));
 }
 
 function promptEvidence(promptPath) {
