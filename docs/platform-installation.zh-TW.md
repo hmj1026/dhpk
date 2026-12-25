@@ -298,7 +298,9 @@ rm -rf ~/.cursor/plugins/local/dhpk
 cp -R dist/plugin ~/.cursor/plugins/local/dhpk   # 僅更新時
 ```
 
-安裝、更新與移除指令已於 2026-12-24 在 checkout 中以臨時 `HOME` 依原文執行；該次檢查未執行任何 Cursor session。
+安裝、更新與移除指令已於 2026-12-24 在 checkout 中以臨時 `HOME` 依原文執行。
+
+2026-12-25 人工檢查：Windows 上的 desktop app 3.36.4（現在自稱 Grok Build）在 **Customize** 列出此套件，含 21 個 skill、30 個 subagent 與 5 個 rule。該次檢查未執行任何 subagent。Windows app 讀取的是 Windows 家目錄的 `.cursor/plugins/local/`，不是 WSL 發行版的家目錄。
 
 <a id="native-agy"></a>
 
