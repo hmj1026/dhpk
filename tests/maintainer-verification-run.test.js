@@ -378,9 +378,10 @@ childTest('source drift during a successful command becomes unknown and cannot b
     fs.writeFileSync(source, 'BAD');
     git(fixture.repo, 'add', 'source.txt');
     git(fixture.repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'source');
+    // Half the answer limit: the child ends by itself before runStartAsync gives up on the CLI.
     const args = [process.execPath, '-e',
-      'const fs = require("node:fs"); fs.writeFileSync(process.argv[1], "ready"); setTimeout(() => process.exit(fs.readFileSync(process.argv[2], "utf8") === "GOOD" ? 0 : 8), 250);',
-      ready, source];
+      'const fs = require("node:fs"); fs.writeFileSync(process.argv[1], "ready"); const deadline = Date.now() + Number(process.argv[3]); const poll = () => { if (fs.readFileSync(process.argv[2], "utf8") === "GOOD") process.exit(0); if (Date.now() >= deadline) process.exit(8); setTimeout(poll, 10); }; poll();',
+      ready, source, String(ANSWER_LIMIT_MS / 2)];
     const pending = runStartAsync(fixture, { args });
     const deadline = Date.now() + ANSWER_LIMIT_MS;
     while (!fs.existsSync(ready) && Date.now() < deadline) {
