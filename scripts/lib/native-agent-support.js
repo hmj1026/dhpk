@@ -24,6 +24,7 @@ const NATIVE_AGENT_SUPPORT_FILES = Object.freeze([
   'scripts/lib/dispatch-config.js',
   'scripts/lib/dispatch-contract.js',
   'scripts/lib/dispatch-engine.js',
+  'scripts/lib/plugin-settings.js',
   'manifests/host-profiles.json',
   'manifests/provider-model-catalog.json',
 ]);

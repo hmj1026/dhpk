@@ -2,15 +2,14 @@
 'use strict';
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const {
   REMOVED_KEYS,
   createDispatchConfigReport,
   resolveDispatchConfig,
 } = require('./lib/dispatch-config');
+const { readPluginOptions, readProjectLayer, resolveRoots } = require('./lib/plugin-settings');
 
-const PLUGIN_ID = 'dhpk@dhpk';
 const REPORT_OPTION_FIELDS = Object.freeze([...new Set([
   'orchestration_dispatch',
   'worker_target',
@@ -68,69 +67,6 @@ function shouldReport(environment = process.env, layers = {}) {
   if (layerWarrantsReport(environmentOptions(source))) return true;
   if (layerWarrantsReport(layers.project) || layerWarrantsReport(layers.global)) return true;
   return Array.isArray(layers.unreadable) && layers.unreadable.length > 0;
-}
-
-function classifyPath(filePath) {
-  try {
-    const stat = fs.statSync(filePath);
-    if (!stat.isFile()) return { status: 'unreadable', reason: 'invalid-structure' };
-    return { status: 'present' };
-  } catch (error) {
-    if (error && error.code === 'ENOENT') return { status: 'absent' };
-    if (error && (error.code === 'EACCES' || error.code === 'EPERM')) return { status: 'unreadable', reason: 'permission' };
-    return { status: 'unreadable', reason: 'unreadable' };
-  }
-}
-
-function readPluginOptions(filePath) {
-  const located = classifyPath(filePath);
-  if (located.status !== 'present') return located;
-  let text;
-  try {
-    text = fs.readFileSync(filePath, 'utf8');
-  } catch (error) {
-    if (error && (error.code === 'EACCES' || error.code === 'EPERM')) return { status: 'unreadable', reason: 'permission' };
-    return { status: 'unreadable', reason: 'unreadable' };
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return { status: 'unreadable', reason: 'invalid-json' };
-  }
-  if (!isRecord(parsed)) return { status: 'unreadable', reason: 'invalid-structure' };
-  if (!Object.prototype.hasOwnProperty.call(parsed, 'pluginConfigs')) return { status: 'read', options: {} };
-  const pluginConfigs = parsed.pluginConfigs;
-  if (!isRecord(pluginConfigs)) return { status: 'unreadable', reason: 'invalid-structure' };
-  if (!Object.prototype.hasOwnProperty.call(pluginConfigs, PLUGIN_ID)) return { status: 'read', options: {} };
-  const plugin = pluginConfigs[PLUGIN_ID];
-  if (!isRecord(plugin)) return { status: 'unreadable', reason: 'invalid-structure' };
-  if (!Object.prototype.hasOwnProperty.call(plugin, 'options')) return { status: 'read', options: {} };
-  if (!isRecord(plugin.options)) return { status: 'unreadable', reason: 'invalid-structure' };
-  return { status: 'read', options: plugin.options };
-}
-
-function readProjectLayer(projectRoot) {
-  const localPath = path.join(projectRoot, '.claude', 'settings.local.json');
-  const local = classifyPath(localPath);
-  if (local.status === 'unreadable') return local;
-  if (local.status === 'present') return readPluginOptions(localPath);
-  const sharedPath = path.join(projectRoot, '.claude', 'settings.json');
-  const shared = classifyPath(sharedPath);
-  if (shared.status === 'absent') return shared;
-  if (shared.status === 'unreadable') return shared;
-  return readPluginOptions(sharedPath);
-}
-
-function resolveRoots(environment, options) {
-  const source = isRecord(environment) ? environment : {};
-  const settings = isRecord(options) ? options : {};
-  return {
-    projectRoot: settings.projectRoot || source.CLAUDE_PROJECT_DIR || process.cwd(),
-    globalSettingsPath: settings.globalSettingsPath
-      || source.DHPK_DISPATCH_GLOBAL_SETTINGS
-      || path.join(os.homedir(), '.claude', 'settings.json'),
-  };
 }
 
 function coveredScope(flags, unreadable) {

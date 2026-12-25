@@ -159,7 +159,7 @@ Dispatch, follow-up handoff, corrected retry, artifact readiness, evidence produ
 
 #### Scenario: Corrected retry succeeds
 
-- **WHEN** one bounded corrected retry produces valid current evidence with a matching canonical identity
+- **WHEN** one bounded corrected retry produces valid current evidence with matching identity fields
 - **THEN** the lifecycle records both attempts and only the valid attempt satisfies the original obligation
 
 #### Scenario: Unrelated task uses a new dispatch

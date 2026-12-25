@@ -141,6 +141,7 @@ function legacyReport(input, resolved, config, transport) {
   };
 }
 
+/** @param {Record<string, any>} [input] @param {{ writeFile?: Function, diagnostics?: object }} [seams] */
 function buildContext(input = {}, { writeFile, diagnostics } = {}) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return blocked('input must be an object');
   if (!isAgentIdentity(input.dispatching_agent)) {
@@ -175,7 +176,7 @@ function buildContext(input = {}, { writeFile, diagnostics } = {}) {
   if (scopeFailure) return blocked(scopeFailure, legacyReport(input, resolved, undefined, transport));
   const removedKeys = removedKeyReasons(input.config);
   if (removedKeys.length > 0) return blocked(removedKeys.join('; '), legacyReport(input, resolved, undefined, transport));
-  const config = resolveConfig({ effectiveRole: resolved.effective_role, config: input.config || {} });
+  const config = resolveConfig({ effectiveRole: resolved.effective_role, config: input.config || {}, provider: executionProvider, scopes: input.config_scopes });
   if (config.status === 'BLOCKED') return blocked(config.reason, legacyReport(input, resolved, undefined, transport));
   const timeoutFailure = numberOrBlocked(config.timeout_secs.value, 'resolved timeout_secs');
   if (timeoutFailure) return blocked(timeoutFailure, legacyReport(input, resolved, config, transport));
@@ -199,6 +200,7 @@ function buildContext(input = {}, { writeFile, diagnostics } = {}) {
     assigned_files: clone(input.assigned_files),
     report_only: input.report_only,
     timeout_secs: config.timeout_secs.value,
+    timeout_source: config.timeout_secs.source || null,
     task_id: input.task_id,
     attempt_id: input.attempt_id,
     transport: transport.transport,
