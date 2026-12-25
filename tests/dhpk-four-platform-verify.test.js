@@ -1,6 +1,6 @@
 'use strict';
 
-// Maintainer host verification scripts (issue #2406). Every external CLI is a
+// Maintainer host verification script (issue #2406). Every external CLI is a
 // stub: PATH holds the stubs plus symlinks to the few system tools needed, so
 // no case can reach a real CLI, the real HOME or the network.
 
@@ -9,12 +9,10 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
-const { ANSWER_LIMIT_MS, CHILD_LIFETIME_MS } = require('./_lib/run-until-killed');
-const { killRecorded } = require('./_lib/poll-until');
+const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 const REPO = path.resolve(__dirname, '..');
 const VERIFY = path.join(REPO, 'scripts', 'maintainer', 'dhpk-four-platform-verify.sh');
-const CURSOR = path.join(REPO, 'scripts', 'maintainer', 'dhpk-cursor-probe.sh');
 const VERSION = '1.2.3';
 const AGY_CANONICAL = '.gemini/config/plugins/dhpk/plugin.json';
 const AGY_LEGACY = '.gemini/antigravity-cli/plugins/dhpk/plugin.json';
@@ -62,12 +60,6 @@ process.exit(result.error && result.error.code === 'ETIMEDOUT' ? 124 : result.st
 `, 0o755);
 }
 
-const OFFICIAL_PASS = '{"status":"PASS","reason_code":"READY"}';
-// Outlives every limit around it, so only the script's time limit can end the
-// call. Records its pid for the cleanup of the case.
-const HANG_PIDS = path.join(TOOLS, 'hang-pids');
-const HANG = `echo $$ >> '${HANG_PIDS}'\nexec '${which('sleep')}' ${CHILD_LIFETIME_MS / 1000}`;
-
 function fixture() {
   const base = makeTempDir('dhpk-4p-');
   const f = {
@@ -75,14 +67,30 @@ function fixture() {
     project: path.join(base, 'project root'),
     scratch: path.join(base, 'scratch dir'),
     bin: path.join(base, 'bin dir'),
-    root: path.join(base, 'dhpk root'),
+    grok: path.join(base, 'grok dhpk'),
   };
   for (const dir of Object.values(f)) fs.mkdirSync(dir, { recursive: true });
   f.stub = (name, body) => stub(path.join(f.bin, name), body);
   f.drop = (name) => fs.rmSync(path.join(f.bin, name));
   f.homeFile = (relative, content) => writeFile(path.join(f.home, relative), content);
   f.projectFile = (relative, content) => writeFile(path.join(f.project, relative), content);
-  f.legacy = (version, body) => stub(path.join(f.home, '.local/share/cursor-agent/versions', version, 'cursor-agent'), body);
+  const answer = path.join(base, 'grok-answer.json');
+  f.grokCalls = path.join(base, 'grok-calls');
+  f.grokCwd = path.join(base, 'grok-cwd');
+  f.manifest = path.join(f.grok, '.grok-plugin', 'plugin.json');
+  // What `grok inspect --json` prints: a text as it is, or a value as JSON.
+  f.inspect = (value) => fs.writeFileSync(answer, typeof value === 'string' ? value : JSON.stringify(value));
+  f.plugin = (fields) => f.inspect({
+    plugins: [{ name: 'other', path: '/nowhere', enabled: false, trusted: false },
+      { name: 'dhpk', scope: 'user', path: f.grok, enabled: true, trusted: true, ...fields }],
+  });
+  f.grokStub = ({ version = "echo 'grok 2.0.25 (0000000)'", inspect = `cat '${answer}'` } = {}) => f.stub('grok', `echo "$*" >> '${f.grokCalls}'
+pwd >> '${f.grokCwd}'
+case "$*" in
+--version) ${version} ;;
+'inspect --json') ${inspect} ;;
+*) exit 64 ;;
+esac`);
 
   f.stub('gh', `echo '{"tagName":"v${VERSION}","publishedAt":"x","url":"y"}'`);
   f.stub('dhpk', `echo ${VERSION}`);
@@ -93,27 +101,20 @@ while [ $# -gt 0 ]; do [ "$1" = --output-last-message ] && out=$2; shift; done
 [ -n "$out" ] && echo DHPK_CODEX_SMOKE_OK > "$out"
 pwd`);
   f.stub('agy', 'echo DHPK_AGY_SMOKE_OK');
-  f.stub('grok', 'echo DHPK_CURSOR_SMOKE_OK');
-  f.stub('cursor-agent', 'echo path-cursor-agent');
+  f.grokStub();
+  f.plugin();
+  writeFile(f.manifest, `{"version":"${VERSION}"}`);
 
   f.homeFile('.claude/plugins/installed_plugins.json', JSON.stringify({
     plugins: { 'dhpk@dhpk': [{ scope: 'user', version: VERSION }] },
   }));
   f.projectFile('.codex/.dhpk-installed.json', `{"plugin_version":"${VERSION}"}`);
-  f.projectFile('.cursor/.dhpk-installed.json', `{"plugin_version":"${VERSION}"}`);
-  f.homeFile('.cursor/plugins/local/dhpk-agent/plugin.json', `{"version":"${VERSION}"}`);
-  f.homeFile('.cursor/plugins/local/dhpk-cursor/.cursor-plugin/plugin.json', `{"version":"${VERSION}"}`);
   f.homeFile(AGY_CANONICAL, `{"version":"${VERSION}"}`);
-  writeFile(path.join(f.root, 'scripts/release/cursor-agent-probe.js'), `
-const r = require('node:child_process').spawnSync('cursor-agent', ['probe'], { encoding: 'utf8' });
-process.stdout.write(r.stdout);
-process.exit(r.status);
-`);
   return f;
 }
 
-function exec(script, f, env = {}, timeoutDir = TIMEOUT_DIR, cwd = f.project) {
-  const result = spawnSync(path.join(TOOLS, 'bash'), [script], {
+function verify(f, env = {}, timeoutDir = TIMEOUT_DIR, cwd = f.project) {
+  const result = spawnSync(path.join(TOOLS, 'bash'), [VERIFY], {
     cwd,
     encoding: 'utf8',
     timeout: 20000,
@@ -122,7 +123,6 @@ function exec(script, f, env = {}, timeoutDir = TIMEOUT_DIR, cwd = f.project) {
       PATH: [f.bin, timeoutDir, TOOLS].filter(Boolean).join(path.delimiter),
       PROJECT_ROOT: f.project,
       SCRATCH: f.scratch,
-      DHPK_ROOT: f.root,
       TMPDIR: process.env.TMPDIR || '/tmp',
       ...env,
     },
@@ -131,7 +131,6 @@ function exec(script, f, env = {}, timeoutDir = TIMEOUT_DIR, cwd = f.project) {
   return result;
 }
 
-const verify = (f, env, timeoutDir) => exec(VERIFY, f, env, timeoutDir);
 const read = (f, name) => fs.readFileSync(path.join(f.scratch, name), 'utf8');
 
 function line(result, check) {
@@ -150,9 +149,21 @@ function expectExit(result, code) {
   assert.strictEqual(result.status, code, `exit ${result.status}:\n${result.stdout}\n${result.stderr}`);
 }
 
-const PROBES = ['load-claude', 'load-codex', 'load-agy', 'load-cursor'];
-const VERSIONS = ['version-cli', 'version-claude', 'version-codex', 'version-cursor-sync',
-  'version-cursor-agent', 'version-cursor-package', 'version-agy'];
+const PROBES = ['load-claude', 'load-codex', 'load-agy', 'load-grok'];
+const VERSIONS = ['version-cli', 'version-claude', 'version-codex', 'version-grok', 'version-agy'];
+const GROK = ['version-grok', 'load-grok'];
+const grokCalls = (f) => fs.readFileSync(f.grokCalls, 'utf8').trim().split('\n');
+const NO_PROMPT = ['--version', 'inspect --json'];
+
+// Called as `gtimeout -k 5 <limit> <command>`: reports the matched command as
+// over the given limit and runs the others, so load cannot end one of them.
+function overLimit(match) {
+  const dir = makeTempDir('dhpk-4p-gtimeout-');
+  const seconds = String(ANSWER_LIMIT_MS / 1000);
+  stub(path.join(dir, 'gtimeout'),
+    `[ "$3" = "${seconds}" ] || exit 99\nshift 3\ncase "$*" in "${match}"*) exit 124 ;; esac\nexec "$@"`);
+  return { dir, env: { DHPK_PROBE_TIMEOUT_SECONDS: seconds } };
+}
 
 test('all checks pass: exit 0, clean evidence, summary file', () => {
   const f = fixture();
@@ -168,15 +179,17 @@ test('all checks pass: exit 0, clean evidence, summary file', () => {
   assert.strictEqual(read(f, '06-claude-load-probe.txt.stderr'), '');
   assert.strictEqual(read(f, '07-codex-load-probe.txt').trim(), fs.realpathSync(f.project));
   assert.match(read(f, '02-version-manifests.txt'), /^PASS version-cli /m);
+  assert.match(read(f, '02-version-manifests.txt'), /^PASS version-grok 1\.2\.3 /m);
   assert.strictEqual(read(f, '00-verify-run.log'), r.stdout);
+  assert.deepStrictEqual(grokCalls(f), NO_PROMPT);
 });
 
 test('every failing stub CLI gives a FAIL line per platform and exit 1', () => {
   const f = fixture();
-  for (const name of ['claude', 'codex', 'agy', 'grok', 'cursor-agent', 'dhpk', 'dhpk-install']) f.stub(name, 'exit 7');
+  for (const name of ['claude', 'codex', 'agy', 'grok', 'dhpk', 'dhpk-install']) f.stub(name, 'exit 7');
   const r = verify(f);
   expectExit(r, 1);
-  for (const check of [...PROBES, 'version-cli', 'install-status']) expect(r, check, 'FAIL');
+  for (const check of [...PROBES, 'version-grok', 'version-cli', 'install-status']) expect(r, check, 'FAIL');
 });
 
 test('a version that differs from the release is FAIL and names both', () => {
@@ -202,12 +215,11 @@ test('a version that differs from the release is FAIL and names both', () => {
 test('unparseable version file, status output and release reply are FAIL', () => {
   const f = fixture();
   f.projectFile('.codex/.dhpk-installed.json', 'not json');
-  f.projectFile('.cursor/.dhpk-installed.json', '{}');
   f.homeFile('.claude/plugins/installed_plugins.json', '');
   f.stub('dhpk-install', ':');
   let r = verify(f);
   expectExit(r, 1);
-  for (const check of ['version-codex', 'version-cursor-sync', 'version-claude', 'install-status']) expect(r, check, 'FAIL');
+  for (const check of ['version-codex', 'version-claude', 'install-status']) expect(r, check, 'FAIL');
   f.stub('gh', 'echo \'{"tagName":"nightly"}\'');
   r = verify(f);
   expectExit(r, 1);
@@ -220,20 +232,18 @@ test('smoke text on stderr, in an echoed prompt or on codex stdout is FAIL', () 
   f.stub('claude', 'echo DHPK_CLAUDE_SMOKE_OK >&2');
   f.stub('codex', 'echo DHPK_CODEX_SMOKE_OK');
   f.stub('agy', 'printf "%s\\n" "$*"');
-  f.stub('grok', 'echo DHPK_CURSOR_SMOKE_OK >&2');
   const r = verify(f);
   expectExit(r, 1);
-  for (const check of PROBES) expect(r, check, 'FAIL');
+  for (const check of ['load-claude', 'load-codex', 'load-agy']) expect(r, check, 'FAIL');
 });
 
 test('a correct reply followed by a non-zero exit is FAIL', () => {
   const f = fixture();
   f.stub('claude', 'echo DHPK_CLAUDE_SMOKE_OK; exit 3');
   f.stub('agy', 'echo DHPK_AGY_SMOKE_OK; exit 3');
-  f.stub('grok', 'echo DHPK_CURSOR_SMOKE_OK; exit 3');
   const r = verify(f);
   expectExit(r, 1);
-  for (const check of ['load-claude', 'load-agy', 'load-cursor']) expect(r, check, 'FAIL');
+  for (const check of ['load-claude', 'load-agy']) expect(r, check, 'FAIL');
   expect(r, 'load-codex', 'PASS');
 });
 
@@ -261,40 +271,28 @@ test('an absent surface is SKIP with exit 0', () => {
   for (const dir of [f.home, f.project]) fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(f.home);
   fs.mkdirSync(f.project);
-  for (const name of ['claude', 'codex', 'agy', 'grok', 'cursor-agent']) f.drop(name);
+  for (const name of ['claude', 'codex', 'agy', 'grok']) f.drop(name);
   const r = verify(f);
   expectExit(r, 0);
   for (const check of [...VERSIONS.slice(1), 'version-agy-legacy', ...PROBES]) expect(r, check, 'SKIP');
 });
 
-test('one missing Cursor package is FAIL, not SKIP', () => {
-  const f = fixture();
-  fs.rmSync(path.join(f.home, '.cursor/plugins/local/dhpk-cursor'), { recursive: true });
-  const r = verify(f);
-  expectExit(r, 1);
-  expect(r, 'load-cursor', 'FAIL');
-});
-
 test('a probe over its time limit is FAIL, also through gtimeout', () => {
   const f = fixture();
-  const gdir = makeTempDir('dhpk-4p-gtimeout-');
-  // Called as `gtimeout -k 5 <limit> <command>`: reports the claude probe as
-  // over the given limit and runs the others, so load cannot end one of them.
-  const seconds = String(ANSWER_LIMIT_MS / 1000);
-  stub(path.join(gdir, 'gtimeout'), `[ "$3 $4" = "${seconds} claude" ] && exit 124\nshift 3\nexec "$@"`);
-  const r = verify(f, { DHPK_PROBE_TIMEOUT_SECONDS: seconds }, gdir);
+  const limit = overLimit('claude');
+  const r = verify(f, limit.env, limit.dir);
   expectExit(r, 1);
   expect(r, 'load-claude', 'FAIL', /timed out/);
   expect(r, 'load-agy', 'PASS');
+  expect(r, 'load-grok', 'PASS');
 });
 
-test('no timeout or gtimeout makes the probes UNAVAILABLE', () => {
+test('no timeout or gtimeout makes the probes UNAVAILABLE and starts no grok', () => {
   const f = fixture();
-  // Grok also needs the limit tool, so only the official Cursor path is left.
-  f.legacy('2026.02.01-b', `echo '${OFFICIAL_PASS}'`);
   const r = verify(f, {}, null);
   expectExit(r, 2);
-  for (const check of ['load-claude', 'load-codex', 'load-agy']) expect(r, check, 'UNAVAILABLE', /gtimeout/);
+  for (const check of ['load-claude', 'load-codex', 'load-agy', ...GROK]) expect(r, check, 'UNAVAILABLE', /gtimeout/);
+  assert.ok(!fs.existsSync(f.grokCalls), 'grok must not start without a time limit');
 });
 
 test('APPLY_FIX=1 runs no install command: the first status decides', () => {
@@ -307,84 +305,122 @@ test('APPLY_FIX=1 runs no install command: the first status decides', () => {
   assert.ok(!fs.existsSync(path.join(f.project, 'fixed')));
 });
 
-test('cursor probe: the official path alone is enough, newest executable version', () => {
+test('grok: an inspect answer without a plugin named dhpk is SKIP on both lines', () => {
   const f = fixture();
-  f.legacy('2026.01.01-a', 'exit 1');
-  f.legacy('2026.02.01-b', `echo '${OFFICIAL_PASS}'`);
-  fs.mkdirSync(path.join(f.home, '.local/share/cursor-agent/versions/2026.03.01-empty'));
-  f.stub('grok', 'exit 7');
-  const r = exec(CURSOR, f);
+  f.inspect({ plugins: [{ name: 'dhpk-stacks', path: f.grok, enabled: true, trusted: true }] });
+  const r = verify(f);
   expectExit(r, 0);
-  assert.match(r.stdout, /official_probe: PASS\/READY/);
+  for (const check of GROK) expect(r, check, 'SKIP', /not installed/);
 });
 
-test('cursor probe: the grok path alone is enough', () => {
-  const r = exec(CURSOR, fixture());
-  expectExit(r, 0);
-  assert.match(r.stdout, /grok_smoke: smoke OK/);
-});
-
-test('cursor probe: exit 1 when both paths fail, judged on parsed JSON', () => {
+test('grok: the version is that of the Grok manifest at the reported path', () => {
   const f = fixture();
-  f.legacy('2026.02.01-b', 'echo \'{"status":"FAIL","reason_code":"X","inner":{"status":"PASS","reason_code":"READY"}}\'');
-  f.stub('grok', 'echo DHPK_CURSOR_SMOKE_OK >&2');
-  const r = exec(CURSOR, f);
+  writeFile(path.join(f.grok, '.claude-plugin', 'plugin.json'), `{"version":"${VERSION}"}`);
+  writeFile(f.manifest, '{"version":"0.9.0"}');
+  const r = verify(f);
   expectExit(r, 1);
-  assert.strictEqual(read(f, 'grok-smoke.txt'), '');
+  expect(r, 'version-grok', 'FAIL', /0\.9\.0 != release 1\.2\.3/);
+  expect(r, 'load-grok', 'PASS');
 });
 
-test('cursor probe: a hanging grok is cut off and a missing grok is unavailable', () => {
-  const f = fixture();
-  f.stub('grok', HANG);
-  let hung;
-  try {
-    hung = exec(CURSOR, f, { DHPK_PROBE_TIMEOUT_SECONDS: '1' });
-  } finally {
-    killRecorded(HANG_PIDS);
+test('grok: a disabled or untrusted plugin is FAIL on load-grok only', () => {
+  for (const [fields, reason] of [
+    [{ enabled: false }, /disabled/],
+    [{ trusted: false }, /not trusted/],
+    [{ enabled: 'true' }, /disabled/],
+    [{ trusted: undefined }, /not trusted/],
+  ]) {
+    const f = fixture();
+    f.plugin(fields);
+    const r = verify(f);
+    expectExit(r, 1);
+    expect(r, 'load-grok', 'FAIL', reason);
+    expect(r, 'version-grok', 'PASS');
   }
-  expectExit(hung, 1);
-  assert.match(hung.stdout, /grok_smoke: .*timed out/);
-  // With no legacy cursor-agent either, no path can run.
-  f.drop('grok');
-  const missing = exec(CURSOR, f);
-  expectExit(missing, 3);
-  assert.match(missing.stdout, /grok_smoke: unavailable/);
 });
 
-test('cursor probe: exit 1 when the only runnable path fails', () => {
-  const f = fixture();
-  f.drop('grok');
-  f.legacy('2026.02.01-b', 'exit 1');
-  expectExit(exec(CURSOR, f), 1);
+test('grok: an answer that is not one object with a plugins list is FAIL', () => {
+  for (const answer of ['', 'not json', '[]', 'null', '{}', '{"plugins":{}}', '{"plugins":[]} {"plugins":[]}',
+    '{"plugins":[]} trailing']) {
+    const f = fixture();
+    f.inspect(answer);
+    const r = verify(f);
+    expectExit(r, 1);
+    for (const check of GROK) expect(r, check, 'FAIL', /no plugins list/);
+  }
 });
 
-test('no runnable Cursor path is UNAVAILABLE with exit 2', () => {
+test('grok: a failed or over-limit inspect or --version is FAIL on both lines', () => {
+  const failed = fixture();
+  failed.grokStub({ inspect: 'echo \'{"plugins":[]}\'; exit 3' });
+  let r = verify(failed);
+  expectExit(r, 1);
+  for (const check of GROK) expect(r, check, 'FAIL', /exit 3/);
+  for (const command of ['grok inspect', 'grok --version']) {
+    const f = fixture();
+    const limit = overLimit(command);
+    r = verify(f, limit.env, limit.dir);
+    expectExit(r, 1);
+    for (const check of GROK) expect(r, check, 'FAIL', /timed out/);
+    expect(r, 'load-claude', 'PASS');
+  }
+});
+
+test('grok: a manifest without a readable version is FAIL on version-grok', () => {
+  for (const content of [null, 'not json', '{}', '{"version":7}', '{"version":""}',
+    '{"version":"1.2.3\\n|1.2.3"}', `{"version":"${VERSION}"}{}`]) {
+    const f = fixture();
+    if (content === null) fs.rmSync(f.manifest);
+    else writeFile(f.manifest, content);
+    const r = verify(f);
+    expectExit(r, 1);
+    expect(r, 'version-grok', 'FAIL', /no readable version/);
+    expect(r, 'load-grok', 'PASS');
+  }
+});
+
+test('grok: a plugin entry without an absolute path reads no manifest', () => {
+  for (const value of [undefined, 7, '', '.']) {
+    const f = fixture();
+    f.plugin({ path: value });
+    // Would pass if a relative path were read from the directory of the run.
+    f.projectFile('.grok-plugin/plugin.json', `{"version":"${VERSION}"}`);
+    const r = verify(f);
+    expectExit(r, 1);
+    expect(r, 'version-grok', 'FAIL', /no readable version/);
+  }
+});
+
+test('grok: another product is UNAVAILABLE and is not asked to inspect', () => {
   const f = fixture();
-  f.drop('grok');
+  f.grokStub({ version: "echo 'grok-cli 1.0.0'" });
   const r = verify(f);
   expectExit(r, 2);
-  expect(r, 'load-cursor', 'UNAVAILABLE', /no Cursor CLI path could run/);
+  for (const check of GROK) expect(r, check, 'UNAVAILABLE', /not Grok Build/);
+  assert.deepStrictEqual(grokCalls(f), ['--version']);
 });
 
-test('cursor probe: exit 2 when a package is missing', () => {
+test('grok: texts of the answer are data and never run or add a report line', () => {
   const f = fixture();
-  fs.rmSync(path.join(f.home, '.cursor/plugins/local/dhpk-agent'), { recursive: true });
-  expectExit(exec(CURSOR, f), 2);
-});
-
-test('cursor probe: DHPK_ROOT defaults to the checkout holding the script', () => {
-  const r = exec(CURSOR, fixture(), { DHPK_ROOT: '' });
-  assert.ok(r.stdout.includes(`dhpk_root: ${REPO}\n`), r.stdout);
+  const ran = path.join(f.project, 'ran');
+  const hostile = `$(touch '${ran}')\`touch '${ran}'\``;
+  f.grok = path.join(path.dirname(f.grok), 'pkg ; touch ran $(touch ran)\nPASS forged');
+  writeFile(path.join(f.grok, '.grok-plugin', 'plugin.json'), JSON.stringify({ version: hostile }));
+  f.plugin({ scope: hostile, provides: hostile });
+  const r = verify(f);
+  expectExit(r, 1);
+  expect(r, 'version-grok', 'FAIL', /no readable version/);
+  expect(r, 'load-grok', 'PASS');
+  assert.ok(!fs.existsSync(ran), 'a text of the answer ran');
+  assert.ok(!/^PASS forged/m.test(r.stdout), r.stdout);
 });
 
 test('trailing garbage or a second document in a version file or release is FAIL', () => {
   const f = fixture();
   f.projectFile('.codex/.dhpk-installed.json', `{"plugin_version":"${VERSION}"} garbage`);
-  f.projectFile('.cursor/.dhpk-installed.json', `{"plugin_version":"${VERSION}"}{}`);
   let r = verify(f);
   expectExit(r, 1);
   expect(r, 'version-codex', 'FAIL');
-  expect(r, 'version-cursor-sync', 'FAIL');
   f.stub('gh', `echo '{"tagName":"v${VERSION}"} <html>rate limited'`);
   r = verify(f);
   expectExit(r, 1);
@@ -395,10 +431,8 @@ test('evidence of an earlier run never decides a later one', () => {
   const f = fixture();
   expectExit(verify(f), 0);
   for (const name of ['gh', 'dhpk', 'dhpk-install', 'claude', 'codex', 'agy', 'grok']) f.stub(name, 'exit 7');
-  const sealed = [f.scratch, path.join(f.scratch, '09-cursor-probe')];
-  const files = sealed.flatMap((dir) => fs.readdirSync(dir).map((name) => path.join(dir, name)))
-    .filter((file) => !sealed.includes(file));
-  for (const file of [...files, ...sealed]) fs.chmodSync(file, sealed.includes(file) ? 0o555 : 0o444);
+  for (const name of fs.readdirSync(f.scratch)) fs.chmodSync(path.join(f.scratch, name), 0o444);
+  fs.chmodSync(f.scratch, 0o555);
   // root ignores the permission bits, so only an unprivileged run can seal.
   const unprivileged = process.getuid() !== 0;
   try {
@@ -408,12 +442,12 @@ test('evidence of an earlier run never decides a later one', () => {
       assert.ok(!/^PASS /m.test(r.stdout), r.stdout);
     }
   } finally {
-    for (const dir of sealed) fs.chmodSync(dir, 0o755);
+    fs.chmodSync(f.scratch, 0o755);
   }
 });
 
 test('an evidence or summary file that cannot be replaced is FAIL', () => {
-  for (const name of ['00-verify-run.log', '06-claude-load-probe.txt']) {
+  for (const name of ['00-verify-run.log', '06-claude-load-probe.txt', '10-grok-inspect.json']) {
     const f = fixture();
     fs.mkdirSync(path.join(f.scratch, name));
     const r = verify(f);
@@ -436,19 +470,16 @@ test('dangling symlinks at a package, a version file or its directory are FAIL',
   const f = fixture();
   const dangle = (file) => {
     fs.rmSync(file, { recursive: true, force: true });
-    fs.symlinkSync(path.join(f.root, 'gone'), file);
+    fs.symlinkSync(path.join(f.home, 'gone'), file);
   };
-  const local = path.join(f.home, '.cursor/plugins/local');
-  dangle(path.join(local, 'dhpk-agent'));
-  dangle(path.join(local, 'dhpk-cursor'));
+  dangle(f.manifest);
   dangle(path.join(f.home, '.claude/plugins/installed_plugins.json'));
   dangle(path.join(f.project, '.codex'));
-  dangle(path.join(f.project, '.cursor/.dhpk-installed.json'));
   dangle(path.join(f.home, '.gemini/config/plugins/dhpk'));
   for (const name of ['codex', 'agy']) f.drop(name);
   const r = verify(f);
   expectExit(r, 1);
-  for (const check of [...VERSIONS.slice(1), 'load-cursor']) expect(r, check, 'FAIL');
+  for (const check of VERSIONS.slice(1)) expect(r, check, 'FAIL');
   // A broken installation still counts as installed for the load probes.
   for (const check of ['load-codex', 'load-agy']) expect(r, check, 'UNAVAILABLE');
 });
@@ -475,15 +506,16 @@ test('a status report or plugin manifest of the wrong shape is FAIL', () => {
   expect(r, 'version-claude', 'SKIP');
 });
 
-test('the claude, codex and agy probes run in PROJECT_ROOT', () => {
+test('every CLI probe runs in PROJECT_ROOT', () => {
   const f = fixture();
   f.stub('claude', 'pwd >&2; echo DHPK_CLAUDE_SMOKE_OK');
   f.stub('agy', 'pwd >&2; echo DHPK_AGY_SMOKE_OK');
-  expectExit(exec(VERIFY, f, {}, TIMEOUT_DIR, f.root), 0);
+  expectExit(verify(f, {}, TIMEOUT_DIR, f.home), 0);
   const project = `${fs.realpathSync(f.project)}\n`;
   assert.strictEqual(read(f, '06-claude-load-probe.txt.stderr'), project);
   assert.strictEqual(read(f, '07-codex-load-probe.txt'), project);
   assert.strictEqual(read(f, '08-agy-load-probe.txt.stderr'), project);
+  assert.strictEqual(fs.readFileSync(f.grokCwd, 'utf8'), project.repeat(2));
 });
 
 run('dhpk-four-platform-verify');
