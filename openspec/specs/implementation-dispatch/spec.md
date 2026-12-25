@@ -439,12 +439,17 @@ The dispatch table and its reference SHALL route post-review fix application by 
 
 ### Requirement: Specialist fix-spec handback is a dispatch-table row
 
-The dispatch decision table SHALL contain a row routing fix-specs handed back by a test-design specialist (tdd-guide GREEN handback) to the Provider-neutral `worker` tier resolved by the Dispatch Engine, with acceptance owned by the originating specialist's stated verification command.
+The dispatch decision table SHALL contain a row routing fix-specs handed back by a test-design specialist (tdd-guide GREEN handback) to the Provider-neutral `worker` tier resolved by the Dispatch Engine, with acceptance owned by the originating specialist's stated verification command. `e2e-runner` SHALL also hand its application-failure fix-spec to the orchestrator, with the originating journey as its acceptance; the dispatch table has no row of its own for it.
 
 #### Scenario: tdd-guide hands back a GREEN fix-spec
 
 - **WHEN** tdd-guide returns RED tests plus a fix-spec whose bounded ownership or verification needs benefit from a separate writer
 - **THEN** the orchestrator dispatches the selector-resolved fast-worker with that fix-spec and re-runs the scoped tests as acceptance
+
+#### Scenario: e2e-runner hands back an application failure
+
+- **WHEN** the application itself fails a journey that `e2e-runner` runs
+- **THEN** `e2e-runner` does not patch it, hands the orchestrator a fix-spec with the observed failure, the target files, and the expected outcome, and reruns the originating journey as acceptance after the fix lands
 
 ### Requirement: RED Vitest/Jest tests have an explicit dispatch row
 

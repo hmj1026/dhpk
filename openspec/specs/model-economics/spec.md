@@ -20,7 +20,7 @@ and the Codex agent generator) rather than restate them.
 - **AND** dispatch routing is referenced from `execution-policy` rather than
   duplicated
 
-### Requirement: Worker-scoped effort and evidence-gather configuration
+### Requirement: Worker-scoped effort configuration
 
 Worker and reasoner effort SHALL be carried by the effort segment of the canonical `worker_target` and `reasoner_target` settings (`agent/model[:effort]`), not by separate effort keys; the removed `deep_reasoner_effort` and `fast_worker_effort` keys SHALL NOT drive dispatch.
 
@@ -39,8 +39,10 @@ The target effort SHALL be passed on the `Agent` call's `effort` param, agent fr
 ### Requirement: CLI-backed roles use the canonical vocabulary
 
 External roles SHALL be named with the canonical vocabulary (`codex-worker`,
-`codex-reasoner`, `codex-reviewer`, and `agy-worker`), with their provider,
-model, and effort defaults held in `manifests/host-profiles.json`. Legacy names
+`codex-reasoner`, `codex-reviewer`, and `agy-worker`). Their provider, model,
+and effort come from the Host Profile's Role targets or the configured
+`<role>_target`; an unbound Codex model falls to the Codex CLI default, and
+`agy` has no separate effort dial. Legacy names
 MAY appear only in a bounded migration note. Model selection and runtime success
 SHALL remain separate concerns.
 

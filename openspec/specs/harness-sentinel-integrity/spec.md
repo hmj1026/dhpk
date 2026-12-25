@@ -2,14 +2,14 @@
 
 ## Purpose
 
-Keep the worker liveness marker that remains after the Sentinel retirement
-consistent when a subagent stops.
+Keep the clearing of the worker liveness marker that remains after the Sentinel
+retirement.
 
 ## Requirements
 
 ### Requirement: SubagentStop clears the liveness marker regardless of exit status
 
-`subagent-stop-verify.sh` SHALL remove exactly one matching entry from the `.active-fast-worker` marker whenever the SubagentStop payload identifies a `fast-worker`, `codex-worker`, or `agy-worker`, independent of exit status — liveness reflects "is a dispatch of this type still running", not success.
+`subagent-stop-verify.sh` SHALL remove exactly one matching entry from the `.active-fast-worker` marker whenever the SubagentStop payload identifies a `fast-worker`, `codex-worker`, or `agy-worker`, independent of exit status. The hook only clears a marker that something else wrote; no shipped hook writes it.
 
 #### Scenario: A stopped worker clears its entry
 
