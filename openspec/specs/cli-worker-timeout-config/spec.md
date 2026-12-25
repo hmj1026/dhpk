@@ -8,7 +8,7 @@ Define dispatcher-resolved deadline configuration for the contained CLI runner.
 
 ### Requirement: Codex timeout budgets are first-class layered configuration
 
-The plugin SHALL expose `codex_timeout_secs` with default `360`, plus role-specific `codex_worker_timeout_secs`, `codex_reasoner_timeout_secs`, and `codex_reviewer_timeout_secs`. The removed keys `codex_fast_worker_timeout_secs`, `codex_deep_reasoner_timeout_secs`, and `codex_bridge_timeout_secs` SHALL NOT be applied from any scope. The dispatch launcher SHALL read the values a user set for the plugin in the global settings and then in the project settings (`settings.local.json` when it exists, else `settings.json`), and SHALL apply its `--config-layer` files after them. It SHALL NOT take a manifest default or a `CLAUDE_PLUGIN_OPTION_*` variable as a value. A settings file that exists and cannot be read or parsed SHALL block the dispatch with a message that names the file and not its content. It SHALL select the layer before role specificity: a later layer wins over an earlier one, and within a layer the role-specific key wins over the shared key. With neither key in any layer, a Codex role SHALL receive the shipped default. The shared key and the shipped default SHALL NOT apply to an AGY dispatch. The immutable context SHALL record the timeout source: `global:<key>` or `project:<key>` for a settings file, the key name for a `--config-layer` file, or `default`.
+The plugin SHALL expose `codex_timeout_secs` with default `360`, plus role-specific `codex_worker_timeout_secs`, `codex_reasoner_timeout_secs`, and `codex_reviewer_timeout_secs`; the three role-specific keys SHALL have no manifest default. When `CLAUDE_PROJECT_DIR` is set and not empty, the dispatch launcher SHALL block the dispatch, with a message that names the variable, unless it is the absolute path of a directory that can be inspected. The removed keys `codex_fast_worker_timeout_secs`, `codex_deep_reasoner_timeout_secs`, and `codex_bridge_timeout_secs` SHALL NOT be applied from any scope. The dispatch launcher SHALL read the values a user set for the plugin in the global settings and then in the project settings (`settings.local.json` when it exists, else `settings.json`), and SHALL apply its `--config-layer` files after them. It SHALL NOT take a manifest default or a `CLAUDE_PLUGIN_OPTION_*` variable as a value. A settings file that exists and cannot be read or parsed SHALL block the dispatch with a message that names the file and not its content. It SHALL select the layer before role specificity: a later layer wins over an earlier one, and within a layer the role-specific key wins over the shared key. With neither key in any layer, a Codex role SHALL receive the shipped default. The shared key and the shipped default SHALL NOT apply to an AGY dispatch. The immutable context SHALL record the timeout source: `global:<key>` or `project:<key>` for a settings file, the key name for a `--config-layer` file, or `default`.
 
 #### Scenario: Setting without a layer file
 
@@ -19,6 +19,11 @@ The plugin SHALL expose `codex_timeout_secs` with default `360`, plus role-speci
 
 - **WHEN** the work directory is a linked worktree and `CLAUDE_PROJECT_DIR` is not set
 - **THEN** the project settings of the main checkout apply
+
+#### Scenario: Project directory that names no directory
+
+- **WHEN** `CLAUDE_PROJECT_DIR` is a relative path, a file, a missing directory, or a directory that cannot be inspected
+- **THEN** the launcher blocks before the client starts and names the variable
 
 #### Scenario: Shared timeout override
 
