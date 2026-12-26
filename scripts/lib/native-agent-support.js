@@ -6,6 +6,8 @@ const { CANONICAL_REPOSITORY_URL } = require('./markdown-link-sanitizer');
 
 const CLAUDE_PLUGIN_ROOT_TOKEN = '${' + 'CLAUDE_PLUGIN_ROOT}';
 const CURSOR_PLUGIN_ROOT_TOKEN = '${' + 'CURSOR_PLUGIN_ROOT}';
+// Cursor ships every rule as .mdc; the Canonical Source names it .md.
+const CURSOR_RULE_SOURCE_PATTERN = /(\$\{CURSOR_PLUGIN_ROOT\}\/rules\/[A-Za-z0-9_-]+)\.md\b/g;
 const PORTABLE_ADAPTER_PREFIX = `${CURSOR_PLUGIN_ROOT_TOKEN}/../dhpk-agent/scripts/cli-dispatch/adapters/`;
 
 const NATIVE_AGENT_SUPPORT_FILES = Object.freeze([
@@ -47,8 +49,8 @@ function rewriteAgyNativeSupportBody(body) {
 
 function rewriteCursorNativeSupportBody(body) {
   return String(body || '')
-    .split(`${CLAUDE_PLUGIN_ROOT_TOKEN}/rules/execution-policy.md`).join(`${CURSOR_PLUGIN_ROOT_TOKEN}/rules/execution-policy.mdc`)
-    .split(CLAUDE_PLUGIN_ROOT_TOKEN).join(CURSOR_PLUGIN_ROOT_TOKEN);
+    .split(CLAUDE_PLUGIN_ROOT_TOKEN).join(CURSOR_PLUGIN_ROOT_TOKEN)
+    .replace(CURSOR_RULE_SOURCE_PATTERN, '$1.mdc');
 }
 
 function cursorCases() {

@@ -126,6 +126,17 @@ test('Cursor extension preserves the native documents and relocates the plugin p
   assert.deepEqual([...buildCursorExtension(options)], [...output]);
 });
 
+test('every com.cursor path that a Cursor document names is a file of the extension', () => {
+  const output = buildCursorExtension({ root, version });
+  const named = [...output].flatMap(([relPath, { content }]) =>
+    [...content.toString().matchAll(/\$\{CURSOR_PLUGIN_ROOT\}\/(com\.cursor\/[^\s`"'()]+)/g)]
+      .map(([, reference]) => ({ relPath, target: reference.replace(/[.,;:]+$/, '') })));
+  // A path with a <placeholder> is a pattern that the agent fills in.
+  const literal = named.filter(({ target }) => !target.includes('<'));
+  assert.ok(literal.length > 0);
+  assert.deepEqual(literal.filter(({ target }) => !output.has(target)), []);
+});
+
 test('Cursor extension loads no package compiler', () => {
   const probe = 'require(process.argv[1]); process.exit(Object.keys(require.cache).some((file) => /(?:agy-plugin-package|cursor-plugin-package|cursor-package-validator|host-package-pipeline)\\.js$/.test(file)) ? 1 : 0);';
   const result = spawnSync(process.execPath, ['-e', probe, path.join(root, 'scripts', 'build', 'cursor-extension.js')], { encoding: 'utf8' });

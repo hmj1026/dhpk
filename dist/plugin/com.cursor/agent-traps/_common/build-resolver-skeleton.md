@@ -24,7 +24,7 @@ the procedure shared by all three paths.
 ## Stop conditions (escalate, don't loop)
 
 Stop after 3 failed attempts on the same error and report, following Loop limits in
-`${CURSOR_PLUGIN_ROOT}/com.cursor/rules/execution-policy-kernel.md` (what was tried, at least two alternatives, a recommended next step). Also stop when the fix introduces more errors than it removes, the failure needs an architectural change (propose it, don't force it), or the failure is environmental / needs a user action. Each resolver names its own examples for the last two.
+`${CURSOR_PLUGIN_ROOT}/com.cursor/rules/execution-policy-kernel.mdc` (what was tried, at least two alternatives, a recommended next step). Also stop when the fix introduces more errors than it removes, the failure needs an architectural change (propose it, don't force it), or the failure is environmental / needs a user action. Each resolver names its own examples for the last two.
 
 ## Edit mechanism
 
