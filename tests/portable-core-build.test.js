@@ -5,11 +5,13 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { buildCoreSkills } = require('../scripts/build/core-skills');
 const { buildManifests } = require('../scripts/build/manifests');
 const { buildAgyForm } = require('../scripts/build/agy-form');
 const { builtPackage } = require('./_lib/on-demand-packages-fixture');
+const { makeTempDir } = require('./_lib/temp-dir');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -175,6 +177,22 @@ test('agy form: carries the support dirs and drops manifest, skills, and receipt
   const expectedSupport = listFiles(reference).filter((relative) => !relative.startsWith('skills/')
     && !NOT_EMITTED_BY_AGY_FORM.includes(relative));
   assert.deepStrictEqual([...form.keys()], expectedSupport);
+});
+
+test('agy form: loads no package compiler', () => {
+  const probe = 'require(process.argv[1]); process.exit(Object.keys(require.cache).some((file) => /(?:agy-plugin-package|cursor-plugin-package|cursor-package-validator|host-package-pipeline)\\.js$/.test(file)) ? 1 : 0);';
+  const result = spawnSync(process.execPath, ['-e', probe, path.join(ROOT, 'scripts', 'build', 'agy-form.js')], { encoding: 'utf8' });
+  assert.strictEqual(result.status, 0, result.stderr);
+});
+
+test('agy form: a selected rule without an activation entry fails the build', () => {
+  const root = makeTempDir('dhpk-agy-form-');
+  fs.mkdirSync(path.join(root, 'manifests'));
+  fs.mkdirSync(path.join(root, 'rules'));
+  fs.writeFileSync(path.join(root, 'manifests', 'distribution-inventory.json'),
+    JSON.stringify({ agy_plugin: { agents: [], rules: ['rules/unmapped.md'] } }));
+  fs.writeFileSync(path.join(root, 'rules', 'unmapped.md'), '# Unmapped\n');
+  assert.throws(() => buildAgyForm({ root }), /rule activation map/);
 });
 
 run('portable-core-build');
