@@ -793,6 +793,50 @@ test('testProbe_versionDifferenceBetweenRoots_returnsUnknown', () => {
   assert.strictEqual(result.reason, 'PLUGIN_ROOTS_DISAGREE');
 });
 
+test('testProbe_claudeUnderOtherSpellingOfProjectRoot_rejected', () => {
+  const projectRoot = tempDir('spelling-project');
+  const alias = path.join(tempDir('spelling-outside'), 'alias');
+  const seen = [];
+  plantClaude(path.join(projectRoot, 'bin'), path.join(projectRoot, 'ran'));
+  fs.symlinkSync(projectRoot, alias);
+  const originalRealpath = fs.realpathSync;
+  // A case-insensitive file system keeps the spelling of the caller in realpath.
+  fs.realpathSync = (target, ...rest) => (
+    String(target).startsWith(`${alias}${path.sep}`) ? target : originalRealpath(target, ...rest)
+  );
+  try {
+    const result = provision.probeClaudePluginProvision({
+      projectRoot,
+      env: { PATH: path.join(alias, 'bin') },
+      spawn: fakeSpawn([], { seen }),
+    });
+    assert.strictEqual(result.status, 'UNKNOWN');
+    assert.strictEqual(result.reason, 'CLAUDE_CLI_INSIDE_PROJECT');
+    assert.strictEqual(seen.length, 0);
+  } finally {
+    fs.realpathSync = originalRealpath;
+  }
+});
+
+test('testProbe_fileIdentityUnreadable_notExecuted', () => {
+  const projectRoot = tempDir('identity-project');
+  const bin = claudeOnPath();
+  const seen = [];
+  const originalStat = fs.statSync;
+  fs.statSync = (target, options) => {
+    if (options?.bigint) throw Object.assign(new Error('identity unreadable'), { code: 'EIO' });
+    return originalStat(target, options);
+  };
+  try {
+    const result = provision.probeClaudePluginProvision({ projectRoot, env: bin.env, spawn: fakeSpawn([], { seen }) });
+    assert.strictEqual(result.status, 'UNKNOWN');
+    assert.strictEqual(result.reason, 'CLAUDE_CLI_INSIDE_PROJECT');
+    assert.strictEqual(seen.length, 0);
+  } finally {
+    fs.statSync = originalStat;
+  }
+});
+
 // ---- R3: a CLI found inside the project root is not "not installed" ----
 
 test('testProbe_cliInsideAncestorProjectRoot_returnsUnknown', () => {

@@ -497,6 +497,43 @@ test('testConsumerProbes_SymlinkIntoProject_BlocksWithInsideProjectReason', () =
   assert.deepStrictEqual(report.consumerProbeSurfaces, [INSIDE_PROJECT_ENTRY]);
 });
 
+test('testConsumerProbes_OtherSpellingOfProjectRoot_BlocksWithInsideProjectReason', () => {
+  const setup = fixture();
+  writeFile(path.join(setup.project, 'bin', 'claude'), '', 0o700);
+  const alias = path.join(setup.home, 'alias');
+  fs.symlinkSync(setup.project, alias);
+  setup.env.PATH = path.join(alias, 'bin');
+  const originalRealpath = fs.realpathSync;
+  // A case-insensitive file system keeps the spelling of the caller in realpath.
+  fs.realpathSync = (target, ...rest) => (
+    String(target).startsWith(`${alias}${path.sep}`) ? target : originalRealpath(target, ...rest)
+  );
+  try {
+    const report = probes(setup, ['claude'], { run: () => assert.fail('must not spawn') });
+    assert.strictEqual(report.consumerProbe, 'BLOCKED');
+    assert.deepStrictEqual(report.consumerProbeSurfaces, [INSIDE_PROJECT_ENTRY]);
+  } finally {
+    fs.realpathSync = originalRealpath;
+  }
+});
+
+test('testConsumerProbes_FileIdentityUnreadable_BlocksBeforeRunner', () => {
+  const setup = fixture();
+  fakeHost(setup, 'claude');
+  const originalStat = fs.statSync;
+  fs.statSync = (target, options) => {
+    if (options?.bigint) throw Object.assign(new Error('identity unreadable'), { code: 'EIO' });
+    return originalStat(target, options);
+  };
+  try {
+    const report = probes(setup, ['claude'], { run: () => assert.fail('must not spawn') });
+    assert.strictEqual(report.consumerProbe, 'BLOCKED');
+    assert.strictEqual(report.consumerProbeSurfaces[0].reasonCode, 'CLI_NOT_EXECUTABLE');
+  } finally {
+    fs.statSync = originalStat;
+  }
+});
+
 test('testConsumerProbes_InsideProjectThenOutsideEntry_RunsOutsideExecutable', () => {
   const setup = fixture();
   const inside = path.join(setup.project, 'bin');

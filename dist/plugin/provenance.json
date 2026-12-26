@@ -764,7 +764,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/bounded-filesystem.js",
-      "sha256": "6106cd0da7c675a267f851f05977db90cdf30f28eeaed38650bfb87890e1c38d"
+      "sha256": "8803d180c22a21f2887d669b98876af062d82a5de293ce58db71f244df807228"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/claude-projection-adapter.js",
@@ -832,7 +832,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-observation.js",
-      "sha256": "396b5bd606062a85b0fc5d43035130ab5770596e2c5502a94e1d4ee7522ad187"
+      "sha256": "a161a82d6c49a6d71a69276ac27d917998d1d9e0a621316661c40d984753d3d9"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-registry-state.js",

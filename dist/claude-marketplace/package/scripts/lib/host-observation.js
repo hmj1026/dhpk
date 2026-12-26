@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { terminateProcessGroup } = require('./bounded-child-process');
-const { isInside } = require('./bounded-filesystem');
+const { isInsideByFileIdentity } = require('./bounded-filesystem');
 const { isObject, isNonEmptyString, failure, readVerifiedClaudePluginCatalog, extractReceiptSkillNames, resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain, recordAppliesToProject } = require('./host-registry-state');
 const { hostCliProbeEvidence, refusedHostCliProbe, runHostCliProbe } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
@@ -129,7 +129,13 @@ function resolveSafeHostExecutable(binaryName, { env = process.env, projectRoot 
         continue;
       }
       if (!isExecutableFile(physical, platform)) continue;
-      if (isInside(physicalProject, physical)) {
+      try {
+        if (isInsideByFileIdentity(physicalProject, physical)) {
+          insideProject = true;
+          continue;
+        }
+      } catch (_) {
+        // An unreadable identity counts as inside the project.
         insideProject = true;
         continue;
       }
