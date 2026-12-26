@@ -90,6 +90,104 @@ test('testLookup_ProjectRootIsOrIsAboveHome_RefusesCliUnderIt', () => {
   assert.strictEqual(lookup(setup, [setup.globalBin], { projectRoot: setup.home }).candidate, setup.globalCli);
 });
 
+const REFUSED_SHIM = { executable: null, candidate: null, reasonCode: 'CLI_VERSION_MANAGER_SHIM' };
+
+function program(file, body = '#!/bin/sh\n') {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, body, { mode: 0o755 });
+  return file;
+}
+
+// One directory for each shape of shim that a version manager puts on PATH.
+function shimDirectories(setup) {
+  const at = (...parts) => path.join(setup.base, 'managers', ...parts);
+  program(at('volta', 'bin', 'volta-shim'));
+  link('volta-shim', at('volta', 'bin', 'claude'));
+  program(at('mise', 'bin', 'mise'));
+  link(at('mise', 'bin', 'mise'), at('mise', 'shims', 'claude'));
+  // mise itself installed as a link to a file with another name.
+  program(at('linked-mise', 'libexec', 'mise-2026'));
+  link('../libexec/mise-2026', at('linked-mise', 'bin', 'mise'));
+  link('../bin/mise', at('linked-mise', 'shims', 'claude'));
+  program(at('asdf', 'shims', 'claude'), '#!/usr/bin/env bash\n# asdf-plugin: claude 2.1.0\nexec asdf exec "claude" "$@"');
+  program(at('asdf-old', 'shims', 'claude'),
+    '#!/usr/bin/env bash\n# asdf-plugin: claude 2.1.0\nexec /opt/asdf/bin/asdf exec "claude" "$@" # asdf_allow: \' asdf \'\n');
+  program(at('mise-file', 'shims', 'claude'), '#!/bin/bash\n# mise generated shim\n\nexec mise x -- claude "$@"\n');
+  program(at('volta-bash', 'bin', 'claude'), '#!/bin/bash\nvolta run "$(basename $0)" "$@"');
+  return ['volta/bin', 'mise/shims', 'linked-mise/shims', 'asdf/shims', 'asdf-old/shims', 'mise-file/shims', 'volta-bash/bin']
+    .map((directory) => at(directory));
+}
+
+test('testLookup_VersionManagerShim_RefusedAndLaterRealCliUsed', () => {
+  const setup = fixture();
+  const directories = shimDirectories(setup);
+  for (const directory of directories) {
+    assert.deepStrictEqual(lookup(setup, [directory]), REFUSED_SHIM, directory);
+    assert.deepStrictEqual(lookup(setup, [directory, setup.globalBin]),
+      { executable: setup.globalCli, candidate: setup.globalCli, reasonCode: null }, directory);
+  }
+  // Inside the project is the stronger reason; not executable is the weaker one.
+  const [volta] = directories;
+  program(path.join(setup.project, 'bin', 'claude'));
+  assert.deepStrictEqual(lookup(setup, [volta, path.join(setup.project, 'bin')]), REFUSED_INSIDE);
+  fs.writeFileSync(path.join(setup.outside, 'claude'), '', { mode: 0o644 });
+  assert.deepStrictEqual(lookup(setup, [setup.outside, volta]), REFUSED_SHIM);
+});
+
+test('testLookup_WindowsVersionManagerShim_Refused', () => {
+  const setup = fixture();
+  const at = (...parts) => path.join(setup.base, 'windows', ...parts);
+  const filler = 'x'.repeat(64);
+  program(at('mise-exe', 'claude.exe'), 'MZ' + filler + 'mise generated native shim v1\nmise-shim-version:\n1\n');
+  program(at('volta', 'Volta-Shim.exe'), 'MZ');
+  link('Volta-Shim.exe', at('volta', 'claude.exe'));
+  program(at('mise-link', 'bin', 'mise.exe'), 'MZ');
+  link('../bin/mise.exe', at('mise-link', 'shims', 'claude.exe'));
+  const win = (directory) => resolveHostExecutable('claude', {
+    env: { PATH: directory, PATHEXT: '.COM;.EXE' }, projectRoot: setup.project, platform: 'win32',
+  });
+  for (const directory of [at('mise-exe'), at('volta'), at('mise-link', 'shims')]) {
+    assert.deepStrictEqual(win(directory), REFUSED_SHIM, directory);
+  }
+  program(at('real', 'claude.exe'), 'MZ' + filler);
+  assert.strictEqual(win(at('real')).candidate, path.join(at('real'), 'claude.exe'));
+  // The marker of the Windows launcher says nothing on another platform.
+  program(at('posix', 'claude'), 'ELF' + filler + 'mise generated native shim v1\n');
+  assert.strictEqual(lookup(setup, [at('posix')]).candidate, path.join(at('posix'), 'claude'));
+});
+
+test('testLookup_RealCliLayouts_Accepted', () => {
+  const setup = fixture();
+  const at = (...parts) => path.join(setup.base, 'real', ...parts);
+  const accepted = (file, name = 'claude') => {
+    const found = lookup(setup, [path.dirname(file)], { name });
+    assert.strictEqual(found.candidate, file, file + ': ' + found.reasonCode);
+    assert.strictEqual(found.reasonCode, null, file);
+  };
+  // The installer of Claude Code: a link to the versioned program.
+  program(at('home', '.local', 'share', 'claude', 'versions', '2.1.0'), 'ELF');
+  link('../share/claude/versions/2.1.0', at('home', '.local', 'bin', 'claude'));
+  accepted(at('home', '.local', 'bin', 'claude'));
+  // A global npm install, also below the node of nvm or fnm: a link to a script
+  // of the package. Its text is not read when it is larger than a shim.
+  const cli = '#!/usr/bin/env node\n' + 'x'.repeat(20000) + '\nvolta run x\n# asdf-plugin: x 1\n';
+  program(at('nvm', 'versions', 'node', 'v24', 'lib', 'node_modules', '@openai', 'codex', 'bin', 'codex.js'), cli);
+  link('../lib/node_modules/@openai/codex/bin/codex.js', at('nvm', 'versions', 'node', 'v24', 'bin', 'codex'));
+  accepted(at('nvm', 'versions', 'node', 'v24', 'bin', 'codex'), 'codex');
+  // Homebrew: a link into the Cellar.
+  program(at('brew', 'Cellar', 'codex', '1', 'bin', 'codex'), 'ELF');
+  link('../Cellar/codex/1/bin/codex', at('brew', 'bin', 'codex'));
+  accepted(at('brew', 'bin', 'codex'), 'codex');
+  // The directory that mise or asdf installed the CLI into, when it is on PATH.
+  program(at('mise', 'installs', 'claude', '2.1.0', 'bin', 'claude'), 'ELF');
+  accepted(at('mise', 'installs', 'claude', '2.1.0', 'bin', 'claude'));
+  program(at('asdf', 'installs', 'grok', '1', 'bin', 'grok'), '#!/bin/sh\n# installed with asdf exec grok in mind\nexec true\n');
+  accepted(at('asdf', 'installs', 'grok', '1', 'bin', 'grok'), 'grok');
+  // A wrapper script of the user.
+  program(at('wrapper', 'agy'), '#!/bin/sh\nexec /opt/agy/bin/agy "$@"\n');
+  accepted(at('wrapper', 'agy'), 'agy');
+});
+
 test('testLookup_MissingNotExecutableLoopOrUnknownName_GivesReasonAndNoPath', () => {
   const setup = fixture();
   assert.strictEqual(lookup(setup, [setup.outside]).reasonCode, 'CLI_NOT_FOUND');

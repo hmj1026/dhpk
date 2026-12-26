@@ -12,7 +12,7 @@ const { spawnSync } = require('node:child_process');
 const { terminateProcessGroup } = require('./bounded-child-process');
 const { isObject, isNonEmptyString, failure, readVerifiedClaudePluginCatalog, extractReceiptSkillNames, resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain, recordAppliesToProject } = require('./host-registry-state');
 const { hostCliProbeEvidence, refusedHostCliProbe, runHostCliProbe } = require('./host-cli-probe');
-const { environmentOutsideProject, resolveHostExecutable } = require('./host-executable');
+const { environmentOutsideProject, resolveHostExecutable, shimRefusalText } = require('./host-executable');
 const { redactSensitiveText } = require('./redaction');
 const {
   SKILL_NAME, familyOf, parseCodexSkillListing, parseClaudePluginListing, codexLiveDuplicates, liveLayer, splitDuplicateGroups,
@@ -93,6 +93,13 @@ function runSafeProbe(command, args, options = {}) {
     const spawnHost = (file, argv, settings) => spawn(file, argv, settings, binaryName);
     return runHostCliProbe(executable, args, { ...childOptions, spawn: spawnHost });
   }
+  // A refused shim keeps the reason of the lookup as its error code and gives its
+  // sentence as the error text; only a CLI that is absent or cannot run is ENOENT.
+  if (reasonCode === 'CLI_VERSION_MANAGER_SHIM') {
+    const message = shimRefusalText(binaryName);
+    const refused = refusedHostCliProbe(Object.assign(new Error(message), { code: reasonCode }), null);
+    return { ...refused, stderr: message, stderrTail: message, command: binaryName };
+  }
   const error = Object.assign(new Error('Host executable unavailable'), { code: reasonCode === 'CLI_INSIDE_PROJECT' ? 'EACCES' : 'ENOENT' });
   return { ...refusedHostCliProbe(error, null), command: binaryName };
 }
@@ -109,6 +116,7 @@ function runPluginList({ cwd, env, spawn, timeoutMs, terminate }) {
     terminate,
   });
   if (result.error && result.error.code === 'ENOENT') return { notInstalled: true };
+  if (result.error?.code === 'CLI_VERSION_MANAGER_SHIM') return { failed: true, reason: 'CLAUDE_CLI_VERSION_MANAGER_SHIM' };
   if (result.command === 'claude' && result.error?.code === 'EACCES') {
     return { failed: true, reason: 'CLAUDE_CLI_INSIDE_PROJECT' };
   }
@@ -965,9 +973,17 @@ function runProbe(command, args, { cwd, env, spawn, timeoutMs = 15000 }) {
   };
 }
 
+// The sentence of a refused shim, as the end of a message, or nothing.
+function refusalDetail(probe) {
+  return probe && probe.errorCode === 'CLI_VERSION_MANAGER_SHIM' ? `: ${probe.stderrTail}` : '';
+}
+
 function classifyProbeOutcome(probe) {
   if (!probe) return { status: 'NOT_RUN', reason: 'offline', failed: false };
   if (probe.errorCode === 'ENOENT') return { status: 'CLI_NOT_INSTALLED', reason: 'host-cli-missing', failed: false };
+  if (probe.errorCode === 'CLI_VERSION_MANAGER_SHIM') {
+    return { status: 'PROBE_FAILED', reason: 'host-cli-version-manager-shim', failed: true };
+  }
   if (probe.timedOut) return { status: 'PROBE_TIMEOUT', reason: 'host-cli-timeout', failed: true, timedOut: true };
   if (probe.outputLimited || probe.errorCode || probe.exitCode !== 0) {
     return { status: 'PROBE_FAILED', reason: 'host-cli-failed', failed: true };
@@ -1098,5 +1114,5 @@ module.exports = {
   probeCodexNativeActivation: probeCodexPluginState, probeCodexPluginState, normalizeActivationOverride, parseCodexInstalledPlugins,
   resolveCodexProbeTimeoutMs, inspectCodexActivation, inspectCodexDiscovery, createDuplicateDiscoveryReport,
   parseClaudePluginListing, parseClaudeTextPluginList, parseCodexSkillListing, codexLiveDuplicates, classifyProbeOutcome, runProbe,
-  reportExitCode, runSafeProbe, projectOverlapsSource, projectIsSource,
+  refusalDetail, reportExitCode, runSafeProbe, projectOverlapsSource, projectIsSource,
 };

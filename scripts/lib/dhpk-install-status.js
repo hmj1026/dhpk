@@ -15,7 +15,7 @@ const { readBoundedJson, isInside } = require('./bounded-filesystem');
 const { hostCliProbeEvidence } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
 const {
-  createDuplicateDiscoveryReport, runProbe, parseClaudeTextPluginList, classifyProbeOutcome,
+  createDuplicateDiscoveryReport, runProbe, parseClaudeTextPluginList, classifyProbeOutcome, refusalDetail,
   probeClaudePluginState, probeCodexPluginState, CODEX_PLUGIN_LIST_COMMAND, parseCodexInstalledPlugins, readClaudePluginCatalog,
   resolveCodexProbeTimeoutMs, projectIsSource,
 } = require('./host-observation');
@@ -690,7 +690,7 @@ function inspectClaudeSurface({
         scope: requestedScope || 'all',
         code: 'CLAUDE_TEXT_PROBE_FAILED',
         severity: 'blocked',
-        message: `claude plugin list probe failed (${textOutcome.reason})`,
+        message: `claude plugin list probe failed (${textOutcome.reason})${refusalDetail(textProbe)}`,
         probe: {
           command: textProbe.command,
           args: textProbe.args,
@@ -709,7 +709,7 @@ function inspectClaudeSurface({
         scope: requestedScope || 'all',
         code: 'CLAUDE_JSON_PROBE_FAILED',
         severity: 'blocked',
-        message: `claude plugin list --json probe failed (${jsonOutcome.reason})`,
+        message: `claude plugin list --json probe failed (${jsonOutcome.reason})${refusalDetail(jsonProbe)}`,
         probe: {
           command: jsonProbe.command,
           args: jsonProbe.args,

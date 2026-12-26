@@ -1,0 +1,2 @@
+scope: dhpk-install
+note: A shim of a version manager (Volta, mise or asdf) selects a program by the working directory, so dhpk does not start one as a Host CLI: `status`, `update`, `verify --consumer-probe`, `scripts/install.sh` and the `change-verdict` Codex review script name the reason (`CLI_VERSION_MANAGER_SHIM`, `host-cli-version-manager-shim`) and ask for the directory of the real CLI on `PATH`, and the Node lookups still use a later `PATH` entry that holds the real CLI.
