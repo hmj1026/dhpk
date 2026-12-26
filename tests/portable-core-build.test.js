@@ -185,14 +185,66 @@ test('agy form: loads no package compiler', () => {
   assert.strictEqual(result.status, 0, result.stderr);
 });
 
-test('agy form: a selected rule without an activation entry fails the build', () => {
+// A source root whose inventory selects the given AGY documents.
+function makeAgyRoot({ agents = [], rules = [] } = {}) {
   const root = makeTempDir('dhpk-agy-form-');
-  fs.mkdirSync(path.join(root, 'manifests'));
-  fs.mkdirSync(path.join(root, 'rules'));
+  for (const directory of ['manifests', 'agents', 'rules']) fs.mkdirSync(path.join(root, directory));
   fs.writeFileSync(path.join(root, 'manifests', 'distribution-inventory.json'),
-    JSON.stringify({ agy_plugin: { agents: [], rules: ['rules/unmapped.md'] } }));
+    JSON.stringify({ agy_plugin: { agents, rules } }));
+  return root;
+}
+
+const AGY_AGENT = '---\nname: sample\ndescription: Sample\ntools: Read\n---\n\n# Agent\n';
+
+test('agy form: a selected rule without an activation entry fails the build', () => {
+  const root = makeAgyRoot({ rules: ['rules/unmapped.md'] });
   fs.writeFileSync(path.join(root, 'rules', 'unmapped.md'), '# Unmapped\n');
   assert.throws(() => buildAgyForm({ root }), /rule activation map/);
+});
+
+test('agy form: a maintainer-only rule fails the build', () => {
+  const root = makeAgyRoot({ rules: ['rules/dhpk-project-conventions.md'] });
+  fs.writeFileSync(path.join(root, 'rules', 'dhpk-project-conventions.md'), '# Conventions\n');
+  assert.throws(() => buildAgyForm({ root }), /rule activation map: rules\/dhpk-project-conventions\.md/);
+});
+
+test('agy form: a symlinked source fails the build', () => {
+  const root = makeAgyRoot({ agents: ['sample.md'] });
+  fs.writeFileSync(path.join(root, 'target.md'), AGY_AGENT);
+  fs.symlinkSync(path.join(root, 'target.md'), path.join(root, 'agents', 'sample.md'));
+  assert.throws(() => buildAgyForm({ root }), /symlink is not allowed for source agent/);
+});
+
+test('agy form: a missing source fails the build', () => {
+  assert.throws(() => buildAgyForm({ root: makeAgyRoot({ agents: ['sample.md'] }) }), /source agent is missing/);
+});
+
+test('agy form: an agent entry without the extension .md fails the build', () => {
+  const root = makeAgyRoot({ agents: ['sample.txt'] });
+  fs.writeFileSync(path.join(root, 'agents', 'sample.txt'), AGY_AGENT);
+  assert.throws(() => buildAgyForm({ root }), /invalid AGY agent selection: sample\.txt/);
+});
+
+test('agy form: a rule entry outside rules/ fails the build', () => {
+  const root = makeAgyRoot({ rules: ['agents/sample.md'] });
+  fs.writeFileSync(path.join(root, 'agents', 'sample.md'), AGY_AGENT);
+  assert.throws(() => buildAgyForm({ root }), /invalid AGY rule selection: agents\/sample\.md/);
+});
+
+test('agy form: a path that leaves its root fails the build', () => {
+  const agentRoot = makeAgyRoot({ agents: ['../../x.md'] });
+  assert.throws(() => buildAgyForm({ root: agentRoot }), /source agent escapes its root/);
+  const ruleRoot = makeAgyRoot({ rules: ['../x.md'] });
+  assert.throws(() => buildAgyForm({ root: ruleRoot }), /source rule escapes its root: \.\.\/x\.md/);
+});
+
+test('agy form: a rule entry that is not a POSIX path string fails with the path message', () => {
+  assert.throws(() => buildAgyForm({ root: makeAgyRoot({ rules: ['rules\\x.md'] }) }), /source rule must be POSIX relative/);
+  assert.throws(() => buildAgyForm({ root: makeAgyRoot({ rules: [5] }) }), /source rule must be a non-empty relative path/);
+});
+
+test('agy form: an agent selection that is not an array fails the build', () => {
+  assert.throws(() => buildAgyForm({ root: makeAgyRoot({ agents: 'sample.md' }) }), /inventory\.agy_plugin\.agents must be an array/);
 });
 
 run('portable-core-build');

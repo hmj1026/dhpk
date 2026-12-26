@@ -869,7 +869,7 @@ function compileCursorPackage({
 module.exports = {
   GENERATOR_VERSION,
   cursorSkillProjection,
-  compileCursorPackage,
+  compileCursorPackage, // dhpk:unused-export-ok test fixture until the compilers are deleted (approved by paul, expires 2027-02-28)
   fingerprintDir,
   fingerprintPath,
 };

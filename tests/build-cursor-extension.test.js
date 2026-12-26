@@ -1,8 +1,11 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { test, run } = require('./_lib/tinytest');
+const { makeTempDir } = require('./_lib/temp-dir');
 const { compileCursorPackage } = require('../scripts/lib/cursor-plugin-package');
 const {
   buildCursorExtension,
@@ -122,5 +125,50 @@ test('Cursor extension preserves the native documents and relocates the plugin p
   assert.deepEqual(KNOWN_GAPS, [rootReference + '../dhpk-agent/scripts/cli-dispatch']);
   assert.deepEqual([...buildCursorExtension(options)], [...output]);
 });
+
+test('Cursor extension loads no package compiler', () => {
+  const probe = 'require(process.argv[1]); process.exit(Object.keys(require.cache).some((file) => /(?:agy-plugin-package|cursor-plugin-package|cursor-package-validator|host-package-pipeline)\\.js$/.test(file)) ? 1 : 0);';
+  const result = spawnSync(process.execPath, ['-e', probe, path.join(root, 'scripts', 'build', 'cursor-extension.js')], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+// A source root with a valid kernel rule; the test adds the document to refuse.
+function makeSourceRoot() {
+  const fixture = makeTempDir('dhpk-cursor-extension-');
+  fs.mkdirSync(path.join(fixture, 'agents'));
+  fs.mkdirSync(path.join(fixture, 'rules'));
+  fs.writeFileSync(path.join(fixture, 'rules', 'execution-policy-kernel.md'),
+    KERNEL_SECTIONS.map((name) => `## ${name}\n\ntext\n`).join('\n'));
+  return fixture;
+}
+
+test('an agent that Cursor cannot load fails the build', () => {
+  const fixture = makeSourceRoot();
+  fs.writeFileSync(path.join(fixture, 'agents', 'bad.md'), '---\nname: Bad_Name\ndescription: Sample\ntools: Read\n---\n\n# Agent\n');
+  assert.throws(() => buildCursorExtension({ root: fixture, version }), /not Cursor-safe/);
+});
+
+test('an agent without a description fails the build', () => {
+  const fixture = makeSourceRoot();
+  fs.writeFileSync(path.join(fixture, 'agents', 'sample.md'), '---\nname: sample\ntools: Read\n---\n\n# Agent\n');
+  assert.throws(() => buildCursorExtension({ root: fixture, version }), /Cursor agent has no description: agents\/sample\.md/);
+});
+
+test('a rule without an activation entry fails the build', () => {
+  const fixture = makeSourceRoot();
+  fs.writeFileSync(path.join(fixture, 'rules', 'unmapped.md'), '# Unmapped\n');
+  assert.throws(() => buildCursorExtension({ root: fixture, version }),
+    /Cursor rule has no entry in the rule activation map: rules\/unmapped\.md/);
+});
+
+for (const [directory, name] of [['agents', 'sample.md'], ['rules', 'execution-policy.md']]) {
+  test(`a symlink in ${directory}/ fails the build`, () => {
+    const fixture = makeSourceRoot();
+    const target = path.join(fixture, 'target.md');
+    fs.writeFileSync(target, '---\nname: sample\ndescription: Sample\ntools: Read\n---\n\n# Document\n');
+    fs.symlinkSync(target, path.join(fixture, directory, name));
+    assert.throws(() => buildCursorExtension({ root: fixture, version }), /Cursor source must not be a symlink: /);
+  });
+}
 
 run('build-cursor-extension');
