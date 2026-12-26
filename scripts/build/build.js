@@ -72,14 +72,13 @@ function provenanceFile(files, schema, sourceVersion) {
 }
 
 function buildPackageFiles({ root = ROOT, version = readJson(root, 'package.json').version } = {}) {
-  const inventory = readJson(root, 'manifests', 'distribution-inventory.json');
   const skills = buildCoreSkills({ root });
   const files = mergeFiles(
     skills,
     buildManifests({ root, skills, version }),
     buildAgyForm({ root }),
     buildClaudeExtension({ root, version }),
-    buildCursorExtension({ root, inventory, version }),
+    buildCursorExtension({ root, version }),
   );
   assertPackage(checkPackage(files));
   files.set(PROVENANCE_PATH, provenanceFile(files, PLUGIN_TREE.schema, version));

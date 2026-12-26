@@ -94,6 +94,7 @@ function renderAgent(sourceRoot, name) {
 }
 
 function renderRuleFile(sourceRoot, relative) {
+  assertSafeRelative(relative, 'source rule');
   if (!relative.startsWith('rules/') || path.extname(relative) !== '.md') throw new Error(`invalid AGY rule selection: ${relative}`);
   const { file } = physicalSourceFile(sourceRoot, relative, 'source rule');
   return renderRule(sanitizeMarkdownLinks(readFileBounded(file).toString('utf8'), file, sourceRoot), relative);
