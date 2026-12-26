@@ -315,6 +315,7 @@ test('testRoots_HomeNamedOrStartUnknown_StaysStrict', () => {
     'option=value': { cwd: setup.home, argv: [`--project-root=${setup.home}`] },
     'workspace option': { cwd: setup.home, argv: ['--workspace', setup.home] },
     'a second option': { cwd: setup.home, argv: ['--project-root', setup.outside, '--workspace', '.'] },
+    'a second option after the working directory': { cwd: setup.home, argv: ['--project-root', '.', '--workspace', setup.outside] },
     'a named directory that cannot be resolved': { cwd: setup.home, argv: ['--project-root', missing] },
     'no entry script recorded the start': { cwd: setup.home, start: false },
     'root above home that is named': { cwd: setup.base, argv: ['--project-root', '.'] },
@@ -325,6 +326,20 @@ test('testRoots_HomeNamedOrStartUnknown_StaysStrict', () => {
   for (const [name, options] of Object.entries(cases)) {
     assert.deepStrictEqual(lookupAfterStart(setup, { entries, ...options }), refused, name);
   }
+});
+
+// `check-duplicate-discovery --home <dir>` gives the lookup a home inside the repository.
+test('testRoots_RepositoryAboveAHomeThatOnlyTheLookupGets_StaysAProject', () => {
+  const setup = fixture();
+  const home = path.join(setup.project, '.tmp-home');
+  const linkBin = path.join(setup.outside, 'link-bin');
+  const projectCli = path.join(setup.project, 'tools', 'claude');
+  for (const directory of [home, path.dirname(projectCli)]) fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(projectCli, '#!/bin/sh\n', { mode: 0o755 });
+  link(projectCli, path.join(linkBin, 'claude'));
+  assert.deepStrictEqual(lookupAfterStart(setup, {
+    cwd: setup.project, entries: [linkBin], options: `{ env: { ...process.env, HOME: ${JSON.stringify(home)} } }`,
+  }), [null, 'CLI_INSIDE_PROJECT']);
 });
 
 test('testLookup_WindowsPathEntryWithoutDriveOrShare_NeverUsed', () => {

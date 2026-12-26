@@ -120,7 +120,10 @@ function projectRoots(projectRoot, env, platform) {
     return null;
   }
   const home = homeOf(env, platform);
-  const start = isHomeOrAbove(root, home) && !wasNamed(root, here) ? null : root;
+  // `env` can name another home than this process has, such as `--home <dir>`; the
+  // directory must be at or above both, or a repository above that home gets free.
+  const atHome = isHomeOrAbove(root, home) && isHomeOrAbove(root, homeOf(process.env, platform));
+  const start = atHome && !wasNamed(root, here) ? null : root;
   return { start, roots: [...new Set([start, directoryProject(root, home), directoryProject(here, home)].filter(Boolean))] };
 }
 
