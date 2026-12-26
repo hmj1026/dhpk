@@ -46,12 +46,12 @@
 //     fixtures) do not count.
 //     Fix: ANSWER_LIMIT_MS or runUntilKilled in tests/_lib/run-until-killed.js.
 //
-//   existence-wait: a loop that waits until a file exists: `while (` or the
-//     condition of `for (` with `!existsSync(`, pollUntil with `existsSync(`
+//   existence-wait: a loop that waits until a file exists: the condition of
+//     `while (` or `for (` with `!existsSync(`, pollUntil with `existsSync(`
 //     that is not negated, or a shell `while [ ! -f`, `while ! [ -f`,
 //     `until [ -f` (also with -e, `[[` or `test`). The file exists before its
 //     content is written, so the next read can be empty (#2601). A wait for the
-//     removal of a file, and a walk up with path.dirname, do not count.
+//     removal of a file, and a walk up (`dir = path.dirname(dir)`), do not count.
 //     Fix: hasContent in tests/_lib/poll-until.js, or `-s` in a shell loop.
 //
 // Exemptions live only in the allowlist file; no inline comment is supported.
@@ -86,19 +86,40 @@ const KINDS = {
   },
   'existence-wait': {
     fix: 'a file exists before its content is written; wait with hasContent in tests/_lib/poll-until.js, or with -s in a shell loop',
-    matches: (line) => !WALK_UP.test(line) && EXISTENCE_WAIT.some((re) => re.test(line)),
+    matches: (line) => !WALK_UP.test(line) && (loopWaitsForExistence(line) || EXISTENCE_WAIT.some((re) => re.test(line))),
   },
 };
 
 // `existsSync(` alone, on fs, or on an inline require, also in an escaped child script.
 const EXISTS_CALL = String.raw`(?:fs\.|require\(\\?['"](?:node:)?fs\\?['"]\)\.)?existsSync\(`;
 const EXISTENCE_WAIT = [
-  new RegExp(String.raw`\b(?:while\s*\(|for\s*\([^;]*;[^;]*).*!\s*` + EXISTS_CALL),
   new RegExp(String.raw`\bpollUntil\(.*(?<![!\w.])` + EXISTS_CALL),
   /\bwhile\s+(?:!\s+(?:\[\[?|test)|(?:\[\[?|test)\s+!)\s+-[ef]\s/,
   /\buntil\s+(?:\[\[?|test)\s+-[ef]\s/,
 ];
-const WALK_UP = /\bpath\.dirname\(/;
+const NEGATED_EXISTS = new RegExp(String.raw`!\s*` + EXISTS_CALL);
+// The step of a walk up: `dir = path.dirname(dir)`.
+const WALK_UP = /\b(\w+)\s*=\s*path\.dirname\(\s*\1\s*\)/;
+
+// The text from start to the parenthesis that closes the loop header, or to the end of the line.
+function loopHeader(line, start) {
+  let depth = 1;
+  for (let i = start; i < line.length; i += 1) {
+    if (line[i] === '(') depth += 1;
+    if (line[i] === ')') depth -= 1;
+    if (depth === 0) return line.slice(start, i);
+  }
+  return line.slice(start);
+}
+
+// Only the condition counts: an absence check in the loop body is not a wait.
+function loopWaitsForExistence(line) {
+  return [...line.matchAll(/\b(while|for)\s*\(/g)].some((match) => {
+    const header = loopHeader(line, match.index + match[0].length);
+    const condition = match[1] === 'for' ? header.split(';')[1] || '' : header;
+    return NEGATED_EXISTS.test(condition);
+  });
+}
 
 const MIN_TIME_LIMIT_MS = 10000;
 // Digits with an optional unit; not a fraction and not the first factor of a product.
