@@ -10,9 +10,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { terminateProcessGroup } = require('./bounded-child-process');
-const { isInsideByFileIdentity } = require('./bounded-filesystem');
 const { isObject, isNonEmptyString, failure, readVerifiedClaudePluginCatalog, extractReceiptSkillNames, resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain, recordAppliesToProject } = require('./host-registry-state');
 const { hostCliProbeEvidence, refusedHostCliProbe, runHostCliProbe } = require('./host-cli-probe');
+const { resolveHostExecutable } = require('./host-executable');
 const { redactSensitiveText } = require('./redaction');
 const {
   SKILL_NAME, familyOf, parseCodexSkillListing, parseClaudePluginListing, codexLiveDuplicates, liveLayer, splitDuplicateGroups,
@@ -80,75 +80,10 @@ function unknownProvision(reason, extra = {}) {
   return provisionOf('UNKNOWN', { reason, ...extra });
 }
 
-function windowsExecutableNames(binaryName, env) {
-  const extensions = String(env.PATHEXT || '.COM;.EXE').split(';')
-    .map((extension) => extension.trim().toLowerCase())
-    .filter((extension) => extension === '.exe' || extension === '.com');
-  return extensions.map((extension) => `${binaryName}${extension}`);
-}
-
-function isExecutableFile(candidate, platform) {
-  try {
-    if (!fs.statSync(candidate).isFile()) return false;
-    if (platform !== 'win32') fs.accessSync(candidate, fs.constants.X_OK);
-    return true;
-  } catch (_) {
-    return false;
-  }
-}
-
-// Resolves `claude` from PATH alone: empty and relative entries are skipped, the
-// result is a physical executable file, and nothing inside the project root
-// qualifies, so a planted binary there can never run with the project as cwd.
-// A CLI that exists only inside the project root is reported as `insideProject`,
-// which is not the same as not installed. On Windows only PATHEXT names that spawn without a shell (.exe, .com) count.
-function resolveSafeHostExecutable(binaryName, { env = process.env, projectRoot = process.cwd(), platform = process.platform } = {}) {
-  if (!['claude', 'codex', 'grok'].includes(binaryName)) return { executable: null, insideProject: false };
-  let physicalProject;
-  try {
-    physicalProject = fs.realpathSync(projectRoot);
-  } catch (_) {
-    return { executable: null, insideProject: false };
-  }
-  let insideProject = false;
-  const names = platform === 'win32' ? windowsExecutableNames(binaryName, env) : [binaryName];
-  for (const directory of String(env.PATH || env.Path || '').split(path.delimiter)) {
-    if (!directory || !path.isAbsolute(directory)) {
-      // Never used, but a CLI the spawn would find relative to the project root
-      // is still the "inside the project" case, not "not installed".
-      for (const name of names) {
-        if (isExecutableFile(path.resolve(physicalProject, directory || '.', name), platform)) insideProject = true;
-      }
-      continue;
-    }
-    for (const name of names) {
-      let physical;
-      try {
-        physical = fs.realpathSync(path.join(directory, name));
-      } catch (_) {
-        continue;
-      }
-      if (!isExecutableFile(physical, platform)) continue;
-      try {
-        if (isInsideByFileIdentity(physicalProject, physical)) {
-          insideProject = true;
-          continue;
-        }
-      } catch (_) {
-        // An unreadable identity counts as inside the project.
-        insideProject = true;
-        continue;
-      }
-      return { executable: physical, insideProject: false };
-    }
-  }
-  return { executable: null, insideProject };
-}
-
 function runSafeProbe(command, args, options = {}) {
   const { cwd, env } = options;
   const binaryName = path.basename(command).replace(/\.(?:exe|com)$/i, '');
-  const { executable, insideProject } = resolveSafeHostExecutable(binaryName, { env, projectRoot: cwd });
+  const { executable, reasonCode } = resolveHostExecutable(binaryName, { env, projectRoot: cwd });
   if (executable) {
     // Preserve the requested host for the per-run cache even when realpath
     // resolves a CLI symlink to a differently named or shared launcher.
@@ -157,7 +92,7 @@ function runSafeProbe(command, args, options = {}) {
     const spawnHost = (file, argv, settings) => spawn(file, argv, settings, binaryName);
     return runHostCliProbe(executable, args, { ...options, spawn: spawnHost });
   }
-  const error = Object.assign(new Error('Host executable unavailable'), { code: insideProject ? 'EACCES' : 'ENOENT' });
+  const error = Object.assign(new Error('Host executable unavailable'), { code: reasonCode === 'CLI_INSIDE_PROJECT' ? 'EACCES' : 'ENOENT' });
   return { ...refusedHostCliProbe(error, null), command: binaryName };
 }
 

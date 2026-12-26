@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { isDeepStrictEqual } = require('node:util');
 const { compareStableVersions } = require('./dhpk-install-status');
+const { resolveHostExecutable } = require('./host-executable');
 const {
   readClaudePluginSettingsChain, recordAppliesToProject, resolveApplicableClaudePluginRecords,
 } = require('./host-registry-state');
@@ -30,8 +31,14 @@ function commandFailureReason(result) {
   return text || `exit ${result.status}`;
 }
 
-function missingClaudeCli() {
-  return { result: 'UNAVAILABLE', reasonCode: 'CLI_NOT_FOUND', reason: 'claude CLI is not installed on PATH' };
+const CLI_REFUSALS = Object.freeze({
+  CLI_NOT_FOUND: 'claude CLI is not installed on PATH',
+  CLI_INSIDE_PROJECT: 'claude on PATH is inside the project, so it was not run',
+  CLI_NOT_EXECUTABLE: 'claude on PATH cannot be executed',
+});
+
+function unavailableClaudeCli(reasonCode = 'CLI_NOT_FOUND') {
+  return { result: 'UNAVAILABLE', reasonCode, reason: CLI_REFUSALS[reasonCode] };
 }
 
 function claudeTargets(projectRoot, home) {
@@ -73,12 +80,12 @@ function staleCopyKeys(report) {
     .map((item) => targetKey({ id: item.pluginId, scope: item.scope }));
 }
 
-function runClaudeUpdates(request, env, projectRoot, targets) {
+function runClaudeUpdates(request, env, projectRoot, targets, claude) {
   const failures = new Map();
   for (const target of targets) {
     const args = ['plugin', 'update', target.id, '--scope', target.scope, '--json'];
     if (request.yes) args.push('-y');
-    const updated = runHostCommand('claude', args, env, { cwd: projectRoot });
+    const updated = runHostCommand(claude, args, env, { cwd: projectRoot });
     if (updated.status !== 0) failures.set(targetKey(target), commandFailureReason(updated));
   }
   return failures;
@@ -117,10 +124,13 @@ function idleClaudeOutcome(report) {
 }
 
 function updateClaudeSurface(request, env, { sourceVersion = null, report = null } = {}) {
-  /** @type {any} */
-  const probe = spawnSync('claude', ['--version'], { encoding: 'utf8', env, timeout: 10000 });
-  if (probe.error && probe.error.code === 'ENOENT') return missingClaudeCli();
   const projectRoot = path.resolve(request.projectRoot || process.cwd());
+  // The project can hold untrusted files, so a `claude` inside it never runs.
+  const { candidate: claude, reasonCode } = resolveHostExecutable('claude', { env, projectRoot });
+  if (!claude) return unavailableClaudeCli(reasonCode);
+  /** @type {any} */
+  const probe = spawnSync(claude, ['--version'], { encoding: 'utf8', env, timeout: 10000 });
+  if (probe.error && probe.error.code === 'ENOENT') return unavailableClaudeCli();
   const before = claudeTargets(projectRoot, env.HOME);
   const staleCopies = staleCopyKeys(report);
   const stale = before.filter((record) => isStaleVersion(record.version, sourceVersion) || staleCopies.includes(targetKey(record)));
@@ -134,11 +144,11 @@ function updateClaudeSurface(request, env, { sourceVersion = null, report = null
       && recordAppliesToProject(record, projectRoot);
     return { result: 'PLANNED', reasonCode: null, reason: null, ...versions, isReplaced };
   }
-  const marketplace = runHostCommand('claude', ['plugin', 'marketplace', 'update', 'dhpk', '--json'], env);
+  const marketplace = runHostCommand(claude, ['plugin', 'marketplace', 'update', 'dhpk', '--json'], env);
   if (marketplace.status !== 0) {
     return { result: 'BLOCKED', reasonCode: 'MARKETPLACE_UPDATE_FAILED', reason: commandFailureReason(marketplace) };
   }
-  const failures = runClaudeUpdates(request, env, projectRoot, targets);
+  const failures = runClaudeUpdates(request, env, projectRoot, targets, claude);
   const after = claudeTargets(projectRoot, env.HOME);
   return claudeUpdateOutcome({ targets, failures, before, after, sourceVersion });
 }

@@ -107,7 +107,8 @@ The CLI is resolved to an absolute path before it runs. Only absolute `PATH`
 entries count (empty and relative entries are skipped, so a `claude` planted in
 the project root is never picked up, including through a trailing `:`), the
 target must be an executable regular file after `realpath`, and a target inside
-the project root is rejected. The process keeps the project root as its working
+the project root is rejected. The `PATH` entry and every link on the way to the
+target are checked too, in `scripts/lib/host-executable.js`. The process keeps the project root as its working
 directory, which the CLI needs, and its process group is reaped on every path.
 Not found means `CLI_NOT_INSTALLED`. A `claude` that exists only inside the
 project root (for example when the project root is `$HOME`) is not "not

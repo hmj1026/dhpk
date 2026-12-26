@@ -537,4 +537,44 @@ test('comments, longer names, the registry, and files outside scripts may name a
   }), []);
 });
 
+const BARE_START_MESSAGE = 'starts a Host CLI by its bare name; resolve it with scripts/lib/host-executable.js';
+
+test('testBareHostStart_LiteralHostNameAsCommand_Rejected', () => {
+  for (const line of [
+    "spawnSync('claude', ['--version'], { encoding: 'utf8' });",
+    'spawn("codex", ["exec"]);',
+    "execFileSync('grok', []);",
+    "runHostCliProbe('agy', ['--version'], {});",
+    "runHostCommand('claude', args, env);",
+  ]) {
+    for (const file of ['scripts/lib/update.js', 'skills/demo/scripts/run.js', 'bin/tool.js']) {
+      assert.deepStrictEqual(errorsFor({ [file]: `'use strict';\n${line}\n` }), [`${file}: ${BARE_START_MESSAGE}`], `${file}: ${line}`);
+    }
+  }
+});
+
+test('testBareHostStart_ResolvedPathCommentTestOrMaintainerTool_Accepted', () => {
+  assert.deepStrictEqual(errorsFor({
+    'scripts/lib/update.js': [
+      "'use strict';",
+      "const { candidate } = resolveHostExecutable('claude', { env, projectRoot });",
+      "spawnSync(candidate, ['--version']);",
+      "// spawnSync('claude', ['--version']);",
+      "runSafeProbe('grok', args, {});",
+      "spawnSync('git', ['status']);",
+      '',
+    ].join('\n'),
+    'scripts/release/consumer-gate.js': "'use strict';\nrunHostCliProbe('claude', ['--version'], {});\n",
+  }), []);
+  const root = fixture({
+    'package.json': JSON.stringify({ version: '9.9.9-fixture' }),
+    'tests/update.test.js': `'use strict';\nspawnSync('claude', []);\n${HARNESS_TAIL}`,
+  });
+  try {
+    assert.deepStrictEqual(checkFiles(root, ['tests/update.test.js']), []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 run('validate-js-guardrails');

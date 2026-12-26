@@ -605,7 +605,10 @@ update, host-owned step, or blocked reason. A surface with nothing to change is
 Non-dry-run rows keep the `surface`, `oldVersion`, `newVersion`, and
 `result` columns. An absent surface is skipped, not
 installed. A missing host CLI marks that surface `UNAVAILABLE` and the run
-continues. An invalid receipt or an ambiguous AGY target stops that surface
+continues. `claude` is not run when its `PATH` entry, a link on the way to it,
+or its target is inside the project root, and an empty or relative `PATH` entry
+is never used; the Claude row is then `UNAVAILABLE` with `CLI_NOT_FOUND`,
+`CLI_INSIDE_PROJECT` or `CLI_NOT_EXECUTABLE`. An invalid receipt or an ambiguous AGY target stops that surface
 with its existing code and continues with the rest. No network leaves the
 Claude marketplace step `BLOCKED` with the reason; local surfaces still run.
 The command never forces ownership of a foreign target and never passes
@@ -660,7 +663,7 @@ configuration, so use this flag only on trusted checkouts.
 | Codex | `codex exec '$flow-guide help'` |
 | AGY | `agy --print-timeout 119s -p '/flow-guide help'` |
 
-Exit 0 with `Available Codex skills (read-only usage catalog):` in stdout is `PASS`; so is exit 0 with every public skill name from the usage catalog in stdout as a whole token, which accepts a catalog whose header a reply-language instruction translated. A missing executable is `BLOCKED`. An executable that resolves inside the project root is not run: the surface is `BLOCKED` with `CLI_INSIDE_PROJECT`, and a later absolute `PATH` entry outside the project is still used.
+Exit 0 with `Available Codex skills (read-only usage catalog):` in stdout is `PASS`; so is exit 0 with every public skill name from the usage catalog in stdout as a whole token, which accepts a catalog whose header a reply-language instruction translated. A missing executable is `BLOCKED`. An executable is not run when its `PATH` entry, a link on the way to it, or its target is inside the project root, and an empty or relative `PATH` entry is never used: the surface is `BLOCKED` with `CLI_INSIDE_PROJECT`, and a later absolute `PATH` entry outside the project is still used.
 `BLOCKED` with `DIRECTORY_NOT_TRUSTED` means that Codex refused to start because the project root is not in a Git
 repository. Run the check in a Git repository. A `trust_level` entry in the Codex config does not remove this refusal.
 Each canary has a 120 s limit per Host. A timeout, non-zero exit, or missing marker is `FAIL`. Both `FAIL` and `BLOCKED`
@@ -1325,7 +1328,8 @@ command is resolved from absolute `PATH` entries only and never from inside the
 project root; if none qualifies the state is `CLI_NOT_INSTALLED`. A `claude`
 found only inside the project root gives `UNKNOWN` with reason
 `CLAUDE_CLI_INSIDE_PROJECT` (use `--claude-plugin-state inactive` if the plugin
-is not enabled there). Plugin roots that disagree on version or identities give
+is not enabled there). A project-local link to a global `claude` is also
+refused; the fix is a `PATH` entry outside the project. Plugin roots that disagree on version or identities give
 `UNKNOWN` (`PLUGIN_ROOTS_DISAGREE`); a differing catalog digest alone does not,
 and the root the Host reads (`readFromFolder`, else `installPath`) supplies the
 recorded digest. The Host's

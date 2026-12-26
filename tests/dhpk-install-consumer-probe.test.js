@@ -461,7 +461,7 @@ test('testConsumerProbes_RelativePathEntry_DoesNotResolveInsideProjectRoot', () 
   });
   assert.strictEqual(fs.existsSync(marker), false, 'relative PATH entry must not reach the Host runner');
   assert.strictEqual(report.consumerProbe, 'BLOCKED');
-  assert.strictEqual(report.consumerProbeSurfaces[0].reasonCode, 'CLI_NOT_FOUND');
+  assert.strictEqual(report.consumerProbeSurfaces[0].reasonCode, 'CLI_INSIDE_PROJECT');
 });
 
 const INSIDE_PROJECT_ENTRY = {
@@ -528,10 +528,21 @@ test('testConsumerProbes_FileIdentityUnreadable_BlocksBeforeRunner', () => {
   try {
     const report = probes(setup, ['claude'], { run: () => assert.fail('must not spawn') });
     assert.strictEqual(report.consumerProbe, 'BLOCKED');
-    assert.strictEqual(report.consumerProbeSurfaces[0].reasonCode, 'CLI_NOT_EXECUTABLE');
+    assert.strictEqual(report.consumerProbeSurfaces[0].reasonCode, 'CLI_INSIDE_PROJECT');
   } finally {
     fs.statSync = originalStat;
   }
+});
+
+test('testConsumerProbes_ProjectLinkToOutsideProgram_BlocksWithInsideProjectReason', () => {
+  const setup = fixture();
+  const inside = path.join(setup.project, 'bin');
+  fs.mkdirSync(inside, { recursive: true });
+  fs.symlinkSync('/bin/sh', path.join(inside, 'claude'));
+  setup.env.PATH = inside;
+  const report = probes(setup, ['claude'], { run: () => assert.fail('must not spawn') });
+  assert.strictEqual(report.consumerProbe, 'BLOCKED');
+  assert.deepStrictEqual(report.consumerProbeSurfaces, [INSIDE_PROJECT_ENTRY]);
 });
 
 test('testConsumerProbes_InsideProjectThenOutsideEntry_RunsOutsideExecutable', () => {

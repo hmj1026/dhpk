@@ -818,6 +818,21 @@ test('testProbe_claudeUnderOtherSpellingOfProjectRoot_rejected', () => {
   }
 });
 
+test('testProbe_projectLinkToOutsideProgram_rejected', () => {
+  const projectRoot = tempDir('link-project');
+  const seen = [];
+  fs.mkdirSync(path.join(projectRoot, 'bin'));
+  fs.symlinkSync('/bin/sh', path.join(projectRoot, 'bin', 'claude'));
+  const result = provision.probeClaudePluginProvision({
+    projectRoot,
+    env: { PATH: path.join(projectRoot, 'bin') },
+    spawn: fakeSpawn([], { seen }),
+  });
+  assert.strictEqual(result.status, 'UNKNOWN');
+  assert.strictEqual(result.reason, 'CLAUDE_CLI_INSIDE_PROJECT');
+  assert.strictEqual(seen.length, 0);
+});
+
 test('testProbe_fileIdentityUnreadable_notExecuted', () => {
   const projectRoot = tempDir('identity-project');
   const bin = claudeOnPath();

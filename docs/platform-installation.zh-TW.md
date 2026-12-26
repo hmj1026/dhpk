@@ -539,7 +539,10 @@ Claude 會更新套用於此專案根目錄的每一個過期 `dhpk` 與 `dhpk-s
 `newVersion` 與 `plannedAction`（JSON 內為 `action`），說明更新、host-owned 步驟或阻擋原因。
 沒有變更的 surface 顯示 `CURRENT`。有待套用的變更不會讓 dry run 失敗。
 非 dry-run 保留 `surface`、`oldVersion`、`newVersion`、`result` 欄位。未安裝的 surface
-會略過；缺少 host CLI 則標記為 `UNAVAILABLE` 並繼續其餘項目。此指令絕不強行接管外來目標，
+會略過；缺少 host CLI 則標記為 `UNAVAILABLE` 並繼續其餘項目。`claude` 的 `PATH` 項目、
+途中的任一連結或其目標位於專案根目錄內時不會執行，空白或相對的 `PATH` 項目一律不使用；
+此時 Claude 列為 `UNAVAILABLE`，原因碼是 `CLI_NOT_FOUND`、`CLI_INSIDE_PROJECT` 或
+`CLI_NOT_EXECUTABLE`。此指令絕不強行接管外來目標，
 也不會傳入 `--force`。自訂的 AGY 安裝與 `dhpk-agent`、`dhpk-cursor` 套件的列為
 `RETIRED` 並附移除步驟：不建置、不執行、不移除。原生 AGY 套件回報 `CURRENT`，版本較舊時為
 `HOST_OWNED`。過期的 Cursor marketplace cache 只印出 host-owned 步驟供參考：
@@ -570,7 +573,7 @@ Plugins/Marketplace UI 更新或解除安裝 `dhpk` plugin，再重新載入或�
 併用。`--offline` 適用於結構檢查。
 Host CLI 會在專案根目錄執行並套用該儲存庫的 hooks 與 MCP 設定，請只在信任的 checkout 使用此旗標。
 
-退出碼為 0 且 stdout 包含 `Available Codex skills (read-only usage catalog):` 時回報 `PASS`；退出碼為 0 且 stdout 以完整 token 列出 usage catalog 的每個公開 skill 名稱時也回報 `PASS`，用以接受 reply-language 指示翻譯過標題的 catalog。缺少可執行檔時回報 `BLOCKED`。解析後位於專案根目錄內的可執行檔不會執行：該 surface 回報 `BLOCKED` 與 `CLI_INSIDE_PROJECT`；`PATH` 中位於專案外的後續絕對路徑項目仍會使用。
+退出碼為 0 且 stdout 包含 `Available Codex skills (read-only usage catalog):` 時回報 `PASS`；退出碼為 0 且 stdout 以完整 token 列出 usage catalog 的每個公開 skill 名稱時也回報 `PASS`，用以接受 reply-language 指示翻譯過標題的 catalog。缺少可執行檔時回報 `BLOCKED`。可執行檔的 `PATH` 項目、途中的任一連結或其目標位於專案根目錄內時不會執行，空白或相對的 `PATH` 項目一律不使用：該 surface 回報 `BLOCKED` 與 `CLI_INSIDE_PROJECT`；`PATH` 中位於專案外的後續絕對路徑項目仍會使用。
 `BLOCKED` 與 `DIRECTORY_NOT_TRUSTED` 表示專案根目錄不在 Git 儲存庫內，因此 Codex 拒絕啟動。請在 Git 儲存庫內執行檢查；Codex 設定中的 `trust_level` 無法解除此限制。
 每個 Host 的 canary 上限為 120 秒。逾時、退出碼非 0 或缺少標記時回報 `FAIL`。`FAIL` 或 `BLOCKED` 會將 verify 退出碼提高至至少 1。
 未設定的 surface 或結構檢查被阻擋時回報 `NOT_RUN`。`cursor` 與 `agent-plugin` surface 沒有可測試的 CLI，
@@ -1102,7 +1105,8 @@ plugin 的名稱與某個已選取 skill 相同、stable ID 卻不同時，照�
 略過檢查，預設為 `auto`；`DHPK_CLAUDE_PROBE_TIMEOUT_MS` 可調整 30 秒的探測上限。`claude` 指令只從 `PATH` 中的絕對路徑
 項目解析，且絕不使用專案根目錄內的檔案；找不到合格者時狀態為 `CLI_NOT_INSTALLED`。若 `claude` 只存在於專案根目錄內，狀態為
 `UNKNOWN`（原因 `CLAUDE_CLI_INSIDE_PROJECT`；plugin 在該專案確定未啟用時改用
-`--claude-plugin-state inactive`）。plugin 各根目錄的版本或 identity 不一致時為
+`--claude-plugin-state inactive`）。專案內指向全域 `claude` 的連結同樣會被拒絕；
+解法是使用位於專案外的 `PATH` 項目。plugin 各根目錄的版本或 identity 不一致時為
 `UNKNOWN`（`PLUGIN_ROOTS_DISAGREE`）；只有 catalog 雜湊不同不算不一致，記錄的雜湊取自
 Host 實際讀取的根目錄（`readFromFolder`，否則 `installPath`）。Host
 回報的 `enabled` 已實測（Claude Code 2.1.326）是以工作目錄計算的有效值，但 Host 並未

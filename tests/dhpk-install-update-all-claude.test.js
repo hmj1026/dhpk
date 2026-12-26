@@ -163,6 +163,44 @@ test('update --all updates every stale Claude installation of the project root a
   assert.strictEqual(stacks.find((record) => record.scope === 'local').version, OLD_VERSION);
 });
 
+// A project file named `claude` in a PATH entry before the real CLI.
+function plantProjectClaude(env) {
+  const inside = path.join(env.project, 'bin');
+  const marker = path.join(env.root, 'project-claude-ran');
+  writeFile(path.join(inside, 'claude'), `#!/bin/sh\necho ran >> '${marker}'\n`);
+  fs.chmodSync(path.join(inside, 'claude'), 0o755);
+  return { inside, marker };
+}
+
+test('testUpdateAll_ProjectClaudeBeforeGlobalOnPath_RunsOnlyTheGlobalCli', () => {
+  const env = setup('claude-project-first');
+  installClaude(env, [['dhpk@dhpk', 'user', OLD_VERSION]]);
+  const { inside, marker } = plantProjectClaude(env);
+  env.path = `${inside}${path.delimiter}${env.path}`;
+
+  assert.strictEqual(claudeRowOf(updateAll(env)).result, 'PLANNED');
+  const row = claudeRowOf(updateAll(env, { mode: '--yes' }));
+
+  assert.strictEqual(fs.existsSync(marker), false, 'the project file named claude must not run');
+  assert.strictEqual(row.result, 'UPDATED', JSON.stringify(row));
+  assert.deepStrictEqual(claudeCalls(env).map(([call]) => call), [MARKETPLACE_CALL, updateCall('dhpk@dhpk', 'user')]);
+});
+
+test('testUpdateAll_OnlyProjectClaudeOnPath_UnavailableWithInsideProjectReason', () => {
+  const env = setup('claude-project-only');
+  installClaude(env, [['dhpk@dhpk', 'user', OLD_VERSION]]);
+  const { inside, marker } = plantProjectClaude(env);
+  const { updateClaudeSurface } = require('../scripts/lib/dhpk-install-claude-update');
+
+  const outcome = updateClaudeSurface(
+    { projectRoot: env.project, dryRun: true },
+    { HOME: env.home, PATH: `${inside}${path.delimiter}${NODE_BASH_ONLY_PATH}` },
+  );
+
+  assert.deepStrictEqual([outcome.result, outcome.reasonCode], ['UNAVAILABLE', 'CLI_INSIDE_PROJECT'], JSON.stringify(outcome));
+  assert.strictEqual(fs.existsSync(marker), false, 'the project file named claude must not run');
+});
+
 // A Grok Build that loads the copy of Claude Code at the version of the registry.
 function installGrokOverClaude(env) {
   const source = [
