@@ -9,6 +9,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { makeTempDir } = require('./temp-dir');
 
 // Hand every test process a physical temp root. On macOS os.tmpdir() resolves
 // to /var/folders/... (and /tmp), both of which reach the real directory
@@ -122,6 +123,9 @@ function describeTestFile() {
 }
 
 const directDir = beginDirectTmpdir();
+// An installer that a test starts appends to its install history. Without this,
+// a test that keeps the HOME of the user would write to the real one (#2656).
+process.env.XDG_STATE_HOME = makeTempDir('dhpk-test-state-');
 let leakCheckDone = false;
 
 // Scan, report and remove the private directory exactly once. Exit-time work
