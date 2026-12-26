@@ -349,13 +349,16 @@ test('a test that lists the directory of a changed file is selected, also withou
     'scripts/a.js': '',
     'docs/b.md': '',
     'docsx/c.md': '',
+    'tests/names.test.js': '// docs/b.md docsx/c.md',
     'tests/lists-docs.test.js': '',
     'tests/lists-all.test.js': '',
     'tests/_lib/test-scan-roots.json': JSON.stringify({ 'lists-docs.test.js': ['docs'], 'lists-all.test.js': ['.'], 'gone.test.js': ['.'] }),
   });
   try {
-    assert.strictEqual(runCli(repo, ['docs/b.md']).stdout, 'tests/lists-all.test.js\ntests/lists-docs.test.js\n');
-    assert.strictEqual(runCli(repo, ['docsx/c.md']).stdout, 'tests/lists-all.test.js\n');
+    assert.strictEqual(runCli(repo, ['docs/b.md']).stdout, 'tests/lists-all.test.js\ntests/lists-docs.test.js\ntests/names.test.js\n');
+    assert.strictEqual(runCli(repo, ['docsx/c.md']).stdout, 'tests/lists-all.test.js\ntests/names.test.js\n');
+    // No other match: the empty selection runs the full suite.
+    assert.strictEqual(runCli(repo, ['scripts/a.js']).stdout, '');
     assert.match(runCli(repo, ['--explain', 'docs/b.md']).stderr, /lists docs\ttests\/lists-docs\.test\.js/);
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });

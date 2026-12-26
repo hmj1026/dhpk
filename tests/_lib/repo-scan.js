@@ -20,6 +20,7 @@ const TABLE = path.join(__dirname, 'test-scan-roots.json');
 const UNTRACKED = /^(?:\.git|node_modules|dist\/on-demand|\.dhpk-test-scratch[^/]*)(?:\/|$)/;
 
 // These helpers ask which files are tracked, then list the directories they need.
+// Declare by hand a test that checks the tracked files themselves through one of them.
 const TRACKED_SET = /scripts[\\/]lib[\\/](?:file-tree|marketplace-skill-content)\.js/;
 
 const below = (dir, root) => root === '.' || dir === root || dir.startsWith(`${root}/`);

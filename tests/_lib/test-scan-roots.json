@@ -37,6 +37,7 @@
   "hook-bytecode-cache.test.js": ["scripts/hooks"],
   "hook-pipefail-sigpipe.test.js": ["modules", "scripts/hooks"],
   "hook-python-no-site.test.js": ["distribution", "modules", "scripts/hooks", "skills"],
+  "host-manifests.test.js": ["."],
   "library-doc-family-contract.test.js": ["agents", "modules/library-author", "rules", "skills"],
   "maintainer-cli-help.test.js": ["scripts/maintainer"],
   "marketplace-selection.test.js": ["agents", "dist", "rules", "skills", "tests"],

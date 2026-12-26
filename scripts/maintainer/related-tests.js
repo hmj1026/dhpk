@@ -38,7 +38,7 @@ const USAGE = [
   '  For scripts/*.js and .cjs (including subdirectories), always list namesake tests',
   '  and direct relative literal require callers. Follow a second hop through scripts/',
   `  or tests/_lib/ only if both hops total at most ${HOP_LIMIT} unique tests per module.`,
-  `  A test that lists a directory of a changed file is always listed (${SCAN_ROOTS_FILE}).`,
+  `  A test that lists a directory of a changed file is added to any other match (${SCAN_ROOTS_FILE}).`,
   '  This heuristic supplements the full CI suite.',
   '',
   'output:',
@@ -342,11 +342,12 @@ function findRelatedTests({ root, changedFiles, testFiles }) {
       explanations.push({ term, testFile });
     }
   }
-  for (const found of scanningTests(root, changedFiles.map(toPosix), testFiles)) {
+  for (const target of targets) addConsumers(target, files, importers, matches, explanations);
+  // Without another match the selection stays empty, and that runs the full suite.
+  for (const found of matches.size ? scanningTests(root, changedFiles.map(toPosix), testFiles) : []) {
     matches.add(found.testFile);
     explanations.push(found);
   }
-  for (const target of targets) addConsumers(target, files, importers, matches, explanations);
   return { matchedFiles: [...matches].sort(), explanations };
 }
 
