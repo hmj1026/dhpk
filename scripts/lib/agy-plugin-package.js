@@ -773,7 +773,6 @@ function validateAgyPluginPackage(packageRoot, { expectedVersion = null, invento
 }
 
 module.exports = {
-  PACKAGE_SCHEMA,
   compileAgyPluginPackage,
   validateAgyPluginPackage,
 };
