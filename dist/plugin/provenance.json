@@ -887,10 +887,6 @@
       "sha256": "57a14205340fa964b375c42693779b8b29c527c30a603da5c45553d8130cc819"
     },
     {
-      "path": "com.anthropic.claude-code/scripts/lib/release-evidence.js",
-      "sha256": "c2a03534776447807b5986deb472e30c08932ffca710897ae6baf2b67c977b21"
-    },
-    {
       "path": "com.anthropic.claude-code/scripts/lib/resolve-invocation-class.js",
       "sha256": "a723d0b19a0625f9ef9af0f7e590aedc54070b079acf3136a965c98efe73b623"
     },
@@ -904,7 +900,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/shared-projection-bindings.js",
-      "sha256": "957c86dbe16f63b4c981e6db44966c1892ac0107f1faf8ed723b79e390b16646"
+      "sha256": "f92336e8efe7e1f2a57ddacecec9e009a16efeb4c449dba4cd022479f40bae68"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/skill-routing-projection.js",

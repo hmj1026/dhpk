@@ -1032,8 +1032,8 @@ node "$DHPK_ROOT/scripts/ci/validate-agents-skills.js" \
 `$PROJECT_ROOT/.agents/.dhpk-installed.json` 管理兩棵 tree 與所有 Host binding。
 Claude discovery 使用 receipt-owned `.claude/skills/<name>` symlink 指向結構化的
 Claude sibling；Codex 依 [ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md)
-直接從 `.agents/skills/` 探索實體 portable tree（不再預設建立逐一 `.codex/skills/<name>`
-link，除非為相容測試明確傳入非 PASS 的 `DHPK_CODEX_CONSUMER_EVIDENCE` 覆寫），而
+直接從 `.agents/skills/` 探索實體 portable tree（不再建立逐一 `.codex/skills/<name>`
+link），而
 Cursor 保留 [ADR-0023](adr/0023-native-installers-delegate-skills-to-the-shared-projection.md)
 的 Consumer Evidence 閘門並使用指向實體 portable tree 的 symlink。Portable tree
 將 metadata value 保持為字串；Claude sibling 保留

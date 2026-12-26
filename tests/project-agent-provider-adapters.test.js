@@ -277,20 +277,6 @@ const { test, run, assert } = require('./_lib/tinytest');
   } = require('../scripts/lib/shared-projection-bindings');
 
   test('Host selection precedence and Codex discovery visibility are explicit', () => {
-    assert.deepStrictEqual(policy.boundStableIds({
-      selectedStableIds: ['selected-only'],
-      emittedStableIds: ['emitted'],
-      bindings: [{ stableId: 'bound' }],
-    }), ['emitted']);
-    assert.deepStrictEqual(policy.boundStableIds({
-      selectedStableIds: ['selected-only'],
-      emittedStableIds: [],
-      bindings: [{ stableId: 'bound' }],
-    }), []);
-    assert.deepStrictEqual(policy.boundStableIds({ selectedStableIds: ['legacy-selected'] }), ['legacy-selected']);
-    assert.deepStrictEqual(policy.boundStableIds({ emittedStableIds: ['b', 'a', 'b'] }), ['a', 'b']);
-    assert.deepStrictEqual(policy.boundStableIds({ bindings: [{ stableId: 'b' }, null, { stableId: 'a' }] }), ['a', 'b']);
-
     const entries = [
       { stableId: 'visible', discoveryVisible: true },
       { stableId: 'hidden', discoveryVisible: false },
@@ -329,7 +315,6 @@ const { test, run, assert } = require('./_lib/tinytest');
       };
       const before = JSON.stringify(hostBindings);
       const adapters = createProjectAgentProviderAdapters(hostBindings, { entries });
-      assert.deepStrictEqual(policy.boundStableIds(hostBindings.cursor), expected);
       assert.deepStrictEqual(adapters.forHost.cursor.discovery.entries.map((entry) => entry.stableId), expected);
       assert.deepStrictEqual(adapters.forHost.claude.discovery.entries.map((entry) => entry.stableId), expected);
       assert.deepStrictEqual(adapters.forHost.codex.discovery.entries.map((entry) => entry.stableId), ['codex-only']);

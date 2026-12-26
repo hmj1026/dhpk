@@ -1242,8 +1242,7 @@ lifecycle receipt at `$PROJECT_ROOT/.agents/.dhpk-installed.json` owns both
 trees and every Host binding. Claude discovery uses receipt-owned
 `.claude/skills/<name>` symlinks to the structured Claude sibling; Codex
 discovers `.agents/skills/` directly ([ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md))
-without per-skill `.codex/skills/<name>` links (unless an explicit non-PASS
-`DHPK_CODEX_CONSUMER_EVIDENCE` override is supplied for compatibility tests),
+without per-skill `.codex/skills/<name>` links,
 while Cursor retains [ADR-0023](adr/0023-native-installers-delegate-skills-to-the-shared-projection.md)'s
 Consumer Evidence gate with symlinks to the physical portable tree. The portable
 tree keeps metadata values as strings; the Claude sibling
