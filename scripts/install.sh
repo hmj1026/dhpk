@@ -460,11 +460,14 @@ DHPK_CLAUDE_BIN="$(dhpk_host_cli claude "$PROJECT_ROOT")" || CLAUDE_STATUS=$?
 if [[ $CLAUDE_STATUS -eq 0 ]]; then
   claude() { "$DHPK_CLAUDE_BIN" "$@"; }
   check_cmd claude required "Claude Code CLI — to invoke 'claude plugin install'"
+elif [[ $CLAUDE_STATUS -eq 5 ]]; then
+  printf '  [✗] %-10s — on PATH it is a shim of a version manager (Volta, mise or asdf); not used. Put the directory of the real claude on PATH before the shims\n' claude
+  MISSING_REQUIRED=1
 elif [[ $CLAUDE_STATUS -eq 3 ]] || dhpk_found_inside_project "$CALLER_CLAUDE" "$PROJECT_ROOT"; then
   printf '  [✗] %-10s — on PATH only inside the project (%s); not used. Run the installer from another directory or put a claude outside the project on PATH\n' claude "$PROJECT_ROOT"
   MISSING_REQUIRED=1
 elif [[ -n "$CALLER_CLAUDE" ]]; then
-  printf '  [✗] %-10s — not used: relative or empty PATH entries are not used, and PATH has no other claude outside the project. Put a claude in an absolute PATH directory outside the project\n' claude
+  printf '  [✗] %-10s — not used: relative or empty PATH entries are not used, and no other claude on PATH outside the project could be used. Put a claude in an absolute PATH directory outside the project\n' claude
   MISSING_REQUIRED=1
 else
   check_cmd claude required "Claude Code CLI — to invoke 'claude plugin install'"

@@ -186,6 +186,26 @@ test('testUpdateAll_ProjectClaudeBeforeGlobalOnPath_RunsOnlyTheGlobalCli', () =>
   assert.deepStrictEqual(claudeCalls(env).map(([call]) => call), [MARKETPLACE_CALL, updateCall('dhpk@dhpk', 'user')]);
 });
 
+test('testUpdateAll_ClaudeIsVersionManagerShim_UnavailableWithShimReason', () => {
+  const env = setup('claude-shim');
+  installClaude(env, [['dhpk@dhpk', 'user', OLD_VERSION]]);
+  const shims = path.join(env.home, 'shims');
+  const marker = path.join(env.home, 'shim-ran');
+  fs.mkdirSync(shims, { recursive: true });
+  fs.writeFileSync(path.join(shims, 'claude'),
+    `#!/usr/bin/env bash\n# asdf-plugin: claude 2.1.0\necho ran > '${marker}'\nexec asdf exec "claude" "$@"\n`, { mode: 0o755 });
+  const { updateClaudeSurface } = require('../scripts/lib/dhpk-install-claude-update');
+
+  const outcome = updateClaudeSurface(
+    { projectRoot: env.project, dryRun: true },
+    { HOME: env.home, PATH: `${shims}${path.delimiter}${NODE_BASH_ONLY_PATH}` },
+  );
+
+  assert.deepStrictEqual([outcome.result, outcome.reasonCode], ['UNAVAILABLE', 'CLI_VERSION_MANAGER_SHIM'], JSON.stringify(outcome));
+  assert.match(outcome.reason, /shim of a version manager .*put the directory of the real claude on PATH/);
+  assert.strictEqual(fs.existsSync(marker), false, 'the shim must not run');
+});
+
 test('testUpdateAll_OnlyProjectClaudeOnPath_UnavailableWithInsideProjectReason', () => {
   const env = setup('claude-project-only');
   installClaude(env, [['dhpk@dhpk', 'user', OLD_VERSION]]);

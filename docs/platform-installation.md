@@ -177,8 +177,8 @@ with a `.git` entry at or above it, where a `.git` in or above the home
 directory is ignored, or else the directory itself. A home directory, a directory
 above it, and `/` are no project here, so the entries below the home directory
 stay usable. The lookup of a Host CLI (`claude`, `codex`, `grok`, `agy`) is
-stricter: the named or default project root also counts when it is the home
-directory or above it. A `claude` found only in the project stops the installer.
+stricter: a directory that `--project-root` or `--workspace` names also counts
+when it is the home directory or above it. A `claude` found only in the project stops the installer.
 
 A named directory counts twice: by the directory it leads to, and by the
 repository around the path as you wrote it, which a link of that path can leave.
@@ -647,11 +647,15 @@ or its target is inside the project root, and an empty or relative `PATH` entry
 is never used. When `claude` is only inside the project, the Claude row is
 `BLOCKED` with `CLAUDE_TEXT_PROBE_FAILED`. When no `claude` can be used for
 another reason, the row is `UNAVAILABLE` with `CLI_NOT_FOUND` or
-`CLI_NOT_EXECUTABLE`. For this rule the project root is
+`CLI_NOT_EXECUTABLE`. A Host CLI that is a shim of a version manager (Volta,
+mise or asdf) is not run either, because such a shim selects its program from
+files in the working directory: the status rows give the reason
+`host-cli-version-manager-shim`, and the fix is to put the directory of the real
+CLI on `PATH` before the shims. For this rule the project root is
 `--project-root` (or the working directory), the repository around it, and the
 working directory with the repository around that; the repository is the
 outermost directory with a `.git` entry, and the home directory or a directory
-above it counts only when it is the project root that was named or defaulted to.
+above it counts only when `--project-root` names it.
 Two limits apply. A tree without `.git` is recognized only from its top
 directory. Skill helper scripts that an agent runs use the `PATH` of the agent's
 shell. A started Host CLI gets a `PATH`
@@ -713,7 +717,7 @@ configuration, so use this flag only on trusted checkouts.
 | Codex | `codex exec '$flow-guide help'` |
 | AGY | `agy --print-timeout 119s -p '/flow-guide help'` |
 
-Exit 0 with `Available Codex skills (read-only usage catalog):` in stdout is `PASS`; so is exit 0 with every public skill name from the usage catalog in stdout as a whole token, which accepts a catalog whose header a reply-language instruction translated. A missing executable is `BLOCKED`. An executable is not run when its `PATH` entry, a link on the way to it, or its target is inside the project root, and an empty or relative `PATH` entry is never used: the surface is `BLOCKED` with `CLI_INSIDE_PROJECT`, and a later absolute `PATH` entry outside the project is still used.
+Exit 0 with `Available Codex skills (read-only usage catalog):` in stdout is `PASS`; so is exit 0 with every public skill name from the usage catalog in stdout as a whole token, which accepts a catalog whose header a reply-language instruction translated. A missing executable is `BLOCKED`. An executable is not run when its `PATH` entry, a link on the way to it, or its target is inside the project root, and an empty or relative `PATH` entry is never used: the surface is `BLOCKED` with `CLI_INSIDE_PROJECT`, and a later absolute `PATH` entry outside the project is still used. An executable that is a shim of a version manager (Volta, mise or asdf) is not run either: the surface is `BLOCKED` with `CLI_VERSION_MANAGER_SHIM` unless a later `PATH` entry holds the real CLI.
 `BLOCKED` with `DIRECTORY_NOT_TRUSTED` means that Codex refused to start because the project root is not in a Git
 repository. Run the check in a Git repository. A `trust_level` entry in the Codex config does not remove this refusal.
 Each canary has a 120 s limit per Host. A timeout, non-zero exit, or missing marker is `FAIL`. Both `FAIL` and `BLOCKED`
@@ -1378,7 +1382,10 @@ project root; if none qualifies the state is `CLI_NOT_INSTALLED`. A `claude`
 found only inside the project root gives `UNKNOWN` with reason
 `CLAUDE_CLI_INSIDE_PROJECT` (use `--claude-plugin-state inactive` if the plugin
 is not enabled there). A project-local link to a global `claude` is also
-refused; the fix is a `PATH` entry outside the project. Plugin roots that disagree on version or identities give
+refused; the fix is a `PATH` entry outside the project. A `claude` that is a
+shim of a version manager gives `UNKNOWN` with reason
+`CLAUDE_CLI_VERSION_MANAGER_SHIM`; the fix is the directory of the real `claude`
+on `PATH` before the shims. Plugin roots that disagree on version or identities give
 `UNKNOWN` (`PLUGIN_ROOTS_DISAGREE`); a differing catalog digest alone does not,
 and the root the Host reads (`readFromFolder`, else `installPath`) supplies the
 recorded digest. The Host's

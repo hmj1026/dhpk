@@ -598,6 +598,60 @@ test('testRuntimePlan_RepositoryAroundWorkdir_DirectoryAndLinkStepBlocked', () =
   }
 });
 
+const SHIM_TEXT = 'codex on PATH is a shim of a version manager (Volta, mise or asdf), so it was not run; '
+  + 'put the directory of the real codex on PATH before the shims';
+const ASDF_SHIM = '#!/bin/sh\n# asdf-plugin: codex 1\n: > launched.txt\nexec asdf exec "codex" "$@"\n';
+
+test('testRuntimePlan_ProviderIsVersionManagerShim_BlockedAndPythonShimAccepted', () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-shim-')));
+  try {
+    const make = (name) => { const dir = path.join(base, name); fs.mkdirSync(dir); fs.chmodSync(dir, 0o755); return dir; };
+    const file = (dir, name, body) => { fs.writeFileSync(path.join(dir, name), body); fs.chmodSync(path.join(dir, name), 0o755); };
+    const workdir = make('work');
+    const asdf = make('asdf');
+    file(asdf, 'codex', ASDF_SHIM);
+    const mise = make('mise');
+    file(mise, 'mise', LAUNCH_MARKER);
+    fs.symlinkSync('mise', path.join(mise, 'codex'));
+    const versioned = make('versioned');
+    file(versioned, 'mise-2026.12.19', LAUNCH_MARKER);
+    fs.symlinkSync('mise-2026.12.19', path.join(versioned, 'codex'));
+    for (const directory of [asdf, mise, versioned]) {
+      assert.deepStrictEqual(runtimeChecks(workdir, directory), [SHIM_TEXT, SHIM_TEXT], directory);
+    }
+    // A real CLI is accepted, also with `python3` through a link to mise.
+    const real = make('real');
+    file(real, 'codex', SUCCESS);
+    file(real, 'mise', LAUNCH_MARKER);
+    fs.symlinkSync('mise', path.join(real, 'python3'));
+    assert.deepStrictEqual(runtimeChecks(workdir, real), ['accepted', 'accepted']);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('testTransport_ProviderIsVersionManagerShim_BlockedAndNothingStarted', () => {
+  for (const install of [
+    ({ writeProvider }) => writeProvider(ASDF_SHIM),
+    ({ provider, request }) => {
+      const target = path.join(path.dirname(provider), 'mise');
+      fs.writeFileSync(target, LAUNCH_MARKER, { mode: 0o755 });
+      fs.rmSync(provider);
+      fs.symlinkSync('mise', provider);
+      request.runtime_executables.codex = { path: target, sha256: digest(target) };
+      request.command[0] = target;
+    },
+  ]) {
+    withRequest((setup) => {
+      install(setup);
+      const result = invoke(setup.root, setup.request);
+      assert.ok(!fs.existsSync(path.join(setup.root, 'launched.txt')), 'a shim must not start');
+      assert.strictEqual(result.status, 65, result.stderr);
+      assert.ok((result.stdout + result.stderr).includes('codex on PATH is a shim of a version manager'), result.stderr);
+    });
+  }
+});
+
 test('a post-validation runtime drift writes a complete BLOCKED receipt', () => {
   withRequest(({ root, provider, request }) => {
     const replacement = '#!/bin/sh\nexit 0\n';

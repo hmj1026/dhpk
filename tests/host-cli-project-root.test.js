@@ -563,6 +563,39 @@ test('testStarts_WorkingDirectorySpelledThroughLinkOfProject_ProjectProgramsNotS
   }
 });
 
+// Every Host CLI on PATH is a link to the one program of a version manager.
+test('testCommands_HostCliIsVersionManagerShim_NotStartedAndReasonShown', () => {
+  const setup = fixture();
+  seedClaudeInstall(setup);
+  const shims = makeDir(setup.base, 'volta', 'bin');
+  writeExecutable(path.join(shims, 'volta-shim'), `#!/bin/sh\nprintf '%s\\n' "$0 $*" >> '${setup.marker}'\nexit 0\n`);
+  for (const name of HOST_NAMES) link('volta-shim', path.join(shims, name));
+  const start = (args, entries) => spawnSync(process.execPath, [CLI, ...args], {
+    cwd: setup.sub, env: environment(setup, entries), encoding: 'utf8', input: '', timeout: 120000,
+  });
+  const only = [shims, setup.nodeBin, setup.tools];
+  const sentence = (name) => `${name} on PATH is a shim of a version manager (Volta, mise or asdf), so it was not run; `
+    + `put the directory of the real ${name} on PATH before the shims`;
+  for (const args of [['status', '--all'], ['update', '--all', '--dry-run'], ['verify', '--consumer-probe']]) {
+    const res = start(args, only);
+    const label = args.join(' ');
+    assert.ok(res.status !== null, String(res.error));
+    assert.strictEqual(logged(setup.marker), '', `${label} ran a shim`);
+    for (const name of ['claude', 'codex', 'grok']) assert.ok(res.stdout.includes(sentence(name)), `${label}: no reason for ${name}\n${res.stdout}`);
+    assert.match(res.stdout, /claude plugin list probe failed \(host-cli-version-manager-shim\)/, label);
+    assert.doesNotMatch(res.stdout, /not installed|was not found on PATH/, label);
+  }
+  const reset = start(['claude', 'update', '--reset', '--dry-run'], only);
+  assert.strictEqual(reset.status, 2, reset.stderr);
+  assert.ok(reset.stderr.includes(sentence('claude')), reset.stderr);
+  assert.strictEqual(logged(setup.marker), '', 'update --reset ran a shim');
+  // A later PATH entry with the real CLI is used.
+  const res = start(['status', '--all'], [shims, setup.globalBin, setup.nodeBin, setup.tools]);
+  assert.strictEqual(logged(setup.marker), '', 'status ran a shim before the real CLI');
+  assert.match(logged(setup.globalLog), /^claude plugin list/m, res.stdout);
+  assert.doesNotMatch(res.stdout, /version-manager-shim/);
+});
+
 // The module check is the one command that uses the tools of the project.
 test('testDhpkCheckModule_ProjectToolOnPath_Found', () => {
   const setup = fixture();

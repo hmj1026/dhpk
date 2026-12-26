@@ -7,6 +7,7 @@ import errno
 import hashlib
 import json
 import os
+import re
 import stat
 import sys
 
@@ -189,6 +190,36 @@ def require_links_outside_workdir(candidate, name, workdir):
         raise Blocked(refusal)
 
 
+def require_real_cli(candidate, name):
+    """Block a shim of a version manager: a link to their one program, or a script of theirs; the rule of scripts/lib/host-executable.js."""
+    current, names = candidate, [os.path.basename(os.path.realpath(candidate))]
+    for _link in range(40):
+        try:
+            target = os.readlink(current)
+        except OSError:
+            break
+        current = os.path.join(os.path.dirname(current), target)
+        names.append(os.path.basename(current))
+    shim = any(item in ("volta-shim", "mise") or item.startswith(("mise-", "mise.")) for item in names)
+    head = b""
+    try:
+        if os.path.isfile(candidate):
+            with open(candidate, "rb") as handle:
+                head = handle.read(16 * 1024)
+    except OSError:
+        pass
+    lines = head.split(b"\n")
+    if lines[0].startswith(b"#!"):
+        for line in lines[1:65]:
+            line = line[:-1] if line.endswith(b"\r") else line
+            if (line.startswith((b"# asdf-plugin: ", b"exec mise x -- ", b"volta run ")) or line == b"# mise generated shim" or
+                    (line.startswith(b"exec ") and re.search(br"""[ /"']asdf exec """, line))):
+                shim = True
+    if shim:
+        raise Blocked("%s on PATH is a shim of a version manager (Volta, mise or asdf), so it was not run; "
+                      "put the directory of the real %s on PATH before the shims" % (name, name))
+
+
 def runtime_plan(context, provider):
     names = (provider, "python3", "bash")
     locations = {}
@@ -214,6 +245,8 @@ def runtime_plan(context, provider):
         if not candidate:
             raise Blocked("attested restricted runtime is missing named executable %s" % name)
         require_links_outside_workdir(candidate, name, workdir)
+        if name == provider:
+            require_real_cli(candidate, name)
         resolved = os.path.realpath(candidate)
         if not os.path.isfile(resolved) or not os.access(resolved, os.X_OK):
             raise Blocked("restricted runtime executable is invalid: %s" % name)
