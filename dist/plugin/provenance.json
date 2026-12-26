@@ -888,7 +888,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/redaction.js",
-      "sha256": "0ffea5a2fb433c2d30d85294eed9ceaee83f76bcd6e4d7722e3e261cb7599d9d"
+      "sha256": "57a14205340fa964b375c42693779b8b29c527c30a603da5c45553d8130cc819"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/release-evidence.js",
