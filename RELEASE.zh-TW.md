@@ -215,7 +215,10 @@ Release gate 分三層：
    都記錄 `PASS`，否則 `release-verify.sh` 會失敗；它也執行
    `node scripts/build/build.js --check`。紀錄日期超過 30 天也會失敗；請對被指名的
    Host 執行 `node scripts/maintainer/native-route-probe.js --host <host> --write`，
-   並在發布前提交新紀錄。發布後的 consumer job 讀取 tag commit 上已提交的
+   並在發布前提交新紀錄。在 release PR 之前執行 `node scripts/maintainer/doc-journeys.js`：
+   它在用完即丟的 home 中，以真正的 `claude`、`codex`、`agy` 與 `grok` client 執行指南中的更新、
+   移除與安裝腳本指令，需要網路，不需要登入。每個 `FAIL` 都要修正。`UNAVAILABLE`（exit status 2）
+   不算證明：請安裝該 client，或在網路正常時重跑。CI 不執行它。發布後的 consumer job 讀取 tag commit 上已提交的
    套件。CI 以真正的 `claude` 與 `agy` client 驗證該套件。最後附有
    `dhpk-agent-<version>.tar.gz`、`dhpk-cursor-<version>.tar.gz` 與
    `dhpk-agy-<version>.tar.gz` 封存檔的版本是 **0.105.0**；不要更動較早版本的資產。

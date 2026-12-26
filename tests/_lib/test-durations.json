@@ -150,6 +150,7 @@
   "distribution-inventory-regeneration.test.js": 0.1,
   "distribution-inventory-validate.test.js": 1,
   "distribution-projection-contract.test.js": 0.4,
+  "doc-journeys.test.js": 1,
   "doc-updater-owner-map.test.js": 0.1,
   "duplicate-discovery-claude-baseline.test.js": 5.6,
   "duplicate-discovery.test.js": 0.9,
