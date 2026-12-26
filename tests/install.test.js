@@ -482,6 +482,27 @@ test('an already installed plugin is updated in the scope the install command wo
   assert.ok(res.stdout.includes('✓ Installed.'), res.stdout);
 });
 
+test('an installed dhpk-stacks is updated with dhpk, also without selected modules', () => {
+  const outputRoot = makeTempDir('dhpk-install-update-stacks-');
+  TEMP_FIXTURES.push(outputRoot);
+  const claudeLog = path.join(outputRoot, 'claude.log');
+  const res = runScript(['--non-interactive', '--yes'], '', {
+    claudeLog,
+    env: {
+      DHPK_CLAUDE_PROFILE_OUT: outputRoot,
+      DHPK_TEST_CLAUDE_MODE: 'already-installed',
+      DHPK_TEST_CLAUDE_LIST_JSON: '[{"id":"dhpk@dhpk","scope":"user"},{"id":"dhpk-stacks@dhpk","scope":"user"}]',
+      DHPK_TEST_CLAUDE_INSTALL_HELP: INSTALL_HELP_USER,
+      DHPK_TEST_CLAUDE_UPDATE_HELP: UPDATE_HELP_SCOPE_YES,
+      DHPK_TEST_CLAUDE_UPDATE_RC: '0',
+    },
+  });
+  assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+  const lines = claudeCommands(claudeLog).join('\n');
+  assert.match(lines, /plugin update dhpk-stacks@dhpk --scope user -y/);
+  assert.doesNotMatch(lines, /plugin install dhpk-stacks/);
+});
+
 test('plugin update receives install config only when update accepts --config', () => {
   const outputRoot = makeTempDir('dhpk-install-update-config-');
   TEMP_FIXTURES.push(outputRoot);

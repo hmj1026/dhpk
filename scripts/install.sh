@@ -19,8 +19,8 @@
 #   1. Prerequisite check
 #   2. Quick preset OR custom flow
 #   3. (Custom) stack multi-select → per-stack version → docker → review agents → hook profile
-#   4. Dry-run summary, then installs the existing main `dhpk@dhpk` package with
-#      any selected module configuration.
+#   4. Dry-run summary, then installs the existing main `dhpk@dhpk` package, and
+#      `dhpk-stacks@dhpk` with any selected modules.
 #
 # All knowledge of available modules lives in manifests/module-catalog.json (SSOT).
 # Language/module presets in manifests/install-profiles.json remain as fast paths;
@@ -724,17 +724,16 @@ dhpk_install_target_scope() {
 }
 
 dhpk_plugin_installed_for_scope() {
-  local scope="$1" json
+  local scope="$1" plugin="$2" json
   [[ "$scope" == user || "$scope" == project || "$scope" == local || "$scope" == managed ]] || return 1
   json="$(claude plugin list --json 2>/dev/null || true)"
   [[ -n "${json//[[:space:]]/}" ]] || return 1
   command -v python3 >/dev/null 2>&1 || return 1
-  python3 - "$scope" "$json" <<'PY'
+  python3 - "$scope" "$json" "$plugin" <<'PY'
 import json
 import sys
 
-scope, raw = sys.argv[1], sys.argv[2]
-target = "dhpk@dhpk"
+scope, raw, target = sys.argv[1:4]
 try:
     data = json.loads(raw)
 except (TypeError, ValueError):
@@ -770,16 +769,27 @@ dhpk_print_installed() {
   echo "    • Reconfigure later : /dhpk:harness-setup  (inside Claude Code)"
 }
 
-# Also stores the modules when dhpk-stacks is already installed.
-dhpk_install_stacks() {
-  if [[ ${#STACKS_CMD[@]} -eq 0 ]]; then return 0; fi
-  "${STACKS_CMD[@]}" && return 0
-  local rc=$?
+dhpk_stacks_failed() {
   HIST_VERDICT="BLOCKED"
-  HIST_REASON="CLAUDE_PLUGIN_INSTALL_FAILED"
+  HIST_REASON="$2"
   echo
-  echo "✗ dhpk is installed, but 'claude plugin install dhpk-stacks@dhpk' exited with status $rc."
-  exit "$rc"
+  echo "✗ dhpk is installed, but 'claude plugin $1 dhpk-stacks@dhpk' exited with status $3."
+  exit "$3"
+}
+
+# An installed dhpk-stacks is updated also without selected modules, so that it
+# keeps the version of dhpk. Its install then only stores the modules.
+dhpk_install_stacks() {
+  local help
+  local -a update_cmd=(claude plugin update dhpk-stacks@dhpk)
+  if dhpk_plugin_installed_for_scope "$install_scope" dhpk-stacks@dhpk; then
+    help="$(claude plugin update --help 2>&1 || true)"
+    if dhpk_help_accepts_option "$help" --scope; then update_cmd+=(--scope "$install_scope"); fi
+    if dhpk_help_accepts_option "$help" -y; then update_cmd+=(-y); fi
+    "${update_cmd[@]}" || dhpk_stacks_failed update CLAUDE_PLUGIN_UPDATE_FAILED $?
+  fi
+  if [[ ${#STACKS_CMD[@]} -eq 0 ]]; then return 0; fi
+  "${STACKS_CMD[@]}" || dhpk_stacks_failed install CLAUDE_PLUGIN_INSTALL_FAILED $?
 }
 
 dhpk_run_plugin_update() {
@@ -841,7 +851,7 @@ except Exception:
 fi
 rc=0
 ran_update=0
-if dhpk_plugin_installed_for_scope "$install_scope"; then
+if dhpk_plugin_installed_for_scope "$install_scope" dhpk@dhpk; then
   dhpk_run_plugin_update "$install_scope"
   rc=$?
   ran_update=1

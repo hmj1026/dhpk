@@ -15,8 +15,6 @@ const { retiredRoute } = require('../scripts/lib/retired-install-routes');
 const PACKAGE_SURFACES = ['agy-plugin', 'agent-plugin'];
 const PACKAGE_COMMANDS = [['plan'], ['verify'], ['install'], ['update'], ['update', '--reset'], ['update', '--reset', '--yes']];
 
-// The uninstall of `agent-plugin` is not retired, and it has no default scope.
-const scopeFlags = (surface) => (surface === 'agent-plugin' ? ['--scope', 'user'] : []);
 // A temporary directory that cannot exist: a project copy would fail.
 const noCopy = (env) => ({ ...env, extraEnv: { TMPDIR: path.join(env.root, 'absent', 'tmp') } });
 const snapshot = (env) => `${snapshotTree(env.project)}\n${snapshotTree(env.home)}`;
@@ -63,7 +61,7 @@ test('the help of the AGY and Agent Plugin surfaces lists status and the route o
 test('uninstall of both surfaces stays NOT_IMPLEMENTED, and AGY prints no command with nothing installed', () => {
   for (const surface of PACKAGE_SURFACES) {
     const env = setup('retired-package-uninstall');
-    const result = runCli([surface, 'uninstall', ...scopeFlags(surface), '--project-root', env.project, '--json'], env);
+    const result = runCli([surface, 'uninstall', '--project-root', env.project, '--json'], env);
     assert.strictEqual(result.status, 2, result.stdout);
     const report = parseJson(result, surface);
     assert.deepStrictEqual(report.diagnostics.map((item) => item.code), ['NOT_IMPLEMENTED']);
