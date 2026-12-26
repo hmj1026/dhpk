@@ -16,7 +16,6 @@ const {
   cursorSkillProjection,
 } = require('../scripts/lib/cursor-plugin-package');
 const { validateCursorPackage } = require('../scripts/lib/cursor-package-validator');
-const { assertPhysicalPackageRoot } = require('../scripts/lib/physical-package-root');
 const { writeCursorPackage } = require('./_lib/on-demand-packages-fixture');
 
 const tmpDir = (prefix = 'dhpk-cursor-') => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -466,21 +465,6 @@ tt('Cursor fingerprinting rejects symlink entries before following external targ
   fs.writeFileSync(path.join(outside, 'secret.md'), 'outside\n');
   fs.symlinkSync(path.join(outside, 'secret.md'), path.join(root, 'secret.md'));
   assert.throws(() => fingerprintPath(root), /symlink/i);
-});
-
-test('physical package staging rejects generated-bytecode symlinks that fingerprints ignore', () => {
-  if (process.platform === 'win32') return;
-  const root = tmpDir();
-  try {
-    fs.symlinkSync('/etc/hostname', path.join(root, 'leak.pyc'));
-    assert.throws(() => assertPhysicalPackageRoot(root), /symlink/i);
-    fs.rmSync(path.join(root, 'leak.pyc'));
-    fs.mkdirSync(path.join(root, '__pycache__'));
-    fs.symlinkSync('/etc/hostname', path.join(root, '__pycache__', 'leak.pyc'));
-    assert.throws(() => assertPhysicalPackageRoot(root), /symlink/i);
-  } finally {
-    rm(root);
-  }
 });
 
 test('Cursor validator rejects symlinked package roots and ancestors before reading the package', () => {

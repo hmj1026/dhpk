@@ -777,15 +777,15 @@ test('generated Cursor manifest and provenance match inventory selections', () =
   assert.strictEqual(marketplace.plugins[0].source, '.');
 });
 
-test('generated Cursor and AGY package Markdown links resolve within their packages', () => {
-  for (const packageRoot of [builtPackage('cursor-plugin'), builtPackage('agy-plugin')]) {
+test('Markdown links of the AGY form and of the Cursor extension resolve within the built package', () => {
+  for (const packageRoot of ['agents', 'rules', 'agent-traps', 'com.cursor'].map((directory) => path.join(ROOT, 'dist', 'plugin', directory))) {
     const broken = [];
     const walk = (directory) => {
       for (const entry of fs.readdirSync(path.resolve(ROOT, directory), { withFileTypes: true })) {
         const relative = path.join(directory, entry.name);
         const absolute = path.resolve(ROOT, relative);
         if (entry.isDirectory()) walk(relative);
-        else if (/\.md$/i.test(entry.name)) {
+        else if (/\.mdc?$/i.test(entry.name)) {
           const content = fs.readFileSync(absolute, 'utf8');
           for (const match of content.matchAll(/\[[^\]]*\]\(([^)]+)\)/g)) {
             const target = match[1].trim();

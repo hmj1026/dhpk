@@ -27,7 +27,7 @@
   "dhpk-install-claude-duplicate-remediation-run.test.js": ["agent-traps", "agents", "hooks", "manifests", "rules", "scripts", "skills", "templates"],
   "dhpk-setup-codex-agents.test.js": ["codex/agents"],
   "directory-plugin-runtime.test.js": ["dist/claude-marketplace", "scripts/lib"],
-  "distribution-inventory-validate.test.js": ["agents", "rules", "skills"],
+  "distribution-inventory-validate.test.js": ["agents", "dist/plugin", "rules", "skills"],
   "distribution-projection-contract.test.js": ["agents", "rules", "skills"],
   "flow-drive-comparison-baseline.test.js": ["tests/fixtures"],
   "flow-drive-relocation.test.js": ["skills/flow-drive"],
