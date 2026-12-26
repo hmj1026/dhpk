@@ -99,6 +99,28 @@ test('descriptor-relative context writer stays in the pinned parent during a par
   }
 });
 
+test('testPhysicalFile_PythonPathNamesProject_ProjectModuleNotLoaded', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-dispatch-python-'));
+  try {
+    const marker = path.join(root, 'project-ran.log');
+    const out = path.join(root, 'out');
+    fs.mkdirSync(out);
+    fs.writeFileSync(path.join(root, 'sitecustomize.py'),
+      `open(${JSON.stringify(marker)}, 'w').write('ran')\n`);
+    const res = spawnSync(process.execPath, ['-e', `
+      const fs = require('node:fs');
+      const descriptor = fs.openSync(${JSON.stringify(out)}, fs.constants.O_RDONLY | fs.constants.O_DIRECTORY);
+      require(${JSON.stringify(path.join(SOURCE_SCRIPTS, 'physical-file.js'))})
+        .writePhysicalImmutable(descriptor, 'context.json', 'payload');
+    `], { cwd: root, env: { ...process.env, PYTHONPATH: '.:' }, encoding: 'utf8' });
+    assert.strictEqual(res.status, 0, res.stderr);
+    assert.strictEqual(fs.readFileSync(path.join(out, 'context.json'), 'utf8'), 'payload');
+    assert.strictEqual(fs.existsSync(marker), false, 'the project module ran');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('public launcher keeps Codex dispatcher identity separate while AGY binds role and adapter execution', () => {
   const projected = projectedPackage();
   try {

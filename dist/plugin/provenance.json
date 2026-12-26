@@ -504,7 +504,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/dispatch-runtime/physical-file.js",
-      "sha256": "fc3698a983dca798bbe66899606d4f98f308cd5c7bfedc85254966cfc4b24b77"
+      "sha256": "4c1b5af1a738c5451830ee073798cc59c4d241f60735e02c2a6397692bde62ba"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/dispatch-runtime/physical-file.py",
@@ -1188,7 +1188,7 @@
     },
     {
       "path": "scripts/cli-dispatch/dispatch-runtime/physical-file.js",
-      "sha256": "fc3698a983dca798bbe66899606d4f98f308cd5c7bfedc85254966cfc4b24b77"
+      "sha256": "4c1b5af1a738c5451830ee073798cc59c4d241f60735e02c2a6397692bde62ba"
     },
     {
       "path": "scripts/cli-dispatch/dispatch-runtime/physical-file.py",

@@ -24,7 +24,8 @@ function writePhysicalImmutable(parentDescriptor, fileName, payload) {
   }
   const bytes = Buffer.isBuffer(payload) ? payload : Buffer.from(String(payload), 'utf8');
   const temporary = `.${fileName}.${process.pid}.${crypto.randomBytes(8).toString('hex')}.tmp`;
-  const result = spawnSync(PYTHON3, [HELPER, fileName, temporary], {
+  // Isolated: no module comes from the environment or the working directory.
+  const result = spawnSync(PYTHON3, ['-I', '-S', HELPER, fileName, temporary], {
     input: bytes,
     encoding: null,
     stdio: ['pipe', 'pipe', 'pipe', parentDescriptor],

@@ -323,4 +323,18 @@ test('testDhpkRun_TokenMintWithProjectGitOnPath_NotStarted', () => {
   assert.match(res.stderr, /Missing or invalid DHPK_AGENT_APP_ID/);
 });
 
+// Python reads modules from the environment and the working directory unless it
+// runs isolated.
+test('testNodeScripts_PythonStart_RunsIsolated', () => {
+  const listed = spawnSync('git', ['ls-files', '-z', '--', 'scripts/lib', 'scripts/cli-dispatch', 'scripts/dhpk-*.js'],
+    { cwd: ROOT, encoding: 'utf8' });
+  assert.strictEqual(listed.status, 0, listed.stderr);
+  const starts = listed.stdout.split('\0').filter((id) => id.endsWith('.js')).flatMap((id) => [
+    ...fs.readFileSync(path.join(ROOT, id), 'utf8')
+      .matchAll(/\bspawn(?:Sync)?\(\s*(?:'python3'|PYTHON3)\s*,\s*\[([^\]]*)/g),
+  ].map((match) => ({ id, args: match[1].trim() })));
+  assert.ok(starts.length >= 2, `found ${starts.length} Python starts`);
+  assert.deepStrictEqual(starts.filter(({ args }) => !args.startsWith("'-I'")), []);
+});
+
 run('host-cli-node-starts');
