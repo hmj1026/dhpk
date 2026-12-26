@@ -21,8 +21,10 @@ const MAX_LINKS = 40;
 const ROOT_OPTIONS = Object.freeze(['--project-root', '--workspace']);
 // The launchers in bin/ hand the PATH of their caller to Node in this variable.
 const CALLER_PATH = 'DHPK_CALLER_PATH';
-// Set by normalizeProcessPath: the PATH of the caller and the one that replaced it.
-/** @type {{ before: string, after: string } | null} */
+// Set by normalizeProcessPath: the PATH of the caller, the one that replaced it,
+// and the physical directories that the start named with one of ROOT_OPTIONS
+// (null when one of them cannot be resolved).
+/** @type {{ before: string, after: string, named: string[] | null } | null} */
 let caller = null;
 const SEPARATORS = path.sep === '\\' ? /[\\/]+/ : /\/+/;
 const WINDOWS_SEPARATORS = /[\\/]+/;
@@ -94,22 +96,32 @@ function directoryProject(directory, home) {
   return outermostRepository(directory, home) || (isHomeOrAbove(directory, home) ? null : directory);
 }
 
-// The directories that count as the project: the named (or default) root, the
-// repository around it, and the working directory with the repository around
-// that. Only the named root may be the home directory or above it, so that a
-// dotfiles repository there does not refuse the programs of the user. Null when
-// a directory cannot be resolved; then nothing can be judged outside them.
+// A root counts as named unless this process is known to have named none: an
+// entry script recorded the start, the root is the working directory, which is
+// the default of every command, and no option of the start names it.
+function wasNamed(root, here) {
+  return caller === null || caller.named === null || root !== here || caller.named.includes(root);
+}
+
+// The directories that count as the project: the root, the repository around
+// it, and the working directory with the repository around that. Only a root
+// that was named may be the home directory or above it, so that a dotfiles
+// repository there, or a start from there, does not refuse the programs of the
+// user. `start` is the root when it counts, for the relative PATH entries, and
+// null when it does not. The result is null when a directory cannot be
+// resolved; then nothing can be judged outside them.
 function projectRoots(projectRoot, env, platform) {
-  let named;
+  let root;
   let here;
   try {
-    named = fs.realpathSync(projectRoot);
+    root = fs.realpathSync(projectRoot);
     here = fs.realpathSync(process.cwd());
   } catch (_) {
     return null;
   }
   const home = homeOf(env, platform);
-  return [...new Set([named, directoryProject(named, home), directoryProject(here, home)].filter(Boolean))];
+  const start = isHomeOrAbove(root, home) && !wasNamed(root, here) ? null : root;
+  return { start, roots: [...new Set([start, directoryProject(root, home), directoryProject(here, home)].filter(Boolean))] };
 }
 
 // The directories that a start names with one of ROOT_OPTIONS before a lone "--".
@@ -137,25 +149,31 @@ function spelledWorkingDirectory(here, env) {
 // The projects of a whole process: of the working directory, of each named
 // directory (none for one that does not exist), and the repository around each
 // named path as written, which a link of the path can leave.
+// `named` holds the physical named directories, or null when one has none.
 function processRoots(argv, env, platform) {
   const home = homeOf(env, platform);
   let here;
   try {
     here = fs.realpathSync(process.cwd());
   } catch (_) {
-    return null;
+    return { roots: null, named: null };
   }
   const directories = [here];
   const written = [];
+  let named = [];
   for (const name of namedRoots(argv)) {
     written.push(outermostRepository(path.resolve(spelledWorkingDirectory(here, env), name), home));
     try {
-      directories.push(fs.realpathSync(name));
+      const physical = fs.realpathSync(name);
+      directories.push(physical);
+      if (named !== null) named.push(physical);
     } catch (_) {
-      // No physical directory to leave out.
+      // No physical directory to leave out, and no proof of what was named.
+      named = null;
     }
   }
-  return [...new Set([...directories.map((directory) => directoryProject(directory, home)), ...written].filter(Boolean))];
+  const roots = [...new Set([...directories.map((directory) => directoryProject(directory, home)), ...written].filter(Boolean))];
+  return { roots, named };
 }
 
 // `\tools` is absolute on Windows, but on whichever drive is current.
@@ -211,27 +229,30 @@ function physicalPathOutsideProject(start, roots, platform) {
 function resolveHostExecutable(binaryName, { env = process.env, projectRoot = process.cwd(), platform = process.platform } = {}) {
   const refused = (reasonCode) => ({ executable: null, candidate: null, reasonCode });
   if (!HOST_CLI_NAMES.includes(binaryName)) return refused('CLI_NOT_FOUND');
-  const roots = projectRoots(projectRoot, env, platform);
-  if (roots === null) return refused('CLI_NOT_FOUND');
+  const project = projectRoots(projectRoot, env, platform);
+  if (project === null) return refused('CLI_NOT_FOUND');
   const names = platform === 'win32' ? windowsExecutableNames(binaryName, env) : [binaryName];
   const current = searchPath(env);
-  const found = lookUp(names, current, roots, platform);
+  const found = lookUp(names, current, project, platform);
   if (found.executable) return { executable: found.executable, candidate: found.candidate, reasonCode: null };
   // The entry script took the project out of PATH; the reason still comes from
   // what the caller had. Nothing is started from that PATH.
-  const { seen } = caller !== null && current === caller.after ? lookUp(names, caller.before, roots, platform) : found;
+  const { seen } = caller !== null && current === caller.after ? lookUp(names, caller.before, project, platform) : found;
   return refused(REFUSALS.find((reasonCode) => seen.has(reasonCode)) || 'CLI_NOT_FOUND');
 }
 
 // The first entry of `searched` that qualifies, or what refused the others.
-function lookUp(names, searched, roots, platform) {
+function lookUp(names, searched, { start, roots }, platform) {
   const seen = new Set();
   for (const directory of searched.split(path.delimiter)) {
     for (const name of names) {
       if (!directory || !path.isAbsolute(directory)) {
         // Never used, but a CLI that a bare-name start would find relative to
-        // the project root is "inside the project", not "not installed".
-        if (isExecutableFile(path.resolve(roots[0], directory || '.', name), platform)) seen.add('CLI_INSIDE_PROJECT');
+        // the project root is "inside the project", not "not installed". A root
+        // that does not count is no project, so the entry says nothing.
+        if (start !== null && isExecutableFile(path.resolve(start, directory || '.', name), platform)) {
+          seen.add('CLI_INSIDE_PROJECT');
+        }
         continue;
       }
       if (!isAbsoluteEntry(directory, platform)) continue;
@@ -280,15 +301,17 @@ function normalizeProcessPath({ argv = process.argv.slice(2), platform = process
   const handed = process.env[CALLER_PATH];
   delete process.env[CALLER_PATH];
   const current = searchPath(process.env);
-  const after = pathOutside(current, processRoots(argv, process.env, platform), platform);
+  const { roots, named } = processRoots(argv, process.env, platform);
+  const after = pathOutside(current, roots, platform);
   process.env.PATH = after;
-  caller = { before: handed === undefined ? current : handed, after };
+  caller = { before: handed === undefined ? current : handed, after, named };
 }
 
 // A new environment for a started Host CLI: PATH keeps only the entries that
 // are outside the project.
 function environmentOutsideProject(env = process.env, { projectRoot = process.cwd(), platform = process.platform } = {}) {
-  const value = pathOutside(searchPath(env), projectRoots(projectRoot, env, platform), platform);
+  const project = projectRoots(projectRoot, env, platform);
+  const value = pathOutside(searchPath(env), project && project.roots, platform);
   /** @type {NodeJS.ProcessEnv} */
   const childEnv = { ...env, PATH: value };
   // Windows names are case-insensitive, so the other spelling must not differ.
