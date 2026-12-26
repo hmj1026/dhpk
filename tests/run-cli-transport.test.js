@@ -25,10 +25,11 @@ const roleContract = (effectiveRole, authority, requestedRole = effectiveRole) =
 
 function withRequest(fn) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-transport-'));
+  let binDir;
   try {
     const artifactRoot = path.join(root, '.dhpk', 'cli-receipts');
     fs.mkdirSync(artifactRoot, { recursive: true, mode: 0o700 }); fs.chmodSync(artifactRoot, 0o700);
-    const binDir = path.join(root, 'bin'); fs.mkdirSync(binDir);
+    binDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-transport-bin-')));
     const provider = path.join(binDir, 'codex'); fs.writeFileSync(provider, SUCCESS, { mode: 0o755 });
     const promptFile = path.join(root, 'prompt.txt'); fs.writeFileSync(promptFile, 'safe prompt');
     const python = commandPath('python3');
@@ -49,7 +50,10 @@ function withRequest(fn) {
       command: [provider, 'exec', '--skip-git-repo-check', '--sandbox', 'workspace-write', '-c', 'approval_policy=never', '--cd', root, '--output-last-message', '{transport_output}', '-'],
     };
     fn({ root, artifactRoot, provider, request, writeProvider: (source) => { fs.writeFileSync(provider, source, { mode: 0o755 }); request.runtime_executables.codex.sha256 = digest(provider); } });
-  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    if (binDir) fs.rmSync(binDir, { recursive: true, force: true });
+  }
 }
 
 function writeRequest(root, request, { attested = true } = {}) {
@@ -488,6 +492,110 @@ test('a group-writable provider executable blocks before provider launch', () =>
     assert.strictEqual(result.status, 65, result.stderr);
     assert.ok(!fs.existsSync(path.join(root, 'allowed.txt')));
   });
+});
+
+const LAUNCH_MARKER = '#!/bin/sh\ncat >/dev/null\nprintf launched > launched.txt\n';
+
+test('testTransport_RuntimeDirectoryInsideWorkdir_BlockedBeforeProviderStart', () => {
+  withRequest(({ root, request }) => {
+    const insideBin = path.join(root, 'bin'); fs.mkdirSync(insideBin);
+    const provider = path.join(insideBin, 'codex'); fs.writeFileSync(provider, LAUNCH_MARKER, { mode: 0o755 });
+    const runtimePath = [...new Set([insideBin, path.dirname(commandPath('python3')), path.dirname(commandPath('bash'))])].join(path.delimiter);
+    request.runtime_path = runtimePath;
+    request.runtime_source_path = runtimePath;
+    request.runtime_executables.codex = { path: provider, sha256: digest(provider) };
+    request.command[0] = provider;
+    const result = invoke(root, request);
+    assert.ok(!fs.existsSync(path.join(root, 'launched.txt')), 'the provider inside the work directory must not start');
+    assert.strictEqual(result.status, 65, result.stderr);
+    assert.ok(/inside the work directory/.test(result.stdout + result.stderr), result.stderr);
+  });
+});
+
+test('testTransport_RuntimeExecutableLinkedThroughWorkdir_Blocked', () => {
+  withRequest(({ root, provider, request }) => {
+    const target = path.join(path.dirname(provider), 'codex-target');
+    fs.writeFileSync(target, LAUNCH_MARKER, { mode: 0o755 });
+    const hop = path.join(root, 'hop');
+    fs.symlinkSync(target, hop);
+    fs.rmSync(provider);
+    fs.symlinkSync(hop, provider);
+    request.runtime_executables.codex = { path: target, sha256: digest(target) };
+    request.command[0] = target;
+    const result = invoke(root, request);
+    assert.ok(!fs.existsSync(path.join(root, 'launched.txt')), 'a provider linked through the work directory must not start');
+    assert.strictEqual(result.status, 65, result.stderr);
+    assert.ok(/inside the work directory/.test(result.stdout + result.stderr), result.stderr);
+  });
+});
+
+test('testTransport_RuntimeExecutableThroughWorkdirDirectoryLink_Blocked', () => {
+  withRequest(({ root, provider, request }) => {
+    const targets = fs.realpathSync(path.dirname(provider));
+    const target = path.join(targets, 'codex-target');
+    fs.writeFileSync(target, LAUNCH_MARKER, { mode: 0o755 });
+    // The middle directory of the chain is a link that the work directory holds.
+    fs.symlinkSync(targets, path.join(root, 'dirhop'));
+    fs.rmSync(provider);
+    fs.symlinkSync(path.join(root, 'dirhop', 'codex-target'), provider);
+    request.runtime_executables.codex = { path: target, sha256: digest(target) };
+    request.command[0] = target;
+    const result = invoke(root, request);
+    assert.ok(!fs.existsSync(path.join(root, 'launched.txt')), 'a provider linked through the work directory must not start');
+    assert.strictEqual(result.status, 65, result.stderr);
+    assert.ok(/inside the work directory/.test(result.stdout + result.stderr), result.stderr);
+  });
+});
+
+// Both Python runtime checks, for one work directory and provider directory.
+function runtimeChecks(workdir, providerDir) {
+  const runtimePath = [...new Set([providerDir, path.dirname(commandPath('python3')), path.dirname(commandPath('bash'))])]
+    .join(path.delimiter);
+  const script = [
+    'import importlib.util, json, os, sys',
+    'context = {"runtime_path": sys.argv[1], "workdir": sys.argv[2], "provider": "codex"}',
+    'results = []',
+    'for name, call in (("prepare-cli-request.py", lambda m: m.runtime_plan(context, "codex")),',
+    '                   ("run-cli-transport.py", lambda m: m.attested_runtime_plan(context))):',
+    '    spec = importlib.util.spec_from_file_location(name[:-3].replace("-", "_"), os.path.join(sys.argv[3], name))',
+    '    module = importlib.util.module_from_spec(spec)',
+    '    spec.loader.exec_module(module)',
+    '    try:',
+    '        call(module)',
+    '        results.append("accepted")',
+    '    except module.Blocked as error:',
+    '        results.append(str(error))',
+    'print(json.dumps(results))',
+  ].join('\n');
+  const result = spawnSync(commandPath('python3'), ['-I', '-B', '-c', script, runtimePath, workdir, path.dirname(RUNNER)],
+    { encoding: 'utf8', timeout: OUTER_LIMIT_MS });
+  assert.strictEqual(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+test('testRuntimePlan_RepositoryAroundWorkdir_DirectoryAndLinkStepBlocked', () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-boundary-')));
+  try {
+    const repository = path.join(base, 'repo');
+    const make = (...parts) => { const dir = path.join(...parts); fs.mkdirSync(dir, { recursive: true }); return dir; };
+    make(repository, '.git');
+    const workdir = make(repository, 'sub');
+    const inside = make(repository, 'bin');
+    const outside = make(base, 'outside');
+    const linked = make(base, 'linked');
+    for (const dir of [inside, outside]) fs.writeFileSync(path.join(dir, 'codex'), SUCCESS, { mode: 0o755 });
+    fs.symlinkSync(path.join(outside, 'codex'), path.join(repository, 'hop'));
+    fs.symlinkSync(path.join(repository, 'hop'), path.join(linked, 'codex'));
+    for (const directory of [inside, linked]) {
+      for (const result of runtimeChecks(workdir, directory)) assert.match(result, /inside the work directory/);
+    }
+    assert.deepStrictEqual(runtimeChecks(workdir, outside), ['accepted', 'accepted']);
+    const plain = make(base, 'plain', 'sub');
+    assert.deepStrictEqual(runtimeChecks(plain, outside), ['accepted', 'accepted']);
+    assert.deepStrictEqual(runtimeChecks(plain, inside), ['accepted', 'accepted']);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
 });
 
 test('a post-validation runtime drift writes a complete BLOCKED receipt', () => {

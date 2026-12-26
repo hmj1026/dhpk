@@ -50,7 +50,7 @@ dhpk_catalog_query() {
     return $?
   fi
   # python3 fallback — handles only the expressions install.sh uses.
-  python3 - "$DHPK_PROMPTS_CATALOG" "$expr" <<'PY'
+  python3 -I -S - "$DHPK_PROMPTS_CATALOG" "$expr" <<'PY'
 import json, sys
 path = sys.argv[1]
 expr = sys.argv[2]

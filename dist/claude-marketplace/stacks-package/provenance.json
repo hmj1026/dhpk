@@ -1459,7 +1459,7 @@
     },
     {
       "destination": "skills/swift/scripts/iconify_gen.sh",
-      "sha256": "37a2f68c477bd60337cb8481b72c8ffc9e43634336a396949b6301bb09ee0d7d"
+      "sha256": "7f24f075cab8cb44c67322069a514de2224e479e2dccb5f5ca838cee5b7dae26"
     },
     {
       "destination": "skills/yii1/SKILL.md",

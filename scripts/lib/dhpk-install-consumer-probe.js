@@ -2,8 +2,8 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { isInsideByFileIdentity } = require('./bounded-filesystem');
 const { DEFAULT_TAIL_BYTES, hostCliProbeEvidence, runHostCliProbe } = require('./host-cli-probe');
+const { environmentOutsideProject, resolveHostExecutable } = require('./host-executable');
 const { shellWord } = require('./plan-boundary-envelope');
 const { redactSensitiveText } = require('./redaction');
 const { normalizeConsumerEvidence } = require('./release-evidence');
@@ -44,39 +44,6 @@ function selectProbeHosts(statusReport) {
   return Array.from(byHost, ([host, entries]) => ({ host, surfaces: entries.map(([surface]) => surface) }));
 }
 
-// The project can hold untrusted files, so a Host CLI that resolves inside it never runs.
-function locateExecutable(command, env, projectRoot) {
-  let physicalRoot;
-  try {
-    physicalRoot = fs.realpathSync(projectRoot);
-  } catch {
-    return { reasonCode: 'CLI_NOT_FOUND' };
-  }
-  const windows = process.platform === 'win32';
-  const pathValue = env.PATH ?? (windows ? env.Path : '') ?? '';
-  const names = windows ? [`${command}.com`, `${command}.exe`] : [command];
-  let reasonCode = 'CLI_NOT_FOUND';
-  let skippedInside = false;
-  for (const directory of pathValue.split(path.delimiter)) {
-    if (!path.isAbsolute(directory)) continue;
-    for (const name of names) {
-      const candidate = path.join(directory, name);
-      try {
-        if (!fs.statSync(candidate).isFile()) {
-          reasonCode = 'CLI_NOT_EXECUTABLE';
-          continue;
-        }
-        fs.accessSync(candidate, fs.constants.X_OK);
-        if (!isInsideByFileIdentity(physicalRoot, fs.realpathSync(candidate))) return { executable: candidate };
-        skippedInside = true;
-      } catch (error) {
-        if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') reasonCode = 'CLI_NOT_EXECUTABLE';
-      }
-    }
-  }
-  return { reasonCode: skippedInside ? 'CLI_INSIDE_PROJECT' : reasonCode };
-}
-
 function boundedTail(text) {
   const bytes = Buffer.from(text, 'utf8');
   if (bytes.length <= DEFAULT_TAIL_BYTES) return text;
@@ -109,10 +76,12 @@ function probeHost(host, { env, cwd, run, timeoutMs }) {
   if (HOSTS_WITHOUT_CLI.has(host)) return probeOutcome('NOT_RUN', 'NO_CLI_PROBE');
   const { command, args } = buildCanary(host, { timeoutMs });
   const redactedCommand = redactSensitiveText([command, ...args].map(shellWord).join(' '));
-  const { executable, reasonCode } = locateExecutable(command, env, cwd);
-  if (!executable) return probeOutcome('BLOCKED', reasonCode, redactedCommand);
+  // The project can hold untrusted files, so a Host CLI inside it never runs.
+  const { candidate, reasonCode } = resolveHostExecutable(command, { env, projectRoot: cwd });
+  if (!candidate) return probeOutcome('BLOCKED', reasonCode, redactedCommand);
 
-  const result = run(executable, args, { cwd, env, timeoutMs, reapGroup: 'always' });
+  const childEnv = environmentOutsideProject(env, { projectRoot: cwd });
+  const result = run(candidate, args, { cwd, env: childEnv, timeoutMs, reapGroup: 'always' });
   if (result.error?.code === 'ENOENT') return probeOutcome('BLOCKED', 'CLI_NOT_FOUND', redactedCommand);
   if (['EACCES', 'EPERM', 'ENOEXEC', 'ENOTDIR'].includes(result.error?.code)) {
     return probeOutcome('BLOCKED', 'CLI_NOT_EXECUTABLE', redactedCommand);

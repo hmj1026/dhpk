@@ -3,6 +3,7 @@
 from __future__ import print_function
 
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -112,6 +113,82 @@ def trusted_runtime_executable(path, name):
         raise Blocked("restricted runtime executable is mutable or untrusted: %s" % name)
 
 
+def is_home_or_above(directory):
+    try:
+        root = os.stat(directory)
+        current = os.path.realpath(os.path.expanduser("~"))
+        while True:
+            if os.path.samestat(os.stat(current), root):
+                return True
+            parent = os.path.dirname(current)
+            if parent == current:
+                return False
+            current = parent
+    except OSError:
+        return False
+
+
+def project_directories(workdir):
+    """workdir, and the outermost directory with .git at or above it; a .git in or above the home directory does not count."""
+    directories, current = [workdir], os.path.realpath(workdir)
+    while os.path.dirname(current) != current:
+        try:
+            os.lstat(os.path.join(current, ".git"))
+            found = True
+        except OSError as error:
+            found = error.errno not in (errno.ENOENT, errno.ENOTDIR)
+        if found and not is_home_or_above(current):
+            directories[1:] = [current]
+        current = os.path.dirname(current)
+    return directories
+
+
+def inside_workdir(path, workdir):
+    """True when path or an ancestor is a project directory of workdir by file identity; an unreadable step counts as inside."""
+    try:
+        roots = [os.stat(root) for root in project_directories(workdir)]
+        current = os.path.abspath(path)
+        while True:
+            info = os.stat(current)
+            if any(os.path.samestat(info, root) for root in roots):
+                return True
+            parent = os.path.dirname(current)
+            if parent == current:
+                return False
+            current = parent
+    except OSError:
+        return True
+
+
+def require_links_outside_workdir(candidate, name, workdir):
+    """Block when a link on the way to the candidate, one name at a time and at most 40, or its target sits inside the work directory."""
+    refusal = "restricted runtime executable is inside the work directory: %s" % name
+    current, pending, links = os.sep, candidate.split(os.sep), 0
+    while pending:
+        part = pending.pop(0)
+        if part in ("", "."):
+            continue
+        if part == "..":
+            current = os.path.dirname(current)
+            continue
+        step = os.path.join(current, part)
+        try:
+            target = os.readlink(step)
+        except OSError as error:
+            if error.errno != errno.EINVAL:
+                raise Blocked("restricted runtime executable is unavailable: %s" % error)
+            current = step
+            continue
+        links += 1
+        if links > 40 or inside_workdir(current, workdir):
+            raise Blocked(refusal)
+        if os.path.isabs(target):
+            current = os.sep
+        pending = target.split(os.sep) + pending
+    if inside_workdir(current, workdir):
+        raise Blocked(refusal)
+
+
 def runtime_plan(context, provider):
     names = (provider, "python3", "bash")
     locations = {}
@@ -122,15 +199,21 @@ def runtime_plan(context, provider):
     source_dirs = configured.split(os.pathsep)
     if len(source_dirs) > 3 or any(not item or not os.path.isabs(item) for item in source_dirs):
         raise Blocked("attested runtime_path is invalid")
+    workdir = context.get("workdir")
+    if not isinstance(workdir, str):
+        raise Blocked("attested context is missing workdir")
     for directory in source_dirs:
         if os.path.realpath(directory) != directory:
             raise Blocked("attested runtime_path must not traverse symlinks")
         trusted_runtime_directory(directory)
+        if inside_workdir(directory, workdir):
+            raise Blocked("attested runtime_path contains a directory inside the work directory")
     for name in names:
         candidate = next((os.path.join(directory, name) for directory in source_dirs
                           if os.path.isfile(os.path.join(directory, name)) and os.access(os.path.join(directory, name), os.X_OK)), None)
         if not candidate:
             raise Blocked("attested restricted runtime is missing named executable %s" % name)
+        require_links_outside_workdir(candidate, name, workdir)
         resolved = os.path.realpath(candidate)
         if not os.path.isfile(resolved) or not os.access(resolved, os.X_OK):
             raise Blocked("restricted runtime executable is invalid: %s" % name)

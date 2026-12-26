@@ -103,15 +103,16 @@ function createFixture(host) {
 
   function withStub(fn) {
     const dir = fs.realpathSync(makeTempDir(host.tempPrefix));
+    let binDir;
     try {
-      const binDir = path.join(dir, 'bin');
-      fs.mkdirSync(binDir);
+      binDir = fs.realpathSync(makeTempDir(host.tempPrefix));
       fs.writeFileSync(path.join(binDir, host.binary), host.stub, { mode: 0o755 });
       const promptFile = path.join(dir, 'prompt.txt');
       fs.writeFileSync(promptFile, host.promptText);
       return fn({ dir, binDir, promptFile, argvOut: path.join(dir, 'argv.txt'), stdinOut: path.join(dir, 'stdin.txt') });
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
+      if (binDir) fs.rmSync(binDir, { recursive: true, force: true });
     }
   }
 

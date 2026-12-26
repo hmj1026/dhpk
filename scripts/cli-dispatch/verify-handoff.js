@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
+const { environmentOutsideProject } = require('../lib/host-executable');
 
 const USAGE = 'usage: node verify-handoff.js --root <writer-repo> --handoff <receipt.json> --assigned-file <path> [--assigned-file <path> ...] [--require-committed] -- <command> [args...]';
 
@@ -166,7 +167,7 @@ function gitCommand(rootPath, args) {
     ...args,
   ], {
     encoding: 'utf8',
-    env: environment,
+    env: environmentOutsideProject(environment, { projectRoot: rootPath }),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   if (result.error) throw new Error(`cannot inspect writer Git checkout: ${result.error.message}`);

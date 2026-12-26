@@ -100,6 +100,7 @@ function makeInstallerFixture(profiles) {
   for (const relative of [
     'scripts/install.sh',
     'scripts/lib/install-prompts.sh',
+    'scripts/lib/host-cli-path.sh',
     'manifests/module-catalog.json',
     'docs/docker-setup.md',
   ]) {

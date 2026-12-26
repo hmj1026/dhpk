@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 
+if (require.main === module) require('../lib/host-executable').normalizeProcessPath();
+
 // Read-only diagnostic adapter for the Codex discovery registry. Filesystem
 // enumeration stays in scripts/lib/codex-discovery.js; this command only
 // selects roots, invokes discovery, and serializes the registry report.

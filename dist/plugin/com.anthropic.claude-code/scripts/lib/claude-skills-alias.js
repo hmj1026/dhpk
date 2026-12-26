@@ -23,7 +23,8 @@ function gitTrackingOfSkillsLink(projectRoot, env = process.env) {
   );
   if (listed.error) {
     const { code } = /** @type {NodeJS.ErrnoException} */ (listed.error);
-    return code === 'ENOENT' ? { state: 'unknown', reason: 'GIT_UNAVAILABLE' } : unknown;
+    // ENOTDIR: no PATH entry is left, so the search met only the null device.
+    return code === 'ENOENT' || code === 'ENOTDIR' ? { state: 'unknown', reason: 'GIT_UNAVAILABLE' } : unknown;
   }
   if (listed.status === 0) return { state: 'tracked' };
   if (listed.status === 1) return { state: 'untracked' };

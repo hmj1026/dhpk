@@ -1035,7 +1035,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "328f8ab4e86c425a9b42ee8afb6e6fc563e97c128b41eec797db16d01314b4a0"
+      "sha256": "96afa5f388243e15826b18b81c7749d28497d63f5a833f3ebcac02a2c3d6cee9"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1467,7 +1467,7 @@
     },
     {
       "path": "skills/swift/scripts/iconify_gen.sh",
-      "sha256": "37a2f68c477bd60337cb8481b72c8ffc9e43634336a396949b6301bb09ee0d7d"
+      "sha256": "7f24f075cab8cb44c67322069a514de2224e479e2dccb5f5ca838cee5b7dae26"
     },
     {
       "path": "skills/yii1/SKILL.md",

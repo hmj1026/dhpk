@@ -37,7 +37,7 @@ fi
 # Python is optional here: no cache operation falls back to shell redirection.
 cache_observation() {
   command -v python3 >/dev/null 2>&1 || return 0
-  python3 - "$@" "${TMPDIR:-/tmp}" 2>/dev/null <<'PY'
+  python3 -I -S - "$@" "${TMPDIR:-/tmp}" 2>/dev/null <<'PY'
 import os
 import re
 import secrets

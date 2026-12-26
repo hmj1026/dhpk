@@ -21,6 +21,10 @@
 // Code under scripts/ names no retired client command (RETIRED_CLIENTS of
 // scripts/lib/native-hosts.js); full-line comments may, a trailing comment is
 // treated as code.
+// No file outside tests/ starts a Host CLI by its bare name: on a consumer's
+// machine PATH can name a directory of the project. scripts/lib/host-executable.js
+// is the one lookup; MAINTAINER_HOST_STARTS lists the release and CI tools that
+// run in the dhpk checkout only.
 //
 //   node scripts/ci/validate-js-guardrails.js
 
@@ -57,6 +61,14 @@ const RUNNER_GH_CALL = /(?:^|[^\w$.])(?!if\b|for\b|while\b|switch\b|catch\b|retu
 const DOTTED_RUNNER_GH_CALL = /\.\s*(?:run|runner|exec|spawn|spawnSync|execFile|execFileSync)\s*\(\s*['"`]gh['"`]\s*,/;
 
 const REGISTRY_MODULE = 'scripts/lib/native-hosts.js';
+const HOST_LOOKUP_MODULE = 'scripts/lib/host-executable.js';
+const BARE_HOST_START = /\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|runHostCliProbe|runHostCommand)\s*\(\s*['"`](?:claude|codex|grok|agy)['"`]\s*(?:,|\))/;
+// Each tool runs with the dhpk checkout or a directory it made as the project.
+const MAINTAINER_HOST_STARTS = Object.freeze([
+  'scripts/ci/worker-context-benchmark.js',
+  'scripts/lib/publication-conformance.js',
+  'scripts/release/consumer-gate.js',
+]);
 // A whole command word: not a part of a longer name such as `<client>-logs`.
 const RETIRED_CLIENT_WORDS = RETIRED_CLIENTS.map((client) => ({
   client,
@@ -215,6 +227,13 @@ function retiredClientErrors(relativePath, source) {
     .map(({ client }) => `${relativePath}: names the retired client ${client}; use the clients of NATIVE_HOSTS in ${REGISTRY_MODULE}`);
 }
 
+function bareHostStartErrors(relativePath, source) {
+  if (relativePath.startsWith('tests/') || MAINTAINER_HOST_STARTS.includes(relativePath)) return [];
+  const code = source.replace(BLOCK_COMMENT, '').replace(LINE_COMMENT, '');
+  if (!BARE_HOST_START.test(code)) return [];
+  return [`${relativePath}: starts a Host CLI by its bare name; resolve it with ${HOST_LOOKUP_MODULE}`];
+}
+
 function matchAt(pattern, source, index) {
   pattern.lastIndex = index;
   const match = pattern.exec(source);
@@ -318,6 +337,7 @@ function checkFiles(root, files, stats = { plannerFiles: [] }) {
     errors.push(...jsonCliErrors(relativePath, source));
     errors.push(...directGhErrors(relativePath, source));
     errors.push(...retiredClientErrors(relativePath, source));
+    errors.push(...bareHostStartErrors(relativePath, source));
     errors.push(...rawDereferenceErrors(relativePath, source));
     if (!PLANNER_MARKER_LINE.test(source)) continue;
     stats.plannerFiles.push(relativePath);

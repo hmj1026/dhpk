@@ -32,14 +32,14 @@
 set -o pipefail
 
 # Own package only; CLAUDE_PLUGIN_ROOT is ignored (ADR 0038).
-SCRIPT_DIR="$(cd -P "$(dirname "$0")" && pwd)"
-SOURCE_ROOT="$(cd -P "$SCRIPT_DIR/.." && pwd)"
+SCRIPT_DIR="$(CDPATH= cd -P "$(dirname "$0")" && pwd)"
+SOURCE_ROOT="$(CDPATH= cd -P "$SCRIPT_DIR/.." && pwd)"
 SEARCHED="$SOURCE_ROOT/.claude-plugin/plugin.json"
 PLUGIN_ROOT=""
 if [ -f "$SOURCE_ROOT/.claude-plugin/plugin.json" ]; then
     PLUGIN_ROOT="$SOURCE_ROOT"
 elif [ "$(basename "$SOURCE_ROOT")" = "com.anthropic.claude-code" ]; then
-    DIST_ROOT="$(cd -P "$SOURCE_ROOT/.." && pwd)"
+    DIST_ROOT="$(CDPATH= cd -P "$SOURCE_ROOT/.." && pwd)"
     SEARCHED="$SEARCHED and $DIST_ROOT/.claude-plugin/plugin.json"
     [ -f "$DIST_ROOT/.claude-plugin/plugin.json" ] && PLUGIN_ROOT="$DIST_ROOT"
 fi
@@ -74,7 +74,7 @@ command -v python3 >/dev/null 2>&1 || { echo "[version-diff] python3 not found â
 
 PLUGIN_JSON="$PLUGIN_JSON" CHANGELOG="$CHANGELOG" PIN_JSON="$PIN_JSON" \
 SETTINGS_JSON="$SETTINGS_JSON" SETTINGS_LOCAL_JSON="$SETTINGS_LOCAL_JSON" \
-python3 <<'PY'
+python3 -I -S <<'PY'
 import json
 import os
 import re

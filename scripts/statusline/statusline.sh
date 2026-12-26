@@ -36,7 +36,7 @@ if [ -x "$HOME/.claude/statusline.sh" ]; then
               end
           ' 2>/dev/null | bash "$HOME/.claude/statusline.sh" 2>/dev/null)"
     elif command -v python3 >/dev/null 2>&1; then
-        base_line="$(printf '%s' "$input" | python3 -c '
+        base_line="$(printf '%s' "$input" | python3 -I -S -c '
 import sys, json
 raw = sys.stdin.read()
 try:
