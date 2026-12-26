@@ -500,7 +500,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js",
-      "sha256": "c2b28e67c24937d36928b818ebb25763dbcd89508d2f83e4f3df12db2c91721b"
+      "sha256": "fc50509ed6317edc6591e06633c8e2bae319069caf09679a66852025a9a10e88"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/dispatch-runtime/physical-file.js",
@@ -512,11 +512,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/transport/prepare-cli-request.py",
-      "sha256": "ca83a90c54c04dd8e5e6667b15531655d9734152dfe8a6e20fcf4548edaaac90"
+      "sha256": "4066ce51fe2a69e1d6e92d188bf074d8a5cf44aff56270188262e8c75e7555cc"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/transport/run-cli-transport.py",
-      "sha256": "64a5753a0dca0b8d3e96ccdd5e6cfb38dc33c0e3bcfc0bcc91f39d7328e2ee11"
+      "sha256": "a785c3d14898d56c941cf45047f104b0119d6beed783cf86f9e12310093c5dc8"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/verify-handoff.js",
@@ -1184,7 +1184,7 @@
     },
     {
       "path": "scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js",
-      "sha256": "c2b28e67c24937d36928b818ebb25763dbcd89508d2f83e4f3df12db2c91721b"
+      "sha256": "fc50509ed6317edc6591e06633c8e2bae319069caf09679a66852025a9a10e88"
     },
     {
       "path": "scripts/cli-dispatch/dispatch-runtime/physical-file.js",
@@ -1196,11 +1196,11 @@
     },
     {
       "path": "scripts/cli-dispatch/transport/prepare-cli-request.py",
-      "sha256": "ca83a90c54c04dd8e5e6667b15531655d9734152dfe8a6e20fcf4548edaaac90"
+      "sha256": "4066ce51fe2a69e1d6e92d188bf074d8a5cf44aff56270188262e8c75e7555cc"
     },
     {
       "path": "scripts/cli-dispatch/transport/run-cli-transport.py",
-      "sha256": "64a5753a0dca0b8d3e96ccdd5e6cfb38dc33c0e3bcfc0bcc91f39d7328e2ee11"
+      "sha256": "a785c3d14898d56c941cf45047f104b0119d6beed783cf86f9e12310093c5dc8"
     },
     {
       "path": "scripts/cli-dispatch/verify-handoff.js",

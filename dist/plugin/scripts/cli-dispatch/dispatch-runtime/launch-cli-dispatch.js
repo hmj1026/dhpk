@@ -117,6 +117,9 @@ function validateScopePaths(workdir, scope) {
   if (runtimeEntries.some((entry) => entry.length === 0 || !path.isAbsolute(entry))) {
     throw new CliError('runtime_path must contain only absolute directory entries');
   }
+  if (runtimeEntries.some((entry) => path.resolve(entry) === path.resolve(workdir) || isContained(workdir, entry))) {
+    throw new CliError('runtime_path must not name a directory inside workdir');
+  }
   if (!isContained(workdir, scope.artifact_root)) throw new CliError('artifact_root must be lexically contained by workdir');
   if (!isContained(scope.artifact_root, scope.receipt_path, { direct: true })) {
     throw new CliError('receipt_path must be directly contained by artifact_root');

@@ -25,10 +25,11 @@ const roleContract = (effectiveRole, authority, requestedRole = effectiveRole) =
 
 function withRequest(fn) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-transport-'));
+  let binDir;
   try {
     const artifactRoot = path.join(root, '.dhpk', 'cli-receipts');
     fs.mkdirSync(artifactRoot, { recursive: true, mode: 0o700 }); fs.chmodSync(artifactRoot, 0o700);
-    const binDir = path.join(root, 'bin'); fs.mkdirSync(binDir);
+    binDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-transport-bin-')));
     const provider = path.join(binDir, 'codex'); fs.writeFileSync(provider, SUCCESS, { mode: 0o755 });
     const promptFile = path.join(root, 'prompt.txt'); fs.writeFileSync(promptFile, 'safe prompt');
     const python = commandPath('python3');
@@ -49,7 +50,10 @@ function withRequest(fn) {
       command: [provider, 'exec', '--skip-git-repo-check', '--sandbox', 'workspace-write', '-c', 'approval_policy=never', '--cd', root, '--output-last-message', '{transport_output}', '-'],
     };
     fn({ root, artifactRoot, provider, request, writeProvider: (source) => { fs.writeFileSync(provider, source, { mode: 0o755 }); request.runtime_executables.codex.sha256 = digest(provider); } });
-  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    if (binDir) fs.rmSync(binDir, { recursive: true, force: true });
+  }
 }
 
 function writeRequest(root, request, { attested = true } = {}) {
@@ -487,6 +491,41 @@ test('a group-writable provider executable blocks before provider launch', () =>
     const result = invoke(root, request);
     assert.strictEqual(result.status, 65, result.stderr);
     assert.ok(!fs.existsSync(path.join(root, 'allowed.txt')));
+  });
+});
+
+const LAUNCH_MARKER = '#!/bin/sh\ncat >/dev/null\nprintf launched > launched.txt\n';
+
+test('testTransport_RuntimeDirectoryInsideWorkdir_BlockedBeforeProviderStart', () => {
+  withRequest(({ root, request }) => {
+    const insideBin = path.join(root, 'bin'); fs.mkdirSync(insideBin);
+    const provider = path.join(insideBin, 'codex'); fs.writeFileSync(provider, LAUNCH_MARKER, { mode: 0o755 });
+    const runtimePath = [...new Set([insideBin, path.dirname(commandPath('python3')), path.dirname(commandPath('bash'))])].join(path.delimiter);
+    request.runtime_path = runtimePath;
+    request.runtime_source_path = runtimePath;
+    request.runtime_executables.codex = { path: provider, sha256: digest(provider) };
+    request.command[0] = provider;
+    const result = invoke(root, request);
+    assert.ok(!fs.existsSync(path.join(root, 'launched.txt')), 'the provider inside the work directory must not start');
+    assert.strictEqual(result.status, 65, result.stderr);
+    assert.ok(/inside the work directory/.test(result.stdout + result.stderr), result.stderr);
+  });
+});
+
+test('testTransport_RuntimeExecutableLinkedThroughWorkdir_Blocked', () => {
+  withRequest(({ root, provider, request }) => {
+    const target = path.join(path.dirname(provider), 'codex-target');
+    fs.writeFileSync(target, LAUNCH_MARKER, { mode: 0o755 });
+    const hop = path.join(root, 'hop');
+    fs.symlinkSync(target, hop);
+    fs.rmSync(provider);
+    fs.symlinkSync(hop, provider);
+    request.runtime_executables.codex = { path: target, sha256: digest(target) };
+    request.command[0] = target;
+    const result = invoke(root, request);
+    assert.ok(!fs.existsSync(path.join(root, 'launched.txt')), 'a provider linked through the work directory must not start');
+    assert.strictEqual(result.status, 65, result.stderr);
+    assert.ok(/inside the work directory/.test(result.stdout + result.stderr), result.stderr);
   });
 });
 

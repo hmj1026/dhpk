@@ -96,6 +96,20 @@ test('attested runtime path without named python3 blocks before Codex execution'
   });
 });
 
+test('testRunCodex_RuntimePathInsideWorkdir_BlockedByPrepare', () => {
+  withStub((ctx) => {
+    const insideBin = path.join(ctx.dir, 'bin');
+    fs.mkdirSync(insideBin);
+    fs.writeFileSync(path.join(insideBin, HOST.binary), STUB, { mode: 0o755 });
+    const runtimePath = [insideBin, '/usr/bin'].join(path.delimiter);
+    const { contextPath } = writeContext(ctx, { runtimePath });
+    const result = runWrapper(ctx, HOST.defaultArgs(ctx), { contextPath });
+    assert.strictEqual(result.status, 65, result.stderr);
+    assert.ok(/inside the work directory/.test(result.stderr), result.stderr);
+    assert.ok(!fs.existsSync(ctx.argvOut));
+  });
+});
+
 test('attested model and effort bind the Codex argv', () => {
   withStub((ctx) => {
     const { contextPath } = writeContext(ctx, { model: 'gpt-5.6-luna', effort: 'xhigh' });

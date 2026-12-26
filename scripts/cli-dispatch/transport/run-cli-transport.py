@@ -490,6 +490,38 @@ def file_sha256(path, label):
         raise Blocked("%s is unavailable: %s" % (label, error))
 
 
+def inside_workdir(path, workdir):
+    """True when path or an ancestor is the work directory by file identity; an unreadable step counts as inside."""
+    try:
+        root = os.stat(workdir)
+        current = os.path.abspath(path)
+        while True:
+            if os.path.samestat(os.stat(current), root):
+                return True
+            parent = os.path.dirname(current)
+            if parent == current:
+                return False
+            current = parent
+    except OSError:
+        return True
+
+
+def require_links_outside_workdir(candidate, name, workdir):
+    """Block when the candidate, or any of at most 40 link targets behind it, sits inside the work directory."""
+    step = candidate
+    for _ in range(41):
+        if inside_workdir(os.path.realpath(os.path.dirname(step)), workdir):
+            break
+        try:
+            target = os.readlink(step)
+        except OSError as error:
+            if error.errno == errno.EINVAL:
+                return
+            raise Blocked("attested runtime executable is unavailable: %s" % error)
+        step = os.path.join(os.path.dirname(step), target)
+    raise Blocked("restricted runtime executable is inside the work directory: %s" % name)
+
+
 def attested_runtime_plan(context):
     source = context.get("runtime_path")
     if not isinstance(source, str) or not source:
@@ -497,6 +529,9 @@ def attested_runtime_plan(context):
     source_dirs = source.split(os.pathsep)
     if len(source_dirs) > 3 or any(not item or not os.path.isabs(item) for item in source_dirs):
         raise Blocked("attested runtime_path is invalid")
+    workdir = context.get("workdir")
+    if not isinstance(workdir, str):
+        raise Blocked("attested context is missing workdir")
     for directory in source_dirs:
         try:
             info = os.stat(directory)
@@ -504,12 +539,15 @@ def attested_runtime_plan(context):
             raise Blocked("attested runtime_path is unavailable: %s" % error)
         if os.path.realpath(directory) != directory or not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o022 or info.st_uid not in (0, os.getuid()):
             raise Blocked("attested runtime_path contains an untrusted directory")
+        if inside_workdir(directory, workdir):
+            raise Blocked("attested runtime_path contains a directory inside the work directory")
     locations, directories = {}, []
     for name in (context["provider"], "python3", "bash"):
         candidate = next((os.path.join(directory, name) for directory in source_dirs
                           if os.path.isfile(os.path.join(directory, name)) and os.access(os.path.join(directory, name), os.X_OK)), None)
         if not candidate:
             raise Blocked("attested runtime_path is missing named executable %s" % name)
+        require_links_outside_workdir(candidate, name, workdir)
         resolved = os.path.realpath(candidate)
         try:
             info = os.lstat(resolved)
