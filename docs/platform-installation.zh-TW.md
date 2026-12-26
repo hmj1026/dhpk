@@ -145,7 +145,7 @@ DHPK 提供兩種 Claude Code 發布版本。請只安裝其中**一種**（切�
 command 名稱對應哪個 skill，見 BREAKING changelog 條目。
 
 若要固定版本，以 tag 加入 marketplace，例如
-`claude plugin marketplace add hmj1026/dhpk@v0.108.2`。固定的 marketplace 不會更新，
+`claude plugin marketplace add hmj1026/dhpk@vX.Y.Z`。固定的 marketplace 不會更新，
 除非移除後重新加入。
 
 從 checkout 根目錄安裝時，先把該 checkout 加入為 marketplace（只需一次），再預覽並執行安裝腳本：
@@ -418,6 +418,13 @@ Grok Build 自行安裝的副本，有兩種問題的步驟不同：
 - `PLUGIN_UNTRUSTED`：`grok plugin` 沒有信任指令。請在 Grok Build 的 `/plugins` 介面檢視該 plugin。client 的使用者指南以加上 `--trust` 重新安裝來授予信任。
 
 `grok plugin list --json` 失敗時，狀態維持 `inspect` 的結果，下一步是該指令，摘要會指出失敗原因。
+
+<a id="verified-upgrade-origins"></a>
+
+## 已驗證的升級起點
+
+2026-12-26 在用完即丟的 home 中，實際從 **0.104.1** 與 0.107.0 升級到 0.108.2。從 0.104.1 的
+升級包含移除已退役的 project sync 與自訂 AGY 安裝。從更早版本升級未經驗證。
 
 <a id="last-release-with-uninstall"></a>
 

@@ -35,6 +35,8 @@ const MODES = Object.freeze(['auto', 'copy', 'symlink', 'client-managed']);
 const AGENT_PROFILES = Object.freeze(['core', 'extended', 'full']);
 const LIFECYCLE_VERDICTS = Object.freeze(['INSTALL_PASS', 'CONSUMER_BLOCKED', 'NOT_RUN', 'BLOCKED']);
 const VALUE_OPTIONS = new Set(['--scope', '--mode', '--source', '--agent-profile', '--agent', '--project-root']);
+// Only the retired cursor surface reads --source in status.
+const STATUS_OPTIONS = new Set(['--scope', '--project-root', '--offline', '--strict', '--json', '--help']);
 const INSTALL_OPTIONS_HELP = [
   'options: --scope <project|user|local> --mode <auto|copy|symlink|client-managed> --project-root <dir> --source <source>',
   '         --skill <id> --standalone <id> --offline --strict --dry-run --yes --reset --purge --json --help',
@@ -111,6 +113,7 @@ function helpFor({ surface = null, action = null, all = false } = {}) {
         ? `reset: dhpk install ${surface} update --reset [--purge] [--dry-run] [--yes]\n` : '')
       + `${INSTALL_OPTIONS_HELP}\n`;
   }
+  if (action === 'status') return `usage: dhpk install ${surface} status [options]\noptions: ${[...STATUS_OPTIONS].join(' ')}\n`;
   return `usage: dhpk install ${surface} ${action} [options]\n`
     + `${INSTALL_OPTIONS_HELP}\n`;
 }
@@ -411,6 +414,9 @@ function parseRequest(argv) {
   }
   if (seenAll) throw failure(action === 'status' || action === 'update' ? '--all cannot be combined with a surface' : '--all is only valid with status or update');
   if (request.strict && action !== 'status') throw failure('--strict is only valid with status');
+  const unread = action === 'status' && rest.find((option) => option.startsWith('--') && !STATUS_OPTIONS.has(option)
+    && !(surface === 'cursor' && option === '--source'));
+  if (unread) throw failure(`${unread.split('=')[0]} has no effect with status; status accepts ${[...STATUS_OPTIONS].join(' ')}`);
   if (request.standaloneSkillIds.length > 0 && request.skillIds.length > 0) {
     throw failure('--standalone cannot be combined with --skill');
   }

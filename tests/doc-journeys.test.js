@@ -68,7 +68,7 @@ test('an update command that takes the new version passes', () => {
 test('an update command that reinstalls the old version fails and is named with its guide', () => {
   const done = agyJourney(AGY_UPDATE);
   assert.strictEqual(done.status, 1, done.stdout + done.stderr);
-  assert.ok(done.stdout.includes(`FAIL: AGY loads a new version after the update\n  README.md: ${AGY_UPDATE}`), done.stdout);
+  assert.ok(done.stdout.includes(`FAIL: AGY loads a new version after the update\n  README.md: ${AGY_UPDATE}\n    exit status 0:`), done.stdout);
 });
 
 test('a guide without the command fails', () => {
@@ -86,9 +86,9 @@ test('a missing guide file fails and is named', () => {
 test('a Grok Build removal passes only when Grok Build no longer lists dhpk', () => {
   const works = grokJourney({ claude: CLAUDE, grok: grokStub('rm "$HOME/grok"') });
   assert.strictEqual(works.status, 0, works.stdout + works.stderr);
-  const refused = grokJourney({ claude: CLAUDE, grok: grokStub('exit 1') });
+  const refused = grokJourney({ claude: CLAUDE, grok: grokStub('echo refused by the client; exit 1') });
   assert.strictEqual(refused.status, 1, refused.stdout + refused.stderr);
-  assert.match(refused.stdout, /^FAIL: Grok Build removes dhpk/m);
+  assert.match(refused.stdout, /^FAIL: Grok Build removes dhpk[^]*exit status 1: refused by the client/m);
 });
 
 test('a missing client is UNAVAILABLE and never FAIL', () => {

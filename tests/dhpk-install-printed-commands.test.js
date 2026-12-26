@@ -63,6 +63,16 @@ test('a reset needs no scope, and a write that is not retired does', () => {
   }
 });
 
+test('status refuses an option that it does not read', () => {
+  for (const option of [['--yes'], ['--dry-run'], ['--mode', 'copy'], ['--source', '/x'], ['--skill', 'x'], ['--skill=x'], ['--standalone', 'x']]) {
+    assert.throws(() => lifecycle.parseRequest(['claude', 'status', ...option]), new RegExp(`^Error: ${option[0].split('=')[0]} has no effect with status`), option.join(' '));
+  }
+  assert.throws(() => lifecycle.parseRequest(['grok', 'status', '--yes']), /no effect with status/);
+  assert.strictEqual(lifecycle.parseRequest(['cursor', 'status', '--source', '/x']).source, '/x');
+  assert.strictEqual(lifecycle.parseRequest(['claude', 'status', '--scope', 'user', '--strict', '--offline', '--json']).scope, 'user');
+  assert.doesNotMatch(lifecycle.helpFor({ surface: 'claude', action: 'status' }), /--yes|--mode/);
+});
+
 test('surface help names no option that the surface refuses', () => {
   for (const surface of ['claude', 'codex-native']) assert.doesNotMatch(lifecycle.helpFor({ surface }), /--agent/);
   assert.match(lifecycle.helpFor({ action: 'status' }), /--scope/);
