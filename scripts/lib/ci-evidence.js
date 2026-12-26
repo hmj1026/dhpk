@@ -6,7 +6,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { execFileSync } = require('node:child_process');
 const { FULL_SHARD_COUNT } = require('./ci-plan');
-const { ghSync } = require('./gh');
+const { ghSync, restPages } = require('./gh');
 
 const PLAN_ENTRY = 'ci-plan.json';
 const SHARD_ENTRY = 'dhpk-test-timing.json';
@@ -56,21 +56,12 @@ function guarded(github) {
   return { json: call('json'), bytes: call('bytes') };
 }
 
-// Pages through a REST collection (an array response when no collection key is named); both the
-// total_count form and the short-page form end the walk.
 function allPages(github, endpoint, collection) {
-  const rows = [];
-  for (let number = 1; number <= 1000; number += 1) {
-    const value = github.json(`${endpoint}${endpoint.includes('?') ? '&' : '?'}per_page=100&page=${number}`);
-    const batch = collection ? value?.[collection] : value;
-    if (!Array.isArray(batch)) throw unavailable(`invalid ${collection || 'array'} page from GitHub`);
-    rows.push(...batch);
-    if (Number.isSafeInteger(value?.total_count)) {
-      if (rows.length >= value.total_count) return rows;
-      if (batch.length === 0) throw unavailable(`incomplete ${collection} pagination`);
-    } else if (batch.length < 100) return rows;
-  }
-  throw unavailable(`${collection} pagination limit exceeded`);
+  return restPages((page) => github.json(page), endpoint, collection, (kind) => unavailable({
+    invalid: `invalid ${collection || 'array'} page from GitHub`,
+    incomplete: `incomplete ${collection} pagination`,
+    limit: `${collection} pagination limit exceeded`,
+  }[kind]));
 }
 
 // Reads one named entry from a zip held in memory. Sizes come from the central directory because

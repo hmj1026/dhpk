@@ -102,4 +102,51 @@ test('ghSync reports ENOENT when gh is absent from PATH', () => {
   }
 });
 
+const { restPages } = require('../scripts/lib/gh');
+
+// Records each requested endpoint and answers page N with pages[N - 1].
+function pageReader(pages) {
+  const seen = [];
+  return { seen, json: (endpoint) => { seen.push(endpoint); return pages[seen.length - 1]; } };
+}
+
+const pageFailure = (kind) => new Error(`page failure: ${kind}`);
+const fullPage = () => Array.from({ length: 100 }, (_, index) => index);
+
+test('restPages joins array pages with the ? separator and stops on a short page', () => {
+  const { seen, json } = pageReader([fullPage(), ['last']]);
+  assert.deepStrictEqual(restPages(json, 'repos/o/r/rules', undefined, pageFailure), [...fullPage(), 'last']);
+  assert.deepStrictEqual(seen, ['repos/o/r/rules?per_page=100&page=1', 'repos/o/r/rules?per_page=100&page=2']);
+});
+
+test('restPages reads a collection with the & separator and stops when total_count is reached', () => {
+  const { seen, json } = pageReader([{ total_count: 3, jobs: [1, 2] }, { total_count: 3, jobs: [3] }]);
+  assert.deepStrictEqual(restPages(json, 'runs?filter=latest', 'jobs', pageFailure), [1, 2, 3]);
+  assert.deepStrictEqual(seen, ['runs?filter=latest&per_page=100&page=1', 'runs?filter=latest&per_page=100&page=2']);
+});
+
+test('restPages fails as incomplete on an empty page before total_count', () => {
+  const { json } = pageReader([{ total_count: 2, jobs: [1] }, { total_count: 2, jobs: [] }]);
+  assert.throws(() => restPages(json, 'runs', 'jobs', pageFailure), /^Error: page failure: incomplete$/);
+});
+
+test('restPages fails as invalid on a page that is not an array', () => {
+  for (const [page, collection] of [[{ message: 'no' }, undefined], [{ total_count: 0 }, 'jobs'], [null, 'jobs']]) {
+    const { json } = pageReader([page]);
+    assert.throws(() => restPages(json, 'runs', collection, pageFailure), /^Error: page failure: invalid$/);
+  }
+});
+
+test('restPages fails as limit after exactly 1000 full pages without total_count', () => {
+  let reads = 0;
+  const json = () => { reads += 1; return fullPage(); };
+  assert.throws(() => restPages(json, 'runs', undefined, pageFailure), /^Error: page failure: limit$/);
+  assert.strictEqual(reads, 1000);
+});
+
+test('restPages passes an exception from json through unchanged', () => {
+  const original = new TypeError('reader failed');
+  assert.throws(() => restPages(() => { throw original; }, 'runs', undefined, pageFailure), (error) => error === original);
+});
+
 run('gh');

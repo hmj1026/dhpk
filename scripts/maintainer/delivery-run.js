@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { sha256Hex } = require('../lib/content-fingerprint');
+const { hasJourneyContract, journeyContractSuites } = require('../lib/delivery-evidence');
 const { GENERATED_PATHS, parseNumstat, simplificationPassRequired } = require('../lib/simplification-pass');
 const { effectiveBrief, keyInterfacePaths } = require('./check-agent-brief');
 
@@ -171,13 +172,13 @@ function run({ action, root, evidence, extra, values }) {
       const suites = Array.isArray(journeys) ? journeys.flatMap(entry => Array.isArray(entry?.suites) ? entry.suites : []) : [];
       if (suites.length && changed.some(file => suites.includes(file))) {
         const raw = git('journey', 'diff', '--numstat', '-z', '--no-renames', 'origin/develop...HEAD', '--', ...suites);
-        const touched = parseNumstat(raw).filter(entry => suites.includes(entry.path) && (entry.deleted || entry.binary));
+        const touched = journeyContractSuites(suites, parseNumstat(raw));
         if (touched.length) {
-          const names = touched.map(entry => entry.path).join(', ');
+          const names = touched.join(', ');
           const prBodyPath = path.join(evidence, 'pr-body.md');
           if (fs.statSync(prBodyPath, { throwIfNoEntry: false })?.isFile()) {
             const body = fs.readFileSync(prBodyPath, 'utf8');
-            if (!/^Journey contract:[^\S\r\n]*\S/m.test(body)) {
+            if (!hasJourneyContract(body)) {
               throw new Error('Add a non-empty Journey contract: line to pr-body.md for changes to existing owner suite lines: ' + names);
             }
           } else {
