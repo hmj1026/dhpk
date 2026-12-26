@@ -16,6 +16,7 @@ const {
   sha256Hex,
 } = require('./content-fingerprint');
 const { readFileBounded } = require('./bounded-filesystem');
+const { environmentOutsideProject } = require('./host-executable');
 
 const RECEIPT_SCHEMA = 'dhpk.platform-provenance.v1';
 // Logical ownership identifiers recorded in package receipts. The agent, cursor
@@ -176,7 +177,7 @@ function listDirtyCheckoutPaths(root, { env } = {}) {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 16 * 1024 * 1024,
-      ...(env ? { env } : {}),
+      env: environmentOutsideProject(env || process.env, { projectRoot: root }),
     });
   } catch (error) {
     throw new Error(`unable to inspect source checkout cleanliness: ${error.message}`);
@@ -408,6 +409,7 @@ function validateSurfaceReceipt(receipt, expectedSurface = null, context = {}) {
       try {
         execFileSync('git', ['merge-base', '--is-ancestor', generatedFromCommit, targetCommit], {
           cwd: root,
+          env: environmentOutsideProject(process.env, { projectRoot: root }),
           stdio: 'ignore',
         });
       } catch (error) {
@@ -441,6 +443,7 @@ function resolveGeneratedFromTree(root, commit) {
   try {
     return execFileSync('git', ['rev-parse', '--verify', `${commit}^{tree}`], {
       cwd: root,
+      env: environmentOutsideProject(process.env, { projectRoot: root }),
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim().toLowerCase();

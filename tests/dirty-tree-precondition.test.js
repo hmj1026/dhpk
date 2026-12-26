@@ -84,6 +84,7 @@ test('check:generated precondition aborts before any downstream comparison on a 
       ['scripts', 'lib', 'platform-provenance.js'],
       ['scripts', 'lib', 'content-fingerprint.js'],
       ['scripts', 'lib', 'bounded-filesystem.js'],
+      ['scripts', 'lib', 'host-executable.js'],
     ]) {
       fs.copyFileSync(path.join(REPO, ...file), path.join(root, ...file));
     }

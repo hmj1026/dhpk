@@ -8,6 +8,7 @@ const { isWithin, AGENT_NAME } = require('./agent-safety-policy');
 const { loadWorkspacePolicy } = require('./agent-safety-policy-loader');
 const { run: checkPaths } = require('./dhpk-check-paths');
 const { projectSrt } = require('./dhpk-project-srt');
+const { environmentOutsideProject } = require('./host-executable');
 
 function readJson(name) {
   try {
@@ -49,9 +50,13 @@ function privateDirectory(home, forbidden) {
 const GITHUB_TOKEN_NAMES = ['GH_TOKEN', 'GITHUB_TOKEN'];
 
 function mintToken(workspace) {
-  const remote = spawnSync('git', ['config', '--get', 'remote.origin.url'], { cwd: workspace, encoding: 'utf8' });
+  const remote = spawnSync('git', ['config', '--get', 'remote.origin.url'], {
+    cwd: workspace,
+    env: environmentOutsideProject(process.env, { projectRoot: workspace }),
+    encoding: 'utf8',
+  });
   const match = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/.exec((remote.stdout || '').trim());
-  const helperEnv = { PATH: process.env.PATH };
+  const helperEnv = { PATH: environmentOutsideProject(process.env, { projectRoot: workspace }).PATH };
   for (const name of Object.keys(process.env)) {
     if (name.startsWith('DHPK_AGENT_APP_')) helperEnv[name] = process.env[name];
   }

@@ -207,6 +207,40 @@ test('testLaunchers_DirectExecution_ProjectHelpersNotStarted', () => {
   assert.strictEqual(res.status, 0, res.stderr);
 });
 
+// The exit code and every reason, verdict and result that a command reports.
+function diagnosis(res) {
+  const found = [];
+  const visit = (value) => {
+    if (value === null || typeof value !== 'object') return;
+    for (const [key, item] of Object.entries(value)) {
+      if (['reasonCode', 'verdict', 'result'].includes(key) && typeof item === 'string') found.push(`${key}=${item}`);
+      visit(item);
+    }
+  };
+  assert.ok(res.stdout.trim().startsWith('{'), `no report: ${res.status}\n${res.stdout}${res.stderr}`);
+  visit(JSON.parse(res.stdout));
+  return { status: res.status, found };
+}
+
+test('testDhpkInstall_ClaudeOnlyInsideProject_SameDiagnosisAsNode', () => {
+  const setup = fixture();
+  seedClaudeInstall(setup);
+  plant(path.join(setup.project, 'bin'), setup.marker, ['claude', 'git', 'node', 'dirname', 'readlink']);
+  const entries = [path.join(setup.project, 'bin'), setup.nodeBin, setup.tools];
+  const commands = [['update', '--all'], ['status', '--all'], ['claude', 'update', '--reset', '--dry-run']];
+  for (const cwd of [setup.project, setup.sub]) {
+    for (const command of commands) {
+      const argv = [...command, '--json'];
+      const direct = spawnSync(process.execPath, [CLI, ...argv], {
+        cwd, env: environment(setup, entries), encoding: 'utf8', input: '', timeout: 120000,
+      });
+      const launched = launch(setup, [path.join(BIN, 'dhpk-install'), ...argv], { cwd, entries });
+      assert.deepStrictEqual(diagnosis(launched), diagnosis(direct), `${command.join(' ')} from ${cwd}`);
+      assert.strictEqual(logged(setup.marker), '', `${command.join(' ')} from ${cwd} ran a project program`);
+    }
+  }
+});
+
 test('testDhpkCheck_ProjectGitOnPath_NotStarted', () => {
   const setup = fixture();
   const repository = makeDir(setup.base, 'checked');

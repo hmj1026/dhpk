@@ -7,6 +7,7 @@ const { performance } = require('node:perf_hooks');
 const { spawnSync } = require('node:child_process');
 const { loadWorkspacePolicy } = require('./agent-safety-policy-loader');
 const { matchesProtectedPath } = require('./agent-safety-policy');
+const { environmentOutsideProject } = require('./host-executable');
 
 const SCAN_LIMIT_MS = 10_000;
 
@@ -89,6 +90,7 @@ function historyGit(cwd, args, deadline) {
   if (remainingMs <= 0) throw scanError();
   const result = spawnSync('git', ['--no-replace-objects', ...args], {
     cwd,
+    env: environmentOutsideProject(process.env, { projectRoot: cwd }),
     encoding: 'utf8',
     timeout: remainingMs,
     maxBuffer: 64 * 1024 * 1024,

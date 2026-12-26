@@ -365,7 +365,7 @@ function findSymlinks(directory, options = {}) {
   return walk(directory, 0);
 }
 
-// `.claude/skills` is an alias of `.agents/skills` only when both realpaths
+// The Claude project skills directory is an alias of `.agents/skills` only when both realpaths
 // are the same directory inside the project. Missing paths and real
 // directories are absent. A symlink that cannot be resolved is broken,
 // unreadable, or outside the project.

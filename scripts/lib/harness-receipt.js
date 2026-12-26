@@ -13,6 +13,7 @@ const {
   directoryEntriesFingerprint,
   collectDirectoryEntries,
 } = require('./content-fingerprint');
+const { environmentOutsideProject } = require('./host-executable');
 
 const RECEIPT_SCHEMA = 'dhpk.harness.receipt.v1';
 const EVENT_SCHEMA = 'dhpk.harness.receipt-event.v1';
@@ -425,7 +426,11 @@ function resolveGitTree(root, commit) {
   if (typeof root !== 'string' || !root) throw new Error('harness receipt: git root is required');
   if (!COMMIT.test(commit)) throw new Error('harness receipt: source commit must be a 40-character SHA');
   try {
-    const tree = execFileSync('git', ['rev-parse', '--verify', `${commit}^{tree}`], { cwd: root, encoding: 'utf8' }).trim();
+    const tree = execFileSync('git', ['rev-parse', '--verify', `${commit}^{tree}`], {
+      cwd: root,
+      env: environmentOutsideProject(process.env, { projectRoot: root }),
+      encoding: 'utf8',
+    }).trim();
     if (!TREE.test(tree)) throw new Error('resolved source tree is not a 40-character SHA');
     return tree.toLowerCase();
   } catch (error) {
@@ -437,7 +442,11 @@ function resolveGitCommit(root, revision = 'HEAD') {
   if (typeof root !== 'string' || !root) throw new Error('harness receipt: git root is required');
   if (typeof revision !== 'string' || !revision.trim()) throw new Error('harness receipt: git revision is required');
   try {
-    const commit = execFileSync('git', ['rev-parse', '--verify', `${revision}^{commit}`], { cwd: root, encoding: 'utf8' }).trim();
+    const commit = execFileSync('git', ['rev-parse', '--verify', `${revision}^{commit}`], {
+      cwd: root,
+      env: environmentOutsideProject(process.env, { projectRoot: root }),
+      encoding: 'utf8',
+    }).trim();
     if (!COMMIT.test(commit)) throw new Error('resolved source commit is not a 40-character SHA');
     return commit.toLowerCase();
   } catch (error) {
@@ -455,6 +464,7 @@ function resolveGitWorktree(root) {
   try {
     const status = execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], {
       cwd: root,
+      env: environmentOutsideProject(process.env, { projectRoot: root }),
       encoding: 'utf8',
     });
     return status.trim().length === 0 ? 'CLEAN' : 'DIRTY';
@@ -1027,6 +1037,7 @@ function validateReceipt(attemptPath, {
         try {
           execFileSync('git', ['merge-base', '--is-ancestor', envelope.generatedFromCommit, envelope.targetCommit], {
             cwd: root,
+            env: environmentOutsideProject(process.env, { projectRoot: root }),
             encoding: 'utf8',
             stdio: ['ignore', 'ignore', 'ignore'],
           });

@@ -233,6 +233,20 @@ test('testShellLookup_HomeOrAboveWithoutGit_HasNoProject', () => {
   assert.deepStrictEqual(from(project), [project, `${local}:${SYSTEM_PATH}`]);
 });
 
+test('testShellLookup_FileSystemRootWithoutHome_HasNoProject', () => {
+  const base = makeBase();
+  const nodeBin = makeDir(base, 'nodebin');
+  fs.symlinkSync(process.execPath, path.join(nodeBin, 'node'));
+  const PATH = `${nodeBin}:${SYSTEM_PATH}`;
+  for (const HOME of [undefined, path.join(base, 'absent')]) {
+    const found = lib('dhpk_project_root', { cwd: '/', PATH, HOME });
+    assert.strictEqual(found.stdout, '\n', `HOME=${HOME}: ${found.stderr}`);
+    const env = HOME === undefined ? { PATH } : { PATH, HOME };
+    const res = spawnSync('/bin/bash', [path.join(ROOT, 'bin', 'dhpk'), '--version'], { cwd: '/', env, encoding: 'utf8' });
+    assert.strictEqual(res.status, 0, `HOME=${HOME}: ${res.stderr}`);
+  }
+});
+
 test('testInstaller_ProjectClaudeFirstOnPath_NotStarted', () => {
   const { project, home, marker, tools } = makeInstallerProject();
   const res = bash([INSTALLER, '--non-interactive', '--yes'],
@@ -317,23 +331,42 @@ const ASSET_INSTALLERS = [
 ];
 const ASSET_ADAPTER = ASSET_INSTALLERS[2];
 
+// The further system tools that the asset installers use.
+function addAssetTools(tools) {
+  for (const name of ['basename', 'mktemp', 'rm', 'find', 'cmp', 'mkdir', 'cp', 'chmod']) {
+    if (!fs.existsSync(path.join(tools, name))) {
+      fs.symlinkSync(['/usr/bin', '/bin'].map((dir) => path.join(dir, name)).find((file) => fs.existsSync(file)),
+        path.join(tools, name));
+    }
+  }
+  return tools;
+}
+
 test('testScripts_FromSubdirectorySubmoduleAndNestedRepository_ProjectProgramsNotStarted', () => {
   const { base, project, home, marker, directories } = makeLayeredProject();
   const outside = makeDir(base, 'outside');
   writeExecutable(path.join(outside, 'claude'));
-  writeExecutable(path.join(outside, 'codex'));
+  const codexLog = path.join(base, 'codex.log');
+  writeMarkerProgram(path.join(outside, 'codex'), codexLog);
   const inside = path.join(project, 'bin');
   const entries = [inside, outside];
-  const PATH = [...entries, makeToolBinOnce(base)].join(':');
+  const PATH = [...entries, addAssetTools(makeToolBinOnce(base))].join(':');
   for (const cwd of directories) {
     const installer = bash([INSTALLER, '--dry-run', '--non-interactive'], { cwd, PATH, HOME: home });
     assert.strictEqual(ran(marker), '', `installer from ${cwd}`);
     assert.strictEqual(installer.status, 0, `${installer.stdout}\n${installer.stderr}`);
-    reviewFrom(base, cwd, { entries, home });
+    fs.rmSync(codexLog, { force: true });
+    const review = reviewFrom(base, cwd, { entries, home });
     assert.strictEqual(ran(marker), '', `review from ${cwd}`);
+    assert.strictEqual(review.status, 0, `${review.stdout}\n${review.stderr}`);
+    assert.match(ran(codexLog), /^ran review /, `codex outside the project not started from ${cwd}`);
     for (const script of ASSET_INSTALLERS) {
-      bash([script, '--install', 'rules', '--target', path.join(base, 'target', 'dhpk'), '--dry-run'], { cwd, PATH, HOME: home });
+      // The adapter names the source itself only when it is told.
+      const source = script === ASSET_ADAPTER ? ['--source-artifact', ROOT] : [];
+      const res = bash([script, ...source, '--install', 'rules', '--target', path.join(base, 'target', 'dhpk'), '--dry-run'],
+        { cwd, PATH, HOME: home });
       assert.strictEqual(ran(marker), '', `${path.relative(ROOT, script)} from ${cwd}`);
+      assert.strictEqual(res.status, 0, `${path.relative(ROOT, script)}: ${res.stdout}\n${res.stderr}`);
     }
   }
 });
@@ -346,13 +379,7 @@ test('testAssetAdapter_ProjectHelpersOnPath_NotStarted', () => {
     writeMarkerProgram(path.join(project, 'bin', name), marker);
   }
   // The real tools, outside the project.
-  const tools = makeToolBinOnce(base);
-  for (const name of ['basename', 'mktemp', 'rm', 'find', 'cmp', 'mkdir', 'cp', 'chmod']) {
-    if (!fs.existsSync(path.join(tools, name))) {
-      fs.symlinkSync(['/usr/bin', '/bin'].map((dir) => path.join(dir, name)).find((file) => fs.existsSync(file)),
-        path.join(tools, name));
-    }
-  }
+  const tools = addAssetTools(makeToolBinOnce(base));
   const PATH = `${path.join(project, 'bin')}:${tools}`;
   for (const [index, cwd] of [project, makeDir(project, 'sub')].entries()) {
     const target = path.join(base, `target-${index}`, 'dhpk');
@@ -530,22 +557,42 @@ test('testShellPattern_StartForms_Matched', () => {
 
 // `python3` reading a program from stdin, `-c` or `-m`: the working directory
 // is then first on its module path, unless -I is among the options before it.
-const PYTHON_FROM_CWD = /(?:^|[\s;&|({])"?python3"?((?:\s+-[A-Za-z]+)*)\s+(?:-(?=\s|$)|-[cm](?=\s|$)|<<)/;
+const PYTHON_FROM_CWD = /(?:^|[\s;&|({])"?(?:[^\s;&|({"']*\/)?python3"?((?:\s+(?:-[WX]\s*[^-\s]\S*|-[A-Za-z]+))*?\s+(?:-(?=\s|$)|-[A-Za-z]*[cm]|<<))/;
+const ISOLATED_OPTION = /(?:^|\s)-[A-Za-z]*I/;
+
+// `number: line` for each such start, with continued lines joined.
+function exposedPythonStarts(source) {
+  const found = [];
+  let pending = '';
+  let first = 0;
+  source.split('\n').forEach((line, index) => {
+    if (!pending) first = index + 1;
+    if (line.endsWith('\\')) {
+      pending += `${line.slice(0, -1)} `;
+      return;
+    }
+    const joined = pending + line;
+    pending = '';
+    const start = /^\s*#/.test(joined) ? null : PYTHON_FROM_CWD.exec(joined);
+    if (start && !ISOLATED_OPTION.test(start[1])) found.push(first);
+  });
+  return found;
+}
 
 test('testShellScripts_PythonSnippet_RunsIsolated', () => {
-  for (const line of ['python3 - "$1" <<\'PY\'', 'python3 -c x', 'python3 <<\'PY\'', 'x | python3 -S -m json.tool']) {
-    const found = PYTHON_FROM_CWD.exec(line);
-    assert.ok(found && !found[1].includes('I'), line);
+  for (const line of [
+    'python3 - "$1" <<\'PY\'', 'python3 -c x', 'python3 <<\'PY\'', 'x | python3 -S -m json.tool', 'python3 -Sc x',
+    "python3 -c'print(1)'", '/usr/bin/python3 -c x', '"$dir/python3" - <<PY', 'python3 -W ignore -c x', 'python3 -S \\\n  -c x',
+  ]) assert.deepStrictEqual(exposedPythonStarts(line), [1], line);
+  for (const line of ['python3 -I -S -c x', 'python3 -Ic x', 'python3 -I -S - <<PY', 'python3 script.py -c x', 'python3 -I \\\n  -c x']) {
+    assert.deepStrictEqual(exposedPythonStarts(line), [], line);
   }
   const listed = spawnSync('git', ['ls-files', '-z', '--', '*.sh'], { cwd: ROOT, encoding: 'utf8' });
   assert.strictEqual(listed.status, 0, listed.stderr);
   const failing = [];
   for (const file of listed.stdout.split('\0')) {
     if (!file || OUTSIDE_SCOPE.test(file)) continue;
-    fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n').forEach((line, index) => {
-      const found = /^\s*#/.test(line) ? null : PYTHON_FROM_CWD.exec(line);
-      if (found && !found[1].includes('I')) failing.push(`${file}:${index + 1}`);
-    });
+    for (const number of exposedPythonStarts(fs.readFileSync(path.join(ROOT, file), 'utf8'))) failing.push(`${file}:${number}`);
   }
   assert.deepStrictEqual(failing, [], `python3 starts without -I: ${failing.join(', ')}`);
 });

@@ -66,7 +66,7 @@ dhpk_project_root() {
   done
   if [ -z "$outermost" ]; then
     outermost="$here"
-    if [ -n "$home" ] && dhpk_inside_project "$home" "$here"; then outermost=""; fi
+    if [ "$here" = / ] || { [ -n "$home" ] && dhpk_inside_project "$home" "$here"; }; then outermost=""; fi
   fi
   printf '%s\n' "$outermost"
 }

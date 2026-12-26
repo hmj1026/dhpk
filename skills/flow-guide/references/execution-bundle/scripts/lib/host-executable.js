@@ -1,0 +1,214 @@
+'use strict';
+
+// The one lookup of a Host CLI on PATH for code that runs on a consumer's
+// machine. A project can hold untrusted files, so a candidate never qualifies
+// when its path, a link on the way to it, or its target is inside a project
+// root (see `projectRoots`). Empty and relative PATH entries are never used. On
+// Windows only PATHEXT names that start without a shell (.exe, .com) count. A
+// started CLI can look up programs of its own (`env node`), so its PATH follows
+// the same rule.
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { isInsideByFileIdentity } = require('./bounded-filesystem');
+
+const HOST_CLI_NAMES = Object.freeze(['claude', 'codex', 'grok', 'agy']);
+// Reason codes, strongest first: the lookup reports the strongest one it saw.
+const REFUSALS = Object.freeze(['CLI_INSIDE_PROJECT', 'CLI_NOT_EXECUTABLE']);
+// The limit of the kernel for one path lookup.
+const MAX_LINKS = 40;
+const SEPARATORS = path.sep === '\\' ? /[\\/]+/ : /\/+/;
+const WINDOWS_SEPARATORS = /[\\/]+/;
+
+function windowsExecutableNames(binaryName, env) {
+  const extensions = String(env.PATHEXT || '.COM;.EXE').split(';')
+    .map((extension) => extension.trim().toLowerCase())
+    .filter((extension) => extension === '.exe' || extension === '.com');
+  return extensions.map((extension) => `${binaryName}${extension}`);
+}
+
+function isExecutableFile(candidate, platform) {
+  try {
+    if (!fs.statSync(candidate).isFile()) return false;
+    if (platform !== 'win32') fs.accessSync(candidate, fs.constants.X_OK);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+// An unreadable identity counts as inside the project.
+function isInsideProject(roots, physicalPath) {
+  return roots.some((root) => {
+    try {
+      return isInsideByFileIdentity(root, physicalPath);
+    } catch (_) {
+      return true;
+    }
+  });
+}
+
+// A `.git` that cannot be read counts as present.
+function holdsGitEntry(directory) {
+  try {
+    fs.lstatSync(path.join(directory, '.git'));
+    return true;
+  } catch (error) {
+    return error.code !== 'ENOENT' && error.code !== 'ENOTDIR';
+  }
+}
+
+function isHomeOrAbove(directory, home) {
+  if (path.dirname(directory) === directory) return true;
+  try {
+    return isInsideByFileIdentity(directory, home);
+  } catch (_) {
+    return false;
+  }
+}
+
+// The outermost directory with `.git` at or above `start` and below `home`, so
+// that a submodule or a nested repository does not hide the one around it.
+function outermostRepository(start, home) {
+  let outermost = null;
+  for (let current = start; ; current = path.dirname(current)) {
+    if (holdsGitEntry(current) && !isHomeOrAbove(current, home)) outermost = current;
+    if (path.dirname(current) === current) return outermost;
+  }
+}
+
+// The directories that count as the project: the named (or default) root, the
+// repository around it, and the working directory with the repository around
+// that. Only the named root may be the home directory or above it, so that a
+// dotfiles repository there does not refuse the programs of the user. Null when
+// a directory cannot be resolved; then nothing can be judged outside them.
+function projectRoots(projectRoot, env, platform) {
+  let named;
+  let here;
+  try {
+    named = fs.realpathSync(projectRoot);
+    here = fs.realpathSync(process.cwd());
+  } catch (_) {
+    return null;
+  }
+  const home = (platform === 'win32' ? env.USERPROFILE : env.HOME) || os.homedir();
+  const around = [
+    outermostRepository(named, home),
+    isHomeOrAbove(here, home) ? null : here,
+    outermostRepository(here, home),
+  ];
+  return [...new Set([named, ...around.filter(Boolean)])];
+}
+
+// `\tools` is absolute on Windows, but on whichever drive is current.
+function isAbsoluteEntry(directory, platform) {
+  if (!path.isAbsolute(directory)) return false;
+  if (platform !== 'win32') return true;
+  const { root } = path.win32.parse(directory);
+  // A POSIX host that stands in for Windows spells its own paths with `/`.
+  return root.length !== 1 || (root === '/' && path.sep === '/');
+}
+
+function searchPath(env) {
+  return String(env.PATH || env.Path || '');
+}
+
+// Follows `start` one name at a time and resolves each link itself. Returns
+// the physical path, or null when a link on the way or the result is inside
+// the project. Throws when a name cannot be read.
+function physicalPathOutsideProject(start, roots, platform) {
+  const separators = platform === 'win32' ? WINDOWS_SEPARATORS : SEPARATORS;
+  const linkPaths = platform === 'win32' ? path.win32 : path;
+  const base = path.parse(start).root;
+  let current = base;
+  let pending = start.slice(base.length).split(SEPARATORS);
+  let links = 0;
+  while (pending.length > 0) {
+    const name = pending.shift();
+    if (name === '' || name === '.') continue;
+    if (name === '..') {
+      current = path.dirname(current);
+      continue;
+    }
+    const next = path.join(current, name);
+    if (!fs.lstatSync(next).isSymbolicLink()) {
+      current = next;
+      continue;
+    }
+    if (isInsideProject(roots, current)) return null;
+    links += 1;
+    if (links > MAX_LINKS) throw Object.assign(new Error(`too many links: ${start}`), { code: 'ELOOP' });
+    const target = fs.readlinkSync(next);
+    const targetBase = linkPaths.parse(target).root;
+    // A root of one separator (`\tools`) is on the drive of the link's directory.
+    if (targetBase) current = targetBase.length === 1 ? path.parse(current).root : targetBase;
+    pending = [...target.slice(targetBase.length).split(separators), ...pending];
+  }
+  return isInsideProject(roots, current) ? null : current;
+}
+
+// `executable` is the physical file and `candidate` is its PATH spelling; both
+// are null with a `reasonCode` when no entry qualifies. A later entry outside
+// the project is used when an earlier one is refused.
+function resolveHostExecutable(binaryName, { env = process.env, projectRoot = process.cwd(), platform = process.platform } = {}) {
+  const refused = (reasonCode) => ({ executable: null, candidate: null, reasonCode });
+  if (!HOST_CLI_NAMES.includes(binaryName)) return refused('CLI_NOT_FOUND');
+  const roots = projectRoots(projectRoot, env, platform);
+  if (roots === null) return refused('CLI_NOT_FOUND');
+  const seen = new Set();
+  const names = platform === 'win32' ? windowsExecutableNames(binaryName, env) : [binaryName];
+  for (const directory of searchPath(env).split(path.delimiter)) {
+    for (const name of names) {
+      if (!directory || !path.isAbsolute(directory)) {
+        // Never used, but a CLI that a bare-name start would find relative to
+        // the project root is "inside the project", not "not installed".
+        if (isExecutableFile(path.resolve(roots[0], directory || '.', name), platform)) seen.add('CLI_INSIDE_PROJECT');
+        continue;
+      }
+      if (!isAbsoluteEntry(directory, platform)) continue;
+      const candidate = path.join(directory, name);
+      let physical;
+      try {
+        physical = physicalPathOutsideProject(candidate, roots, platform);
+      } catch (error) {
+        if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') seen.add('CLI_NOT_EXECUTABLE');
+        continue;
+      }
+      if (physical === null) {
+        if (fs.existsSync(candidate)) seen.add('CLI_INSIDE_PROJECT');
+      } else if (!isExecutableFile(physical, platform)) {
+        seen.add('CLI_NOT_EXECUTABLE');
+      } else {
+        return { executable: physical, candidate, reasonCode: null };
+      }
+    }
+  }
+  return refused(REFUSALS.find((reasonCode) => seen.has(reasonCode)) || 'CLI_NOT_FOUND');
+}
+
+function isEntryOutsideProject(directory, roots, platform) {
+  if (!isAbsoluteEntry(directory, platform)) return false;
+  try {
+    return physicalPathOutsideProject(directory, roots, platform) !== null;
+  } catch (_) {
+    return false;
+  }
+}
+
+// A new environment for a started Host CLI: PATH keeps only the entries that
+// are outside the project, as written and by their physical directory.
+function environmentOutsideProject(env = process.env, { projectRoot = process.cwd(), platform = process.platform } = {}) {
+  const roots = projectRoots(projectRoot, env, platform);
+  const kept = roots === null ? [] : searchPath(env).split(path.delimiter)
+    .filter((directory) => isEntryOutsideProject(directory, roots, platform));
+  // An empty PATH means the working directory; the null device holds no program.
+  const value = kept.join(path.delimiter) || (platform === 'win32' ? '\\\\.\\nul' : '/dev/null');
+  /** @type {NodeJS.ProcessEnv} */
+  const childEnv = { ...env, PATH: value };
+  // Windows names are case-insensitive, so the other spelling must not differ.
+  if (platform === 'win32' && childEnv.Path !== undefined) childEnv.Path = value;
+  return childEnv;
+}
+
+module.exports = { environmentOutsideProject, outermostRepository, resolveHostExecutable };

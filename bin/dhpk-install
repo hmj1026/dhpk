@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# A project can hold untrusted files: no program is started from inside it.
+# A project can hold untrusted files: the launcher starts no program from
+# inside it. It does not change PATH: its own tools come from the filtered
+# TOOL_PATH, and the Node code filters every program that it starts itself, so
+# that it can still say that a CLI is inside the project.
 # The block is a copy of scripts/lib/host-cli-path.sh; a test compares them.
 # >>> host-cli-path
 dhpk_project_root() {
@@ -19,7 +22,7 @@ dhpk_project_root() {
   done
   if [ -z "$outermost" ]; then
     outermost="$here"
-    if [ -n "$home" ] && dhpk_inside_project "$home" "$here"; then outermost=""; fi
+    if [ "$here" = / ] || { [ -n "$home" ] && dhpk_inside_project "$home" "$here"; }; then outermost=""; fi
   fi
   printf '%s\n' "$outermost"
 }
@@ -108,26 +111,31 @@ dhpk_host_cli() {
 # <<< host-cli-path
 
 if ! PROJECT_ROOT="$(dhpk_project_root)" \
-  || ! FILTERED_PATH="$(dhpk_path_outside_project "$PROJECT_ROOT")"; then
+  || ! TOOL_PATH="$(dhpk_path_outside_project "$PROJECT_ROOT")"; then
   echo "dhpk-install: cannot resolve the project root; nothing was run." >&2
   exit 1
 fi
 # An empty PATH would mean the working directory.
-export PATH="${FILTERED_PATH:-/dev/null}"
+TOOL_PATH="${TOOL_PATH:-/dev/null}"
+
+# Runs one of the launcher's own tools from the filtered PATH.
+tool() {
+  (PATH="$TOOL_PATH"; "$@")
+}
 
 # PATH 連結會讓呼叫路徑偏離套件位置；逐層解析相對連結後再定位資源。
 SOURCE="${BASH_SOURCE[0]}"
 case "$SOURCE" in */*) ;; *) SOURCE="./$SOURCE" ;; esac
 while [ -L "$SOURCE" ]; do
   LINK_DIR="$(CDPATH= cd -P "${SOURCE%/*}/" && pwd)"
-  SOURCE="$(readlink "$SOURCE")"
+  SOURCE="$(tool readlink "$SOURCE")"
   if [[ "$SOURCE" != /* ]]; then
     SOURCE="$LINK_DIR/$SOURCE"
   fi
 done
 SCRIPT_DIR="$(CDPATH= cd -P "${SOURCE%/*}/" && pwd)"
 
-if ! NODE_BIN="$(dhpk_host_cli node "$PROJECT_ROOT")"; then
+if ! NODE_BIN="$(PATH="$TOOL_PATH"; dhpk_host_cli node "$PROJECT_ROOT")"; then
   echo "dhpk-install: node was not found on PATH outside the project; nothing was run." >&2
   exit 127
 fi

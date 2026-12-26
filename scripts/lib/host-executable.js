@@ -211,4 +211,4 @@ function environmentOutsideProject(env = process.env, { projectRoot = process.cw
   return childEnv;
 }
 
-module.exports = { environmentOutsideProject, resolveHostExecutable };
+module.exports = { environmentOutsideProject, outermostRepository, resolveHostExecutable };

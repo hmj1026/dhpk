@@ -13,7 +13,7 @@
 
 set -o pipefail
 
-PLUGIN_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PLUGIN_ROOT="$(CDPATH= cd "$(dirname "$0")/.." && pwd)"
 fail=0
 
 # Bash 3.2 rejects or misparses heredocs (<< / <<-) inside $(...).

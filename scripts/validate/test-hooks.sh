@@ -16,7 +16,7 @@
 # Exit codes: 0 = all green, 1 = any FAIL.
 set -o pipefail
 
-PLUGIN_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+PLUGIN_ROOT="$(CDPATH= cd "$(dirname "$0")/../.." && pwd)"
 HOOKS="$PLUGIN_ROOT/scripts/hooks"
 export CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT"
 

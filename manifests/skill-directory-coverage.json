@@ -252,6 +252,18 @@
           ]
         },
         {
+          "path": "references/execution-bundle/scripts/lib/host-executable.js",
+          "required_by": [
+            "references/execution-bundle/scripts/cli-dispatch/verify-handoff.js"
+          ]
+        },
+        {
+          "path": "references/execution-bundle/scripts/lib/bounded-filesystem.js",
+          "required_by": [
+            "references/execution-bundle/scripts/lib/host-executable.js"
+          ]
+        },
+        {
           "path": "references/execution-bundle/scripts/lib/flow-handoff-contract.js",
           "required_by": [
             "scripts/route-result.js",

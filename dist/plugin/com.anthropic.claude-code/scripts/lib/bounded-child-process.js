@@ -2,6 +2,7 @@
 
 const { spawnSync } = require('node:child_process');
 const { terminateProcessGroup } = require('./terminate-process-group');
+const { environmentOutsideProject } = require('./host-executable');
 
 const MAX_CAPTURE_BYTES = 16 * 1024 * 1024;
 
@@ -41,7 +42,10 @@ function runGit(root, args, env = process.env) {
   // Git's "not a git repository" text is localized. Force the C locale so
   // callers can match that stderr without depending on the process locale.
   const gitEnv = { ...env, LC_ALL: 'C', LANG: 'C', LC_MESSAGES: 'C' };
-  const result = spawnSync('git', ['-C', root, ...(Array.isArray(args) ? args : [])], { encoding: 'utf8', env: gitEnv });
+  const result = spawnSync('git', ['-C', root, ...(Array.isArray(args) ? args : [])], {
+    encoding: 'utf8',
+    env: environmentOutsideProject(gitEnv, { projectRoot: root }),
+  });
   return {
     status: result.status,
     stderr: String(result.stderr || ''),
