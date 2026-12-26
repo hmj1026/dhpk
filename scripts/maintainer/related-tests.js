@@ -11,6 +11,8 @@ const HOP_LIMIT = 20;
 const GENERIC_DIRS = new Set(['scripts', 'lib', 'src', 'hosts', 'tests', 'skills']);
 
 const GENERIC_STEMS = new Set(['action', 'index', 'SKILL', 'README', 'package']);
+// Tests that list repository directories; tests/_lib/repo-scan.js keeps it complete.
+const SCAN_ROOTS_FILE = 'tests/_lib/test-scan-roots.json';
 const NOT_RUNNABLE_NOTE = '(not a runnable test, not listed)';
 
 const USAGE = [
@@ -36,6 +38,7 @@ const USAGE = [
   '  For scripts/*.js and .cjs (including subdirectories), always list namesake tests',
   '  and direct relative literal require callers. Follow a second hop through scripts/',
   `  or tests/_lib/ only if both hops total at most ${HOP_LIMIT} unique tests per module.`,
+  `  A test that lists a directory of a changed file is added to any other match (${SCAN_ROOTS_FILE}).`,
   '  This heuristic supplements the full CI suite.',
   '',
   'output:',
@@ -274,6 +277,17 @@ function searchTerms(changedFiles) {
   return terms;
 }
 
+// A test that lists a directory can fail on a file in it that it never names.
+function scanningTests(root, changedFiles, testFiles) {
+  const table = path.join(root, SCAN_ROOTS_FILE);
+  if (!fs.existsSync(table)) return [];
+  return Object.entries(JSON.parse(fs.readFileSync(table, 'utf8'))).flatMap(([name, roots]) => {
+    const testFile = `tests/${name}`;
+    const scanned = roots.find((dir) => changedFiles.some((file) => dir === '.' || file === dir || file.startsWith(`${dir}/`)));
+    return scanned && testFiles.includes(testFile) ? [{ term: `lists ${scanned}`, testFile }] : [];
+  });
+}
+
 function findRelatedTests({ root, changedFiles, testFiles }) {
   const matches = new Set();
   const explanations = [];
@@ -329,6 +343,11 @@ function findRelatedTests({ root, changedFiles, testFiles }) {
     }
   }
   for (const target of targets) addConsumers(target, files, importers, matches, explanations);
+  // Without another match the selection stays empty, and that runs the full suite.
+  for (const found of matches.size ? scanningTests(root, changedFiles.map(toPosix), testFiles) : []) {
+    matches.add(found.testFile);
+    explanations.push(found);
+  }
   return { matchedFiles: [...matches].sort(), explanations };
 }
 

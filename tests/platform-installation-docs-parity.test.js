@@ -374,6 +374,42 @@ test('the commands of each native section are those of the registry', () => {
   assert.deepStrictEqual(problems, [], problems.join('\n'));
 });
 
+const SHORT_GUIDES = ['README', 'docs/basic-operations'].flatMap((name) => [`${name}.md`, `${name}.zh-TW.md`]);
+
+// The short guides repeat the registry by hand: install, update and removal of
+// each Host, in that order. A checkout needs its own update before a reinstall.
+function shortGuideProblems(rel, markdown) {
+  const [, rest = ''] = markdown.split('<a id="native-routes"></a>');
+  const [, body = ''] = rest.split(/^### /m);
+  const lines = [...body.matchAll(/^```bash\n([\s\S]*?)^```/gm)].flatMap((match) => match[1].split('\n'))
+    .map((line) => line.replace(/(?:^|\s+)#.*$/, '').trim());
+  return Object.values(NATIVE_HOSTS).flatMap((host) => {
+    const found = lines.filter((line) => line.includes(`${host.client} plugin `)).flatMap((line) => line.split(' && '));
+    const refresh = host.install.some((command) => command.includes(PACKAGE)) ? ['git pull'] : [];
+    const wanted = [...host.install, ...refresh, ...host.update, ...host.remove].map((command) => command.replace(PACKAGE, 'dist/plugin'));
+    return JSON.stringify(found) === JSON.stringify(wanted)
+      ? []
+      : [`${rel}: the ${host.name} commands are ${JSON.stringify(found)}; NATIVE_HOSTS in scripts/lib/native-hosts.js gives ${JSON.stringify(wanted)}`];
+  });
+}
+
+test('the native commands of the README and of the basic guide are those of the registry', () => {
+  const problems = SHORT_GUIDES.flatMap((rel) => shortGuideProblems(rel, readDoc(rel)));
+  assert.deepStrictEqual(problems, [], problems.join('\n'));
+});
+
+// #2613: v0.108.2 gave these two updates, and neither one got a new version.
+test('a short guide that leaves out the step for the new version is reported', () => {
+  for (const rel of SHORT_GUIDES) {
+    for (const [step, host] of [['codex plugin marketplace upgrade dhpk && ', 'Codex'], ['git pull && ', 'Antigravity CLI']]) {
+      const markdown = readDoc(rel);
+      assert.ok(markdown.includes(step), `${rel}: ${step}`);
+      const problems = shortGuideProblems(rel, markdown.replace(step, ''));
+      assert.ok(problems.length === 1 && problems[0].startsWith(`${rel}: the ${host} commands`), problems.join('\n'));
+    }
+  }
+});
+
 test('one command that differs in a guide is reported', () => {
   for (const rel of INSTALL_GUIDES) {
     const markdown = readDoc(rel);

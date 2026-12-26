@@ -257,6 +257,9 @@ function fileTimeoutMs(file, defaultTimeoutMs) {
   return hint ? Math.max(timeoutMs, hint) : timeoutMs;
 }
 
+// Fixture trees that copy only this runner have no sibling _lib.
+const REPO_SCAN = [path.join(__dirname, '_lib', 'repo-scan.js')].find((file) => fs.existsSync(file)) || null;
+
 const GIT_ENV_OVERRIDES = Object.freeze(['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE',
   'GIT_OBJECT_DIRECTORY', 'GIT_COMMON_DIR', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_PREFIX']);
 
@@ -437,7 +440,7 @@ async function runSequential(files, env, timeoutMs) {
     }
     const fileStartedAt = process.hrtime.bigint();
     const isolation = beginFileTmpdir(env, tmpCounter++);
-    const result = runNodeTest(file, { env: isolation.env, timeoutMs: fileTimeoutMs(file, timeoutMs), captureOutput: true });
+    const result = runNodeTest(file, { env: isolation.env, timeoutMs: fileTimeoutMs(file, timeoutMs), captureOutput: true, preload: REPO_SCAN });
     if (result.stdout) process.stdout.write(result.stdout);
     if (result.stderr) process.stderr.write(result.stderr);
     const leaks = endFileTmpdir(isolation);

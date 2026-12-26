@@ -50,6 +50,8 @@ OpenSpec 是**可選的外部整合**——若需要 OpenSpec 工作流指令，
 | AGY | `agy plugin install dist/plugin`（[指令](#codexagygrok-build-的-native-途徑)） | 在新 session 詢問 dhpk agents | AGY 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
 | Grok Build | `grok plugin marketplace add hmj1026/dhpk`，再 `grok plugin install dhpk --trust`（[指令](#codexagygrok-build-的-native-途徑)） | `grok inspect` | Grok Build 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
 
+<a id="native-routes"></a>
+
 ### Codex、AGY、Grok Build 的 native 途徑
 
 AGY 的指令在 checkout 的根目錄執行（`git clone https://github.com/hmj1026/dhpk`）。

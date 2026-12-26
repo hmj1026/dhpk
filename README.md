@@ -51,6 +51,8 @@ install default in [`manifests/install-profiles.json`](./manifests/install-profi
 | AGY | `agy plugin install dist/plugin` ([commands](#native-routes-for-codex-agy-and-grok-build)) | Ask a new session for the dhpk agents | Supported native route for AGY; recorded in `manifests/native-route-evidence.json` |
 | Grok Build | `grok plugin marketplace add hmj1026/dhpk`, then `grok plugin install dhpk --trust` ([commands](#native-routes-for-codex-agy-and-grok-build)) | `grok inspect` | Supported native route for Grok Build; recorded in `manifests/native-route-evidence.json` |
 
+<a id="native-routes"></a>
+
 ### Native routes for Codex, AGY and Grok Build
 
 Run the AGY commands from the root of a checkout (`git clone https://github.com/hmj1026/dhpk`).
