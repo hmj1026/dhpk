@@ -166,6 +166,10 @@ bash scripts/install.sh --dry-run
 bash scripts/install.sh
 ```
 
+The installer does not use a `PATH` entry that is relative or inside the project
+of the working directory, for `claude` and for its helper tools. A `claude` found
+only there stops the installer.
+
 For scripted or CI use, the installer also accepts non-interactive flags
 (the `claude` CLI is required):
 

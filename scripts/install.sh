@@ -28,12 +28,27 @@
 
 set -u
 
-PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Builtins only until PATH is filtered below: `dirname` would come from PATH.
+SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
+[[ "$SCRIPT_DIR" != "${BASH_SOURCE[0]}" ]] || SCRIPT_DIR=.
+PLUGIN_ROOT="$(cd "${SCRIPT_DIR:-/}/.." && pwd)"
 CATALOG="$PLUGIN_ROOT/manifests/module-catalog.json"
 PROFILES="$PLUGIN_ROOT/manifests/install-profiles.json"
 
 # shellcheck source=lib/install-prompts.sh
 source "$PLUGIN_ROOT/scripts/lib/install-prompts.sh"
+# shellcheck source=lib/host-cli-path.sh
+source "$PLUGIN_ROOT/scripts/lib/host-cli-path.sh"
+
+# A project can hold untrusted files: no program is started from inside it.
+CALLER_CLAUDE="$(command -v claude 2>/dev/null || true)"
+if ! PROJECT_ROOT="$(dhpk_project_root)" \
+  || ! FILTERED_PATH="$(dhpk_path_outside_project "$PROJECT_ROOT")"; then
+  echo "[install] ERROR path-filter: cannot resolve the project root; no installation started." >&2
+  exit 1
+fi
+# An empty PATH would mean the working directory.
+export PATH="${FILTERED_PATH:-/dev/null}"
 
 DRY_RUN=0
 NON_INTERACTIVE=0
@@ -439,7 +454,18 @@ check_cmd() {
 MISSING_REQUIRED=0
 check_cmd bash    required "hook & helper scripts"
 check_cmd git     required "sentinel / artifact path resolution"
-check_cmd claude  required "Claude Code CLI — to invoke 'claude plugin install'"
+if DHPK_CLAUDE_BIN="$(dhpk_host_cli claude "$PROJECT_ROOT")"; then
+  claude() { "$DHPK_CLAUDE_BIN" "$@"; }
+  check_cmd claude required "Claude Code CLI — to invoke 'claude plugin install'"
+elif [[ -n "$CALLER_CLAUDE" && -z "$PROJECT_ROOT" ]]; then
+  printf '  [✗] %-10s — not used: relative or empty PATH entries are not used, and no other claude on PATH could be used. Put a claude in an absolute PATH directory\n' claude
+  MISSING_REQUIRED=1
+elif [[ -n "$CALLER_CLAUDE" ]]; then
+  printf '  [✗] %-10s — on PATH only inside the project (%s); not used. Run the installer from another directory or put a claude outside the project on PATH\n' claude "$PROJECT_ROOT"
+  MISSING_REQUIRED=1
+else
+  check_cmd claude required "Claude Code CLI — to invoke 'claude plugin install'"
+fi
 check_cmd python3 optional "module.yaml parser (only if you enable modules)"
 check_cmd jq      optional "faster JSON parsing (catalog falls back to python3)"
 check_cmd gum     optional "nicer interactive UI; falls back to plain shell prompts"

@@ -197,6 +197,7 @@
   "hookreplay.test.js": 1.7,
   "hooks-wiring.test.js": 0.1,
   "host-adapter-contract.test.js": 0.3,
+  "host-cli-path-shell.test.js": 1.1,
   "host-cli-probe.test.js": 0.7,
   "host-executable.test.js": 0.1,
   "host-manifests.test.js": 0.1,

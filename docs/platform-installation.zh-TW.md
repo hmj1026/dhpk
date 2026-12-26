@@ -156,6 +156,9 @@ bash scripts/install.sh --dry-run
 bash scripts/install.sh
 ```
 
+安裝腳本不使用相對路徑或位於工作目錄所屬專案內的 `PATH` 項目，`claude` 與其輔助工具皆同。
+只在這類項目中找到的 `claude` 會讓安裝腳本停止。
+
 腳本或 CI 情境下，安裝腳本也支援非互動旗標（需要 `claude` CLI）：
 
 ```bash

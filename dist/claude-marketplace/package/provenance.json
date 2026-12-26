@@ -257,7 +257,7 @@
       "sourcePath": "skills/change-verdict/scripts/review-cli.sh",
       "destination": "skills/change-verdict/scripts/review-cli.sh",
       "kind": "entry",
-      "sha256": "d7132dd89074912e60315ee614aa39dd4c83d989ea625e8c17d9a5fb8cd3b7d8"
+      "sha256": "54797fc54ec74e63c41e2fe3c84d3244c0b4bb415d8778a1c0e9ce45ff698963"
     },
     {
       "skillId": "change-verdict",
