@@ -293,6 +293,24 @@ test('testRoots_WorkingDirectorySpelledThroughLinkOfProject_ProjectCounts', () =
       assert.deepStrictEqual(from(PWD), used, `start=${start} PWD=${PWD}`);
     }
   }
+  // The PATH that an entry script leaves for every later start follows the same rule.
+  const pathAfterStart = (PWD) => {
+    const source = `require(${JSON.stringify(path.join(__dirname, '..', 'scripts', 'lib', 'host-executable.js'))})`
+      + '.normalizeProcessPath({ argv: [] });\nprocess.stdout.write(process.env.PATH);\n';
+    const res = spawnSync(process.execPath, ['-e', source], {
+      cwd: setup.outside, encoding: 'utf8', timeout: 60000,
+      env: { PATH: [inside, setup.globalBin].join(path.delimiter), HOME: setup.home, PWD },
+    });
+    assert.strictEqual(res.status, 0, res.stderr);
+    return res.stdout;
+  };
+  assert.strictEqual(pathAfterStart(linked), setup.globalBin);
+  assert.strictEqual(pathAfterStart(setup.outside), [inside, setup.globalBin].join(path.delimiter));
+  // `..` is read as text: this spelling names the directory, but not through the project.
+  const around = path.relative(setup.base, setup.outside);
+  assert.deepStrictEqual(lookupAfterStart(setup, {
+    cwd: setup.outside, entries: [inside], options, PWD: `${setup.project}/${path.relative(setup.project, setup.base)}/${around}`,
+  }), used);
   // The home directory, not named, spelled through a link of the project: the
   // project counts, the home directory does not, and a relative entry says nothing.
   const homeLink = path.join(setup.project, 'home-link');

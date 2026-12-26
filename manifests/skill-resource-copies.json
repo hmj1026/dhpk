@@ -118,7 +118,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/lib/host-executable.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/host-executable.js",
-      "sha256": "sha256:d50e62f1bcb3abe0d139bfa5517335b89bf7e3ba038201844fa4dae4509adaad",
+      "sha256": "sha256:d5be664014458a097ad3995d7ceaa1b6c11635d84794726d4ab05eb9d95dda8b",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/partial-writer-handoff.js": {

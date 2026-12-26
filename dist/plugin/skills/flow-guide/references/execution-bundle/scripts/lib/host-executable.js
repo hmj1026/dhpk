@@ -105,9 +105,9 @@ function wasNamed(root, here) {
 
 // The projects of the working directory: of the physical directory, and the
 // repository around the directory as PWD spells it, which a link of that
-// spelling can leave.
+// spelling can leave. `.` and `..` are read as text, as the shell scripts do.
 function workingDirectoryProjects(here, env, home) {
-  return [directoryProject(here, home), outermostRepository(spelledWorkingDirectory(here, env), home)];
+  return [directoryProject(here, home), outermostRepository(path.resolve(spelledWorkingDirectory(here, env)), home)];
 }
 
 // The directories that count as the project: the root, the repository around

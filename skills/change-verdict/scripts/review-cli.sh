@@ -218,7 +218,7 @@ if [[ $CODEX_STATUS -eq 3 ]] \
   exit 126
 fi
 if [[ $CODEX_STATUS -ne 0 ]]; then
-  echo "[ERROR] codex was not run: relative or empty PATH entries are not used, and no other codex on PATH could be used." >&2
+  echo "[ERROR] codex was not run: relative or empty PATH entries are not used, and PATH has no other codex outside the project." >&2
   exit 126
 fi
 if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
