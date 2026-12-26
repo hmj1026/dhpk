@@ -99,7 +99,7 @@ function asLegacyV1Receipt(receipt, projectRoot) {
   return legacy;
 }
 
-function asV2Receipt(receipt, { preserveClaude = false } = {}) {
+function asV2Receipt(receipt) {
   const fields = [
     'schema', 'generatorVersion', 'scope', 'managedRoot', 'receiptPath', 'projectionOwner',
     'profileId', 'profile', 'profileFingerprint', 'selectionFingerprint',
@@ -113,11 +113,9 @@ function asV2Receipt(receipt, { preserveClaude = false } = {}) {
     .filter((field) => Object.prototype.hasOwnProperty.call(receipt, field))
     .map((field) => [field, clone(receipt[field])]));
   v2.schema = 'dhpk.project-agent-projection-receipt.v2';
-  if (!preserveClaude) {
-    v2.hostBindings = withoutKey(v2.hostBindings, 'claude');
-    v2.bindings = withoutKey(v2.bindings, 'claude');
-    v2.bindingPaths = withoutKey(v2.bindingPaths, 'claude');
-  }
+  v2.hostBindings = withoutKey(v2.hostBindings, 'claude');
+  v2.bindings = withoutKey(v2.bindings, 'claude');
+  v2.bindingPaths = withoutKey(v2.bindingPaths, 'claude');
   return sealed(v2);
 }
 
@@ -611,40 +609,22 @@ const noBackups = (projectRoot) => !fs.readdirSync(path.join(projectRoot, '.agen
     assert.strictEqual(installed.receipt.schema, V3);
   });
 
-  for (const host of ['cursor', 'codex']) {
-    scenario(`native ${host} update migrates preserved v2 Claude discovery`, (ctx) => {
-      const { projectRoot, receiptPath } = ctx;
-      const link = ctx.p(CLAUDE_LINK);
-      ctx.sample('# Body\n');
-      const options = { requestedHosts: ['claude', host], selectedStableIds: ['sample'], declaredSelection: true };
-      const installed = ctx.mat(options);
-      const v2 = asV2Receipt(installed.receipt, { preserveClaude: true });
-      v2.hostBindings.claude.discovery.sourceRoot = '.agents/skills';
-      v2.bindings = clone(v2.hostBindings);
-      v2.bindingPaths.claude = [{ path: CLAUDE_LINK, target: PORTABLE_TARGET }];
-      putReceipt(receiptPath, sealed(v2));
-      fs.unlinkSync(link);
-      fs.symlinkSync(PORTABLE_TARGET, link);
-      fs.rmSync(ctx.p('.agents/claude-skills'), NO_OWNED);
-      const update = () => require('../scripts/lib/shared-projection-lifecycle').syncHostSkillBindings({ sourceRoot: ctx.sourceRoot, projectRoot, inventory: ctx.inventory, host, selectedStableIds: ['sample'], update: true });
-      const migrated = update();
-      assert.strictEqual(migrated.receipt.hostBindings.claude.discovery.sourceRoot, '.agents/claude-skills');
-      assert.strictEqual(fs.readlinkSync(link), CLAUDE_TARGET);
-      assert.strictEqual(ctx.validate(options).ok, true);
-      assert.deepStrictEqual(migrated.receipt.hostBindings.claude.selectedStableIds, v2.hostBindings.claude.selectedStableIds);
-      const restored = publisher.rollbackAgentsSkillsProjection({ projectRoot, inventory: ctx.inventory });
-      assert.strictEqual(restored.ok, true, restored.error && restored.error.message);
-      assert.strictEqual(restored.receipt.schema, 'dhpk.project-agent-projection-receipt.v2');
-      assert.strictEqual(fs.readlinkSync(link), PORTABLE_TARGET);
-      assert.strictEqual(update().receipt.schema, V3);
-      fs.unlinkSync(link);
-      fs.symlinkSync(PORTABLE_TARGET, link);
-      const beforeConflict = fs.readFileSync(receiptPath);
-      assert.throws(update);
-      assert.strictEqual(fs.readFileSync(receiptPath).equals(beforeConflict), true);
-      assert.strictEqual(fs.readlinkSync(link), PORTABLE_TARGET);
+  scenario('testDirectCodexBinding_receiptOfRetiredNativeRoute_validatesAndUninstalls', (ctx) => {
+    ctx.sample('# Body\n');
+    const installed = ctx.mat({
+      ...CLAUDE_CODEX,
+      codexBinding: { bindingShape: 'direct', reason: 'Codex discovers the Shared Project Projection directly (ADR-0042)' },
     });
-  }
+    assert.strictEqual(installed.receipt.hostBindings.codex.bindingShape, 'direct');
+    assert.deepStrictEqual(installed.receipt.bindingPaths.codex, []);
+    assert.strictEqual(exists(ctx.projectRoot, '.codex/skills/dhpk-sample'), false);
+    const checked = ctx.validate(CLAUDE_CODEX);
+    assert.strictEqual(checked.ok, true, checked.errors.join('\n'));
+    const removed = ctx.uninstall();
+    assert.strictEqual(removed.ok, true, removed.error && removed.error.message);
+    assert.strictEqual(fs.existsSync(ctx.receiptPath), false);
+    assert.strictEqual(exists(ctx.projectRoot, '.agents/skills/dhpk-sample'), false);
+  });
 
   // Rewrites the current receipt as the prior v2 contract and drops the Claude representation.
   function downgradeToV2(ctx, installed, extra = (v2) => v2) {
