@@ -825,6 +825,45 @@ const noBackups = (projectRoot) => !fs.readdirSync(path.join(projectRoot, '.agen
     assert.ok(fs.existsSync(ctx.receiptPath));
   });
 
+  const unreadableReceipt = (name, damage, message, intact) => scenario(name, (ctx) => {
+    ctx.sample();
+    ctx.mat();
+    damage(ctx.receiptPath);
+    const removed = ctx.uninstall();
+    assert.strictEqual(removed.ok, false, JSON.stringify(removed));
+    assert.strictEqual(removed.state, 'BLOCKED');
+    assert.strictEqual(removed.code, 'INVALID_RECEIPT');
+    assert.match(removed.error.message, message);
+    intact(ctx.receiptPath);
+    assert.ok(exists(ctx.projectRoot, SAMPLE_SKILL));
+  });
+
+  unreadableReceipt(
+    'testUninstall_corruptJsonReceipt_blocksAndKeepsReceiptAndSkill',
+    (receiptPath) => fs.writeFileSync(receiptPath, '{ corrupted receipt'),
+    /project projection receipt/,
+    (receiptPath) => assert.strictEqual(fs.readFileSync(receiptPath, 'utf8'), '{ corrupted receipt'),
+  );
+
+  unreadableReceipt(
+    'testUninstall_directoryReceipt_blocksAndKeepsReceiptAndSkill',
+    (receiptPath) => {
+      fs.rmSync(receiptPath);
+      fs.mkdirSync(receiptPath);
+    },
+    /receipt is not a regular file/,
+    (receiptPath) => assert.ok(fs.statSync(receiptPath).isDirectory()),
+  );
+
+  scenario('testPublish_skillHiddenFromDiscovery_stampsReceiptEntry', (ctx) => {
+    ctx.inventory.skills[0].discoveryVisible = false;
+    ctx.sample();
+    const installed = ctx.mat();
+    assert.strictEqual(installed.receipt.entries[0].discoveryVisible, false);
+    const checked = ctx.validate();
+    assert.strictEqual(checked.ok, true, checked.errors.join('\n'));
+  });
+
   // Rewrites the Claude discovery receipt to the old portable-root shape (the defect the repair targets).
   function legacyClaudeReceipt(ctx, { relink = true } = {}) {
     const receipt = ctx.readReceipt();
