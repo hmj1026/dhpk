@@ -6,7 +6,9 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # `edited` runs only for a changed base branch, but a title or body edit fires it too. A run
+  # that it cancels leaves a failed required check on the same head, which blocks the merge.
+  cancel-in-progress: ${{ github.event.action != 'edited' }}
 
 permissions:
   contents: read
