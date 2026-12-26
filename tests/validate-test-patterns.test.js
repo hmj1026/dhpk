@@ -50,6 +50,10 @@ const OTHER_EXISTENCE_WAITS = [
   ['while ! [ ', '-f "$1" ]; do pause; done'],
   ['until test ', '-f "$1"; do pause; done'],
   ['until [[ ', '-e "$1" ]]; do pause; done'],
+  // A wait that names path.dirname( but does not walk up (#2610).
+  ['poll', "Until(() => fs.existsSync(path.join(path.dirname(out), 'ready')))"],
+  ['while (!fs.exists', "Sync(path.join(path.dirname(out), 'ready'))) {}"],
+  ['for (let i = first(); (tries(i) < 9 && !fs.exists', 'Sync(file)); i += 1) {}'],
 ].map((parts) => parts.join(''));
 
 const entry = (kind, count, reason = 'specific reason, #2107') => ({ [kind]: { count, reason } });
@@ -161,6 +165,10 @@ test('a wait for content or for removal, and a single existence check, are allow
     'reached: () => fs.existsSync(started),',
     'while (!fs.existsSync(current)) current = path.dirname(current);',
     "for (const name of names) if (!fs.existsSync(name)) missing.push(name);",
+    // An absence check in the body of a loop is not a wait (#2610).
+    'for (let i = 0; i < 3; i += 1) assert.ok(!fs.existsSync(files[i]));',
+    'for (const name of names) { drop(name); assert.ok(!fs.existsSync(name)); }',
+    'while (files.length) assert.ok(!fs.existsSync(files.pop()));',
     'while [ -f "$lock" ]; do pause; done',
     'until [ ! -f "$lock" ]; do pause; done',
     ['poll', "Until(() => !require('node:fs').existsSync(lock))"].join(''),
