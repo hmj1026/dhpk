@@ -15,7 +15,9 @@ const { loadLegacyFixture, restoreTree } = require('./_lib/legacy-journal-fixtur
 const {
   pluginFixture, generate, writeSkill, TEST_PLUGIN_PROVISION,
 } = require('./_lib/claude-plugin-fixture');
-const { classifyClaudeSkillsLink, DEFAULT_TRAVERSAL_LIMITS } = require('../scripts/lib/bounded-filesystem');
+const { classifyClaudeSkillsLink } = require('../scripts/lib/bounded-filesystem');
+// The default byte budget of createTraversalBudget.
+const MAX_TRAVERSAL_BYTES = 128 * 1024 * 1024;
 const { gitTrackingOfSkillsLink } = require('../scripts/lib/claude-skills-alias');
 
 const { materializeRelocatableAgentsSkillsProjection, validateRelocatableAgentsSkillsProjection } = publisher;
@@ -1999,7 +2001,7 @@ scenario('validation refuses a managed file over the shared byte budget without 
   const relative = receipt.managedPaths.find((item) => item.endsWith('/SKILL.md'));
   assert.ok(relative, JSON.stringify(receipt.managedPaths));
   const file = ctx.p(`.agents/skills/${relative}`);
-  const oversize = DEFAULT_TRAVERSAL_LIMITS.maxBytes + 1;
+  const oversize = MAX_TRAVERSAL_BYTES + 1;
   const fd = fs.openSync(file, 'w');
   try {
     fs.ftruncateSync(fd, oversize);
@@ -2040,7 +2042,7 @@ scenario('validation refuses a managed file over the shared byte budget without 
     fs.readSync = originalReadSync;
     fs.readFileSync = originalReadFile;
   }
-  assert.match(errors, new RegExp(`maximum fingerprint byte budget \\(${DEFAULT_TRAVERSAL_LIMITS.maxBytes} bytes\\) exceeded`));
+  assert.match(errors, new RegExp(`maximum fingerprint byte budget \\(${MAX_TRAVERSAL_BYTES} bytes\\) exceeded`));
   assert.strictEqual(contentReads, 0, 'an oversize managed file must not be read into memory');
 });
 

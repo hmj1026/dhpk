@@ -13,7 +13,7 @@ const ROOT = path.join(__dirname, '..');
 const closure = require('../scripts/lib/workflow-package-closure');
 const { compileClaudeCapabilityBundle } = require('../scripts/lib/claude-capability-bundle');
 const { containsSecret } = require('../scripts/lib/agents-skills-package');
-const { createSurfaceReceipt, validateSurfaceReceipt } = require('../scripts/lib/platform-provenance');
+const { validateSurfaceReceipt } = require('../scripts/lib/platform-provenance');
 
 function errorsOf(result) {
   if (Array.isArray(result)) return result;
@@ -133,17 +133,21 @@ test('published common trees never carry descriptors, ignored bytecode, or a clo
 
 test('historical receipts carrying skillPackageClosure entries remain readable', () => {
   const base = {
+    schema: 'dhpk.platform-provenance.v1',
     surface: 'agent-plugin',
+    owner: 'plugins/dhpk-agent',
+    generatedFromCommit: 'a'.repeat(40),
+    evidence: {},
     sourceVersion: '0.62.4',
     sourceCommit: 'a'.repeat(40),
     inventoryDigest: 'b'.repeat(64),
     fingerprints: {},
   };
-  const historical = createSurfaceReceipt({
+  const historical = {
     ...base,
     skillPackageClosure: [{ id: 'flow-drive', version: '1.0.0' }, { id: 'flow-guide', version: '1.0.0' }],
-  });
-  const current = createSurfaceReceipt(base);
+  };
+  const current = base;
   assert.deepStrictEqual(errorsOf(validateSurfaceReceipt(historical, 'agent-plugin')), [],
     'a historical receipt with closure entries must still validate');
   assert.deepStrictEqual(errorsOf(validateSurfaceReceipt(current, 'agent-plugin')), []);

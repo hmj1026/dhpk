@@ -101,8 +101,8 @@ Unverifiable: A-08, A-09, A-12, A-13, A-19, A-20.
 ## Conformance coverage (#1512)
 
 No production path ran the research checkers `checkCursorPlugin` and `checkAgyPlugin`, so they were removed. The builders still
-validate what they write: `validateCursorPackage` in `scripts/lib/cursor-plugin-package.js` and `validateAgyPluginPackage` in
-`scripts/lib/agy-plugin-package.js`. No check covers the full rule list above.
+validate what they write: `validateCursorPackage` in `scripts/lib/cursor-package-validator.js`. The AGY package builder and its
+validator are deleted (ADR-0045). No check covers the full rule list above.
 
 Build fixes made for these rules: the Cursor and AGY `agent-traps/_common/*` support files no longer contain
 `${CLAUDE_PLUGIN_ROOT}` (C-14, A-18). Cursor rewrites it to `${CURSOR_PLUGIN_ROOT}` (and `rules/execution-policy.md` to `.mdc`);

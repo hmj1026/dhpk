@@ -7,10 +7,6 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const distribution = require('../scripts/lib/dhpk-distribution');
-const { resolveCapabilitySelection } = require('../scripts/lib/capability-bundle-selection');
-const { writeAgyPackage } = require('./_lib/on-demand-packages-fixture');
-const cursorPackage = require('../scripts/lib/cursor-plugin-package');
-const agyPackage = require('../scripts/lib/agy-plugin-package');
 
 const ROOT = path.join(__dirname, '..');
 const DISTRIBUTION_CHILD_TIMEOUT_MS = 120000;
@@ -171,48 +167,6 @@ test('rejects preview for the formal OpenAI submission surface', () => {
   assert.strictEqual(parsed.ok, false);
   assert.strictEqual(parsed.status, 64);
   assert.match(parsed.error, /unknown operation 'preview'/);
-});
-
-test('standalone flow-guide materializes its declared dependency closure on every native surface', () => {
-  const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
-  const expected = [
-    'rules/execution-policy-kernel.md',
-    'rules/execution-policy.md',
-    'scripts/lib/flow-handoff-contract.js',
-  ];
-  const physicalTmp = fs.realpathSync(os.tmpdir());
-  const temporaryRoot = fs.mkdtempSync(path.join(physicalTmp, 'dhpk-standalone-surfaces-'));
-  const sourceCommit = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-  try {
-    const cursorSelection = resolveCapabilitySelection({ inventory, surface: 'cursor-plugin', standaloneSkillIds: ['flow-guide'] });
-    assert.strictEqual(cursorSelection.ok, true, cursorSelection.error && cursorSelection.error.message);
-    const cursor = cursorPackage.compileCursorPackage({
-      root: ROOT,
-      outDir: path.join(temporaryRoot, 'cursor-plugin'),
-      inventory,
-      profileSelection: cursorSelection.value,
-    });
-    const destinations = new Set(cursor.plan.entries.map((entry) => entry.destination));
-    for (const relative of expected) assert.ok(destinations.has(relative), `cursor-plugin is missing ${relative}`);
-
-    const agySelection = resolveCapabilitySelection({ inventory, surface: 'agy-plugin', standaloneSkillIds: ['flow-guide'] });
-    assert.strictEqual(agySelection.ok, true, agySelection.error && agySelection.error.message);
-    const agyRoot = path.join(temporaryRoot, 'agy-plugin');
-    const agy = writeAgyPackage({
-      root: ROOT,
-      inventory,
-      outDir: agyRoot,
-      sourceCommit,
-      profileSelection: agySelection.value,
-    });
-    for (const relative of expected) assert.ok(agy.files.includes(relative), `agy-plugin is missing ${relative}`);
-    assert.strictEqual(agyPackage.validateAgyPluginPackage(agyRoot, {
-      inventory,
-      profileSelection: agySelection.value,
-    }).ok, true);
-  } finally {
-    fs.rmSync(temporaryRoot, { recursive: true, force: true });
-  }
 });
 
 test('help flags, zero args, and valid prefixes emit canonical usage on stdout while invalid args fail 64', () => {

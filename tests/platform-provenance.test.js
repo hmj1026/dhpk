@@ -9,12 +9,28 @@ const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 const {
   RECEIPT_SCHEMA,
   SURFACE_OWNERS,
-  createSurfaceReceipt,
   assertCleanSourceCheckout,
   resolveGeneratedFromTree,
   validateSurfaceReceipt,
   readProvenanceForValidation,
 } = require('../scripts/lib/platform-provenance');
+
+// A surface receipt as the retired package generators wrote it.
+const OWNERS = { 'agent-plugin': 'plugins/dhpk-agent', 'cursor-plugin': 'plugins/dhpk-cursor', 'agy-plugin': 'plugins/dhpk-agy' };
+function surfaceReceipt({ surface, sourceCommit, generatedFromCommit = sourceCommit, fingerprints = {}, publicationMode = 'formal', releaseEligible = true, origin = null, ...rest }) {
+  return {
+    schema: RECEIPT_SCHEMA,
+    surface,
+    owner: OWNERS[surface],
+    sourceCommit,
+    generatedFromCommit,
+    fingerprints,
+    ...Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== null && value !== undefined)),
+    ...(publicationMode !== 'formal' || releaseEligible !== true || origin ? { publicationMode, releaseEligible } : {}),
+    ...(origin ? { origin } : {}),
+    evidence: {},
+  };
+}
 
 function git(root, args) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -52,7 +68,7 @@ function gitFixture() {
 }
 
 function receiptFor(root, generatedFromCommit) {
-  return createSurfaceReceipt({
+  return surfaceReceipt({
     surface: 'agent-plugin',
     sourceVersion: '1.2.3',
     sourceCommit: generatedFromCommit,
@@ -64,7 +80,7 @@ function receiptFor(root, generatedFromCommit) {
 }
 
 test('surface receipts carry an owner that is independent per publication surface', () => {
-  const receipt = createSurfaceReceipt({
+  const receipt = surfaceReceipt({
     surface: 'agent-plugin',
     sourceVersion: '1.2.3',
     sourceCommit: 'a'.repeat(40),
@@ -80,7 +96,7 @@ test('surface receipts carry an owner that is independent per publication surfac
 });
 
 test('preview receipts are rejected by formal validation unless explicitly allowed', () => {
-  const receipt = createSurfaceReceipt({
+  const receipt = surfaceReceipt({
     surface: 'agent-plugin',
     sourceVersion: '1.2.3',
     sourceCommit: 'a'.repeat(40),
@@ -104,7 +120,7 @@ test('preview receipts are rejected by formal validation unless explicitly allow
 });
 
 test('AGY preview receipts remain rejected after common-schema remapping', () => {
-  const receipt = createSurfaceReceipt({
+  const receipt = surfaceReceipt({
     surface: 'agy-plugin',
     sourceVersion: '1.2.3',
     sourceCommit: 'a'.repeat(40),
@@ -131,7 +147,7 @@ test('surface receipts can carry a normalized installation identity without chan
     fingerprints: { plan: 'd'.repeat(64), inventory: 'b'.repeat(64) },
     rollbackIdentity: 'e'.repeat(64),
   };
-  const receipt = createSurfaceReceipt({
+  const receipt = surfaceReceipt({
     surface: 'agent-plugin', sourceVersion: '1.2.3', sourceCommit: 'a'.repeat(40),
     inventoryDigest: 'b'.repeat(64), fingerprints: { 'dhpk-example': 'c'.repeat(64) }, installation,
   });
@@ -144,7 +160,7 @@ test('surface receipts can carry a normalized installation identity without chan
 });
 
 test('installation receipt identity rejects cross-owner cleanup roots and mismatched fingerprints', () => {
-  const receipt = createSurfaceReceipt({
+  const receipt = surfaceReceipt({
     surface: 'agent-plugin', sourceVersion: '1.2.3', sourceCommit: 'a'.repeat(40),
     inventoryDigest: 'b'.repeat(64), fingerprints: { package: 'c'.repeat(64) },
     installation: {
@@ -165,7 +181,6 @@ test('tracked package receipts emit the shared installation identity', () => {
   const root = path.join(__dirname, '..');
   for (const relative of [
     path.join(builtPackage('cursor-plugin'), 'provenance.json'),
-    path.join(builtPackage('agy-plugin'), 'provenance.json'),
   ]) {
     const receipt = JSON.parse(fs.readFileSync(path.resolve(root, relative), 'utf8'));
     assert.strictEqual(receipt.installation.schema, 'dhpk.installation-receipt.v1', relative);
@@ -177,7 +192,7 @@ test('tracked package receipts emit the shared installation identity', () => {
 });
 
 test('standalone surface receipts retain closure identity and validate as a distinct selection mode', () => {
-  const receipt = createSurfaceReceipt({
+  const receipt = surfaceReceipt({
     surface: 'agent-plugin',
     sourceVersion: '1.2.3',
     sourceCommit: 'a'.repeat(40),
@@ -198,7 +213,7 @@ test('standalone surface receipts retain closure identity and validate as a dist
 });
 
 test('surface receipts expose generated-input identity separately from the release target', () => {
-  const receipt = createSurfaceReceipt({
+  const receipt = surfaceReceipt({
     surface: 'agent-plugin',
     sourceVersion: '1.2.3',
     sourceCommit: 'a'.repeat(40),
@@ -271,7 +286,7 @@ test('provenance-bound generation rejects a dirty source checkout', () => {
 });
 
 test('receipt validation rejects an owner or surface swap', () => {
-  const receipt = createSurfaceReceipt({
+  const receipt = surfaceReceipt({
     surface: 'cursor-plugin',
     sourceVersion: '1.2.3',
     sourceCommit: 'a'.repeat(40),

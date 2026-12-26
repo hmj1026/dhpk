@@ -128,13 +128,6 @@ test('rows 6-7: Cursor fingerprintPath reproduces every plugins/dhpk-cursor fing
   }
 });
 
-test('row 17: the AGY provenance fingerprints hold no directory-level entry', () => {
-  const recorded = readJson(path.join(builtPackage('agy-plugin'), 'fingerprints.json')).files;
-  for (const relative of Object.keys(recorded)) {
-    assert.ok(fs.statSync(path.join(builtPackage('agy-plugin'), relative)).isFile(), relative);
-  }
-});
-
 // ---------------------------------------------------------------------------
 // Row 8 (MIGRATE recipe, KEEP walk) consumer gate fingerprintPath
 // ---------------------------------------------------------------------------

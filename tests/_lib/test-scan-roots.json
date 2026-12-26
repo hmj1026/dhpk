@@ -2,7 +2,6 @@
   "agent-consumer-neutral.test.js": ["agent-traps", "agents", "modules", "skills"],
   "agent-skill-integrity.test.js": ["agent-traps", "agents", "modules", "rules", "scripts", "skills"],
   "agy-plugin-install.test.js": ["skills"],
-  "agy-plugin-store-ownership.test.js": ["skills"],
   "build-claude-extension.test.js": ["agent-traps", "agents", "dist/claude-marketplace", "hooks", "manifests", "modules", "rules", "scripts", "skills", "templates"],
   "build-cursor-extension.test.js": ["agents", "rules", "skills"],
   "build-stacks.test.js": [".claude-plugin", "dist/claude-marketplace", "distribution", "manifests", "modules", "rules", "scripts", "skills"],

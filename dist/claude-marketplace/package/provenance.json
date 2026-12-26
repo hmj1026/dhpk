@@ -2065,7 +2065,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js",
       "destination": "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js",
       "kind": "entry",
-      "sha256": "9d4e5312dbb347699a99f1a1f773dd17c9df32c8fd0ee4c5ef4f83e5c4b1f060"
+      "sha256": "05d9ebbe19fef8c8de285bbf6a5bcf9de303f5929e3003f9680bdfa9a98d8751"
     },
     {
       "skillId": "flow-guide",

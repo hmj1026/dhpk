@@ -11,7 +11,6 @@
   "agents-skills-store-ownership.test.js": 0.3,
   "agy-adapt-agents.test.js": 0.7,
   "agy-plugin-install.test.js": 3.6,
-  "agy-plugin-store-ownership.test.js": 0.6,
   "api-exec.test.js": 0.1,
   "asset-inventory.test.js": 0.1,
   "batch-lane.test.js": 0.2,
