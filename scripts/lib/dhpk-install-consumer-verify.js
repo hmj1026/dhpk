@@ -5,10 +5,9 @@
 // a second inspection or mutating install state.
 
 const { PLAN_VERDICTS, shellWord, uniqueRemediation } = require('./plan-boundary-envelope');
+const { ALL_SURFACES } = require('./dhpk-install-surfaces');
 
 const CONSUMER_VERIFY_SCHEMA = 'dhpk.consumer-verify.v1';
-const PROJECT_SURFACES = Object.freeze(['claude']);
-const ALL_SURFACES = Object.freeze(['claude', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin', 'grok']);
 const UPGRADE_PLAN_PHASES = Object.freeze(['user-scope', 'host-side', 'verify']);
 const UPGRADE_PHASE_BY_SURFACE = Object.freeze({
   cursor: 'user-scope',
@@ -298,8 +297,6 @@ function formatConsumerVerifyReport(report) {
 }
 
 module.exports = {
-  PROJECT_SURFACES,
-  ALL_SURFACES,
   SEVERITY_CLASSIFICATION,
   UPGRADE_PLAN_PHASES,
   buildUpgradePlan,

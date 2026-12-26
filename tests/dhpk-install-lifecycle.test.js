@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { ALL_SURFACES, PROJECT_SURFACES } = require('../scripts/lib/dhpk-install-surfaces');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'bin', 'dhpk-install');
@@ -117,6 +118,8 @@ test('every lifecycle surface declares operation capability while generic writes
   const operations = ['plan', 'install', 'verify', 'update', 'uninstall', 'status'];
   const surfaces = ['claude', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin'];
   assert.deepStrictEqual(inventory.installation_contract.operations, operations);
+  assert.deepStrictEqual(Object.keys(inventory.installation_contract.surfaces), ALL_SURFACES);
+  assert.ok(Object.isFrozen(ALL_SURFACES) && Object.isFrozen(PROJECT_SURFACES));
   for (const surface of surfaces) {
     const row = inventory.installation_contract.surfaces[surface];
     assert.ok(row && row.adapter && row.support_tier, `${surface} must declare its adapter and support tier`);

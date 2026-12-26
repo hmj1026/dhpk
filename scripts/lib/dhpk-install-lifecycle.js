@@ -17,7 +17,8 @@ const { retiredRoute, removedCommandMessage, nativeRemediation, lastUninstallRem
 const planBoundary = require('./plan-boundary-envelope');
 const { installedAgyRoots, agyRemovalRemediation, agyNativeSteps } = require('./agy-plugin-install');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
-const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
+const { ALL_SURFACES, PROJECT_SURFACES } = require('./dhpk-install-surfaces');
+const { consumerVerifyReport } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
 const {
   AGY_BLOCKED_CLASSIFICATIONS, cursorPackageAction,
@@ -25,7 +26,6 @@ const {
 const { updateClaudeSurface, staleCopyBlocker } = require('./dhpk-install-claude-update');
 const { GROK_REFUSAL } = require('./dhpk-install-status-grok');
 
-const SURFACES = Object.freeze(['claude', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin', 'grok']);
 const { installation_contract: contract } = JSON.parse(fs.readFileSync(
   path.join(__dirname, '..', '..', 'manifests', 'distribution-inventory.json'), 'utf8',
 ));
@@ -75,7 +75,7 @@ const HELP = [
   '       update --all previews changes unless you pass --yes.',
   '       dhpk install <surface> update --reset [--purge] [--dry-run] [--yes] [--json]',
   `       ${CONSUMER_VERIFY_USAGE}`,
-  `surfaces: ${SURFACES.join(' | ')}`,
+  `surfaces: ${ALL_SURFACES.join(' | ')}`,
   `actions: ${ACTIONS.join(' | ')}`,
   'verify: <surface> verify is the plan and distribution check; dhpk-install verify is the consumer structural acceptance check',
   `        ${CONSUMER_PROBE_HELP}`,
@@ -323,7 +323,7 @@ function parseRequest(argv) {
     validateTrailingHelpArgs(argv.slice(1));
     return Object.freeze({ help: true, surface: null, action: null });
   }
-  if (argv[0] === 'codex-sync' || argv.includes('--recover') || (SURFACES.includes(argv[0]) && argv[1] === 'recover')) {
+  if (argv[0] === 'codex-sync' || argv.includes('--recover') || (ALL_SURFACES.includes(argv[0]) && argv[1] === 'recover')) {
     throw failure(removedCommandMessage(), 'RETIRED_ROUTE');
   }
   if (argv[0] === 'status') return parseAllStatusRequest(argv.slice(1));
@@ -334,7 +334,7 @@ function parseRequest(argv) {
   if (surface === 'codex') {
     throw failure("unknown surface 'codex'; use canonical surface 'codex-native', or run 'dhpk-install status --all'");
   }
-  if (!SURFACES.includes(surface)) throw failure(`unknown surface '${surface}'`);
+  if (!ALL_SURFACES.includes(surface)) throw failure(`unknown surface '${surface}'`);
   if (action === '--help' || action === '-h') {
     validateTrailingHelpArgs(rest);
     return Object.freeze({ help: true, surface, action: null });
@@ -1217,7 +1217,6 @@ function execute(request, inventory, selectionConfig = {}) {
 
 module.exports = {
   createHostQueryCache,
-  SURFACES,
   ACTIONS,
   SCOPES,
   MODES,
