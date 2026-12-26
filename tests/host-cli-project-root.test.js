@@ -463,6 +463,11 @@ test('testLaunchers_NamedProjectRoot_ProjectProgramsNotStarted', () => {
     { cwd: elsewhere, entries });
   assert.ok(checked.status !== null, String(checked.error));
   assert.strictEqual(logged(setup.marker), '', 'check paths --workspace ran a project program');
+  const directCheck = spawnSync(process.execPath,
+    [path.join(BIN, '..', 'scripts', 'lib', 'dhpk-check-paths.js'), '--workspace', linked],
+    { cwd: elsewhere, env: environment(setup, entries), encoding: 'utf8', timeout: 120000 });
+  assert.ok(directCheck.status !== null, String(directCheck.error));
+  assert.strictEqual(logged(setup.marker), '', 'a direct check of a workspace ran a project program');
 });
 
 test('testLaunchers_ProjectRootIsHome_NodeBelowHomeStillUsed', () => {

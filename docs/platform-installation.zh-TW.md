@@ -565,8 +565,8 @@ Claude 會更新套用於此專案根目錄的每一個過期 `dhpk` 與 `dhpk-s
 非 dry-run 保留 `surface`、`oldVersion`、`newVersion`、`result` 欄位。未安裝的 surface
 會略過；缺少 host CLI 則標記為 `UNAVAILABLE` 並繼續其餘項目。`claude` 的 `PATH` 項目、
 途中的任一連結或其目標位於專案根目錄內時不會執行，空白或相對的 `PATH` 項目一律不使用；
-`claude` 只存在於專案內時，Claude 列為 `BLOCKED` 與 `CLAUDE_TEXT_PROBE_FAILED`；否則列為
-`UNAVAILABLE`，原因碼是 `CLI_NOT_FOUND` 或 `CLI_NOT_EXECUTABLE`。此規則的專案根目錄包含 `--project-root`（或工作目錄）、包住它的儲存庫，
+`claude` 只存在於專案內時，Claude 列為 `BLOCKED` 與 `CLAUDE_TEXT_PROBE_FAILED`。因其他原因沒有可用的
+`claude` 時，該列為 `UNAVAILABLE`，原因碼是 `CLI_NOT_FOUND` 或 `CLI_NOT_EXECUTABLE`。此規則的專案根目錄包含 `--project-root`（或工作目錄）、包住它的儲存庫，
 以及工作目錄與包住它的儲存庫；儲存庫指最外層含 `.git` 項目的目錄，家目錄或其上層只有在它就是
 指定或預設的專案根目錄時才算入。此規則有兩個限制：沒有 `.git` 的目錄樹只能從它的最上層目錄
 辨識；agent 執行的 Skill 輔助腳本使用 agent shell 的 `PATH`。啟動的 Host CLI 取得的 `PATH` 不含空白、相對與專案根目錄內的項目，
@@ -762,7 +762,7 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | `SURFACE_STALE` | 不回報：原本回報它的途徑都已退役 |
 | `PROJECTION_BESIDE_NATIVE`（`codex-native`、`cursor`、`agy-plugin`） | 共享 projection 與 native 套件都把 dhpk 交付給該 Host。`node <checkout>/scripts/ci/gen-agents-skills.js --project-root <dir> --uninstall` 會移除 receipt 中每個 Host 的 projection。binding 無法讀取時，見英文版的 [Recover receipt-owned shared skills](platform-installation.md#recover-receipt-owned-shared-skills) |
 | `DUPLICATE_DISCOVERY` | Claude：「Claude 重複的修復建議」所述項目；Codex（`codex-native`）：`check-duplicate-discovery.js --host codex`（[檢查 Codex 重複 discovery](#檢查-codex-重複-discovery)），只保留一條啟用路徑；Claude 的項目連到 [Duplicate Discovery](#duplicate-discovery-diagnostics) |
-| `CLAUDE_TEXT_PROBE_FAILED`、`CLAUDE_JSON_PROBE_FAILED`、`CLAUDE_JSON_PROBE_UNPARSEABLE` | 在專案目錄執行 `claude plugin list` 或 `claude plugin list --json` 查看錯誤；`--offline` 會略過即時探測 |
+| `CLAUDE_TEXT_PROBE_FAILED`、`CLAUDE_JSON_PROBE_FAILED`、`CLAUDE_JSON_PROBE_UNPARSEABLE` | 先用 `command -v claude` 確認它不是專案內的檔案，再於專案目錄執行 `claude plugin list` 或 `claude plugin list --json` 查看錯誤；`--offline` 會略過即時探測 |
 | `CODEX_PROBE_FAILED`、`CODEX_PROBE_UNPARSEABLE` | 在專案目錄執行 `codex plugin list --json --marketplace dhpk` 或 `codex debug prompt-input` 查看錯誤 |
 | `CODEX_MARKETPLACE_SNAPSHOT_INVALID` | 執行 `codex plugin marketplace upgrade dhpk`。不需要 native plugin 時，`codex plugin marketplace remove dhpk` 會移除殘留的 marketplace |
 | `CODEX_ROLE_FILE_MISSING` | 在專案的 `.codex/config.toml` 移除每個列出的 `[agents.<name>]` 表，或還原其角色檔；然後開啟新的 Codex session。dhpk 絕不編輯 `config.toml` |

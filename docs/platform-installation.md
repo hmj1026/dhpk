@@ -645,8 +645,9 @@ installed. A missing host CLI marks that surface `UNAVAILABLE` and the run
 continues. `claude` is not run when its `PATH` entry, a link on the way to it,
 or its target is inside the project root, and an empty or relative `PATH` entry
 is never used. When `claude` is only inside the project, the Claude row is
-`BLOCKED` with `CLAUDE_TEXT_PROBE_FAILED`; otherwise it is `UNAVAILABLE` with
-`CLI_NOT_FOUND` or `CLI_NOT_EXECUTABLE`. For this rule the project root is
+`BLOCKED` with `CLAUDE_TEXT_PROBE_FAILED`. When no `claude` can be used for
+another reason, the row is `UNAVAILABLE` with `CLI_NOT_FOUND` or
+`CLI_NOT_EXECUTABLE`. For this rule the project root is
 `--project-root` (or the working directory), the repository around it, and the
 working directory with the repository around that; the repository is the
 outermost directory with a `.git` entry, and the home directory or a directory
@@ -931,7 +932,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | `RETIRED_ROUTE` (`codex-native`, `cursor` project scope) | A leftover project sync receipt. This release cannot uninstall it. Use [the last release with the uninstall](#last-release-with-uninstall), then the native steps of the Host (Cursor has none) |
 | `PROJECTION_BESIDE_NATIVE` (`codex-native`, `cursor`, `agy-plugin`) | The shared projection and the native package both deliver dhpk to the Host. `node <checkout>/scripts/ci/gen-agents-skills.js --project-root <dir> --uninstall` removes the projection for every Host in the receipt. For unreadable bindings, see [Recover receipt-owned shared skills](#recover-receipt-owned-shared-skills) |
 | `DUPLICATE_DISCOVERY` | Claude: the entries described under "Claude duplicate remediation"; Codex (`codex-native`): `check-duplicate-discovery.js --host codex` ([Check for duplicate Codex discovery](#check-for-duplicate-codex-discovery)) and keep one activation path. The Claude entries link [Duplicate Discovery](#duplicate-discovery-diagnostics) |
-| `CLAUDE_TEXT_PROBE_FAILED`, `CLAUDE_JSON_PROBE_FAILED`, `CLAUDE_JSON_PROBE_UNPARSEABLE` | Run `claude plugin list` or `claude plugin list --json` from the project directory to see the error; `--offline` skips live probes |
+| `CLAUDE_TEXT_PROBE_FAILED`, `CLAUDE_JSON_PROBE_FAILED`, `CLAUDE_JSON_PROBE_UNPARSEABLE` | First check with `command -v claude` that it is not a file of the project. Then run `claude plugin list` or `claude plugin list --json` from the project directory to see the error; `--offline` skips live probes |
 | `CODEX_PROBE_FAILED`, `CODEX_PROBE_UNPARSEABLE` | Run `codex plugin list --json --marketplace dhpk` or `codex debug prompt-input` from the project directory to see the error |
 | `CODEX_MARKETPLACE_SNAPSHOT_INVALID` | Run `codex plugin marketplace upgrade dhpk`. If you do not want the native plugin, `codex plugin marketplace remove dhpk` removes the leftover marketplace |
 | `CODEX_ROLE_FILE_MISSING` | In the project `.codex/config.toml`, remove each named `[agents.<name>]` table, or restore its role file; then start a new Codex session. dhpk never edits `config.toml` |
