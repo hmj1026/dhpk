@@ -832,7 +832,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-executable.js",
-      "sha256": "a58da40101f714e8d548598c4e1ee5962bedb57719f3aba69772df4cbc7280f7"
+      "sha256": "d5be664014458a097ad3995d7ceaa1b6c11635d84794726d4ab05eb9d95dda8b"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-observation.js",
@@ -1228,7 +1228,7 @@
     },
     {
       "path": "scripts/lib/host-executable.js",
-      "sha256": "a58da40101f714e8d548598c4e1ee5962bedb57719f3aba69772df4cbc7280f7"
+      "sha256": "d5be664014458a097ad3995d7ceaa1b6c11635d84794726d4ab05eb9d95dda8b"
     },
     {
       "path": "scripts/lib/plugin-settings.js",
@@ -1332,7 +1332,7 @@
     },
     {
       "path": "skills/change-verdict/scripts/review-cli.sh",
-      "sha256": "702eb37e0cbbbb37df4ab0d7f8c2a6920a972575e0e5535fcedef8f900c371be"
+      "sha256": "89de118e5aa4a0949c97817c2bf0a3394313c8da8adacaca41d21518ab1fc433"
     },
     {
       "path": "skills/change-verdict/scripts/risk-analyze.js",
@@ -1700,7 +1700,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/host-executable.js",
-      "sha256": "a58da40101f714e8d548598c4e1ee5962bedb57719f3aba69772df4cbc7280f7"
+      "sha256": "d5be664014458a097ad3995d7ceaa1b6c11635d84794726d4ab05eb9d95dda8b"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/partial-writer-handoff.js",
@@ -1936,11 +1936,11 @@
     },
     {
       "path": "skills/harness-setup/scripts/install-assets.sh",
-      "sha256": "b5def27997034e3453b3009361f6ce6622335c0f4119d7237980f4fc0d946725"
+      "sha256": "4b62aaae493c4577d37c888b2672b36cf66cc01e5f296c6c0a3844b09ba0f9b3"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-assets-writer.sh",
-      "sha256": "1d8d58434f67db11f4378e9f8cf30f1390a8f490b5d0106db074d2e382699ccc"
+      "sha256": "afe2781d97d0e48751e371c1b8ecacc2322b1811fdbe4243ea80d83cef0b87f5"
     },
     {
       "path": "skills/harness-setup/templates/settings.local.example.json",

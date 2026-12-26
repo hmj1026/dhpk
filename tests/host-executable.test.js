@@ -257,16 +257,80 @@ test('testRoots_RepositoryInHomeOrAbove_NotAdded', () => {
 
 // A new process that normalizes its PATH as an entry script does, with `argv`
 // as its arguments, and then prints the result of one lookup.
-function lookupAfterStart(setup, { cwd, argv = [], entries, options = '{}', start = true }) {
+function lookupAfterStart(setup, { cwd, argv = [], entries, options = '{}', start = true, PWD }) {
   const source = `const lookup = require(${JSON.stringify(path.join(__dirname, '..', 'scripts', 'lib', 'host-executable.js'))});\n`
     + (start ? `lookup.normalizeProcessPath({ argv: ${JSON.stringify(argv)} });\n` : '')
     + `const found = lookup.resolveHostExecutable('claude', ${options});\n`
     + "process.stdout.write(JSON.stringify([found.candidate, found.reasonCode]));\n";
   const res = spawnSync(process.execPath, ['-e', source],
-    { cwd, env: { PATH: entries.join(path.delimiter), HOME: setup.home }, encoding: 'utf8', timeout: 60000 });
+    {
+      cwd, encoding: 'utf8', timeout: 60000,
+      env: { PATH: entries.join(path.delimiter), HOME: setup.home, ...(PWD === undefined ? {} : { PWD }) },
+    });
   assert.strictEqual(res.status, 0, res.stderr);
   return JSON.parse(res.stdout);
 }
+
+test('testRoots_WorkingDirectorySpelledThroughLinkOfProject_ProjectCounts', () => {
+  const setup = fixture();
+  fs.mkdirSync(path.join(setup.project, '.git'));
+  fs.writeFileSync(path.join(setup.project, 'bin', 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+  const linked = path.join(setup.project, 'linked');
+  link(setup.outside, linked);
+  const inside = path.join(setup.project, 'bin');
+  // A link outside the project whose way to the CLI goes through the project.
+  link(path.join(inside, 'claude'), path.join(setup.base, 'shim', 'claude'));
+  const refused = [null, 'CLI_INSIDE_PROJECT'];
+  const used = [path.join(inside, 'claude'), null];
+  const options = '{ env: process.env }';
+  for (const start of [true, false]) {
+    const from = (PWD, entries = [inside]) => lookupAfterStart(setup, { cwd: setup.outside, entries, options, start, PWD });
+    assert.deepStrictEqual(from(linked), refused, `start=${start}`);
+    assert.deepStrictEqual(from(path.join(setup.project, 'bin', '..', 'linked')), refused, `start=${start}`);
+    assert.deepStrictEqual(from(linked, [path.join(setup.base, 'shim')]), refused, `start=${start}`);
+    // The physical spelling, no PWD, and a PWD that does not name the working directory add nothing.
+    for (const PWD of [setup.outside, undefined, setup.project, 'project/linked', path.join(setup.base, 'missing')]) {
+      assert.deepStrictEqual(from(PWD), used, `start=${start} PWD=${PWD}`);
+    }
+  }
+  // The PATH that an entry script leaves for every later start follows the same rule.
+  const pathAfterStart = (PWD) => {
+    const source = `require(${JSON.stringify(path.join(__dirname, '..', 'scripts', 'lib', 'host-executable.js'))})`
+      + '.normalizeProcessPath({ argv: [] });\nprocess.stdout.write(process.env.PATH);\n';
+    const res = spawnSync(process.execPath, ['-e', source], {
+      cwd: setup.outside, encoding: 'utf8', timeout: 60000,
+      env: { PATH: [inside, setup.globalBin].join(path.delimiter), HOME: setup.home, PWD },
+    });
+    assert.strictEqual(res.status, 0, res.stderr);
+    return res.stdout;
+  };
+  assert.strictEqual(pathAfterStart(linked), setup.globalBin);
+  assert.strictEqual(pathAfterStart(setup.outside), [inside, setup.globalBin].join(path.delimiter));
+  // `..` is read as text: this spelling names the directory, but not through the project.
+  const around = path.relative(setup.base, setup.outside);
+  assert.deepStrictEqual(lookupAfterStart(setup, {
+    cwd: setup.outside, entries: [inside], options, PWD: `${setup.project}/${path.relative(setup.project, setup.base)}/${around}`,
+  }), used);
+  // The home directory, not named, spelled through a link of the project: the
+  // project counts, the home directory does not, and a relative entry says nothing.
+  const homeLink = path.join(setup.project, 'home-link');
+  link(setup.home, homeLink);
+  const localBin = path.join(setup.home, '.local', 'bin');
+  link(setup.globalCli, path.join(localBin, 'claude'));
+  fs.mkdirSync(path.join(setup.home, 'bin'));
+  fs.writeFileSync(path.join(setup.home, 'bin', 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+  const fromHome = (entries) => lookupAfterStart(setup, { cwd: setup.home, entries, options, PWD: homeLink });
+  assert.deepStrictEqual(fromHome([localBin]), [path.join(localBin, 'claude'), null]);
+  assert.deepStrictEqual(fromHome([inside]), refused);
+  assert.deepStrictEqual(fromHome(['bin']), [null, 'CLI_NOT_FOUND']);
+  // The PATH of a started Host CLI follows the same rule.
+  const source = `const lookup = require(${JSON.stringify(path.join(__dirname, '..', 'scripts', 'lib', 'host-executable.js'))});\n`
+    + 'process.stdout.write(lookup.environmentOutsideProject(process.env).PATH);\n';
+  const res = spawnSync(process.execPath, ['-e', source], {
+    cwd: setup.outside, encoding: 'utf8', env: { PATH: [inside, setup.globalBin].join(path.delimiter), HOME: setup.home, PWD: linked },
+  });
+  assert.strictEqual(res.stdout, setup.globalBin, res.stderr);
+});
 
 function homeWithLocalCli() {
   const setup = fixture();

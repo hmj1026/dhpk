@@ -43,7 +43,7 @@ source "$PLUGIN_ROOT/scripts/lib/host-cli-path.sh"
 # A project can hold untrusted files: no program is started from inside it.
 CALLER_CLAUDE="$(type -P claude || true)"
 if ! PROJECT_ROOT="$(dhpk_project_root)" \
-  || ! FILTERED_PATH="$(dhpk_path_outside_project "$PROJECT_ROOT")"; then
+  || ! FILTERED_PATH="$(dhpk_path_outside_working_directory "$PROJECT_ROOT")"; then
   echo "[install] ERROR path-filter: cannot resolve the project root; no installation started." >&2
   exit 1
 fi
@@ -464,7 +464,7 @@ elif [[ $CLAUDE_STATUS -eq 3 ]] || dhpk_found_inside_project "$CALLER_CLAUDE" "$
   printf '  [✗] %-10s — on PATH only inside the project (%s); not used. Run the installer from another directory or put a claude outside the project on PATH\n' claude "$PROJECT_ROOT"
   MISSING_REQUIRED=1
 elif [[ -n "$CALLER_CLAUDE" ]]; then
-  printf '  [✗] %-10s — not used: relative or empty PATH entries are not used, and no other claude on PATH could be used. Put a claude in an absolute PATH directory outside the project\n' claude
+  printf '  [✗] %-10s — not used: relative or empty PATH entries are not used, and PATH has no other claude outside the project. Put a claude in an absolute PATH directory outside the project\n' claude
   MISSING_REQUIRED=1
 else
   check_cmd claude required "Claude Code CLI — to invoke 'claude plugin install'"

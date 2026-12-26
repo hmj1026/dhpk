@@ -104,6 +104,48 @@ dhpk_path_outside_project() {
   printf '%s' "$kept"
 }
 
+# dhpk_written_project <path>: prints the outermost repository around the path
+# as written: made absolute, `.` and `..` removed as text, no link resolved.
+dhpk_written_project() {
+  local written="$1" home="" probe="" part outermost="" old_ifs="$IFS" noglob=0
+  case "$written" in /*) ;; *) written="$PWD/$written" ;; esac
+  if [ -n "${HOME:-}" ]; then home="$(CDPATH= cd -P "$HOME" 2>/dev/null && pwd -P)" || home=""; fi
+  case "$-" in *f*) noglob=1 ;; esac
+  set -f
+  IFS=/
+  for part in $written; do
+    case "$part" in
+      ''|.) ;;
+      ..) probe="${probe%/*}" ;;
+      *) probe="$probe/$part" ;;
+    esac
+  done
+  IFS="$old_ifs"
+  [ "$noglob" -eq 1 ] || set +f
+  while [ -n "$probe" ]; do
+    if { [ -e "$probe/.git" ] || [ -L "$probe/.git" ]; } \
+      && ! { [ -n "$home" ] && dhpk_inside_project "$home" "$probe"; }; then
+      outermost="$probe"
+    fi
+    probe="${probe%/*}"
+  done
+  printf '%s' "$outermost"
+}
+
+# dhpk_path_outside_working_directory <project-root>: prints PATH without the
+# entries inside the project root and inside the repository around the working
+# directory as the shell spells it, which a link of that spelling can leave.
+# A PWD that does not name the working directory adds nothing.
+dhpk_path_outside_working_directory() {
+  local kept written=""
+  kept="$(dhpk_path_outside_project "$1")" || return 1
+  case "${PWD:-}" in
+    /*) if [ "$PWD" -ef . ]; then written="$(dhpk_written_project "$PWD")" || return 1; fi ;;
+  esac
+  if [ -n "$written" ]; then kept="$(PATH="$kept"; dhpk_path_outside_project "$written")" || return 1; fi
+  printf '%s' "$kept"
+}
+
 # dhpk_physical_outside_project <absolute-path> <physical-root>: walks the path
 # one name at a time, follows each link itself and prints the physical path.
 # Returns 3 when a link on the way or the result is inside the root, and 4 when
@@ -156,7 +198,7 @@ dhpk_host_cli() {
 
 CALLER_CODEX="$(type -P codex || true)"
 if ! PROJECT_ROOT="$(dhpk_project_root)" \
-  || ! FILTERED_PATH="$(dhpk_path_outside_project "$PROJECT_ROOT")"; then
+  || ! FILTERED_PATH="$(dhpk_path_outside_working_directory "$PROJECT_ROOT")"; then
   echo "[ERROR] cannot resolve the project root; nothing was run." >&2
   exit 1
 fi
@@ -176,7 +218,7 @@ if [[ $CODEX_STATUS -eq 3 ]] \
   exit 126
 fi
 if [[ $CODEX_STATUS -ne 0 ]]; then
-  echo "[ERROR] codex was not run: relative or empty PATH entries are not used, and no other codex on PATH could be used." >&2
+  echo "[ERROR] codex was not run: relative or empty PATH entries are not used, and PATH has no other codex outside the project." >&2
   exit 126
 fi
 if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
