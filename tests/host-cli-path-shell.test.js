@@ -384,15 +384,22 @@ test('testAssetInstallers_TargetInOtherProject_ProjectProgramsNotStarted', () =>
   const outside = makeDir(base, 'outside');
   const present = makeDir(project, '.claude', 'dhpk');
   const absent = path.join(project, 'not-yet', 'dhpk');
+  // A link of the project that leaves it: the path as written is in the project.
+  fs.symlinkSync(makeDir(base, 'elsewhere'), path.join(project, 'linked'));
+  const linked = path.join(project, 'linked', 'dhpk');
+  const targets = [present, absent, path.relative(outside, absent), linked, path.relative(outside, linked),
+    `${project}/./bin/../linked/dhpk`];
   for (const script of ASSET_INSTALLERS) {
     const source = script === ASSET_ADAPTER ? ['--source-artifact', ROOT] : [];
-    for (const target of [present, absent, path.relative(outside, absent)]) {
+    for (const target of targets) {
       const forms = [['--target', target], ...(script === ASSET_ADAPTER ? [[`--target=${target}`]] : [])];
       for (const form of forms) {
         const label = `${path.relative(ROOT, script)} ${form.join(' ')}`;
         const res = bash([script, ...source, '--install', 'rules', ...form, '--dry-run'], { cwd: outside, PATH, HOME: home });
         assert.strictEqual(ran(marker), '', label);
-        assert.strictEqual(res.status, 0, `${label}: ${res.stdout}\n${res.stderr}`);
+        // A target through a link ends in the installer's own refusal of it.
+        if (form.join(' ').includes('linked')) assert.match(res.stderr, /UNSAFE SYMLINK/, label);
+        else assert.strictEqual(res.status, 0, `${label}: ${res.stdout}\n${res.stderr}`);
       }
     }
   }
@@ -551,6 +558,14 @@ test('testLaunchers_PathBlock_Identical', () => {
   });
   assert.strictEqual(blocks[1], blocks[0], 'bin/dhpk-install');
   assert.strictEqual(blocks[2], blocks[0], 'bin/dhpk-distribution');
+  // The asset installers carry the same function for the path as written.
+  const written = /^dhpk_written_project\(\) \{\n[\s\S]*?^\}$/m;
+  const canonical = written.exec(blocks[0]);
+  assert.ok(canonical, 'the launchers have no dhpk_written_project');
+  for (const file of ASSET_INSTALLERS) {
+    const copy = written.exec(fs.readFileSync(file, 'utf8'));
+    assert.strictEqual(copy && copy[0], canonical[0], file);
+  }
 });
 
 // Words that run the command after them.

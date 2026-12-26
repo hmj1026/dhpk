@@ -180,6 +180,10 @@ stay usable. The lookup of a Host CLI (`claude`, `codex`, `grok`, `agy`) is
 stricter: the named or default project root also counts when it is the home
 directory or above it. A `claude` found only in the project stops the installer.
 
+A named directory counts twice: by the directory it leads to, and by the
+repository around the path as you wrote it, which a link of that path can leave.
+For a `--target` that does not exist yet, the nearest existing directory counts.
+
 Because of this rule, `dhpk run -- <cmd>` gives its sandbox no `PATH` entry of a
 repository around the workspace.
 

@@ -832,7 +832,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-executable.js",
-      "sha256": "b2d250dcd6688340505caef843db6457c81919e8011842137c3c98e7f0f5b44a"
+      "sha256": "7eb6542dbee915d5a9cec8bdce549c1dbefcdb0c19cbfa6567ba83d26b40e4b7"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-observation.js",
@@ -1232,7 +1232,7 @@
     },
     {
       "path": "scripts/lib/host-executable.js",
-      "sha256": "b2d250dcd6688340505caef843db6457c81919e8011842137c3c98e7f0f5b44a"
+      "sha256": "7eb6542dbee915d5a9cec8bdce549c1dbefcdb0c19cbfa6567ba83d26b40e4b7"
     },
     {
       "path": "scripts/lib/plugin-settings.js",
@@ -1704,7 +1704,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/host-executable.js",
-      "sha256": "b2d250dcd6688340505caef843db6457c81919e8011842137c3c98e7f0f5b44a"
+      "sha256": "7eb6542dbee915d5a9cec8bdce549c1dbefcdb0c19cbfa6567ba83d26b40e4b7"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/partial-writer-handoff.js",
@@ -1940,11 +1940,11 @@
     },
     {
       "path": "skills/harness-setup/scripts/install-assets.sh",
-      "sha256": "4ea69e49f11c7a7f6142f02e72d1957e89c326fbde340e01383443ebda9d1417"
+      "sha256": "b5def27997034e3453b3009361f6ce6622335c0f4119d7237980f4fc0d946725"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-assets-writer.sh",
-      "sha256": "2ce1ceb4158d979f6c000643cee4928b9e05edb1090a1d36a06fe756288aec1d"
+      "sha256": "1d8d58434f67db11f4378e9f8cf30f1390a8f490b5d0106db074d2e382699ccc"
     },
     {
       "path": "skills/harness-setup/templates/settings.local.example.json",

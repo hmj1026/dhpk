@@ -22,8 +22,10 @@ structural check can only see the call forms that it knows.
   `--target`.
 - **The projects** are those of the working directory and of each directory
   that `--project-root` or `--workspace` names: the outermost repository around
-  it, or the directory itself. The home directory and above are not a project
-  here. The lookup of a Host CLI keeps its stricter rule for the named root.
+  it, or the directory itself. For a named path, the outermost repository around
+  the path as written counts too, without that fallback, because a link of the
+  path can leave it. The home directory and above are not a project here. The
+  lookup of a Host CLI keeps its stricter rule for the named root.
 - **The PATH of the caller** goes from a launcher to Node in one variable, which
   the entry script reads and deletes. It only selects the reason code of a
   refused lookup; nothing is started from it. `dhpk check <module>` uses it for

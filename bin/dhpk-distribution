@@ -110,11 +110,39 @@ dhpk_host_cli() {
 # <<< host-cli-path
 
 # >>> launcher-path
+# dhpk_written_project <path>: prints the outermost repository around the path
+# as written: made absolute, `.` and `..` removed as text, no link resolved.
+dhpk_written_project() {
+  local written="$1" home="" probe="" part outermost="" old_ifs="$IFS" noglob=0
+  case "$written" in /*) ;; *) written="$PWD/$written" ;; esac
+  if [ -n "${HOME:-}" ]; then home="$(CDPATH= cd -P "$HOME" 2>/dev/null && pwd -P)" || home=""; fi
+  case "$-" in *f*) noglob=1 ;; esac
+  set -f
+  IFS=/
+  for part in $written; do
+    case "$part" in
+      ''|.) ;;
+      ..) probe="${probe%/*}" ;;
+      *) probe="$probe/$part" ;;
+    esac
+  done
+  IFS="$old_ifs"
+  [ "$noglob" -eq 1 ] || set +f
+  while [ -n "$probe" ]; do
+    if { [ -e "$probe/.git" ] || [ -L "$probe/.git" ]; } \
+      && ! { [ -n "$home" ] && dhpk_inside_project "$home" "$probe"; }; then
+      outermost="$probe"
+    fi
+    probe="${probe%/*}"
+  done
+  printf '%s' "$outermost"
+}
+
 # dhpk_launcher_path "$@": prints PATH without the entries inside the project
 # of the working directory and of each directory that --project-root or
 # --workspace names before a lone `--`.
 dhpk_launcher_path() {
-  local kept root named argument take=0
+  local kept root written named argument take=0
   root="$(dhpk_project_root)" || return 1
   kept="$(dhpk_path_outside_project "$root")" || return 1
   for argument in "$@"; do
@@ -129,9 +157,14 @@ dhpk_launcher_path() {
         *) continue ;;
       esac
     fi
-    # A directory that does not exist holds no PATH entry.
-    root="$(CDPATH= cd -P -- "$named" 2>/dev/null && dhpk_project_root)" || continue
-    kept="$(PATH="$kept"; dhpk_path_outside_project "$root")" || return 1
+    # The project of the directory itself (none when it does not exist) and the
+    # one around the path as written, which a link of it can leave.
+    root="$(CDPATH= cd -P -- "$named" 2>/dev/null && dhpk_project_root)" || root=""
+    written="$(dhpk_written_project "$named")" || return 1
+    for root in "$root" "$written"; do
+      [ -n "$root" ] || continue
+      kept="$(PATH="$kept"; dhpk_path_outside_project "$root")" || return 1
+    done
   done
   printf '%s' "$kept"
 }

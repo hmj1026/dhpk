@@ -440,6 +440,29 @@ test('testLaunchers_NamedProjectRoot_ProjectProgramsNotStarted', () => {
       assert.strictEqual(logged(setup.marker), '', `${name} ${args.join(' ')} ran a project program`);
     }
   }
+  // A link of the project that leaves it: the path as written is in the project.
+  const linked = link(makeDir(setup.base, 'linked-target'), path.join(setup.project, 'linked'));
+  const viaLink = [
+    ['status', '--all', '--project-root', linked],
+    ['status', '--all', `--project-root=${path.relative(elsewhere, linked)}`],
+  ];
+  for (const args of viaLink) {
+    for (const [name, argv] of [['dhpk-install', args], ['dhpk', ['install', ...args]]]) {
+      const res = launch(setup, [path.join(BIN, name), ...argv], { cwd: elsewhere, entries });
+      assert.ok(res.status !== null, String(res.error));
+      assert.strictEqual(logged(setup.marker), '', `${name} ${argv.join(' ')} ran a project program`);
+    }
+    // A direct start filters in Node.
+    const direct = spawnSync(process.execPath, [CLI, ...args], {
+      cwd: elsewhere, env: environment(setup, entries), encoding: 'utf8', timeout: 120000,
+    });
+    assert.ok(direct.status !== null, String(direct.error));
+    assert.strictEqual(logged(setup.marker), '', `node ${args.join(' ')} ran a project program`);
+  }
+  const checked = launch(setup, [path.join(BIN, 'dhpk'), 'check', 'paths', '--workspace', linked],
+    { cwd: elsewhere, entries });
+  assert.ok(checked.status !== null, String(checked.error));
+  assert.strictEqual(logged(setup.marker), '', 'check paths --workspace ran a project program');
 });
 
 test('testLaunchers_ProjectRootIsHome_NodeBelowHomeStillUsed', () => {

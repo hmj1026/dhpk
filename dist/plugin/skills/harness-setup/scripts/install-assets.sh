@@ -121,9 +121,39 @@ export PATH="${FILTERED_PATH:-/dev/null}"
 
 # The target can be in another project than the working directory: leave that
 # one out too, with builtins only, before the first program starts. The nearest
-# existing directory at or above the target stands for it.
+# existing directory at or above the target stands for it. The repository around
+# the target as written counts too: a link of the path can leave it.
+
+# dhpk_written_project <path>: prints the outermost repository around the path
+# as written: made absolute, `.` and `..` removed as text, no link resolved.
+dhpk_written_project() {
+  local written="$1" home="" probe="" part outermost="" old_ifs="$IFS" noglob=0
+  case "$written" in /*) ;; *) written="$PWD/$written" ;; esac
+  if [ -n "${HOME:-}" ]; then home="$(CDPATH= cd -P "$HOME" 2>/dev/null && pwd -P)" || home=""; fi
+  case "$-" in *f*) noglob=1 ;; esac
+  set -f
+  IFS=/
+  for part in $written; do
+    case "$part" in
+      ''|.) ;;
+      ..) probe="${probe%/*}" ;;
+      *) probe="$probe/$part" ;;
+    esac
+  done
+  IFS="$old_ifs"
+  [ "$noglob" -eq 1 ] || set +f
+  while [ -n "$probe" ]; do
+    if { [ -e "$probe/.git" ] || [ -L "$probe/.git" ]; } \
+      && ! { [ -n "$home" ] && dhpk_inside_project "$home" "$probe"; }; then
+      outermost="$probe"
+    fi
+    probe="${probe%/*}"
+  done
+  printf '%s' "$outermost"
+}
+
 dhpk_path_outside_target() {
-  local argument named="" root kept="$PATH" take=0
+  local argument named="" root written kept="$PATH" take=0
   for argument in "$@"; do
     if [ "$take" -eq 1 ]; then
       named="$argument"
@@ -135,6 +165,8 @@ dhpk_path_outside_target() {
         *) continue ;;
       esac
     fi
+    [ -n "$named" ] || continue
+    written="$(dhpk_written_project "$named")" || return 1
     while [ -n "$named" ] && [ ! -d "$named" ]; do
       case "$named" in
         */*) named="${named%/*}"; [ -n "$named" ] || named=/ ;;
@@ -142,9 +174,14 @@ dhpk_path_outside_target() {
         *) named=. ;;
       esac
     done
-    [ -n "$named" ] || continue
-    root="$(CDPATH= cd -P -- "$named" 2>/dev/null && dhpk_project_root)" || continue
-    kept="$(PATH="$kept"; dhpk_path_outside_project "$root")" || return 1
+    root=""
+    if [ -n "$named" ]; then
+      root="$(CDPATH= cd -P -- "$named" 2>/dev/null && dhpk_project_root)" || root=""
+    fi
+    for root in "$root" "$written"; do
+      [ -n "$root" ] || continue
+      kept="$(PATH="$kept"; dhpk_path_outside_project "$root")" || return 1
+    done
   done
   printf '%s' "$kept"
 }

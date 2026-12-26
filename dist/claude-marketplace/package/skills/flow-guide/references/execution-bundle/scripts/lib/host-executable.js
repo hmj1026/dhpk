@@ -124,8 +124,19 @@ function namedRoots(argv) {
   return named;
 }
 
-// The projects of a whole process: of the working directory and of each named
-// directory. A named directory that does not exist holds no PATH entry.
+// The working directory as the shell spells it, when PWD still names it.
+function spelledWorkingDirectory(here, env) {
+  try {
+    if (env.PWD && path.isAbsolute(env.PWD) && fs.realpathSync(env.PWD) === here) return env.PWD;
+  } catch (_) {
+    // A stale PWD names nothing.
+  }
+  return here;
+}
+
+// The projects of a whole process: of the working directory, of each named
+// directory (none for one that does not exist), and the repository around each
+// named path as written, which a link of the path can leave.
 function processRoots(argv, env, platform) {
   const home = homeOf(env, platform);
   let here;
@@ -135,14 +146,16 @@ function processRoots(argv, env, platform) {
     return null;
   }
   const directories = [here];
+  const written = [];
   for (const name of namedRoots(argv)) {
+    written.push(outermostRepository(path.resolve(spelledWorkingDirectory(here, env), name), home));
     try {
       directories.push(fs.realpathSync(name));
     } catch (_) {
-      // Nothing to leave out.
+      // No physical directory to leave out.
     }
   }
-  return [...new Set(directories.map((directory) => directoryProject(directory, home)).filter(Boolean))];
+  return [...new Set([...directories.map((directory) => directoryProject(directory, home)), ...written].filter(Boolean))];
 }
 
 // `\tools` is absolute on Windows, but on whichever drive is current.
