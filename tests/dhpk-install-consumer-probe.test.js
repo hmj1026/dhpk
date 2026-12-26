@@ -617,4 +617,49 @@ test('testConsumerVerify_UpgradePlanAndProbeFlags_CombinesBothAndShowsHelp', () 
   }
 });
 
+// A global CLI that is a link to an `env` script, with the interpreter name
+// also in the project and the project directory first on PATH.
+function interpreterSetup() {
+  const setup = fixture();
+  const root = path.dirname(setup.project);
+  const inside = path.join(setup.project, 'bin');
+  const interpreterDir = path.join(root, 'interpreter');
+  const marker = path.join(root, 'project-interpreter-ran');
+  const ran = path.join(root, 'outside-interpreter-ran');
+  writeFile(path.join(inside, 'dhpk-fake-interp'), `#!/bin/sh\necho ran >> '${marker}'\n`, 0o755);
+  writeFile(path.join(interpreterDir, 'dhpk-fake-interp'), [
+    '#!/bin/sh',
+    `printf '%s\\n' "$1" "$PATH" >> '${ran}'`,
+    `printf '%s\\n' '${HELP_CATALOG_HEADER}'`,
+    '',
+  ].join('\n'), 0o755);
+  writeFile(path.join(root, 'claude-script'), '#!/usr/bin/env dhpk-fake-interp\n', 0o755);
+  const candidate = path.join(setup.bin, 'claude');
+  fs.symlinkSync(path.join(root, 'claude-script'), candidate);
+  setup.env.PATH = [inside, setup.bin, interpreterDir].join(path.delimiter);
+  return { setup, candidate, marker, ran, childPath: [setup.bin, interpreterDir].join(path.delimiter) };
+}
+
+test('testConsumerProbes_EnvShebangCli_RunsOutsideInterpreterNotProjectOne', () => {
+  const { setup, candidate, marker, ran, childPath } = interpreterSetup();
+  const report = probes(setup, ['claude']);
+  assert.strictEqual(fs.existsSync(marker), false, 'the project interpreter must not run');
+  assert.strictEqual(fs.readFileSync(ran, 'utf8'), `${candidate}\n${childPath}\n`);
+  assert.strictEqual(report.consumerProbe, 'PASS', JSON.stringify(report));
+});
+
+test('testConsumerProbes_LinkedCli_StartsPathSpellingWithPathOutsideProject', () => {
+  const { setup, candidate, childPath } = interpreterSetup();
+  const before = { ...setup.env };
+  const seen = [];
+  probes(setup, ['claude'], {
+    run: (command, args, options) => {
+      seen.push({ command, env: options.env });
+      return { exitCode: 0, stdout: HELP_CATALOG_HEADER, stderr: '' };
+    },
+  });
+  assert.deepStrictEqual(seen, [{ command: candidate, env: { ...before, PATH: childPath } }]);
+  assert.deepStrictEqual(setup.env, before);
+});
+
 run('dhpk-install-consumer-probe');

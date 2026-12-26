@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { DEFAULT_TAIL_BYTES, hostCliProbeEvidence, runHostCliProbe } = require('./host-cli-probe');
-const { resolveHostExecutable } = require('./host-executable');
+const { environmentOutsideProject, resolveHostExecutable } = require('./host-executable');
 const { shellWord } = require('./plan-boundary-envelope');
 const { redactSensitiveText } = require('./redaction');
 const { normalizeConsumerEvidence } = require('./release-evidence');
@@ -80,7 +80,8 @@ function probeHost(host, { env, cwd, run, timeoutMs }) {
   const { candidate, reasonCode } = resolveHostExecutable(command, { env, projectRoot: cwd });
   if (!candidate) return probeOutcome('BLOCKED', reasonCode, redactedCommand);
 
-  const result = run(candidate, args, { cwd, env, timeoutMs, reapGroup: 'always' });
+  const childEnv = environmentOutsideProject(env, { projectRoot: cwd });
+  const result = run(candidate, args, { cwd, env: childEnv, timeoutMs, reapGroup: 'always' });
   if (result.error?.code === 'ENOENT') return probeOutcome('BLOCKED', 'CLI_NOT_FOUND', redactedCommand);
   if (['EACCES', 'EPERM', 'ENOEXEC', 'ENOTDIR'].includes(result.error?.code)) {
     return probeOutcome('BLOCKED', 'CLI_NOT_EXECUTABLE', redactedCommand);

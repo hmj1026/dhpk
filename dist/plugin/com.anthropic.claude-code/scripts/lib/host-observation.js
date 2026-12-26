@@ -12,7 +12,7 @@ const { spawnSync } = require('node:child_process');
 const { terminateProcessGroup } = require('./bounded-child-process');
 const { isObject, isNonEmptyString, failure, readVerifiedClaudePluginCatalog, extractReceiptSkillNames, resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain, recordAppliesToProject } = require('./host-registry-state');
 const { hostCliProbeEvidence, refusedHostCliProbe, runHostCliProbe } = require('./host-cli-probe');
-const { resolveHostExecutable } = require('./host-executable');
+const { environmentOutsideProject, resolveHostExecutable } = require('./host-executable');
 const { redactSensitiveText } = require('./redaction');
 const {
   SKILL_NAME, familyOf, parseCodexSkillListing, parseClaudePluginListing, codexLiveDuplicates, liveLayer, splitDuplicateGroups,
@@ -88,9 +88,10 @@ function runSafeProbe(command, args, options = {}) {
     // Preserve the requested host for the per-run cache even when realpath
     // resolves a CLI symlink to a differently named or shared launcher.
     const { spawn } = options;
-    if (!spawn || spawn === spawnSync) return runHostCliProbe(executable, args, options);
+    const childOptions = { ...options, env: environmentOutsideProject(env, { projectRoot: cwd }) };
+    if (!spawn || spawn === spawnSync) return runHostCliProbe(executable, args, childOptions);
     const spawnHost = (file, argv, settings) => spawn(file, argv, settings, binaryName);
-    return runHostCliProbe(executable, args, { ...options, spawn: spawnHost });
+    return runHostCliProbe(executable, args, { ...childOptions, spawn: spawnHost });
   }
   const error = Object.assign(new Error('Host executable unavailable'), { code: reasonCode === 'CLI_INSIDE_PROJECT' ? 'EACCES' : 'ENOENT' });
   return { ...refusedHostCliProbe(error, null), command: binaryName };

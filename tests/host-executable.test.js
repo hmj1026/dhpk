@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
-const { resolveHostExecutable } = require('../scripts/lib/host-executable');
+const { environmentOutsideProject, resolveHostExecutable } = require('../scripts/lib/host-executable');
 
 function fixture() {
   const base = fs.realpathSync(makeTempDir('dhpk-host-executable-'));
@@ -113,6 +113,86 @@ test('testLookup_WindowsPlatform_UsesOnlyExeAndComNames', () => {
   assert.strictEqual(
     resolveHostExecutable('claude', { env, projectRoot: setup.project, platform: 'win32' }).candidate,
     path.join(setup.globalBin, 'claude.exe'),
+  );
+});
+
+test('testLookup_WindowsRootRelativeLinkTarget_ResolvesOnTheDriveOfTheLink', () => {
+  const setup = fixture();
+  const rootRelative = (file) => `\\${file.slice(path.parse(file).root.length).split(path.sep).join('\\')}`;
+  const globalExe = path.join(setup.globalBin, 'claude.exe');
+  const insideExe = path.join(setup.project, 'bin', 'tool.exe');
+  for (const file of [globalExe, insideExe]) fs.writeFileSync(file, '', { mode: 0o755 });
+  link(rootRelative(globalExe), path.join(setup.outside, 'shim', 'claude.exe'));
+  link(rootRelative(insideExe), path.join(setup.outside, 'into', 'claude.exe'));
+  const windows = (directory) => resolveHostExecutable('claude', {
+    env: { Path: directory }, projectRoot: setup.project, platform: 'win32',
+  });
+  assert.deepStrictEqual(windows(path.join(setup.outside, 'shim')), {
+    executable: globalExe, candidate: path.join(setup.outside, 'shim', 'claude.exe'), reasonCode: null,
+  });
+  // The reason code is not asserted: it needs a file system that follows the target.
+  assert.strictEqual(windows(path.join(setup.outside, 'into')).candidate, null);
+});
+
+// The PATH that a child gets, as a list.
+function childEntries(setup, entries, options = {}) {
+  return environmentOutsideProject({ PATH: entries.join(path.delimiter) }, { projectRoot: setup.project, ...options })
+    .PATH.split(path.delimiter);
+}
+
+test('testEnvironment_ProjectEntryAndOutsideLinkToProject_Removed', () => {
+  const setup = fixture();
+  link(path.join(setup.project, 'bin'), path.join(setup.outside, 'into-project'));
+  link(setup.globalBin, path.join(setup.project, 'out-of-project'));
+  link(path.join(setup.project, 'out-of-project'), path.join(setup.outside, 'through-project'));
+  link(setup.globalBin, path.join(setup.outside, 'shim'));
+  assert.deepStrictEqual(childEntries(setup, [
+    path.join(setup.project, 'bin'),
+    setup.project,
+    path.join(setup.outside, 'into-project'),
+    path.join(setup.project, 'out-of-project'),
+    path.join(setup.outside, 'through-project'),
+    path.join(setup.outside, 'shim'),
+    setup.globalBin,
+  ]), [path.join(setup.outside, 'shim'), setup.globalBin]);
+});
+
+test('testEnvironment_RelativeEmptyAndMissingEntries_Removed', () => {
+  const setup = fixture();
+  assert.deepStrictEqual(
+    childEntries(setup, ['', '.', 'bin', path.join(setup.base, 'missing'), path.join(setup.globalCli, 'below-a-file'), setup.globalBin, '']),
+    [setup.globalBin],
+  );
+});
+
+test('testEnvironment_NothingLeftOrUnknownProjectRoot_FindsNoProgram', () => {
+  const setup = fixture();
+  const inside = path.join(setup.project, 'bin');
+  for (const [platform, nowhere] of [['linux', '/dev/null'], ['win32', '\\\\.\\nul']]) {
+    const options = { projectRoot: setup.project, platform };
+    assert.strictEqual(environmentOutsideProject({ PATH: `${inside}${path.delimiter}` }, options).PATH, nowhere);
+    assert.strictEqual(environmentOutsideProject({}, options).PATH, nowhere);
+    const unknownRoot = { projectRoot: path.join(setup.base, 'missing'), platform };
+    assert.strictEqual(environmentOutsideProject({ PATH: setup.globalBin }, unknownRoot).PATH, nowhere);
+  }
+});
+
+test('testEnvironment_InputObject_NotChangedAndOtherVariablesKept', () => {
+  const setup = fixture();
+  const entries = `${path.join(setup.project, 'bin')}${path.delimiter}${setup.globalBin}`;
+  const env = Object.freeze({ PATH: entries, HOME: setup.home, Path: 'unrelated' });
+  const result = environmentOutsideProject(env, { projectRoot: setup.project, platform: 'linux' });
+  assert.notStrictEqual(result, env);
+  assert.strictEqual(env.PATH, entries);
+  assert.deepStrictEqual(result, { PATH: setup.globalBin, HOME: setup.home, Path: 'unrelated' });
+});
+
+test('testEnvironment_WindowsPathSpelling_FilteredUnderBothNames', () => {
+  const setup = fixture();
+  const env = { Path: `${path.join(setup.project, 'bin')}${path.delimiter}${setup.globalBin}` };
+  assert.deepStrictEqual(
+    environmentOutsideProject(env, { projectRoot: setup.project, platform: 'win32' }),
+    { PATH: setup.globalBin, Path: setup.globalBin },
   );
 });
 

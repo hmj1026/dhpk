@@ -832,11 +832,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-executable.js",
-      "sha256": "d3c61803b359b2ab96a6751b45bfb4213974a171bd0ba8762a9330e5d82d0144"
+      "sha256": "33d73044fc15659ca76f4d2486e22809ebddc7ea0822e098dcfc575e6a5ef5f7"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-observation.js",
-      "sha256": "d541ee02f845699522d17391266c998b550ccb7273d48cd4e7902160be1511ae"
+      "sha256": "432515a31db095182d6389d5df9aa593d886d70c596dded8c5bcfee6242b4e11"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-registry-state.js",

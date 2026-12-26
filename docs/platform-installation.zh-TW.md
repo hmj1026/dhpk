@@ -542,7 +542,8 @@ Claude 會更新套用於此專案根目錄的每一個過期 `dhpk` 與 `dhpk-s
 會略過；缺少 host CLI 則標記為 `UNAVAILABLE` 並繼續其餘項目。`claude` 的 `PATH` 項目、
 途中的任一連結或其目標位於專案根目錄內時不會執行，空白或相對的 `PATH` 項目一律不使用；
 此時 Claude 列為 `UNAVAILABLE`，原因碼是 `CLI_NOT_FOUND`、`CLI_INSIDE_PROJECT` 或
-`CLI_NOT_EXECUTABLE`。此指令絕不強行接管外來目標，
+`CLI_NOT_EXECUTABLE`。啟動的 Host CLI 取得的 `PATH` 不含空白、相對與專案根目錄內的項目，
+使它自身的查找（例如 `env node`）也遵守同一規則。此指令絕不強行接管外來目標，
 也不會傳入 `--force`。自訂的 AGY 安裝與 `dhpk-agent`、`dhpk-cursor` 套件的列為
 `RETIRED` 並附移除步驟：不建置、不執行、不移除。原生 AGY 套件回報 `CURRENT`，版本較舊時為
 `HOST_OWNED`。過期的 Cursor marketplace cache 只印出 host-owned 步驟供參考：

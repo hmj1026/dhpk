@@ -608,7 +608,9 @@ installed. A missing host CLI marks that surface `UNAVAILABLE` and the run
 continues. `claude` is not run when its `PATH` entry, a link on the way to it,
 or its target is inside the project root, and an empty or relative `PATH` entry
 is never used; the Claude row is then `UNAVAILABLE` with `CLI_NOT_FOUND`,
-`CLI_INSIDE_PROJECT` or `CLI_NOT_EXECUTABLE`. An invalid receipt or an ambiguous AGY target stops that surface
+`CLI_INSIDE_PROJECT` or `CLI_NOT_EXECUTABLE`. A started Host CLI gets a `PATH`
+without empty, relative and in-project entries, so that its own lookups (for
+example `env node`) follow the same rule. An invalid receipt or an ambiguous AGY target stops that surface
 with its existing code and continues with the rest. No network leaves the
 Claude marketplace step `BLOCKED` with the reason; local surfaces still run.
 The command never forces ownership of a foreign target and never passes

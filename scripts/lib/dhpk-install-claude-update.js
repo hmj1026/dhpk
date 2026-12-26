@@ -6,7 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { isDeepStrictEqual } = require('node:util');
 const { compareStableVersions } = require('./dhpk-install-status');
-const { resolveHostExecutable } = require('./host-executable');
+const { environmentOutsideProject, resolveHostExecutable } = require('./host-executable');
 const {
   readClaudePluginSettingsChain, recordAppliesToProject, resolveApplicableClaudePluginRecords,
 } = require('./host-registry-state');
@@ -128,8 +128,9 @@ function updateClaudeSurface(request, env, { sourceVersion = null, report = null
   // The project can hold untrusted files, so a `claude` inside it never runs.
   const { candidate: claude, reasonCode } = resolveHostExecutable('claude', { env, projectRoot });
   if (!claude) return unavailableClaudeCli(reasonCode);
+  const childEnv = environmentOutsideProject(env, { projectRoot });
   /** @type {any} */
-  const probe = spawnSync(claude, ['--version'], { encoding: 'utf8', env, timeout: 10000 });
+  const probe = spawnSync(claude, ['--version'], { encoding: 'utf8', env: childEnv, timeout: 10000 });
   if (probe.error && probe.error.code === 'ENOENT') return unavailableClaudeCli();
   const before = claudeTargets(projectRoot, env.HOME);
   const staleCopies = staleCopyKeys(report);
@@ -144,11 +145,11 @@ function updateClaudeSurface(request, env, { sourceVersion = null, report = null
       && recordAppliesToProject(record, projectRoot);
     return { result: 'PLANNED', reasonCode: null, reason: null, ...versions, isReplaced };
   }
-  const marketplace = runHostCommand(claude, ['plugin', 'marketplace', 'update', 'dhpk', '--json'], env);
+  const marketplace = runHostCommand(claude, ['plugin', 'marketplace', 'update', 'dhpk', '--json'], childEnv);
   if (marketplace.status !== 0) {
     return { result: 'BLOCKED', reasonCode: 'MARKETPLACE_UPDATE_FAILED', reason: commandFailureReason(marketplace) };
   }
-  const failures = runClaudeUpdates(request, env, projectRoot, targets, claude);
+  const failures = runClaudeUpdates(request, childEnv, projectRoot, targets, claude);
   const after = claudeTargets(projectRoot, env.HOME);
   return claudeUpdateOutcome({ targets, failures, before, after, sourceVersion });
 }
