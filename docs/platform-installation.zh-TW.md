@@ -570,7 +570,7 @@ Plugins/Marketplace UI 更新或解除安裝 `dhpk` plugin，再重新載入或�
 併用。`--offline` 適用於結構檢查。
 Host CLI 會在專案根目錄執行並套用該儲存庫的 hooks 與 MCP 設定，請只在信任的 checkout 使用此旗標。
 
-退出碼為 0 且 stdout 包含 `Available Codex skills (read-only usage catalog):` 時回報 `PASS`；退出碼為 0 且 stdout 以完整 token 列出 usage catalog 的每個公開 skill 名稱時也回報 `PASS`，用以接受 reply-language 指示翻譯過標題的 catalog。缺少可執行檔時回報 `BLOCKED`。
+退出碼為 0 且 stdout 包含 `Available Codex skills (read-only usage catalog):` 時回報 `PASS`；退出碼為 0 且 stdout 以完整 token 列出 usage catalog 的每個公開 skill 名稱時也回報 `PASS`，用以接受 reply-language 指示翻譯過標題的 catalog。缺少可執行檔時回報 `BLOCKED`。解析後位於專案根目錄內的可執行檔不會執行：該 surface 回報 `BLOCKED` 與 `CLI_INSIDE_PROJECT`；`PATH` 中位於專案外的後續絕對路徑項目仍會使用。
 `BLOCKED` 與 `DIRECTORY_NOT_TRUSTED` 表示專案根目錄不在 Git 儲存庫內，因此 Codex 拒絕啟動。請在 Git 儲存庫內執行檢查；Codex 設定中的 `trust_level` 無法解除此限制。
 每個 Host 的 canary 上限為 120 秒。逾時、退出碼非 0 或缺少標記時回報 `FAIL`。`FAIL` 或 `BLOCKED` 會將 verify 退出碼提高至至少 1。
 未設定的 surface 或結構檢查被阻擋時回報 `NOT_RUN`。`cursor` 與 `agent-plugin` surface 沒有可測試的 CLI，
