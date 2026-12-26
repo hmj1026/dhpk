@@ -12,6 +12,7 @@ const {
   assertCleanSourceCheckout,
   resolveGeneratedFromTree,
   validateSurfaceReceipt,
+  readPackageProvenance,
   readProvenanceForValidation,
 } = require('../scripts/lib/platform-provenance');
 
@@ -362,6 +363,33 @@ test('readProvenanceForValidation reports absent, parsed, and unreadable provena
     const broken = readProvenanceForValidation(root);
     assert.deepStrictEqual(Object.keys(broken), ['error']);
     assert.match(broken.error, /JSON/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('testReadPackageProvenance_foreignOwnerOrSurface_isRefused', () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-provenance-foreign-')));
+  const valid = {
+    ...surfaceReceipt({
+      surface: 'agy-plugin',
+      sourceVersion: '1.2.3',
+      sourceCommit: 'a'.repeat(40),
+      inventoryDigest: 'b'.repeat(64),
+      packageRoot: 'plugins/dhpk-agy',
+    }),
+    schema: 'dhpk.agy-plugin.v1',
+  };
+  const errorsFor = (receipt) => {
+    fs.writeFileSync(path.join(root, 'provenance.json'), JSON.stringify(receipt));
+    return readPackageProvenance(root, { surface: 'agy-plugin' }).errors;
+  };
+  try {
+    assert.deepStrictEqual(errorsFor(valid), []);
+    assert.deepStrictEqual(errorsFor({ ...valid, owner: OWNERS['cursor-plugin'] }),
+      ["provenance owner 'plugins/dhpk-cursor' does not own surface 'agy-plugin'"]);
+    assert.deepStrictEqual(errorsFor({ ...valid, surface: 'cursor-plugin', owner: OWNERS['cursor-plugin'] }),
+      ["provenance surface 'cursor-plugin' does not match expected 'agy-plugin'"]);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
