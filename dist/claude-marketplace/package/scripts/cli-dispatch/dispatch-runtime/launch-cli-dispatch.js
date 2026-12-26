@@ -3,8 +3,10 @@
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { outermostRepository } = require('../../lib/host-executable');
 const { buildContext } = require('./build-cli-dispatch-context');
 const { createSessionDiagnostics } = require('./cli-role-resolver');
 const { writePhysicalImmutable } = require('./physical-file');
@@ -117,8 +119,10 @@ function validateScopePaths(workdir, scope) {
   if (runtimeEntries.some((entry) => entry.length === 0 || !path.isAbsolute(entry))) {
     throw new CliError('runtime_path must contain only absolute directory entries');
   }
-  if (runtimeEntries.some((entry) => path.resolve(entry) === path.resolve(workdir) || isContained(workdir, entry))) {
-    throw new CliError('runtime_path must not name a directory inside workdir');
+  const repository = outermostRepository(path.resolve(workdir), process.env.HOME || os.homedir());
+  const projects = [path.resolve(workdir), ...(repository === null ? [] : [repository])];
+  if (runtimeEntries.some((entry) => projects.some((project) => path.resolve(entry) === project || isContained(project, entry)))) {
+    throw new CliError('runtime_path must not name a directory inside workdir or the project');
   }
   if (!isContained(workdir, scope.artifact_root)) throw new CliError('artifact_root must be lexically contained by workdir');
   if (!isContained(scope.artifact_root, scope.receipt_path, { direct: true })) {

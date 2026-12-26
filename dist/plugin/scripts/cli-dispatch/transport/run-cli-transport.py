@@ -490,13 +490,44 @@ def file_sha256(path, label):
         raise Blocked("%s is unavailable: %s" % (label, error))
 
 
-def inside_workdir(path, workdir):
-    """True when path or an ancestor is the work directory by file identity; an unreadable step counts as inside."""
+def is_home_or_above(directory):
     try:
-        root = os.stat(workdir)
-        current = os.path.abspath(path)
+        root = os.stat(directory)
+        current = os.path.realpath(os.path.expanduser("~"))
         while True:
             if os.path.samestat(os.stat(current), root):
+                return True
+            parent = os.path.dirname(current)
+            if parent == current:
+                return False
+            current = parent
+    except OSError:
+        return False
+
+
+def project_directories(workdir):
+    """workdir, and the outermost directory with .git at or above it; a .git in or above the home directory does not count."""
+    directories, current = [workdir], os.path.realpath(workdir)
+    while os.path.dirname(current) != current:
+        try:
+            os.lstat(os.path.join(current, ".git"))
+            found = True
+        except OSError as error:
+            found = error.errno not in (errno.ENOENT, errno.ENOTDIR)
+        if found and not is_home_or_above(current):
+            directories[1:] = [current]
+        current = os.path.dirname(current)
+    return directories
+
+
+def inside_workdir(path, workdir):
+    """True when path or an ancestor is a project directory of workdir by file identity; an unreadable step counts as inside."""
+    try:
+        roots = [os.stat(root) for root in project_directories(workdir)]
+        current = os.path.abspath(path)
+        while True:
+            info = os.stat(current)
+            if any(os.path.samestat(info, root) for root in roots):
                 return True
             parent = os.path.dirname(current)
             if parent == current:

@@ -547,6 +547,57 @@ test('testTransport_RuntimeExecutableThroughWorkdirDirectoryLink_Blocked', () =>
   });
 });
 
+// Both Python runtime checks, for one work directory and provider directory.
+function runtimeChecks(workdir, providerDir) {
+  const runtimePath = [...new Set([providerDir, path.dirname(commandPath('python3')), path.dirname(commandPath('bash'))])]
+    .join(path.delimiter);
+  const script = [
+    'import importlib.util, json, os, sys',
+    'context = {"runtime_path": sys.argv[1], "workdir": sys.argv[2], "provider": "codex"}',
+    'results = []',
+    'for name, call in (("prepare-cli-request.py", lambda m: m.runtime_plan(context, "codex")),',
+    '                   ("run-cli-transport.py", lambda m: m.attested_runtime_plan(context))):',
+    '    spec = importlib.util.spec_from_file_location(name[:-3].replace("-", "_"), os.path.join(sys.argv[3], name))',
+    '    module = importlib.util.module_from_spec(spec)',
+    '    spec.loader.exec_module(module)',
+    '    try:',
+    '        call(module)',
+    '        results.append("accepted")',
+    '    except module.Blocked as error:',
+    '        results.append(str(error))',
+    'print(json.dumps(results))',
+  ].join('\n');
+  const result = spawnSync(commandPath('python3'), ['-I', '-B', '-c', script, runtimePath, workdir, path.dirname(RUNNER)],
+    { encoding: 'utf8', timeout: OUTER_LIMIT_MS });
+  assert.strictEqual(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+test('testRuntimePlan_RepositoryAroundWorkdir_DirectoryAndLinkStepBlocked', () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-boundary-')));
+  try {
+    const repository = path.join(base, 'repo');
+    const make = (...parts) => { const dir = path.join(...parts); fs.mkdirSync(dir, { recursive: true }); return dir; };
+    make(repository, '.git');
+    const workdir = make(repository, 'sub');
+    const inside = make(repository, 'bin');
+    const outside = make(base, 'outside');
+    const linked = make(base, 'linked');
+    for (const dir of [inside, outside]) fs.writeFileSync(path.join(dir, 'codex'), SUCCESS, { mode: 0o755 });
+    fs.symlinkSync(path.join(outside, 'codex'), path.join(repository, 'hop'));
+    fs.symlinkSync(path.join(repository, 'hop'), path.join(linked, 'codex'));
+    for (const directory of [inside, linked]) {
+      for (const result of runtimeChecks(workdir, directory)) assert.match(result, /inside the work directory/);
+    }
+    assert.deepStrictEqual(runtimeChecks(workdir, outside), ['accepted', 'accepted']);
+    const plain = make(base, 'plain', 'sub');
+    assert.deepStrictEqual(runtimeChecks(plain, outside), ['accepted', 'accepted']);
+    assert.deepStrictEqual(runtimeChecks(plain, inside), ['accepted', 'accepted']);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
 test('a post-validation runtime drift writes a complete BLOCKED receipt', () => {
   withRequest(({ root, provider, request }) => {
     const replacement = '#!/bin/sh\nexit 0\n';
