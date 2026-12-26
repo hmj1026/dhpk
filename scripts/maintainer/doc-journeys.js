@@ -4,14 +4,15 @@
 // Runs the update, removal and installer commands of the user guides with the
 // real Host clients (#2614). Each journey prepares the state that a user has,
 // such as an old version, in a disposable home, runs the commands as the guide
-// prints them, and asks the client for the result. It needs the network and no
+// prints them, and asks the client for the result. Only that result is judged, not
+// the exit status of a command. It needs the network and no
 // login. CI does not run it.
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { CODEX_PLUGIN_ADD, REPOSITORY } = require('../lib/native-hosts');
 const { Stop, createWorkspace, runClient } = require('./native-route/session');
 
-const REPOSITORY = 'hmj1026/dhpk';
 const REPOSITORY_URL = `https://github.com/${REPOSITORY}`;
 const DEFAULT_FROM = 'v0.107.0';
 const TIMEOUT_MS = 180000;
@@ -52,7 +53,7 @@ const listsGrokDhpk = (output) => /: dhpk /.test(output);
 
 function storedModules(settings) {
   try {
-    return JSON.parse(settings).pluginConfigs['dhpk-stacks@dhpk'].options.modules;
+    return JSON.parse(settings).pluginConfigs['dhpk-stacks@dhpk'].options.modules ?? '';
   } catch {
     return '';
   }
@@ -83,9 +84,9 @@ const JOURNEYS = {
     const list = 'codex plugin list --marketplace dhpk';
     await ctx.prepare(`codex plugin marketplace add ${REPOSITORY}`);
     await ctx.prepare(resetTo(ctx, '"$CODEX_HOME/.tmp/marketplaces/dhpk"'));
-    await ctx.prepare('codex plugin add dhpk@dhpk');
+    await ctx.prepare(CODEX_PLUGIN_ADD);
     await ctx.expect(list, (output) => output.includes(ctx.old));
-    await ctx.guide(README, linesWith(/&&.*codex plugin add dhpk@dhpk/));
+    await ctx.guide(README, (markdown) => linesWith(/&&/)(markdown).filter((line) => line.includes(CODEX_PLUGIN_ADD)));
     await ctx.check('Codex loads a new version after the update', list,
       (output) => /dhpk@dhpk\s+installed, enabled/.test(output) && !output.includes(ctx.old));
   },
