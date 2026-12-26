@@ -1016,7 +1016,6 @@ module.exports = {
   PROJECT_TRANSACTION_SCHEMA,
   materializeAgentsSkillsProjection,
   validateAgentsSkillsProjection,
-  materializeRelocatableAgentsSkillsProjection,
   validateRelocatableAgentsSkillsProjection,
   uninstallAgentsSkillsProjection,
   rollbackAgentsSkillsProjection,
