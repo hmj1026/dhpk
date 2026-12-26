@@ -166,17 +166,37 @@ bash scripts/install.sh --dry-run
 bash scripts/install.sh
 ```
 
-The installer, the launchers in `bin/` and the asset installer do not use a
-`PATH` entry that is relative or inside the project, for `claude`, `node` and
-their helper tools. The project is the outermost directory with a `.git` entry
-at or above the working directory, where a `.git` in or above the home directory
-is ignored, or else the working directory itself; a run in or above the home
-directory, or in `/`, without such a repository has no project. A `claude` found
-only there stops the installer. `bin/dhpk` and `bin/dhpk-install` do not change
-the `PATH` that they give to the Node code, which looks up the programs that it
-starts itself outside the project; `run`, `check <module>` and the project
-commands of `bin/dhpk` use the tools of the project. Limit: the launchers and scripts start through `bash` from `PATH`
-(`#!/usr/bin/env bash`), so a `bash` in a project `PATH` entry still runs.
+The installer, the launchers in `bin/`, the Node commands that they start and
+the asset installers do not use a `PATH` entry that is relative or inside the
+project. Each removes these entries once, when it starts, and everything that it
+starts inherits the result. The projects are those of the working directory and
+of each directory that `--project-root` or `--workspace` names (for the asset
+installers, `--target`). The project of a directory is the outermost directory
+with a `.git` entry at or above it, where a `.git` in or above the home
+directory is ignored, or else the directory itself. A home directory, a directory
+above it, and `/` are no project here, so the entries below the home directory
+stay usable. The lookup of a Host CLI (`claude`, `codex`, `grok`, `agy`) is
+stricter: the named or default project root also counts when it is the home
+directory or above it. A `claude` found only in the project stops the installer.
+
+Because of this rule, `dhpk run -- <cmd>` gives its sandbox no `PATH` entry of a
+repository around the workspace.
+
+Limits. A name that was resolved before dhpk could filter `PATH`, or a tool of
+the project that you ask for, is not covered:
+
+- The launchers and scripts start through `bash` from `PATH`
+  (`#!/usr/bin/env bash`), and so does a `node` that you type.
+- A Host or an agent starts hooks, the status line (`statusline.sh`) and Skill
+  helper scripts, among them `version-diff.sh`, `run-skill.sh`,
+  `resolve-feature.sh` and `git-hooks/install.sh`. They use the `PATH` of its
+  shell.
+- `dhpk check <module>` uses your `PATH` from the moment it loads the module
+  check, and the command of `verify-handoff` after `--` uses it too.
+- A link that you made in a `PATH` directory outside the project, pointing to a
+  file of the project, is refused only by the lookups of the Host CLIs and of
+  `node`. The content of that file changes with the project.
+- The maintainer scripts of a dhpk checkout treat only that checkout as theirs.
 
 For scripted or CI use, the installer also accepts non-interactive flags
 (the `claude` CLI is required):
@@ -629,7 +649,8 @@ Two limits apply. A tree without `.git` is recognized only from its top
 directory. Skill helper scripts that an agent runs use the `PATH` of the agent's
 shell. A started Host CLI gets a `PATH`
 without empty, relative and in-project entries, so that its own lookups (for
-example `env node`) follow the same rule. An invalid receipt or an ambiguous AGY target stops that surface
+example `env node`) follow the same rule, and so does every other program that
+the command starts. An invalid receipt or an ambiguous AGY target stops that surface
 with its existing code and continues with the rest. No network leaves the
 Claude marketplace step `BLOCKED` with the reason; local surfaces still run.
 The command never forces ownership of a foreign target and never passes
@@ -673,7 +694,8 @@ Plugins/Marketplace UI, then reload or restart Cursor. `--purge` still requires
 <a id="consumer-probe-canaries"></a>
 
 `dhpk-install verify --consumer-probe --project-root <dir> --json` runs one bounded
-model canary per configured Host using the caller's `PATH`, `HOME`, and login.
+model canary per configured Host using the caller's `PATH` (without the entries
+inside the project), `HOME`, and login.
 The flag works with `--upgrade-plan`. `--offline` applies to the structural check.
 Host CLIs run inside the project root and honour the repository's hooks and MCP
 configuration, so use this flag only on trusted checkouts.

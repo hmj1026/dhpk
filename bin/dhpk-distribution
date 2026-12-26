@@ -2,6 +2,8 @@
 set -euo pipefail
 
 # A project can hold untrusted files: no program is started from inside it.
+# The launcher takes the project out of PATH once; all that it starts inherits
+# that PATH.
 # The block is a copy of scripts/lib/host-cli-path.sh; a test compares them.
 # >>> host-cli-path
 dhpk_project_root() {
@@ -107,13 +109,43 @@ dhpk_host_cli() {
 }
 # <<< host-cli-path
 
-if ! PROJECT_ROOT="$(dhpk_project_root)" \
-  || ! FILTERED_PATH="$(dhpk_path_outside_project "$PROJECT_ROOT")"; then
-  echo "dhpk-distribution: cannot resolve the project root; nothing was run." >&2
+# >>> launcher-path
+# dhpk_launcher_path "$@": prints PATH without the entries inside the project
+# of the working directory and of each directory that --project-root or
+# --workspace names before a lone `--`.
+dhpk_launcher_path() {
+  local kept root named argument take=0
+  root="$(dhpk_project_root)" || return 1
+  kept="$(dhpk_path_outside_project "$root")" || return 1
+  for argument in "$@"; do
+    if [ "$take" -eq 1 ]; then
+      named="$argument"
+      take=0
+    else
+      case "$argument" in
+        --) break ;;
+        --project-root|--workspace) take=1; continue ;;
+        --project-root=*|--workspace=*) named="${argument#*=}" ;;
+        *) continue ;;
+      esac
+    fi
+    # A directory that does not exist holds no PATH entry.
+    root="$(CDPATH= cd -P -- "$named" 2>/dev/null && dhpk_project_root)" || continue
+    kept="$(PATH="$kept"; dhpk_path_outside_project "$root")" || return 1
+  done
+  printf '%s' "$kept"
+}
+
+# The PATH of the caller: Node reads it for the diagnosis only, and
+# `dhpk check <module>` uses it for the tools of the project.
+export DHPK_CALLER_PATH="$PATH"
+if ! PROJECT_ROOT="$(dhpk_project_root)" || ! PATH="$(dhpk_launcher_path "$@")"; then
+  echo "${0##*/}: cannot resolve the project root; nothing was run." >&2
   exit 1
 fi
 # An empty PATH would mean the working directory.
-export PATH="${FILTERED_PATH:-/dev/null}"
+export PATH="${PATH:-/dev/null}"
+# <<< launcher-path
 
 # PATH 連結會讓呼叫路徑偏離套件位置；逐層解析相對連結後再定位資源。
 SOURCE="${BASH_SOURCE[0]}"

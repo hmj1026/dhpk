@@ -82,7 +82,7 @@ function environment(setup, entries) {
   return {
     HOME: setup.home,
     XDG_STATE_HOME: path.join(setup.base, 'state'),
-    TMPDIR: process.env.TMPDIR || '/tmp',
+    TMPDIR: setup.base,
     PATH: entries.join(':'),
   };
 }
@@ -236,6 +236,12 @@ test('testDhpkInstall_ClaudeOnlyInsideProject_SameDiagnosisAsNode', () => {
       });
       const launched = launch(setup, [path.join(BIN, 'dhpk-install'), ...argv], { cwd, entries });
       assert.deepStrictEqual(diagnosis(launched), diagnosis(direct), `${command.join(' ')} from ${cwd}`);
+      // `status` reports and exits 0; the two update commands exit 2. These
+      // reports name the failed probe, not the lookup reason behind it.
+      const { status, found } = diagnosis(direct);
+      assert.strictEqual(status, command[0] === 'status' ? 0 : 2, `${command.join(' ')} from ${cwd}`);
+      assert.ok(found.includes('verdict=BLOCKED'), found.join(' '));
+      if (status === 2) assert.ok(found.includes('reasonCode=CLAUDE_TEXT_PROBE_FAILED'), found.join(' '));
       assert.strictEqual(logged(setup.marker), '', `${command.join(' ')} from ${cwd} ran a project program`);
     }
   }
@@ -306,28 +312,159 @@ test('testLaunchers_DocumentedWaysToStart_StillWork', () => {
   }
 });
 
-// The commands of the user keep the PATH of the user: only the launcher's own
-// tools come from the filtered one. The stand-in scripts report what they get.
-test('testDhpkCommandsOfTheUser_PathNotChanged', () => {
+// The scripts get the filtered PATH, and the PATH of the caller beside it. A
+// launcher that they start again replaces the second one.
+test('testDhpkCommands_ScriptsGetFilteredPath', () => {
   const setup = fixture();
   const pkg = packageWithSpaces(setup);
+  const nested = path.join(pkg, 'bin', 'dhpk');
   const report = "const { spawnSync } = require('node:child_process');\n"
-    + "const found = spawnSync('/bin/sh', ['-c', 'command -v project-tool'], { encoding: 'utf8' });\n"
-    + 'process.stdout.write(`${process.env.PATH}\\n${found.stdout}`);\n';
+    + "if (process.argv.includes('nested')) { process.stdout.write(`${process.env.DHPK_CALLER_PATH}\\n`); process.exit(0); }\n"
+    + 'process.stdout.write(`${process.env.PATH}\\n${process.env.DHPK_CALLER_PATH}\\n`);\n'
+    + `const again = spawnSync('/bin/bash', [${JSON.stringify(nested)}, 'harness', 'nested'], { encoding: 'utf8' });\n`
+    + 'process.stdout.write(again.stdout + again.stderr);\n';
   makeDir(pkg, 'scripts', 'lib');
   const commands = [
     [['run', '--', 'project-tool'], 'lib/dhpk-run.js'], [['project', 'srt'], 'lib/dhpk-project-srt.js'],
     [['harness'], 'dhpk-harness.js'], [['check', 'paths'], 'lib/dhpk-check-paths.js'],
+    [['install'], 'dhpk-install.js'], [['distribution'], 'dhpk-distribution.js'],
   ];
   const projectBin = path.join(setup.project, 'node_modules', '.bin');
   plant(projectBin, setup.marker, ['project-tool']);
   const entries = [projectBin, setup.nodeBin, setup.tools];
+  const filtered = [setup.nodeBin, setup.tools].join(':');
   for (const [args, script] of commands) {
+    fs.writeFileSync(path.join(pkg, 'scripts', 'dhpk-harness.js'), report);
     fs.writeFileSync(path.join(pkg, 'scripts', script), report);
-    const res = launch(setup, [path.join(pkg, 'bin', 'dhpk'), ...args], { cwd: setup.project, entries });
-    assert.strictEqual(res.stdout, `${entries.join(':')}\n${path.join(projectBin, 'project-tool')}\n`,
-      `${args.join(' ')}: ${res.stderr}`);
+    const res = spawnSync('/bin/bash', [nested, ...args], {
+      cwd: setup.project,
+      env: { ...environment(setup, entries), DHPK_CALLER_PATH: '/stale' },
+      encoding: 'utf8',
+      timeout: 60000,
+    });
+    assert.strictEqual(res.stdout, `${filtered}\n${entries.join(':')}\n${filtered}\n`, `${args.join(' ')}: ${res.stderr}`);
   }
+});
+
+// --- one filter for every program of a launcher -------------------------------
+
+const PROJECT_PROGRAMS = ['node', 'git', 'readlink', 'dirname', 'mktemp', 'rm', 'bash', 'sh', 'env', 'srt', 'bwrap', 'agy',
+  'codex', 'claude', 'grok', 'python3', 'asdf', 'mise', 'npx', 'npm', 'cat', 'uname', 'jq', 'timeout', 'perl'];
+
+// A real repository, with a sandbox policy, whose `bin/` holds marker programs.
+function plantedRepository(setup) {
+  fs.rmSync(path.join(setup.project, '.git'), { recursive: true });
+  const init = spawnSync('git', ['init', '-q', setup.project], { encoding: 'utf8' });
+  assert.strictEqual(init.status, 0, init.stderr);
+  fs.writeFileSync(path.join(setup.project, '.agent-safety.json'), JSON.stringify({
+    version: 1, protected: ['locked'], writable: ['out/**'], read: [], env: [], capabilities: [], network: [],
+  }));
+  makeDir(setup.home, '.config', 'agent-safety');
+  fs.writeFileSync(path.join(setup.home, '.config', 'agent-safety', 'profile.json'),
+    JSON.stringify({ version: 1, network: [], env: [], capabilities: {} }));
+  plant(path.join(setup.project, 'bin'), setup.marker, PROJECT_PROGRAMS);
+  return path.join(setup.project, 'bin');
+}
+
+test('testLauncherSubcommands_ProjectToolsOnPath_NoneStarted', () => {
+  const setup = fixture();
+  seedClaudeInstall(setup);
+  const inside = plantedRepository(setup);
+  writeExecutable(path.join(setup.tools, 'srt'), '#!/bin/sh\nexit 0\n');
+  const entries = ['bin', '', inside, setup.nodeBin, setup.tools];
+  const dhpk = [['--version'], ['--help'], ['harness'], ['harness', 'preflight'],
+    ['harness', 'probe', '--surface', 'codex-native'], ['distribution', '--help'], ['install', '--help'],
+    ['install', 'status', '--all', '--json'], ['project', 'srt', '--print'], ['check', 'paths'],
+    ['check', 'paths', '--history']];
+  const commands = [
+    ...dhpk.map((args) => ['dhpk', args]), ['dhpk-distribution', ['--help']],
+    ...[['status', '--all'], ['update', '--all'], ['claude', 'update', '--reset', '--dry-run'],
+      ['verify', '--consumer-probe']].map((args) => ['dhpk-install', args]),
+  ];
+  for (const cwd of [setup.project, setup.sub]) {
+    const here = cwd === setup.project ? [...commands, ['dhpk', ['run', '--', 'true']]] : commands;
+    for (const [name, args] of here) {
+      const res = launch(setup, [path.join(BIN, name), ...args], { cwd, entries });
+      assert.ok(res.status !== null, String(res.error));
+      assert.strictEqual(logged(setup.marker), '', `${name} ${args.join(' ')} from ${cwd} ran a project program`);
+    }
+  }
+});
+
+test('testLaunchers_NodeShimThatStartsAnotherProgram_UsesFilteredPath', () => {
+  const setup = fixture();
+  plant(path.join(setup.project, 'bin'), setup.marker, ['asdf']);
+  const shims = makeDir(setup.base, 'shims');
+  writeExecutable(path.join(shims, 'node'), '#!/bin/sh\nexec asdf exec node "$@"\n');
+  const manager = makeDir(setup.base, 'manager');
+  writeExecutable(path.join(manager, 'asdf'), `#!/bin/sh\nshift 2\nexec '${process.execPath}' "$@"\n`);
+  const entries = [path.join(setup.project, 'bin'), shims, manager, setup.tools];
+  for (const [name, args] of [['dhpk', ['--version']], ['dhpk-install', ['--help']], ['dhpk-distribution', ['--help']]]) {
+    const res = launch(setup, [path.join(BIN, name), ...args], { cwd: setup.sub, entries });
+    assert.strictEqual(logged(setup.marker), '', `${name} ran the project asdf`);
+    assert.ok(res.status === 0 || res.status === 64, `${name}: ${res.status}\n${res.stderr}`);
+  }
+});
+
+test('testLaunchers_NamedProjectRoot_ProjectProgramsNotStarted', () => {
+  const setup = fixture();
+  const inside = path.join(setup.project, 'bin');
+  plant(inside, setup.marker, ['node', 'readlink', 'git']);
+  const elsewhere = makeDir(setup.base, 'elsewhere');
+  const links = makeDir(setup.base, 'links');
+  for (const name of LAUNCHERS) link(path.join(BIN, name), path.join(links, name));
+  const entries = [inside, setup.nodeBin, setup.tools];
+  const commands = [
+    ['dhpk-install', ['status', '--all', '--project-root', setup.project]],
+    ['dhpk-install', ['status', '--all', `--project-root=${setup.sub}`]],
+    ['dhpk', ['install', 'status', '--all', '--project-root', setup.sub]],
+    ['dhpk', ['check', 'paths', '--workspace', setup.project]],
+    ['dhpk-distribution', ['--help', `--project-root=${setup.project}`]],
+  ];
+  for (const directory of [BIN, links]) {
+    for (const [name, args] of commands) {
+      const res = launch(setup, [path.join(directory, name), ...args], { cwd: elsewhere, entries });
+      assert.ok(res.status !== null, String(res.error));
+      assert.strictEqual(logged(setup.marker), '', `${name} ${args.join(' ')} ran a project program`);
+    }
+  }
+});
+
+test('testLaunchers_ProjectRootIsHome_NodeBelowHomeStillUsed', () => {
+  const setup = fixture();
+  const nvm = makeDir(setup.home, '.nvm', 'bin');
+  link(process.execPath, path.join(nvm, 'node'));
+  const entries = [nvm, setup.tools];
+  for (const cwd of [setup.home, makeDir(setup.base, 'elsewhere')]) {
+    expectVersion(setup, [path.join(BIN, 'dhpk'), '--version'], { cwd, entries });
+    const res = launch(setup, [path.join(BIN, 'dhpk-install'), 'status', '--all', '--project-root', setup.home], { cwd, entries });
+    assert.strictEqual(res.status, 0, res.stderr);
+  }
+});
+
+// The module check is the one command that uses the tools of the project.
+test('testDhpkCheckModule_ProjectToolOnPath_Found', () => {
+  const setup = fixture();
+  const repository = makeDir(setup.base, 'checked');
+  const git = (...args) => {
+    const res = spawnSync('git', args, { cwd: repository, encoding: 'utf8' });
+    assert.strictEqual(res.status, 0, res.stderr);
+  };
+  git('init', '-q');
+  // The module check runs only in a directory that is a Python project.
+  fs.writeFileSync(path.join(repository, 'pyproject.toml'), '');
+  fs.writeFileSync(path.join(repository, 'a.py'), 'x = 1\n');
+  git('add', 'a.py');
+  const venv = path.join(repository, '.venv', 'bin');
+  plant(venv, setup.marker, ['ruff', 'git']);
+  const res = spawnSync('/bin/bash', [path.join(BIN, 'dhpk'), 'check', 'python', '--staged'], {
+    cwd: repository,
+    env: { ...environment(setup, [venv, setup.nodeBin, '/usr/bin', '/bin']), PYTHON_RUNNER: '' },
+    encoding: 'utf8',
+    timeout: 60000,
+  });
+  assert.match(logged(setup.marker), /\.venv\/bin\/ruff --version/, `${res.stdout}${res.stderr}`);
+  assert.doesNotMatch(logged(setup.marker), /bin\/git (rev-parse|-C)/);
 });
 
 test('testLaunchers_NodeFromVersionManagers_Used', () => {

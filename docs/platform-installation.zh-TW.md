@@ -156,13 +156,26 @@ bash scripts/install.sh --dry-run
 bash scripts/install.sh
 ```
 
-安裝腳本、`bin/` 內的啟動器與資產安裝器不使用相對路徑或位於專案內的 `PATH` 項目，`claude`、
-`node` 與其輔助工具皆同。專案是指工作目錄本身或其上層中最外層含 `.git` 項目的目錄（位於家目錄
-或其上層的 `.git` 不計）；沒有這種目錄時就是工作目錄本身；在家目錄或其上層、或在 `/` 執行且沒有
-這種儲存庫時則沒有專案。只在這類項目中找到的 `claude` 會讓安裝腳本停止。`bin/dhpk` 與
-`bin/dhpk-install` 不會改動交給 Node 程式的 `PATH`，Node 程式自行啟動的程式一律在專案外查找；
-`bin/dhpk` 的 `run`、`check <module>` 與 project 指令使用專案的工具。限制：啟動器與腳本是經由
-`PATH` 中的 `bash` 啟動（`#!/usr/bin/env bash`），因此位於專案 `PATH` 項目中的 `bash` 仍會執行。
+安裝腳本、`bin/` 內的啟動器、啟動器啟動的 Node 指令與資產安裝器不使用相對路徑或位於專案內的
+`PATH` 項目。各進入點在啟動時移除這些項目一次，之後啟動的程式全部沿用結果。專案包含工作目錄的
+專案，以及 `--project-root` 或 `--workspace` 指名目錄（資產安裝器為 `--target`）的專案。目錄的
+專案是指其本身或上層中最外層含 `.git` 項目的目錄（位於家目錄或其上層的 `.git` 不計）；沒有這種
+目錄時就是該目錄本身。家目錄、其上層與 `/` 在此不算專案，因此家目錄下的項目仍可使用。Host CLI
+（`claude`、`codex`、`grok`、`agy`）的查找較嚴格：指名或預設的專案根目錄即使是家目錄或其上層也
+算入。只在專案內找到的 `claude` 會讓安裝腳本停止。
+
+因此 `dhpk run -- <cmd>` 的沙箱不含包住 workspace 的儲存庫內的 `PATH` 項目。
+
+限制：在 dhpk 能過濾 `PATH` 之前就已解析的名稱，以及你要求使用的專案工具，不在範圍內：
+
+- 啟動器與腳本是經由 `PATH` 中的 `bash` 啟動（`#!/usr/bin/env bash`），你自己輸入的 `node` 亦同。
+- hook、status line（`statusline.sh`）與 Skill 輔助腳本由 Host 或 agent 啟動，包含
+  `version-diff.sh`、`run-skill.sh`、`resolve-feature.sh` 與 `git-hooks/install.sh`；它們使用其
+  shell 的 `PATH`。
+- `dhpk check <module>` 從載入模組檢查開始就使用你的 `PATH`；`verify-handoff` 在 `--` 之後的命令亦同。
+- 你在專案外的 `PATH` 目錄建立、指向專案檔案的連結，只有 Host CLI 與 `node` 的查找會拒絕。該檔案
+  的內容會隨專案改變。
+- dhpk checkout 的 maintainer 腳本只把該 checkout 視為自己的內容。
 
 腳本或 CI 情境下，安裝腳本也支援非互動旗標（需要 `claude` CLI）：
 
@@ -554,7 +567,7 @@ Claude 會更新套用於此專案根目錄的每一個過期 `dhpk` 與 `dhpk-s
 以及工作目錄與包住它的儲存庫；儲存庫指最外層含 `.git` 項目的目錄，家目錄或其上層只有在它就是
 指定或預設的專案根目錄時才算入。此規則有兩個限制：沒有 `.git` 的目錄樹只能從它的最上層目錄
 辨識；agent 執行的 Skill 輔助腳本使用 agent shell 的 `PATH`。啟動的 Host CLI 取得的 `PATH` 不含空白、相對與專案根目錄內的項目，
-使它自身的查找（例如 `env node`）也遵守同一規則。此指令絕不強行接管外來目標，
+使它自身的查找（例如 `env node`）也遵守同一規則；指令啟動的其他程式亦同。此指令絕不強行接管外來目標，
 也不會傳入 `--force`。自訂的 AGY 安裝與 `dhpk-agent`、`dhpk-cursor` 套件的列為
 `RETIRED` 並附移除步驟：不建置、不執行、不移除。原生 AGY 套件回報 `CURRENT`，版本較舊時為
 `HOST_OWNED`。過期的 Cursor marketplace cache 只印出 host-owned 步驟供參考：
@@ -580,7 +593,7 @@ Plugins/Marketplace UI 更新或解除安裝 `dhpk` plugin，再重新載入或�
 `--purge` 仍須搭配 `--reset`；單獨使用會以錯誤結束且不移除任何內容。
 
 `dhpk-install verify --consumer-probe --project-root <dir> --json` 會使用呼叫端的
-`PATH`、`HOME` 與登入狀態，對每個已設定的 Host 執行一次有時間上限的
+`PATH`（不含專案內的項目）、`HOME` 與登入狀態，對每個已設定的 Host 執行一次有時間上限的
 [模型 canary](platform-installation.md#consumer-probe-canaries)。此旗標可和 `--upgrade-plan`
 併用。`--offline` 適用於結構檢查。
 Host CLI 會在專案根目錄執行並套用該儲存庫的 hooks 與 MCP 設定，請只在信任的 checkout 使用此旗標。

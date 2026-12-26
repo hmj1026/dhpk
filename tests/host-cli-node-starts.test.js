@@ -181,4 +181,146 @@ test('testVerifyHandoff_ProjectGitOnPath_NotStartedAndDownstreamKeepsPath', () =
   }
 });
 
+// --- one filter of PATH at each entry point ----------------------------------
+
+const LOOKUP = path.join(ROOT, 'scripts', 'lib', 'host-executable.js');
+const LAUNCHERS = ['dhpk', 'dhpk-install', 'dhpk-distribution'];
+const CALLER_PATH = 'DHPK_CALLER_PATH';
+
+// The Node scripts that the launchers in bin/ start.
+function launchedScripts() {
+  return [...new Set(LAUNCHERS.flatMap((name) => [
+    ...fs.readFileSync(path.join(BIN, name), 'utf8').matchAll(/\$SCRIPT_DIR\/\.\.\/(scripts\/[\w./-]+\.js)/g),
+  ].map((match) => match[1])))];
+}
+
+// The tracked files that hold `text`.
+function filesHolding(text, ...exclude) {
+  const res = spawnSync('git', ['grep', '-l', '-z', '-F', '-e', text, '--', '.', ...exclude.map((dir) => `:(exclude)${dir}`)],
+    { cwd: ROOT, encoding: 'utf8' });
+  assert.ok(res.status === 0 || res.status === 1, res.stderr);
+  return res.stdout.split('\0').filter(Boolean).sort();
+}
+
+test('testEntryScripts_FirstStatement_NormalizesProcessPath', () => {
+  const scripts = launchedScripts().sort();
+  assert.strictEqual(scripts.length, 6, scripts.join(', '));
+  for (const id of scripts) {
+    const statements = fs.readFileSync(path.join(ROOT, id), 'utf8').split('\n')
+      .filter((line) => line.trim() !== '' && !/^\s*(?:#!|\/\/|'use strict';)/.test(line));
+    const relative = path.relative(path.dirname(path.join(ROOT, id)), LOOKUP).replace(/\.js$/, '');
+    const lookup = relative.startsWith('.') ? relative : `./${relative}`;
+    assert.strictEqual(statements[0], `if (require.main === module) require('${lookup}').normalizeProcessPath();`, id);
+  }
+  // Only an entry point may change the PATH of its process.
+  assert.deepStrictEqual(filesHolding(').normalizeProcessPath()', 'tests', 'dist'), scripts);
+});
+
+test('testCallerPath_Readers_OnlyLaunchersAndTheLookup', () => {
+  assert.deepStrictEqual(filesHolding(CALLER_PATH, 'tests', 'dist', 'docs', 'changelog.d'), [
+    ...LAUNCHERS.map((name) => `bin/${name}`),
+    'scripts/lib/host-executable.js',
+    'skills/flow-guide/references/execution-bundle/scripts/lib/host-executable.js',
+  ].sort());
+  for (const name of LAUNCHERS) {
+    const lines = fs.readFileSync(path.join(BIN, name), 'utf8').split('\n')
+      .filter((line) => !/^\s*#/.test(line) && line.includes(CALLER_PATH));
+    assert.strictEqual(lines.length, name === 'dhpk' ? 2 : 1, `${name}: ${lines.join('\n')}`);
+  }
+  assert.strictEqual(fs.readFileSync(LOOKUP, 'utf8').split('caller.before').length - 1, 1);
+});
+
+// A Node process that normalizes its PATH as an entry point does, then runs `body`.
+function afterNormalization(setup, env, body) {
+  const source = `const lookup = require(${JSON.stringify(LOOKUP)});\n`
+    + `lookup.normalizeProcessPath({ argv: [] });\n${body}`;
+  const res = spawnSync(process.execPath, ['-e', source],
+    { cwd: setup.repository, env, encoding: 'utf8', timeout: 60000 });
+  assert.strictEqual(res.status, 0, res.stderr);
+  return res.stdout;
+}
+
+function markerProgram(setup, file) {
+  makeDir(path.dirname(file));
+  return writeExecutable(file, `#!/bin/sh\nprintf '%s\\n' "$0 $*" >> '${setup.marker}'\nexit 0\n`);
+}
+
+test('testNormalizeProcessPath_HandedCallerPath_UsedForReasonOnly', () => {
+  const setup = fixture();
+  const inside = path.join(setup.repository, 'bin');
+  markerProgram(setup, path.join(inside, 'claude'));
+  const outside = path.join(setup.base, 'outside');
+  markerProgram(setup, path.join(outside, 'claude'));
+  const tools = `${setup.base}/tools:/usr/bin-none`;
+  const report = "const found = lookup.resolveHostExecutable('claude');\n"
+    + `process.stdout.write([found.reasonCode, found.executable, process.env.${CALLER_PATH}].join(' '));\n`;
+  const reason = (env) => afterNormalization(setup, { HOME: setup.env.HOME, ...env }, report);
+  const cases = {
+    direct: [{ PATH: `${inside}:${tools}` }, 'CLI_INSIDE_PROJECT'],
+    handed: [{ PATH: tools, [CALLER_PATH]: `${inside}:${tools}` }, 'CLI_INSIDE_PROJECT'],
+    relative: [{ PATH: `bin:${tools}` }, 'CLI_INSIDE_PROJECT'],
+    staleOutside: [{ PATH: tools, [CALLER_PATH]: `${outside}:${tools}` }, 'CLI_NOT_FOUND'],
+    absent: [{ PATH: tools }, 'CLI_NOT_FOUND'],
+  };
+  for (const [name, [env, expected]] of Object.entries(cases)) {
+    // No executable, and the variable is gone from the process.
+    assert.strictEqual(reason(env), `${expected}  `, name);
+  }
+});
+
+test('testEntryNormalization_PathWalkers_SkipProject', () => {
+  const setup = fixture();
+  for (const name of ['git', 'bwrap', 'agy', 'codex']) {
+    markerProgram(setup, path.join(setup.repository, 'bin', name));
+  }
+  const env = {
+    ...setup.env,
+    PATH: ['bin', path.join(setup.repository, 'bin'), setup.base + '/tools', path.dirname(process.execPath), '/usr/bin', '/bin']
+      .join(':'),
+  };
+  afterNormalization(setup, env,
+    `require(${JSON.stringify(path.join(ROOT, 'scripts', 'lib', 'consumer-runtime-preflight.js'))})`
+    + '.collectRunnerCapabilities({ root: process.cwd() });\n'
+    + `require(${JSON.stringify(path.join(ROOT, 'scripts', 'lib', 'host-cli-probe.js'))})`
+    + ".runHostCliProbe('codex', ['--version'], { env: process.env, timeoutMs: 5000 });\n");
+  assert.strictEqual(fs.existsSync(setup.marker) ? fs.readFileSync(setup.marker, 'utf8') : '', '');
+});
+
+test('testDhpkRun_OuterRepositoryOnPath_SrtAndSandboxPathOutside', () => {
+  const setup = fixture();
+  // The workspace is a repository inside another one.
+  const outer = path.join(setup.base, 'outer');
+  const workspace = path.join(outer, 'workspace');
+  makeDir(outer, '.git');
+  fs.renameSync(setup.repository, workspace);
+  const outerBin = path.join(outer, 'bin');
+  for (const name of ['srt', 'node']) markerProgram(setup, path.join(outerBin, name));
+  const seen = path.join(setup.base, 'sandbox-path');
+  writeExecutable(path.join(setup.base, 'tools', 'srt'),
+    `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(seen)}, process.env.PATH);\n`);
+  const env = {
+    ...setup.env,
+    PATH: [outerBin, path.join(setup.base, 'tools'), path.dirname(process.execPath), '/usr/bin', '/bin'].join(':'),
+  };
+  const res = spawnSync(path.join(BIN, 'dhpk'), ['run', '--', 'true'],
+    { cwd: workspace, env, encoding: 'utf8', input: '', timeout: 60000 });
+  assert.strictEqual(fs.existsSync(setup.marker) ? fs.readFileSync(setup.marker, 'utf8') : '', '', res.stderr);
+  assert.strictEqual(res.status, 0, res.stderr);
+  assert.ok(!fs.readFileSync(seen, 'utf8').split(':').includes(outerBin));
+});
+
+test('testDhpkRun_TokenMintWithProjectGitOnPath_NotStarted', () => {
+  const setup = fixture();
+  setup.git('config', 'remote.origin.url', 'https://github.com/example/fixture.git');
+  fs.writeFileSync(path.join(setup.repository, '.agent-safety.json'), JSON.stringify({
+    version: 1, protected: ['locked'], writable: ['out/**'], read: [], env: ['GH_TOKEN'], capabilities: [], network: [],
+  }));
+  fs.writeFileSync(path.join(setup.env.HOME, '.config', 'agent-safety', 'profile.json'),
+    JSON.stringify({ version: 1, network: [], env: ['GH_TOKEN'], capabilities: {} }));
+  const res = start(setup, path.join(BIN, 'dhpk'), ['run', '--', 'true']);
+  assertNoProjectGit(setup, 'run with a token mint', res);
+  // The mint ran: its helper has no App identity here.
+  assert.match(res.stderr, /Missing or invalid DHPK_AGENT_APP_ID/);
+});
+
 run('host-cli-node-starts');

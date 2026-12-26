@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# A project can hold untrusted files: the launcher starts no program from
-# inside it. It does not change PATH, because `run`, `check <module>` and the
-# project commands use the tools of the project; only its own tools come from
-# the filtered TOOL_PATH.
+# A project can hold untrusted files: no program is started from inside it.
+# The launcher takes the project out of PATH once; all that it starts inherits
+# that PATH. Only `check <module>` goes back to the PATH of the caller, for the
+# tools of the project.
 # The block is a copy of scripts/lib/host-cli-path.sh; a test compares them.
 # >>> host-cli-path
 dhpk_project_root() {
@@ -110,25 +110,50 @@ dhpk_host_cli() {
 }
 # <<< host-cli-path
 
-if ! PROJECT_ROOT="$(dhpk_project_root)" \
-  || ! TOOL_PATH="$(dhpk_path_outside_project "$PROJECT_ROOT")"; then
-  echo "dhpk: cannot resolve the project root; nothing was run." >&2
+# >>> launcher-path
+# dhpk_launcher_path "$@": prints PATH without the entries inside the project
+# of the working directory and of each directory that --project-root or
+# --workspace names before a lone `--`.
+dhpk_launcher_path() {
+  local kept root named argument take=0
+  root="$(dhpk_project_root)" || return 1
+  kept="$(dhpk_path_outside_project "$root")" || return 1
+  for argument in "$@"; do
+    if [ "$take" -eq 1 ]; then
+      named="$argument"
+      take=0
+    else
+      case "$argument" in
+        --) break ;;
+        --project-root|--workspace) take=1; continue ;;
+        --project-root=*|--workspace=*) named="${argument#*=}" ;;
+        *) continue ;;
+      esac
+    fi
+    # A directory that does not exist holds no PATH entry.
+    root="$(CDPATH= cd -P -- "$named" 2>/dev/null && dhpk_project_root)" || continue
+    kept="$(PATH="$kept"; dhpk_path_outside_project "$root")" || return 1
+  done
+  printf '%s' "$kept"
+}
+
+# The PATH of the caller: Node reads it for the diagnosis only, and
+# `dhpk check <module>` uses it for the tools of the project.
+export DHPK_CALLER_PATH="$PATH"
+if ! PROJECT_ROOT="$(dhpk_project_root)" || ! PATH="$(dhpk_launcher_path "$@")"; then
+  echo "${0##*/}: cannot resolve the project root; nothing was run." >&2
   exit 1
 fi
 # An empty PATH would mean the working directory.
-TOOL_PATH="${TOOL_PATH:-/dev/null}"
-
-# Runs one of the launcher's own tools from the filtered PATH.
-tool() {
-  (PATH="$TOOL_PATH"; "$@")
-}
+export PATH="${PATH:-/dev/null}"
+# <<< launcher-path
 
 # PATH 連結會讓呼叫路徑偏離套件位置；逐層解析相對連結後再定位資源。
 SOURCE="${BASH_SOURCE[0]}"
 case "$SOURCE" in */*) ;; *) SOURCE="./$SOURCE" ;; esac
 while [ -L "$SOURCE" ]; do
   LINK_DIR="$(CDPATH= cd -P "${SOURCE%/*}/" && pwd)"
-  SOURCE="$(tool readlink "$SOURCE")"
+  SOURCE="$(readlink "$SOURCE")"
   if [[ "$SOURCE" != /* ]]; then
     SOURCE="$LINK_DIR/$SOURCE"
   fi
@@ -137,7 +162,7 @@ SCRIPT_DIR="$(CDPATH= cd -P "${SOURCE%/*}/" && pwd)"
 
 # Sets NODE_BIN, started by its absolute path so that PATH stays as it is.
 require_node() {
-  if ! NODE_BIN="$(PATH="$TOOL_PATH"; dhpk_host_cli node "$PROJECT_ROOT")"; then
+  if ! NODE_BIN="$(dhpk_host_cli node "$PROJECT_ROOT")"; then
     echo "dhpk: node was not found on PATH outside the project; nothing was run." >&2
     exit 127
   fi
@@ -191,7 +216,7 @@ check_module() {
     return 2
   fi
 
-  repo_root="$(tool git rev-parse --show-toplevel 2>/dev/null)" || {
+  repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
     printf '%s\n' 'dhpk check: current directory is not inside a git repository' >&2
     return 2
   }
@@ -209,29 +234,29 @@ check_module() {
         return 2
         ;;
     esac
-    from_sha="$(tool git -C "$repo_root" rev-parse --verify --end-of-options "${from_ref}^{commit}" 2>/dev/null)" || {
+    from_sha="$(git -C "$repo_root" rev-parse --verify --end-of-options "${from_ref}^{commit}" 2>/dev/null)" || {
       printf 'dhpk check: invalid from ref %s\n' "$from_ref" >&2
       return 2
     }
-    to_sha="$(tool git -C "$repo_root" rev-parse --verify --end-of-options "${to_ref}^{commit}" 2>/dev/null)" || {
+    to_sha="$(git -C "$repo_root" rev-parse --verify --end-of-options "${to_ref}^{commit}" 2>/dev/null)" || {
       printf 'dhpk check: invalid to ref %s\n' "$to_ref" >&2
       return 2
     }
   fi
 
-  path_file="$(tool mktemp "${TMPDIR:-/tmp}/dhpk-check.XXXXXX")" || {
+  path_file="$(mktemp "${TMPDIR:-/tmp}/dhpk-check.XXXXXX")" || {
     printf '%s\n' 'dhpk check: could not create a temporary path list' >&2
     return 2
   }
 
   if [ "$mode" = 'staged' ]; then
-    if ! tool git -C "$repo_root" diff --cached --name-only -z --diff-filter=ACMRT > "$path_file"; then
-      tool rm -f "$path_file" || true
+    if ! git -C "$repo_root" diff --cached --name-only -z --diff-filter=ACMRT > "$path_file"; then
+      rm -f "$path_file" || true
       printf '%s\n' 'dhpk check: could not list staged paths' >&2
       return 2
     fi
-  elif ! tool git -C "$repo_root" diff --name-only -z --diff-filter=ACMRT "$from_sha" "$to_sha" > "$path_file"; then
-    tool rm -f "$path_file" || true
+  elif ! git -C "$repo_root" diff --name-only -z --diff-filter=ACMRT "$from_sha" "$to_sha" > "$path_file"; then
+    rm -f "$path_file" || true
     printf '%s\n' "dhpk check: could not list paths between '$from_ref' and '$to_ref'" >&2
     return 2
   fi
@@ -239,7 +264,7 @@ check_module() {
   while IFS= read -r -d '' path; do
     paths+=("$path")
   done < "$path_file"
-  tool rm -f "$path_file" || true
+  rm -f "$path_file" || true
 
   case "$module" in
     js)
@@ -260,6 +285,8 @@ check_module() {
       ;;
   esac
 
+  # The module check runs the tools of the project, by request of the user.
+  PATH="$DHPK_CALLER_PATH"
   if ! . "$hook_path"; then
     printf 'dhpk check: could not load the %s module check\n' "$module" >&2
     return 2
@@ -284,12 +311,11 @@ case "${1:-}" in
     ;;
   distribution)
     shift
-    # This bash again: `env bash` of the first line would search PATH anew.
-    exec "$BASH" "$SCRIPT_DIR/dhpk-distribution" "$@"
+    run_node "$SCRIPT_DIR/../scripts/dhpk-distribution.js" "$@"
     ;;
   install)
     shift
-    exec "$BASH" "$SCRIPT_DIR/dhpk-install" "$@"
+    run_node "$SCRIPT_DIR/../scripts/dhpk-install.js" "$@"
     ;;
   run)
     shift

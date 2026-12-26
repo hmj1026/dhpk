@@ -18,6 +18,12 @@ const HOST_CLI_NAMES = Object.freeze(['claude', 'codex', 'grok', 'agy']);
 const REFUSALS = Object.freeze(['CLI_INSIDE_PROJECT', 'CLI_NOT_EXECUTABLE']);
 // The limit of the kernel for one path lookup.
 const MAX_LINKS = 40;
+const ROOT_OPTIONS = Object.freeze(['--project-root', '--workspace']);
+// The launchers in bin/ hand the PATH of their caller to Node in this variable.
+const CALLER_PATH = 'DHPK_CALLER_PATH';
+// Set by normalizeProcessPath: the PATH of the caller and the one that replaced it.
+/** @type {{ before: string, after: string } | null} */
+let caller = null;
 const SEPARATORS = path.sep === '\\' ? /[\\/]+/ : /\/+/;
 const WINDOWS_SEPARATORS = /[\\/]+/;
 
@@ -78,6 +84,16 @@ function outermostRepository(start, home) {
   }
 }
 
+function homeOf(env, platform) {
+  return (platform === 'win32' ? env.USERPROFILE : env.HOME) || os.homedir();
+}
+
+// The project that a physical directory is in: the outermost repository around
+// it, or the directory itself. Null for the home directory and above it.
+function directoryProject(directory, home) {
+  return outermostRepository(directory, home) || (isHomeOrAbove(directory, home) ? null : directory);
+}
+
 // The directories that count as the project: the named (or default) root, the
 // repository around it, and the working directory with the repository around
 // that. Only the named root may be the home directory or above it, so that a
@@ -92,13 +108,41 @@ function projectRoots(projectRoot, env, platform) {
   } catch (_) {
     return null;
   }
-  const home = (platform === 'win32' ? env.USERPROFILE : env.HOME) || os.homedir();
-  const around = [
-    outermostRepository(named, home),
-    isHomeOrAbove(here, home) ? null : here,
-    outermostRepository(here, home),
-  ];
-  return [...new Set([named, ...around.filter(Boolean)])];
+  const home = homeOf(env, platform);
+  return [...new Set([named, directoryProject(named, home), directoryProject(here, home)].filter(Boolean))];
+}
+
+// The directories that a start names with one of ROOT_OPTIONS before a lone "--".
+function namedRoots(argv) {
+  const named = [];
+  for (let index = 0; index < argv.length && argv[index] !== '--'; index += 1) {
+    const [option, ...value] = argv[index].split('=');
+    if (!ROOT_OPTIONS.includes(option)) continue;
+    if (value.length > 0) named.push(value.join('='));
+    else if (index + 1 < argv.length) named.push(argv[index += 1]);
+  }
+  return named;
+}
+
+// The projects of a whole process: of the working directory and of each named
+// directory. A named directory that does not exist holds no PATH entry.
+function processRoots(argv, env, platform) {
+  const home = homeOf(env, platform);
+  let here;
+  try {
+    here = fs.realpathSync(process.cwd());
+  } catch (_) {
+    return null;
+  }
+  const directories = [here];
+  for (const name of namedRoots(argv)) {
+    try {
+      directories.push(fs.realpathSync(name));
+    } catch (_) {
+      // Nothing to leave out.
+    }
+  }
+  return [...new Set(directories.map((directory) => directoryProject(directory, home)).filter(Boolean))];
 }
 
 // `\tools` is absolute on Windows, but on whichever drive is current.
@@ -156,9 +200,20 @@ function resolveHostExecutable(binaryName, { env = process.env, projectRoot = pr
   if (!HOST_CLI_NAMES.includes(binaryName)) return refused('CLI_NOT_FOUND');
   const roots = projectRoots(projectRoot, env, platform);
   if (roots === null) return refused('CLI_NOT_FOUND');
-  const seen = new Set();
   const names = platform === 'win32' ? windowsExecutableNames(binaryName, env) : [binaryName];
-  for (const directory of searchPath(env).split(path.delimiter)) {
+  const current = searchPath(env);
+  const found = lookUp(names, current, roots, platform);
+  if (found.executable) return { executable: found.executable, candidate: found.candidate, reasonCode: null };
+  // The entry script took the project out of PATH; the reason still comes from
+  // what the caller had. Nothing is started from that PATH.
+  const { seen } = caller !== null && current === caller.after ? lookUp(names, caller.before, roots, platform) : found;
+  return refused(REFUSALS.find((reasonCode) => seen.has(reasonCode)) || 'CLI_NOT_FOUND');
+}
+
+// The first entry of `searched` that qualifies, or what refused the others.
+function lookUp(names, searched, roots, platform) {
+  const seen = new Set();
+  for (const directory of searched.split(path.delimiter)) {
     for (const name of names) {
       if (!directory || !path.isAbsolute(directory)) {
         // Never used, but a CLI that a bare-name start would find relative to
@@ -180,11 +235,11 @@ function resolveHostExecutable(binaryName, { env = process.env, projectRoot = pr
       } else if (!isExecutableFile(physical, platform)) {
         seen.add('CLI_NOT_EXECUTABLE');
       } else {
-        return { executable: physical, candidate, reasonCode: null };
+        return { executable: physical, candidate, seen };
       }
     }
   }
-  return refused(REFUSALS.find((reasonCode) => seen.has(reasonCode)) || 'CLI_NOT_FOUND');
+  return { executable: null, candidate: null, seen };
 }
 
 function isEntryOutsideProject(directory, roots, platform) {
@@ -196,14 +251,31 @@ function isEntryOutsideProject(directory, roots, platform) {
   }
 }
 
-// A new environment for a started Host CLI: PATH keeps only the entries that
-// are outside the project, as written and by their physical directory.
-function environmentOutsideProject(env = process.env, { projectRoot = process.cwd(), platform = process.platform } = {}) {
-  const roots = projectRoots(projectRoot, env, platform);
-  const kept = roots === null ? [] : searchPath(env).split(path.delimiter)
+// The entries of `searched` that are outside the project, as written and by
+// their physical directory.
+function pathOutside(searched, roots, platform) {
+  const kept = roots === null ? [] : searched.split(path.delimiter)
     .filter((directory) => isEntryOutsideProject(directory, roots, platform));
   // An empty PATH means the working directory; the null device holds no program.
-  const value = kept.join(path.delimiter) || (platform === 'win32' ? '\\\\.\\nul' : '/dev/null');
+  return kept.join(path.delimiter) || (platform === 'win32' ? '\\\\.\\nul' : '/dev/null');
+}
+
+// For the first statement of an entry script: replaces the PATH of this process
+// with one outside its projects, so that every later start inherits it.
+function normalizeProcessPath({ argv = process.argv.slice(2), platform = process.platform } = {}) {
+  if (caller !== null) return;
+  const handed = process.env[CALLER_PATH];
+  delete process.env[CALLER_PATH];
+  const current = searchPath(process.env);
+  const after = pathOutside(current, processRoots(argv, process.env, platform), platform);
+  process.env.PATH = after;
+  caller = { before: handed === undefined ? current : handed, after };
+}
+
+// A new environment for a started Host CLI: PATH keeps only the entries that
+// are outside the project.
+function environmentOutsideProject(env = process.env, { projectRoot = process.cwd(), platform = process.platform } = {}) {
+  const value = pathOutside(searchPath(env), projectRoots(projectRoot, env, platform), platform);
   /** @type {NodeJS.ProcessEnv} */
   const childEnv = { ...env, PATH: value };
   // Windows names are case-insensitive, so the other spelling must not differ.
@@ -211,4 +283,4 @@ function environmentOutsideProject(env = process.env, { projectRoot = process.cw
   return childEnv;
 }
 
-module.exports = { environmentOutsideProject, outermostRepository, resolveHostExecutable };
+module.exports = { environmentOutsideProject, normalizeProcessPath, outermostRepository, resolveHostExecutable };

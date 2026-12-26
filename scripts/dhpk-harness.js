@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 
+if (require.main === module) require('./lib/host-executable').normalizeProcessPath();
+
 const path = require('node:path');
 const { execute } = require('./lib/harness');
 

@@ -515,6 +515,17 @@ test('testLaunchers_CopiedBlock_EqualsCanonicalFunctions', () => {
   }
 });
 
+test('testLaunchers_PathBlock_Identical', () => {
+  const blocks = ['dhpk', 'dhpk-install', 'dhpk-distribution'].map((name) => {
+    const block = /^# >>> launcher-path\n[\s\S]*?^# <<< launcher-path$/m
+      .exec(fs.readFileSync(path.join(ROOT, 'bin', name), 'utf8'));
+    assert.ok(block, `bin/${name} has no launcher-path block`);
+    return block[0];
+  });
+  assert.strictEqual(blocks[1], blocks[0], 'bin/dhpk-install');
+  assert.strictEqual(blocks[2], blocks[0], 'bin/dhpk-distribution');
+});
+
 // Words that run the command after them.
 const WRAPPERS = 'exec|command(?: -v)?|env|nohup|xargs|timeout';
 // A Host CLI name as a command word, also quoted, inside a group, after a
