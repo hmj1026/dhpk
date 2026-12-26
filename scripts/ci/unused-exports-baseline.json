@@ -235,8 +235,6 @@
   "scripts/maintainer/test-value.js analyzeTestValue",
   "scripts/maintainer/verification-run.js processIdentityResult",
   "scripts/maintainer/verification-run.js readRecord",
-  "scripts/release/consumer-gate.js discoverCodexSurface",
-  "scripts/release/consumer-gate.js fingerprintProjectSkill",
   "scripts/release/parallel-consumer-probes.js namespaceFor",
   "scripts/release/source-gate.js checkPretagEvidence",
   "skills/change-verdict/scripts/lib/command-namespace.js COMMAND_NAMESPACE",
