@@ -439,7 +439,6 @@
   "tmpdir-leaks.test.js": 0.1,
   "toolchain-identity.test.js": 0.1,
   "transcript-reader.test.js": 2.1,
-  "transcript.test.js": 0.1,
   "tree-fingerprint-package-surfaces.test.js": 1.6,
   "tree-fingerprint-vectors.test.js": 0.1,
   "ui-ux-verify-validate-target.test.js": 0.2,
