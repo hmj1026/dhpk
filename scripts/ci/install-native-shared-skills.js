@@ -2,7 +2,7 @@
 'use strict';
 
 const path = require('node:path');
-const { syncHostSkillBindings, unbindHostSkills, recoverSharedProjection } = require('../lib/shared-projection-bindings');
+const { syncHostSkillBindings, unbindHostSkills, recoverSharedProjection } = require('../lib/shared-projection-lifecycle');
 const { classifyHostBinding } = require('../lib/shared-projection-bindings');
 
 function parseArgs(argv) {

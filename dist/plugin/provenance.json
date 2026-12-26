@@ -904,7 +904,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/shared-projection-bindings.js",
-      "sha256": "ab4f78ce185c90d8017b14a0b3b2b4fe92746e75c3744573e6c71b5dce2cb25f"
+      "sha256": "957c86dbe16f63b4c981e6db44966c1892ac0107f1faf8ed723b79e390b16646"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/skill-routing-projection.js",
