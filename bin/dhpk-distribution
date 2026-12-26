@@ -138,26 +138,36 @@ dhpk_found_inside_project() {
 
 # dhpk_version_manager_shim <candidate> <physical-file>: true when the program
 # is a shim of a version manager (Volta, mise, asdf): a link to their one
-# program, or a script of theirs, read with builtins up to its 64th line.
+# program, or a script of theirs, read with builtins up to 64 lines after `#!`
+# and at most 16 KiB. The rule is the one of scripts/lib/host-executable.js.
 dhpk_version_manager_shim() {
-  local current="$1" physical="$2" target line="" links=0 count=0
-  while :; do
-    case "${current##*/}" in volta-shim|mise|mise-shim) return 0 ;; esac
-    [ -L "$current" ] && [ "$links" -lt 40 ] || break
+  local current="$1" physical="$2" target links=0
+  while [ -L "$current" ] && [ "$links" -lt 40 ]; do
     links=$((links + 1))
     target="$(readlink "$current")" || break
     case "$target" in /*) current="$target" ;; *) current="${current%/*}/$target" ;; esac
+    case "${current##*/}" in volta-shim|mise|mise-*|mise.*) return 0 ;; esac
   done
-  case "${physical##*/}" in volta-shim|mise|mise-shim) return 0 ;; esac
-  { IFS= read -r line || [ -n "$line" ]; } < "$physical" 2>/dev/null || return 1
-  case "$line" in '#!'*) ;; *) return 1 ;; esac
-  while { IFS= read -r line || [ -n "$line" ]; } && [ "$count" -lt 64 ]; do
-    count=$((count + 1))
-    case "$line" in
-      '# asdf-plugin: '*|'# mise generated shim'*|'exec '*'asdf exec '*|'exec mise x -- '*|'volta run '*) return 0 ;;
-    esac
-  done < "$physical" 2>/dev/null
-  return 1
+  case "${physical##*/}" in volta-shim|mise|mise-*|mise.*) return 0 ;; esac
+  [ -f "$physical" ] || return 1
+  (
+    LC_ALL=C
+    line="" left=16384 count=0
+    IFS= read -r -n "$left" line || [ -n "$line" ] || exit 1
+    case "$line" in '#!'*) ;; *) exit 1 ;; esac
+    left=$((left - ${#line} - 1))
+    while [ "$count" -lt 64 ] && [ "$left" -gt 0 ]; do
+      line=""
+      IFS= read -r -n "$left" line || [ -n "$line" ] || exit 1
+      count=$((count + 1)) left=$((left - ${#line} - 1))
+      line="${line%$'\r'}"
+      case "$line" in
+        '# asdf-plugin: '*|'# mise generated shim'|'exec mise x -- '*|'volta run '*) exit 0 ;;
+        'exec '*) case "$line" in *[\ /\"\']'asdf exec '*) exit 0 ;; esac ;;
+      esac
+    done
+    exit 1
+  ) < "$physical" 2>/dev/null
 }
 
 # dhpk_host_cli <name> <project-root>: prints the PATH spelling of the program.

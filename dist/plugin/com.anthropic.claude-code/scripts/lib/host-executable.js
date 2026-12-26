@@ -18,13 +18,17 @@ const HOST_CLI_NAMES = Object.freeze(['claude', 'codex', 'grok', 'agy']);
 const REFUSALS = Object.freeze(['CLI_INSIDE_PROJECT', 'CLI_VERSION_MANAGER_SHIM', 'CLI_NOT_EXECUTABLE']);
 // A shim of a version manager selects the program that it runs from files in
 // the working directory, so it is never started. One program serves every tool
-// under these names (Volta, mise); the names are compared without `.exe`.
-const SHIM_PROGRAMS = Object.freeze(['volta-shim', 'mise', 'mise-shim']);
-// A script shim holds one of these lines (asdf, mise, Volta in Git Bash).
+// under these names (Volta; mise, also as `mise-shim` or `mise-<version>`); on
+// Windows they are compared without case and `.exe`.
+const SHIM_PROGRAM = /^(?:volta-shim|mise(?:[-.].*)?)$/s;
+// A script shim holds one of these lines after its `#!` line (asdf, mise, Volta
+// in Git Bash). `asdf` is a whole word: the start of a path part.
 const SHIM_SCRIPT_LINES = Object.freeze([
-  /^# asdf-plugin: /m, /^# mise generated shim$/m, /^exec .*\basdf exec /m, /^exec mise x -- /m, /^volta run /m,
+  /^# asdf-plugin: /, /^# mise generated shim$/, /^exec(?= ).*[ /"']asdf exec /, /^exec mise x -- /, /^volta run /,
 ]);
-// A shim script is small; a larger file is not read.
+// How much of a script is read: this many lines after `#!`, within these bytes.
+// The shell lookup (host-cli-path.sh) holds the same limits.
+const SHIM_SCRIPT_LINE_COUNT = 64;
 const SHIM_SCRIPT_BYTES = 16 * 1024;
 // The copy of `mise-shim.exe` that mise makes for each tool on Windows.
 const NATIVE_SHIM_MARKER = 'mise generated native shim v1';
@@ -65,7 +69,8 @@ function programName(file, platform) {
 }
 
 // The names on the way from a PATH spelling to its file: each link of the last
-// name, and the physical file.
+// name, and the physical file. A relative target is appended as written, so that
+// the system resolves `..` behind a linked directory, as the shell lookup does.
 function namesOnTheWay(candidate, physical, platform) {
   const names = [programName(physical, platform)];
   let current = candidate;
@@ -76,7 +81,7 @@ function namesOnTheWay(candidate, physical, platform) {
     } catch (_) {
       break;
     }
-    current = path.resolve(path.dirname(current), target);
+    current = path.isAbsolute(target) ? target : `${path.dirname(current)}${path.sep}${target}`;
     names.push(programName(current, platform));
   }
   return names;
@@ -90,12 +95,38 @@ function fileText(file, limit) {
   }
 }
 
+// The start of a regular file, or nothing.
+function fileHead(file, limit) {
+  let descriptor = null;
+  try {
+    if (!fs.statSync(file).isFile()) return '';
+    descriptor = fs.openSync(file, 'r');
+    const buffer = Buffer.alloc(limit);
+    let length = 0;
+    let read = -1;
+    while (read !== 0 && length < limit) {
+      read = fs.readSync(descriptor, buffer, length, limit - length, null);
+      length += read;
+    }
+    return buffer.toString('latin1', 0, length);
+  } catch (_) {
+    return '';
+  } finally {
+    if (descriptor !== null) fs.closeSync(descriptor);
+  }
+}
+
+function isShimScript(file) {
+  const [first, ...lines] = fileHead(file, SHIM_SCRIPT_BYTES).split('\n');
+  return first.startsWith('#!') && lines.slice(0, SHIM_SCRIPT_LINE_COUNT)
+    .some((line) => SHIM_SCRIPT_LINES.some((pattern) => pattern.test(line.replace(/\r$/, ''))));
+}
+
 // True for a shim of Volta, mise or asdf: a link to their one program, a script
 // that they write, or, on Windows, the launcher that mise copies for each tool.
 function isVersionManagerShim(candidate, physical, platform) {
-  if (namesOnTheWay(candidate, physical, platform).some((name) => SHIM_PROGRAMS.includes(name))) return true;
-  const script = fileText(physical, SHIM_SCRIPT_BYTES).replace(/\r\n/g, '\n');
-  if (script.startsWith('#!') && SHIM_SCRIPT_LINES.some((line) => line.test(script))) return true;
+  if (namesOnTheWay(candidate, physical, platform).some((name) => SHIM_PROGRAM.test(name))) return true;
+  if (isShimScript(physical)) return true;
   return platform === 'win32' && fileText(physical, NATIVE_SHIM_BYTES).includes(NATIVE_SHIM_MARKER);
 }
 

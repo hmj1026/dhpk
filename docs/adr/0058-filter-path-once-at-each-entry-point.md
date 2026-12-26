@@ -39,10 +39,11 @@ structural check can only see the call forms that it knows.
   `CLI_VERSION_MANAGER_SHIM`, under any name, and uses a later `PATH` entry
   that holds the real CLI. The shell lookups of
   `scripts/install.sh` and `review-cli.sh` refuse it too and do not try a later
-  entry. Recognized: a link whose way or target is named `volta-shim`, `mise`
-  or `mise-shim`; a script of at most 16 KiB (the shell reads 64 lines) with a
-  line that asdf, mise or Volta writes; and on Windows the launcher that mise
-  copies for each tool. Not recognized: a hard link to `mise.exe`, a copy of
+  entry, and neither does the CLI dispatch, whose `runtime_path` is attested.
+  Recognized: a link whose way or target is named `volta-shim`, `mise`,
+  `mise-*` or `mise.*`; a `#!` script with a line that asdf, mise or Volta
+  writes among the 64 lines after the first, within the first 16 KiB; and on
+  Windows the launcher that mise copies for each tool. Not recognized: a hard link to `mise.exe`, a copy of
   the shim program of Volta under the name of the tool, and the shim of any
   other version manager, such as nodenv or proto. A user of such a manager puts
   the directory of the real CLI first on `PATH`.

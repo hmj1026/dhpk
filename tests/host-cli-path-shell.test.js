@@ -609,6 +609,45 @@ test('testShellLookup_HostCliIsVersionManagerShim_ReturnsFiveAndNodeStaysAccepte
   assert.strictEqual(ran(marker), '');
 });
 
+test('testShellLookup_ShimNamesAndScriptLines_OneRuleWithNode', () => {
+  const base = makeBase();
+  const home = makeDir(base, 'home');
+  const cwd = makeDir(base, 'work');
+  const at = (...parts) => path.join(base, 'rule', ...parts);
+  const status = (directory) => lib('dhpk_host_cli claude "$(dhpk_project_root)"',
+    { cwd, PATH: `${directory}:${SYSTEM_PATH}`, HOME: home }).status;
+  const script = (name, body) => {
+    writeExecutable(path.join(makeDir(at(name)), 'claude'), body);
+    return at(name);
+  };
+  writeExecutable(path.join(makeDir(at('versioned', 'bin')), 'mise-2026.12.19'));
+  fs.symlinkSync('../bin/mise-2026.12.19', path.join(makeDir(at('versioned', 'shims')), 'claude'));
+  makeDir(at('tree', 'inner'));
+  writeExecutable(at('tree', 'other'));
+  fs.symlinkSync('other', at('tree', 'mise'));
+  fs.symlinkSync('mise', at('tree', 'stage'));
+  fs.symlinkSync('../stage', at('tree', 'inner', 'claude'));
+  fs.symlinkSync(at('tree', 'inner'), at('linked-directory'));
+  const refused = [
+    at('versioned', 'shims'),
+    at('linked-directory'),
+    script('large', '#!/bin/sh\n# asdf-plugin: claude 1\n' + 'x'.repeat(20000) + '\n'),
+    script('quoted', '#!/bin/sh\nexec "asdf exec claude"\n'),
+    script('bare', '#!/bin/sh\nexec asdf exec claude\n'),
+    script('crlf', '#!/bin/sh\r\n# mise generated shim\r\n'),
+    script('line-65', '#!/bin/sh\n' + '\n'.repeat(63) + 'volta run x\n'),
+  ];
+  for (const directory of refused) assert.strictEqual(status(directory), 5, directory);
+  const accepted = [
+    script('myasdf', '#!/bin/sh\nexec myasdf exec claude\n'),
+    script('shim-like', '#!/bin/sh\n# mise generated shim-like wrapper\n'),
+    script('line-66', '#!/bin/sh\n' + '\n'.repeat(64) + 'volta run x\n'),
+    script('past-16k', '#!/bin/sh\n' + 'x'.repeat(16384) + '\n# asdf-plugin: claude 1\n'),
+    script('first-line', 'volta run x\n'),
+  ];
+  for (const directory of accepted) assert.strictEqual(status(directory), 0, directory);
+});
+
 test('testScripts_HostCliIsVersionManagerShim_NotStartedAndReasonShown', () => {
   const base = makeBase();
   const { project, home } = makeGitProject(base);

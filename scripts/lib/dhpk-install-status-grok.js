@@ -53,7 +53,9 @@ function ask(args, { projectRoot, env, spawn, timeoutMs }) {
     cwd: projectRoot, env, spawn, timeoutMs, maxBuffer: MAX_ANSWER_BYTES, reapGroup: 'always',
   });
   if (result.error?.code === 'ENOENT') throw new Unavailable('grok was not found on PATH.');
-  if (result.error?.code === 'CLI_VERSION_MANAGER_SHIM') throw new Unavailable(`${result.error.message}.`);
+  if (result.error?.code === 'CLI_VERSION_MANAGER_SHIM') {
+    throw new Unavailable(`\`${command}\` was not run (host-cli-version-manager-shim): ${result.error.message}.`);
+  }
   if (result.error?.code === 'EACCES' && result.exitCode === null) {
     throw new Unavailable('grok resolves inside the project or cannot be executed, so it was not run.');
   }

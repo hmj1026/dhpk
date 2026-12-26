@@ -188,6 +188,40 @@ test('testLookup_RealCliLayouts_Accepted', () => {
   accepted(at('wrapper', 'agy'), 'agy');
 });
 
+test('testLookup_ShimNamesAndScriptLines_OneRuleWithTheShell', () => {
+  const setup = fixture();
+  const at = (...parts) => path.join(setup.base, 'rule', ...parts);
+  const reason = (directory) => lookup(setup, [directory]).reasonCode;
+  const script = (name, body) => path.dirname(program(at(name, 'claude'), body));
+  // A link straight at a versioned program of mise.
+  program(at('versioned', 'bin', 'mise-2026.12.19'), 'ELF');
+  link('../bin/mise-2026.12.19', at('versioned', 'shims', 'claude'));
+  // `..` after a linked directory leaves the directory that the link names.
+  program(at('tree', 'other'), 'ELF');
+  link('other', at('tree', 'mise'));
+  link('mise', at('tree', 'stage'));
+  link('../stage', at('tree', 'inner', 'claude'));
+  link(at('tree', 'inner'), at('linked-directory'));
+  const refused = [
+    at('versioned', 'shims'),
+    at('linked-directory'),
+    script('large', '#!/bin/sh\n# asdf-plugin: claude 1\n' + 'x'.repeat(20000) + '\n'),
+    script('quoted', '#!/bin/sh\nexec "asdf exec claude"\n'),
+    script('bare', '#!/bin/sh\nexec asdf exec claude\n'),
+    script('crlf', '#!/bin/sh\r\n# mise generated shim\r\n'),
+    script('line-65', '#!/bin/sh\n' + '\n'.repeat(63) + 'volta run x\n'),
+  ];
+  for (const directory of refused) assert.strictEqual(reason(directory), 'CLI_VERSION_MANAGER_SHIM', directory);
+  const accepted = [
+    script('myasdf', '#!/bin/sh\nexec myasdf exec claude\n'),
+    script('shim-like', '#!/bin/sh\n# mise generated shim-like wrapper\n'),
+    script('line-66', '#!/bin/sh\n' + '\n'.repeat(64) + 'volta run x\n'),
+    script('past-16k', '#!/bin/sh\n' + 'x'.repeat(16384) + '\n# asdf-plugin: claude 1\n'),
+    script('first-line', 'volta run x\n'),
+  ];
+  for (const directory of accepted) assert.strictEqual(reason(directory), null, directory);
+});
+
 test('testLookup_MissingNotExecutableLoopOrUnknownName_GivesReasonAndNoPath', () => {
   const setup = fixture();
   assert.strictEqual(lookup(setup, [setup.outside]).reasonCode, 'CLI_NOT_FOUND');
