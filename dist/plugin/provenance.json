@@ -764,7 +764,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/bounded-child-process.js",
-      "sha256": "1ea25bb9d6fca4ae972825ae9eef0bae4f7d051733a8cc2d24c635d8e48fde79"
+      "sha256": "4b0d3cc96bd11e33ba740e98b9da5eee4ebc71766f71eeff31d0b6e3fde760e4"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/bounded-filesystem.js",

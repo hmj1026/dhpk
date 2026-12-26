@@ -5,9 +5,9 @@ const { terminateProcessGroup } = require('./terminate-process-group');
 
 const MAX_CAPTURE_BYTES = 16 * 1024 * 1024;
 
-function runNodeTest(file, { env = process.env, timeoutMs = 60000, captureOutput = false } = {}) {
+function runNodeTest(file, { env = process.env, timeoutMs = 60000, captureOutput = false, preload = null } = {}) {
   const detached = process.platform !== 'win32';
-  const result = spawnSync(process.execPath, [file], {
+  const result = spawnSync(process.execPath, [...(preload ? ['--require', preload] : []), file], {
     stdio: captureOutput ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     env,
     maxBuffer: captureOutput ? MAX_CAPTURE_BYTES : undefined,

@@ -379,6 +379,7 @@
   "resolve-invocation-class.test.js": 0.2,
   "resolve-review-triggers.test.js": 0.3,
   "restricted-path.test.js": 0.1,
+  "repo-scan.test.js": 0.6,
   "retired-install-routes.test.js": 25,
   "retired-installer-removed.test.js": 1,
   "retired-package-entries.test.js": 4,
