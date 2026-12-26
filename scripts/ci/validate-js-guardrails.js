@@ -15,7 +15,7 @@
 // Modules with a line-start `// dhpk:json-cli` comment must set process.exitCode
 // instead of calling process.exit() so piped JSON stdout drains cleanly. The
 // marker covers internal JSON CLIs; public consumer entrypoints stay in the
-// explicit registry of scripts/ci/validate-json-cli-termination.js.
+// explicit JSON_CLI_ENTRYPOINTS registry below and must exist.
 // No copy call passes the raw dereference option (a literal false excepted):
 // scripts/lib/copy-dereferenced.js is the one copy that resolves symlinks.
 // Code under scripts/ names no retired client command (RETIRED_CLIENTS of
@@ -34,6 +34,14 @@ const PLANNER_MARKER = 'dhpk:read-only-planner';
 const PLANNER_MARKER_LINE = new RegExp(`^// ${PLANNER_MARKER}\\b`, 'm');
 const JSON_CLI_MARKER = 'dhpk:json-cli';
 const JSON_CLI_MARKER_LINE = new RegExp(`^// ${JSON_CLI_MARKER}\\b`, 'm');
+const PROCESS_EXIT = /\bprocess\.exit\s*\(/g;
+// The repository-owned public JSON CLI entrypoints. The registry is explicit so
+// that a diagnostic-only tool does not silently join the consumer CLI gate.
+const JSON_CLI_ENTRYPOINTS = Object.freeze([
+  Object.freeze({ name: 'dhpk-install', path: 'scripts/dhpk-install.js' }),
+  Object.freeze({ name: 'dhpk-harness', path: 'scripts/dhpk-harness.js' }),
+  Object.freeze({ name: 'source-gate', path: 'scripts/release/source-gate.js' }),
+]);
 const HISTORICAL_VERSION_FIXTURE_MARKER = 'dhpk:historical-version-fixture';
 const RUNTIME_GUIDANCE_MARKER_LINE = /^\/\/ dhpk:runtime-guidance-test\b/m;
 const TOP_LEVEL_TEST_FILE = /^tests\/[^/]+\.test\.js$/;
@@ -171,6 +179,25 @@ function tinytestRequireOrderErrors(relativePath, source) {
   ];
 }
 
+function jsonCliErrors(relativePath, source) {
+  const exits = [...source.matchAll(PROCESS_EXIT)];
+  if (exits.length === 0) return [];
+  const entry = JSON_CLI_ENTRYPOINTS.find((candidate) => candidate.path === relativePath);
+  if (entry) {
+    return exits.map(({ index }) => (
+      `${relativePath}:${source.slice(0, index).split('\n').length}: ${entry.name} JSON-emitting CLI must set process.exitCode so piped JSON can drain; process.exit() can truncate the document`
+    ));
+  }
+  if (!JSON_CLI_MARKER_LINE.test(source)) return [];
+  return [`${relativePath}: json-cli module calls process.exit(); set process.exitCode so piped stdout can drain`];
+}
+
+function missingEntrypointErrors(root) {
+  return JSON_CLI_ENTRYPOINTS
+    .filter((entry) => !fs.existsSync(path.join(root, entry.path)))
+    .map((entry) => `${entry.path}: ${entry.name} JSON-emitting CLI entry point is missing; the pipe-drain protection cannot be verified`);
+}
+
 function directGhErrors(relativePath, source) {
   if (!relativePath.startsWith('scripts/') || relativePath === GH_MODULE) return [];
   const code = source.replace(BLOCK_COMMENT, '').replace(LINE_COMMENT, '');
@@ -266,7 +293,13 @@ function checkFiles(root, files, stats = { plannerFiles: [] }) {
   for (const relativePath of files) {
     const absolute = path.join(root, relativePath);
     if (!fs.existsSync(absolute)) continue;
-    const source = fs.readFileSync(absolute, 'utf8');
+    let source;
+    try {
+      source = fs.readFileSync(absolute, 'utf8');
+    } catch (error) {
+      errors.push(`${relativePath}: could not be read: ${error.message}`);
+      continue;
+    }
     const syntax = syntaxError(relativePath, source);
     if (syntax) {
       errors.push(syntax);
@@ -282,9 +315,7 @@ function checkFiles(root, files, stats = { plannerFiles: [] }) {
     if (testFiles.has(relativePath) && RUNTIME_GUIDANCE_MARKER_LINE.test(source) && CONTENT_READER.test(source)) {
       errors.push(`${relativePath}: runtime-guidance test uses a raw content reader; exercise runtime behavior, shared metadata parsers, or resource existence instead`);
     }
-    if (JSON_CLI_MARKER_LINE.test(source) && /\bprocess\.exit\s*\(/.test(source)) {
-      errors.push(`${relativePath}: json-cli module calls process.exit(); set process.exitCode so piped stdout can drain`);
-    }
+    errors.push(...jsonCliErrors(relativePath, source));
     errors.push(...directGhErrors(relativePath, source));
     errors.push(...retiredClientErrors(relativePath, source));
     errors.push(...rawDereferenceErrors(relativePath, source));
@@ -296,9 +327,9 @@ function checkFiles(root, files, stats = { plannerFiles: [] }) {
 }
 
 function main(root = path.resolve(__dirname, '..', '..')) {
-  const files = listFiles(root);
+  const files = [...new Set([...listFiles(root), ...JSON_CLI_ENTRYPOINTS.map((entry) => entry.path)])];
   const stats = { plannerFiles: [] };
-  const errors = checkFiles(root, files, stats);
+  const errors = [...missingEntrypointErrors(root), ...checkFiles(root, files, stats)];
   return { checked: files.length, plannerFiles: stats.plannerFiles, errors };
 }
 
