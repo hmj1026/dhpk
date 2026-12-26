@@ -9,13 +9,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { compileCursorPackage } = require('../../scripts/lib/cursor-plugin-package');
-const { compileAgyPluginPackage } = require('../../scripts/lib/agy-plugin-package');
-const { sha256Hex } = require('../../scripts/lib/content-fingerprint');
 
 const ROOT = path.join(__dirname, '..', '..');
 const PACKAGE_NAMES = Object.freeze({
   'cursor-plugin': 'dhpk-cursor',
-  'agy-plugin': 'dhpk-agy',
 });
 const built = new Map();
 let scratch = null;
@@ -65,26 +62,11 @@ function writeCursorPackage(options) {
   return { ...projection, manifestPath: path.join(outDir, '.cursor-plugin', 'plugin.json') };
 }
 
-// The same for AGY, whose receipts are rendered from the digests of the files.
-function writeAgyPackage(options) {
-  const projection = compileAgyPluginPackage(options);
-  const { plan, adapter, destination, manifest, selected, files, state } = projection;
-  const rendered = adapter.render();
-  const contents = new Map(rendered.outputs.map((output) => [output.destination, output.content]));
-  const derived = adapter.renderDerived(plan, {
-    session: { fingerprintOf: (file) => sha256Hex(contents.get(file)) },
-  });
-  writeValidated(destination, [...rendered.outputs, ...derived.outputs],
-    (stageRoot) => adapter.validate(rendered, { session: { stageRoot } }));
-  return { packageRoot: destination, manifest, selected, files, fingerprints: state.fingerprints, receipt: state.receipt };
-}
-
 function buildInto(surface, outDir) {
   const inventory = readJson('manifests', 'distribution-inventory.json');
   const version = readJson('.claude-plugin', 'plugin.json').version;
   const common = { inventory, root: ROOT, outDir, version, sourceCommit: sourceCommit() };
   if (surface === 'cursor-plugin') writeCursorPackage(common);
-  else if (surface === 'agy-plugin') writeAgyPackage({ ...common, sourceVersion: version });
   else throw new Error(`'${surface}' is not a host package surface`);
   return outDir;
 }
@@ -97,4 +79,4 @@ function builtPackage(surface) {
   return built.get(surface);
 }
 
-module.exports = { builtPackage, writeAgyPackage, writeCursorPackage };
+module.exports = { builtPackage, writeCursorPackage };

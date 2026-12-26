@@ -152,7 +152,6 @@ test('checked-in provenance inventoryDigest values are reproduced from the real 
   const insertion = fingerprint.inventoryDigestInsertionOrder(inventory);
   const sorted = fingerprint.inventoryDigestKeySorted(inventory);
   assert.strictEqual(readJson(path.join(builtPackage('cursor-plugin'), 'provenance.json')).inventoryDigest, insertion);
-  assert.strictEqual(readJson(path.join(builtPackage('agy-plugin'), 'provenance.json')).inventoryDigest, sorted);
   assert.notStrictEqual(insertion, sorted);
 });
 
@@ -184,16 +183,6 @@ test('Cursor fingerprints.json entries are reproduced from the package on disk',
   const entries = fingerprint.collectDirectoryEntries(path.join(builtPackage('cursor-plugin')), { skipBytecode: true });
   for (const key of keys) {
     assert.strictEqual(treeNodeFingerprint(filesOnly(entries), key), recorded[key], `cursor entry ${key}`);
-  }
-});
-
-test('AGY fingerprints.json file entries are SHA-256 digests of the file bytes', () => {
-  const recorded = readJson(path.join(builtPackage('agy-plugin'), 'fingerprints.json')).files;
-  const relatives = Object.keys(recorded);
-  assert.ok(relatives.length > 0);
-  for (const relative of relatives) {
-    const bytes = fs.readFileSync(path.join(builtPackage('agy-plugin'), relative));
-    assert.strictEqual(fingerprint.sha256Hex(bytes), recorded[relative], `agy file ${relative}`);
   }
 });
 

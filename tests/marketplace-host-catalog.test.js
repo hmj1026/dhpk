@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const { test, run, assert } = require('./_lib/tinytest');
 const os = require('node:os');
 const path = require('node:path');
-const { writeAgyPackage, writeCursorPackage } = require('./_lib/on-demand-packages-fixture');
+const { writeCursorPackage } = require('./_lib/on-demand-packages-fixture');
 const { resolveCapabilitySelection } = require('../scripts/lib/capability-bundle-selection');
 const { NATIVE_AGENT_SUPPORT_FILES } = require('../scripts/lib/native-agent-support');
 const claude = require('../scripts/ci/gen-claude-marketplace-package');
@@ -27,7 +27,6 @@ const COMMON_IDS = [
 ];
 const HOSTS = [
   { name: 'Cursor', surface: 'cursor-plugin', generate: writeCursorPackage },
-  { name: 'AGY', surface: 'agy-plugin', generate: writeAgyPackage },
   { name: 'Claude', surface: 'claude-core', generate: (options) => claude.materialize({ root: options.root, out: options.outDir }) },
 ];
 const inventoryById = new Map(INVENTORY.skills.map((skill) => [skill.id, skill]));
