@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { isInside } = require('./bounded-filesystem');
+const { isInsideByFileIdentity } = require('./bounded-filesystem');
 const { DEFAULT_TAIL_BYTES, hostCliProbeEvidence, runHostCliProbe } = require('./host-cli-probe');
 const { shellWord } = require('./plan-boundary-envelope');
 const { redactSensitiveText } = require('./redaction');
@@ -67,7 +67,7 @@ function locateExecutable(command, env, projectRoot) {
           continue;
         }
         fs.accessSync(candidate, fs.constants.X_OK);
-        if (!isInside(physicalRoot, fs.realpathSync(candidate))) return { executable: candidate };
+        if (!isInsideByFileIdentity(physicalRoot, fs.realpathSync(candidate))) return { executable: candidate };
         skippedInside = true;
       } catch (error) {
         if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') reasonCode = 'CLI_NOT_EXECUTABLE';

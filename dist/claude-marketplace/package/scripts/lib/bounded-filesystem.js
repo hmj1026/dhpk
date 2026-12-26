@@ -273,6 +273,22 @@ function isInside(parent, candidate) {
   return rel === '' || (!rel.startsWith(`..${path.sep}`) && rel !== '..' && !path.isAbsolute(rel));
 }
 
+// Compares file-system identity, not spelling: true when `candidate` or one of
+// its ancestors is the same object as `parent`. Both paths must exist. A stat
+// error is thrown so that the caller refuses the candidate. BigInt keeps file
+// IDs above 2^53 exact.
+function isInsideByFileIdentity(parent, candidate) {
+  const root = fs.statSync(parent, { bigint: true });
+  let current = path.resolve(candidate);
+  while (true) {
+    const stat = fs.statSync(current, { bigint: true });
+    if (stat.dev === root.dev && stat.ino === root.ino) return true;
+    const up = path.dirname(current);
+    if (up === current) return false;
+    current = up;
+  }
+}
+
 function assertProjectionDestination(root, outDir, label) {
   const resolvedRoot = path.resolve(root);
   const resolvedOut = path.resolve(outDir);
@@ -411,6 +427,7 @@ function physicalPackageRootError(directory, label) {
 module.exports = {
   lstatOrNull,
   isInside,
+  isInsideByFileIdentity,
   assertPhysicalAncestors,
   assertProjectionDestination,
   ensurePhysicalDirectory,
