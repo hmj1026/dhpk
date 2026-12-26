@@ -13,7 +13,7 @@ const MACOS_INSTALLER_FILES = Object.freeze([
   { file: 'tests/content-fingerprint.test.js' },
   { file: 'tests/content-fingerprint-characterization.test.js' },
   { file: 'tests/content-fingerprint-tree-merkle.test.js' },
-  { file: 'tests/receipt-primitives.test.js' },
+  { file: 'tests/harness-operation-receipts.test.js' },
 ]);
 
 function runMacosInstallerSubset({

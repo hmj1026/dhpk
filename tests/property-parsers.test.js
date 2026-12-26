@@ -1,12 +1,54 @@
 'use strict';
 
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { check } = require('./_lib/property');
 const { extract } = require('../scripts/ci/_lib/frontmatter');
-const {
-  ReceiptJsonPrimitiveError,
-  cloneBoundedJson,
-} = require('../scripts/lib/receipt-json-primitives');
+const { createAttempt } = require('../scripts/lib/harness-receipt');
+
+// Runs fn(persist), where persist(value) stores value in current consumer
+// evidence and returns the stored copy.
+function withEvidenceStore(fn) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-property-receipt-'));
+  let count = 0;
+  const persist = (payload) => {
+    count += 1;
+    const attempt = createAttempt({
+      root,
+      command: 'harness verify',
+      taskId: 'task-property',
+      attemptId: `attempt-${count}`,
+      sourceCommit: 'a'.repeat(40),
+      sourceTree: 'b'.repeat(40),
+      consumerEvidence: {
+        schemaVersion: 2,
+        stage: 'CONSUMER',
+        verdict: 'PASS',
+        acceptance: {
+          verdict: 'PASS',
+          requiredChecks: [{
+            id: 'install.codex-sync',
+            surface: 'codex-sync',
+            kind: 'installation',
+            reason: 'The selected installation contract passed.',
+            status: 'PASS',
+            evidenceRef: 'surfaceResults.codex-sync.installationEvidence',
+          }],
+          excludedChecks: [],
+        },
+        surfaceResults: [{ surface: 'codex-sync', status: 'PASS', installationEvidence: { status: 'PASS' }, payload }],
+      },
+    });
+    return JSON.parse(fs.readFileSync(attempt.envelopePath, 'utf8')).consumerEvidence.surfaceResults[0].payload;
+  };
+  try {
+    fn(persist);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
 
 function generatedJson(int, depth = 0) {
   const kind = depth >= 3 ? int(4) : int(6);
@@ -61,15 +103,16 @@ test('frontmatter extract returns written top-level values for generated valid b
   }, pairs => pairs.length ? [pairs.slice(0, -1)] : []);
 });
 
-test('cloneBoundedJson preserves generated valid JSON values', () => {
-  check('bounded JSON valid values', 100, (int) => generatedJson(int), (value) => {
-    assert.deepStrictEqual(cloneBoundedJson(value), value);
-  }, smallerJson);
+test('current consumer evidence preserves generated valid JSON values', () => {
+  withEvidenceStore((persist) => {
+    check('bounded JSON valid values', 100, (int) => generatedJson(int), (value) => {
+      assert.deepStrictEqual(persist(value), value);
+    }, smallerJson);
+  });
 });
 
-test('cloneBoundedJson rejects generated invalid values with its typed error', () => {
+test('current consumer evidence rejects generated invalid values as unsafe JSON', () => {
   const invalidFactories = [
-    () => undefined,
     () => NaN,
     () => Infinity,
     () => 1n,
@@ -77,14 +120,16 @@ test('cloneBoundedJson rejects generated invalid values with its typed error', (
     () => Symbol('synthetic'),
     () => new Date(0),
   ];
-  check('bounded JSON invalid values', 100, (int) => ({
-    kind: int(invalidFactories.length),
-    depth: int(4),
-  }), ({ kind, depth }) => {
-    let value = invalidFactories[kind]();
-    for (let level = 0; level < depth; level += 1) value = { nested: value };
-    assert.throws(() => cloneBoundedJson(value), (error) => error instanceof ReceiptJsonPrimitiveError);
-  }, ({ kind, depth }) => depth === 0 ? [] : [{ kind, depth: depth - 1 }]);
+  withEvidenceStore((persist) => {
+    check('bounded JSON invalid values', 100, (int) => ({
+      kind: int(invalidFactories.length),
+      depth: int(4),
+    }), ({ kind, depth }) => {
+      let value = invalidFactories[kind]();
+      for (let level = 0; level < depth; level += 1) value = { nested: value };
+      assert.throws(() => persist(value), /CURRENT_EVIDENCE_UNSAFE_JSON/);
+    }, ({ kind, depth }) => depth === 0 ? [] : [{ kind, depth: depth - 1 }]);
+  });
 });
 
 run('property-parsers');

@@ -167,8 +167,6 @@
   "scripts/lib/public-plugin-layout.js TS2353": 1,
   "scripts/lib/public-plugin-tree.js TS2339": 5,
   "scripts/lib/publication-conformance.js TS2339": 1,
-  "scripts/lib/receipt-primitives.js TS2339": 1,
-  "scripts/lib/receipt-primitives.js TS2554": 3,
   "scripts/lib/redaction.js TS2339": 1,
   "scripts/lib/release-artifact-manifest.js TS2339": 2,
   "scripts/lib/release-publication-bundle.js TS2339": 9,

@@ -19,7 +19,7 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 const { loadPrivateFunction } = require('./_lib/private-function');
-const receipts = require('../scripts/lib/receipt-primitives');
+const receipts = require('../scripts/lib/harness-receipt');
 const { fingerprintPath: cursorFingerprintPath } = require('../scripts/lib/cursor-plugin-package');
 const { fingerprintPath: gateFingerprintPath } = require('../scripts/lib/codex-discovery');
 const { packageFingerprints } = require('../scripts/lib/release-artifact-manifest');
@@ -98,10 +98,10 @@ function withTree(callback) {
 }
 
 // ---------------------------------------------------------------------------
-// Row 1 (STAYS) receipt-primitives fingerprintDirectory
+// Row 1 (STAYS) harness-receipt fingerprintDirectory
 // ---------------------------------------------------------------------------
 
-test('row 1 STAYS: receipt-primitives fingerprintDirectory keeps modes, empty directories, and bytecode', () => {
+test('row 1 STAYS: harness-receipt fingerprintDirectory keeps modes, empty directories, and bytecode', () => {
   withTree((dir) => {
     assert.strictEqual(receipts.fingerprintDirectory(dir), GOLDEN.receiptDirectory);
   });
@@ -377,7 +377,7 @@ test('rows 18-19: the sync tree holds only skill and AGENTS.md links', () => {
 // Golden digest & error-message locks for simplify T1 (#1368)
 // ---------------------------------------------------------------------------
 
-test('T1 golden: receipt-primitives and directoryEntriesFingerprint pin order and bytecode variants', () => {
+test('T1 golden: harness-receipt and directoryEntriesFingerprint pin order and bytecode variants', () => {
   withTree((dir) => {
     assert.strictEqual(receipts.fingerprintDirectory(dir), GOLDEN.receiptDirectory);
     assert.strictEqual(receipts.fingerprintForBytes(path.join(dir, 'a.txt')), GOLDEN.receiptFileA);
