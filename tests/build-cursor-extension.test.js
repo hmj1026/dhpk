@@ -92,6 +92,7 @@ test('Cursor documents carry the Cursor frontmatter', () => {
 test('a Cursor document names no plugin path outside the extension except the known gap', () => {
   for (const [relPath, { content }] of buildCursorExtension({ root, version })) {
     if (!relPath.startsWith('com.cursor/')) continue;
+    assert.ok(!content.includes('${' + 'CLAUDE_PLUGIN_ROOT}'), relPath);
     const stray = content.toString().match(/\$\{CURSOR_PLUGIN_ROOT\}\/(?!com\.cursor\/|\.\.\/dhpk-agent\/scripts\/cli-dispatch)/);
     assert.equal(stray, null, relPath);
   }
