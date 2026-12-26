@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## 0.108.4 — 2026-12-26 — Programs that dhpk starts come from outside the project
+
+- **fix(dhpk-install)** — `dhpk-install verify --consumer-probe` does not run a Host CLI that resolves inside the project root; the surface reports `BLOCKED` with `CLI_INSIDE_PROJECT`.
+- **fix(cursor)** — A trap sheet of the Cursor extension names each rule by the `.mdc` file that the package ships, so the link to the execution policy kernel resolves.
+- **fix(cli-dispatch)** — The CLI dispatch transport refuses a `runtime_path` directory or a runtime executable that is inside the work directory or the outermost Git repository around it.
+- **fix(dhpk-install)** — A Host CLI inside the project root is not run when its path spells the project root in another letter case on a case-insensitive file system.
+- **fix(dhpk-install)** — A Host CLI is not run when its `PATH` entry, a link on the way to it, or its target is inside the project root; `dhpk-install update --all` now applies the same rule to `claude`, and a `claude` that is only inside the project gives a `BLOCKED` row with `CLAUDE_TEXT_PROBE_FAILED`. The project also includes the outermost Git repository around the project root and around the working directory, except the home directory and above. The launchers in `bin/`, their Node commands, the scripts that a user is told to start for a project and the asset installers remove empty, relative and in-project `PATH` entries once at start, including those of the directory that `--project-root`, `--workspace` or `--target` names, so every program they start follows the same rule; the sandbox of `dhpk run` also loses the entries of a repository around the workspace, while `dhpk check <module>` and the command of `verify-handoff` keep the caller's `PATH`.
+- **fix(dhpk-install)** — `dhpk-install <surface> status` refuses an option that it does not read, such as `--yes` or `--mode`, with exit status 64, and the installation guide names the verified upgrade origins.
+- **fix(dhpk-install)** — `scripts/install.sh`, the launchers in `bin/`, the asset installer and the `change-verdict` Codex review script do not use a `PATH` entry that is relative or inside the project (the outermost Git repository around the working directory, or the working directory), and do not run a Host CLI that is found only there. Shipped shell scripts run their embedded Python in isolated mode.
+
 ## 0.108.3 — 2026-12-26 — The documented update and removal commands work as printed, and the Grok Build removal no longer breaks Claude Code
 
 - **fix(install)** — The guides and `native-hosts.js` give update and removal commands that work as printed: Codex and AGY take the new version, `dhpk-stacks` is updated too, and the Grok Build removal no longer breaks the dhpk plugin of Claude Code.
