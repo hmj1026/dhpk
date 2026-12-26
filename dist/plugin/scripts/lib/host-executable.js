@@ -103,6 +103,13 @@ function wasNamed(root, here) {
   return caller === null || caller.named === null || root !== here || caller.named.includes(root);
 }
 
+// The projects of the working directory: of the physical directory, and the
+// repository around the directory as PWD spells it, which a link of that
+// spelling can leave.
+function workingDirectoryProjects(here, env, home) {
+  return [directoryProject(here, home), outermostRepository(spelledWorkingDirectory(here, env), home)];
+}
+
 // The directories that count as the project: the root, the repository around
 // it, and the working directory with the repository around that. Only a root
 // that was named may be the home directory or above it, so that a dotfiles
@@ -124,7 +131,8 @@ function projectRoots(projectRoot, env, platform) {
   // directory must be at or above both, or a repository above that home gets free.
   const atHome = isHomeOrAbove(root, home) && isHomeOrAbove(root, homeOf(process.env, platform));
   const start = atHome && !wasNamed(root, here) ? null : root;
-  return { start, roots: [...new Set([start, directoryProject(root, home), directoryProject(here, home)].filter(Boolean))] };
+  const roots = [start, directoryProject(root, home), ...workingDirectoryProjects(here, env, home)];
+  return { start, roots: [...new Set(roots.filter(Boolean))] };
 }
 
 // The directories that a start names with one of ROOT_OPTIONS before a lone "--".
@@ -149,9 +157,10 @@ function spelledWorkingDirectory(here, env) {
   return here;
 }
 
-// The projects of a whole process: of the working directory, of each named
-// directory (none for one that does not exist), and the repository around each
-// named path as written, which a link of the path can leave.
+// The projects of a whole process: of the working directory, also as PWD spells
+// it, of each named directory (none for one that does not exist), and the
+// repository around each named path as written, which a link of the path can
+// leave.
 // `named` holds the physical named directories, or null when one has none.
 function processRoots(argv, env, platform) {
   const home = homeOf(env, platform);
@@ -161,8 +170,8 @@ function processRoots(argv, env, platform) {
   } catch (_) {
     return { roots: null, named: null };
   }
-  const directories = [here];
-  const written = [];
+  const directories = [];
+  const written = workingDirectoryProjects(here, env, home);
   let named = [];
   for (const name of namedRoots(argv)) {
     written.push(outermostRepository(path.resolve(spelledWorkingDirectory(here, env), name), home));

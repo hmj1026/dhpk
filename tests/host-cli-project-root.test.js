@@ -533,6 +533,36 @@ test('testLaunchers_ProjectRootIsHome_NodeBelowHomeStillUsed', () => {
   }
 });
 
+// A shell that went into a link of the project has that spelling in PWD; the
+// physical directory is outside the project.
+test('testStarts_WorkingDirectorySpelledThroughLinkOfProject_ProjectProgramsNotStarted', () => {
+  const setup = fixture();
+  seedClaudeInstall(setup);
+  const inside = path.join(setup.project, 'bin');
+  plant(inside, setup.marker, ['node', 'readlink', 'git', ...HOST_NAMES]);
+  const linked = link(makeDir(setup.base, 'linked-target'), path.join(setup.project, 'linked'));
+  const cwd = fs.realpathSync(linked);
+  const env = { ...environment(setup, [inside, setup.globalBin, setup.nodeBin, setup.tools]), PWD: linked };
+  const options = { cwd, env, encoding: 'utf8', input: '', timeout: 120000 };
+  const starts = [
+    ...[['dhpk', ['--version']], ['dhpk', ['install', 'status', '--all']], ['dhpk-install', ['status', '--all']],
+      ['dhpk-install', ['claude', 'update', '--reset', '--dry-run']], ['dhpk-distribution', ['--help']]]
+      .map(([name, args]) => ['/bin/bash', [path.join(BIN, name), ...args]]),
+    // A direct start filters in Node.
+    [process.execPath, [CLI, 'status', '--all']],
+    [process.execPath, [CLI, 'verify', '--consumer-probe']],
+  ];
+  for (const [file, args] of starts) {
+    fs.rmSync(setup.globalLog, { force: true });
+    const res = spawnSync(file, args, options);
+    const label = args.map((arg) => path.basename(arg)).join(' ');
+    assert.ok(res.status !== null, String(res.error));
+    assert.strictEqual(logged(setup.marker), '', `${label} ran a project program`);
+    assert.notStrictEqual(res.status, 127, `${label}: ${res.stderr}`);
+    if (args.includes('status')) assert.match(logged(setup.globalLog), /^claude plugin list/m, `${label}: the CLI outside is not used`);
+  }
+});
+
 // The module check is the one command that uses the tools of the project.
 test('testDhpkCheckModule_ProjectToolOnPath_Found', () => {
   const setup = fixture();

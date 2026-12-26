@@ -43,7 +43,7 @@ source "$PLUGIN_ROOT/scripts/lib/host-cli-path.sh"
 # A project can hold untrusted files: no program is started from inside it.
 CALLER_CLAUDE="$(type -P claude || true)"
 if ! PROJECT_ROOT="$(dhpk_project_root)" \
-  || ! FILTERED_PATH="$(dhpk_path_outside_project "$PROJECT_ROOT")"; then
+  || ! FILTERED_PATH="$(dhpk_path_outside_working_directory "$PROJECT_ROOT")"; then
   echo "[install] ERROR path-filter: cannot resolve the project root; no installation started." >&2
   exit 1
 fi

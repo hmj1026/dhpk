@@ -35,13 +35,14 @@ function writeMarkerProgram(file, marker) {
   return writeExecutable(file, `#!/bin/sh\nprintf 'ran %s\\n' "$*" >> '${marker}'\nexit 0\n`);
 }
 
-function bash(args, { cwd, PATH, HOME }) {
+// `PWD` is the spelling of the working directory that a shell hands on.
+function bash(args, { cwd, PATH, HOME, PWD }) {
   return spawnSync('/bin/bash', args, {
     cwd,
     encoding: 'utf8',
     input: '',
     timeout: 30000,
-    env: { PATH, HOME, TMPDIR: process.env.TMPDIR, DHPK_TEST_LIB: LIB },
+    env: { PATH, HOME, TMPDIR: process.env.TMPDIR, DHPK_TEST_LIB: LIB, ...(PWD === undefined ? {} : { PWD }) },
   });
 }
 
@@ -558,14 +559,87 @@ test('testLaunchers_PathBlock_Identical', () => {
   });
   assert.strictEqual(blocks[1], blocks[0], 'bin/dhpk-install');
   assert.strictEqual(blocks[2], blocks[0], 'bin/dhpk-distribution');
-  // The asset installers carry the same function for the path as written.
-  const written = /^dhpk_written_project\(\) \{\n[\s\S]*?^\}$/m;
-  const canonical = written.exec(blocks[0]);
-  assert.ok(canonical, 'the launchers have no dhpk_written_project');
-  for (const file of ASSET_INSTALLERS) {
-    const copy = written.exec(fs.readFileSync(file, 'utf8'));
-    assert.strictEqual(copy && copy[0], canonical[0], file);
+});
+
+// --- the working directory as the shell spells it ------------------------------
+
+// <project>/linked is a link that leaves the project; a shell that went there
+// by that name has it in PWD, and the physical directory is in no repository.
+function makeLinkedProject() {
+  const base = makeBase();
+  const { project, home } = makeGitProject(base);
+  const elsewhere = makeDir(base, 'elsewhere');
+  const linked = path.join(project, 'linked');
+  fs.symlinkSync(elsewhere, linked);
+  return { base, project, home, elsewhere, linked, marker: path.join(base, 'ran.log'), inside: path.join(project, 'bin') };
+}
+
+test('testShellLookup_WorkingDirectorySpelledThroughLinkOfProject_ProjectEntriesDropped', () => {
+  const { base, project, home, elsewhere, linked, inside } = makeLinkedProject();
+  const PATH = `${inside}:${SYSTEM_PATH}`;
+  const kept = (options) => {
+    const res = lib('dhpk_path_outside_working_directory "$(dhpk_project_root)"', { PATH, HOME: home, ...options });
+    assert.strictEqual(res.status, 0, res.stderr);
+    return res.stdout;
+  };
+  assert.strictEqual(kept({ cwd: elsewhere, PWD: linked }), SYSTEM_PATH);
+  assert.strictEqual(kept({ cwd: elsewhere, PWD: path.join(project, 'bin', '..', 'linked') }), SYSTEM_PATH);
+  const deeper = makeDir(elsewhere, 'deeper');
+  assert.strictEqual(kept({ cwd: deeper, PWD: path.join(linked, 'deeper') }), SYSTEM_PATH);
+  // The physical spelling, no PWD, and a PWD that names another directory add nothing.
+  assert.strictEqual(kept({ cwd: elsewhere, PWD: elsewhere }), PATH);
+  assert.strictEqual(kept({ cwd: elsewhere }), PATH);
+  assert.strictEqual(kept({ cwd: elsewhere, PWD: project }), PATH);
+  assert.strictEqual(kept({ cwd: elsewhere, PWD: 'project/linked' }), PATH);
+  // The project of the physical directory still counts with a spelled PWD.
+  assert.strictEqual(kept({ cwd: project, PWD: project }), SYSTEM_PATH);
+  // A repository in the home directory or above it is no project as written either.
+  const userHome = makeDir(base, 'user');
+  makeDir(userHome, '.git');
+  const localBin = makeDir(userHome, '.local', 'bin');
+  fs.symlinkSync(elsewhere, path.join(userHome, 'linked'));
+  const res = lib('dhpk_path_outside_working_directory "$(dhpk_project_root)"',
+    { cwd: elsewhere, PWD: path.join(userHome, 'linked'), PATH: `${localBin}:${SYSTEM_PATH}`, HOME: userHome });
+  assert.strictEqual(res.stdout, `${localBin}:${SYSTEM_PATH}`, res.stderr);
+});
+
+test('testScripts_WorkingDirectorySpelledThroughLinkOfProject_ProjectProgramsNotStarted', () => {
+  const { base, home, elsewhere, linked, marker, inside } = makeLinkedProject();
+  for (const name of ['claude', 'codex', 'jq', 'git', 'python3', 'dirname', 'sed', 'cat', 'readlink', 'basename', 'mktemp']) {
+    writeMarkerProgram(path.join(inside, name), marker);
   }
+  const outside = makeDir(base, 'outside');
+  writeExecutable(path.join(outside, 'claude'));
+  writeExecutable(path.join(outside, 'codex'), '#!/bin/sh\nwhile read -r line; do :; done\nexit 0\n');
+  const options = { cwd: elsewhere, PWD: linked, PATH: [inside, outside, addAssetTools(makeToolBinOnce(base))].join(':'), HOME: home };
+  const runs = [
+    [INSTALLER, '--dry-run', '--non-interactive'],
+    [REVIEW_CLI, '--title', 'a title'],
+    ...ASSET_INSTALLERS.map((script) => [script, ...(script === ASSET_ADAPTER ? ['--source-artifact', ROOT] : []),
+      '--install', 'rules', '--target', path.join(base, 'target', 'dhpk'), '--dry-run']),
+  ];
+  for (const [script, ...args] of runs) {
+    const res = bash([script, ...args], options);
+    assert.ok(res.status !== null, String(res.error));
+    assert.strictEqual(ran(marker), '', `${path.relative(ROOT, script)} ran a project program\n${res.stderr}`);
+  }
+});
+
+// A filter of the working directory that leaves its spelling out is not used.
+test('testShellScripts_WorkingDirectoryFilter_IncludesTheSpelledDirectory', () => {
+  const listed = spawnSync('git', ['grep', '-l', '-z', '-F', '-e', '$(dhpk_project_root)', '--', '.', ':(exclude)tests', ':(exclude)dist'],
+    { cwd: ROOT, encoding: 'utf8' });
+  assert.strictEqual(listed.status, 0, listed.stderr);
+  const files = listed.stdout.split('\0').filter(Boolean);
+  assert.ok(files.length >= 8, files.join(', '));
+  const failing = files.filter((file) => {
+    const code = fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n').filter((line) => !/^\s*#/.test(line));
+    // The project of the working directory is asked for outside a `cd` to a named directory.
+    const asks = code.some((line) => line.includes('$(dhpk_project_root)') && !/\bcd -P -- /.test(line));
+    return asks && (!code.some((line) => /"\$\(dhpk_path_outside_working_directory "\$\w+"\)"/.test(line))
+      || code.some((line) => line.includes('dhpk_path_outside_project "$PROJECT_ROOT"')));
+  });
+  assert.deepStrictEqual(failing, [], `filter the working directory without its spelling: ${failing.join(', ')}`);
 });
 
 // Words that run the command after them.
@@ -591,7 +665,7 @@ test('testShellScripts_HostCliStart_RequiresPathBlock', () => {
       const code = fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n')
         .filter((line) => !/^\s*#/.test(line));
       return code.some((line) => !CASE_PATTERN.test(line) && HOST_CLI_START.test(line))
-        && !code.some((line) => line.includes('dhpk_path_outside_project'));
+        && !code.some((line) => line.includes('dhpk_path_outside_working_directory'));
     });
   assert.deepStrictEqual(failing, [],
     `shell scripts that start a Host CLI without the PATH block: ${failing.join(', ')}`);

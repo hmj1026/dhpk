@@ -22,9 +22,11 @@ structural check can only see the call forms that it knows.
   `--target`.
 - **The projects** are those of the working directory and of each directory
   that `--project-root` or `--workspace` names: the outermost repository around
-  it, or the directory itself. For a named path, the outermost repository around
-  the path as written counts too, without that fallback, because a link of the
-  path can leave it. The home directory and above are not a project here. The
+  it, or the directory itself. For a named path, and for the working directory
+  as `PWD` spells it while `PWD` still names that directory, the outermost
+  repository around the path as written counts too, without that fallback,
+  because a link of the path can leave it. The home directory and above are not
+  a project here. The
   lookup of a Host CLI keeps its stricter rule for a root that the start names
   with one of these options. A root that the start did not name, and that is
   the home directory or above it, is no project for the lookup either. The entry
@@ -49,6 +51,8 @@ structural check can only see the call forms that it knows.
   the first statement of each entry script and the readers of the variable.
 - The sandbox of `dhpk run` loses the `PATH` entries of a repository around the
   workspace.
+- A start whose `PWD` is absent, relative, or names another directory is judged
+  by its physical working directory alone.
 - When the named or working directory is the home directory, programs other than
   the Host CLIs can come from a `PATH` entry below it. A Host CLI can come from
   there too when the start named no root.
