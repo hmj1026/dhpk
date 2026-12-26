@@ -189,7 +189,6 @@
   "scripts/lib/runner-utils.js stripAnsi",
   "scripts/lib/runner-utils.js tailLinesFromFile",
   "scripts/lib/shared-projection-bindings.js AGY_PROJECT_PROBE_PRODUCER",
-  "scripts/lib/shared-projection-bindings.js boundStableIds",
   "scripts/lib/shared-projection-bindings.js claudeProjectBindingEntries",
   "scripts/lib/shared-projection-bindings.js createClaudeProjectDiscoveryAdapter",
   "scripts/lib/shared-projection-bindings.js createCodexProjectDiscoveryAdapter",
