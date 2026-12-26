@@ -12,6 +12,7 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
+const { REMEDIATION, link, syncedWhileInactive, writeSkill } = require('./_lib/claude-plugin-fixture');
 
 const ROOT = path.join(__dirname, '..');
 const BIN = path.join(ROOT, 'bin');
@@ -118,6 +119,68 @@ function launchedScripts() {
   ].map((match) => match[1])))];
 }
 
+// Commands that work only on a dhpk checkout and take no consumer project.
+const CHECKOUT_ONLY = [
+  'scripts/build/build.js',
+  'scripts/ci/gen-claude-marketplace-package.js',
+  'scripts/ci/gen-claude-profile-bundles.js',
+  'scripts/ci/gen-host-manifests.js',
+  'scripts/ci/regenerate-test-durations.js',
+  'scripts/maintainer/native-route-probe.js',
+  'scripts/release/consumer-runtime-preflight.js',
+  'scripts/release/release-rehearsal.js',
+];
+// A path below scripts/ in a `node` command, after any directory or variable.
+const NODE_COMMAND = /\bnode\s+["']?(?:[^\s"'`]*\/)?(scripts\/[\w./-]+\.js)/g;
+
+function read(id) {
+  return fs.readFileSync(path.join(ROOT, id), 'utf8');
+}
+
+function trackedScripts() {
+  const res = spawnSync('git', ['ls-files', '-z', '--', 'scripts'], { cwd: ROOT, encoding: 'utf8' });
+  assert.strictEqual(res.status, 0, res.stderr);
+  return res.stdout.split('\0').filter((id) => id.endsWith('.js'));
+}
+
+// The scripts that a command in `source` names, as text or as `['node', ...]`.
+function printedScripts(source) {
+  const found = [...source.matchAll(NODE_COMMAND)].map((match) => match[1]);
+  if (!source.includes("['node', ")) return found;
+  found.push(...[...source.matchAll(/\}\/(scripts\/[\w./-]+\.js)`/g)].map((match) => match[1]));
+  for (const match of source.matchAll(/path\.join\(\w+, 'scripts'((?:, '[\w.-]+')+)\)/g)) {
+    const id = ['scripts', ...match[1].split("'").filter((part) => /^[\w.-]+$/.test(part))].join('/');
+    if (id.endsWith('.js')) found.push(id);
+  }
+  return found;
+}
+
+// (b): the commands that the guide shows and that dhpk prints.
+function commandScripts(tracked) {
+  const sources = ['docs/platform-installation.md', 'scripts/claude-duplicate-remediation.js',
+    ...tracked.filter((id) => id.startsWith('scripts/lib/'))];
+  return sources.flatMap((id) => printedScripts(read(id))).filter((id) => tracked.includes(id));
+}
+
+// (c): a script that starts directly and takes the directory of a project.
+function projectOptionScripts(tracked) {
+  return tracked.filter((id) => !id.startsWith('scripts/maintainer/')).filter((id) => {
+    const source = read(id);
+    return (source.startsWith('#!') || source.includes('require.main === module'))
+      && /['"]--(?:project-root|workspace)\b/.test(source);
+  });
+}
+
+// Every script that a user is told to start for a project, with its sources.
+function entryScripts() {
+  const tracked = trackedScripts();
+  const sources = { a: launchedScripts(), b: commandScripts(tracked), c: projectOptionScripts(tracked) };
+  const stale = CHECKOUT_ONLY.filter((id) => !sources.b.includes(id) && !sources.c.includes(id));
+  assert.deepStrictEqual(stale, [], 'no longer named by a command');
+  return [...new Set([...sources.a, ...sources.b, ...sources.c])]
+    .filter((id) => !CHECKOUT_ONLY.includes(id)).sort();
+}
+
 // The tracked files that hold `text`.
 function filesHolding(text, ...exclude) {
   const res = spawnSync('git', ['grep', '-l', '-z', '-F', '-e', text, '--', '.', ...exclude.map((dir) => `:(exclude)${dir}`)],
@@ -127,17 +190,39 @@ function filesHolding(text, ...exclude) {
 }
 
 test('testEntryScripts_FirstStatement_NormalizesProcessPath', () => {
-  const scripts = launchedScripts().sort();
-  assert.strictEqual(scripts.length, 6, scripts.join(', '));
-  for (const id of scripts) {
-    const statements = fs.readFileSync(path.join(ROOT, id), 'utf8').split('\n')
+  const scripts = entryScripts();
+  assert.strictEqual(launchedScripts().length, 6);
+  const missing = scripts.filter((id) => {
+    const statements = read(id).split('\n')
       .filter((line) => line.trim() !== '' && !/^\s*(?:#!|\/\/|'use strict';)/.test(line));
     const relative = path.relative(path.dirname(path.join(ROOT, id)), LOOKUP).replace(/\.js$/, '');
     const lookup = relative.startsWith('.') ? relative : `./${relative}`;
-    assert.strictEqual(statements[0], `if (require.main === module) require('${lookup}').normalizeProcessPath();`, id);
-  }
+    return statements[0] !== `if (require.main === module) require('${lookup}').normalizeProcessPath();`;
+  });
+  assert.deepStrictEqual(missing, [], `no filter as the first statement: ${missing.join(', ')}`);
   // Only an entry point may change the PATH of its process.
   assert.deepStrictEqual(filesHolding(').normalizeProcessPath()', 'tests', 'dist'), scripts);
+});
+
+test('testDuplicateRemediation_ProjectGitOnPath_NotStarted', () => {
+  // The fake claude of the fixture answers; its project has a receipt.
+  const fx = syncedWhileInactive('remediation-path');
+  const project = fs.realpathSync(fx.project);
+  const marker = path.join(fx.root, 'project-ran.log');
+  const init = spawnSync('git', ['-C', project, 'init', '-q'], { env: fx.env, encoding: 'utf8' });
+  assert.strictEqual(init.status, 0, init.stderr);
+  // The directory alias that the remediation converts.
+  writeSkill(path.join(project, '.agents', 'skills'), 'own');
+  fs.rmSync(path.join(project, '.claude', 'skills'), { recursive: true, force: true });
+  link('../.agents/skills', path.join(project, '.claude', 'skills'));
+  makeDir(project, 'bin');
+  writeExecutable(path.join(project, 'bin', 'git'), `#!/bin/sh\nprintf '%s\\n' "git $*" >> '${marker}'\nexit 1\n`);
+  const env = { ...fx.env, PATH: `${path.join(project, 'bin')}:${fx.env.PATH}` };
+  const res = spawnSync(process.execPath, [REMEDIATION, '--project-root', project, '--preview', '--json'],
+    { cwd: project, env, encoding: 'utf8', timeout: ANSWER_LIMIT_MS });
+  assert.strictEqual(fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8') : '', '', res.stderr);
+  assert.ok(res.status !== null, String(res.error));
+  assert.ok(res.stdout.trim().startsWith('{'), `no report: ${res.status}\n${res.stdout}${res.stderr}`);
 });
 
 test('testCallerPath_Readers_OnlyLaunchersAndTheLookup', () => {

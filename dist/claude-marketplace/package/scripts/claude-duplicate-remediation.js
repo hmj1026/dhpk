@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 
+if (require.main === module) require('./lib/host-executable').normalizeProcessPath();
+
 // Package-local remediation for Claude DUPLICATE_DISCOVERY.  It deliberately
 // has no source-checkout dependency: the installed package supplies the
 // catalog and publisher, while the consumer project supplies the receipt.

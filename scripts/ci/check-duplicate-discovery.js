@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 
+if (require.main === module) require('../lib/host-executable').normalizeProcessPath();
+
 // Read-only Duplicate Discovery diagnostic. The baseline scan never calls a
 // Host. The live layer calls the shared probe runner and keeps that verdict
 // in its own field.

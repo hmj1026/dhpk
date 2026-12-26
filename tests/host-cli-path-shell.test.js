@@ -347,7 +347,9 @@ test('testScripts_FromSubdirectorySubmoduleAndNestedRepository_ProjectProgramsNo
   const outside = makeDir(base, 'outside');
   writeExecutable(path.join(outside, 'claude'));
   const codexLog = path.join(base, 'codex.log');
-  writeMarkerProgram(path.join(outside, 'codex'), codexLog);
+  // The stub reads its prompt, so that the writer of the pipe does not fail.
+  writeExecutable(path.join(outside, 'codex'),
+    `#!/bin/sh\nprintf 'ran %s\\n' "$*" >> '${codexLog}'\nwhile read -r line; do :; done\nexit 0\n`);
   const inside = path.join(project, 'bin');
   const entries = [inside, outside];
   const PATH = [...entries, addAssetTools(makeToolBinOnce(base))].join(':');

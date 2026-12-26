@@ -156,8 +156,8 @@ bash scripts/install.sh --dry-run
 bash scripts/install.sh
 ```
 
-安裝腳本、`bin/` 內的啟動器、啟動器啟動的 Node 指令與資產安裝器不使用相對路徑或位於專案內的
-`PATH` 項目。各進入點在啟動時移除這些項目一次，之後啟動的程式全部沿用結果。專案包含工作目錄的
+安裝腳本、`bin/` 內的啟動器、啟動器啟動的 Node 指令、本指南或 dhpk 報告請你為專案執行的腳本，
+以及資產安裝器不使用相對路徑或位於專案內的 `PATH` 項目。各進入點在啟動時移除這些項目一次，之後啟動的程式全部沿用結果。專案包含工作目錄的
 專案，以及 `--project-root` 或 `--workspace` 指名目錄（資產安裝器為 `--target`）的專案。目錄的
 專案是指其本身或上層中最外層含 `.git` 項目的目錄（位於家目錄或其上層的 `.git` 不計）；沒有這種
 目錄時就是該目錄本身。家目錄、其上層與 `/` 在此不算專案，因此家目錄下的項目仍可使用。Host CLI
@@ -562,8 +562,8 @@ Claude 會更新套用於此專案根目錄的每一個過期 `dhpk` 與 `dhpk-s
 非 dry-run 保留 `surface`、`oldVersion`、`newVersion`、`result` 欄位。未安裝的 surface
 會略過；缺少 host CLI 則標記為 `UNAVAILABLE` 並繼續其餘項目。`claude` 的 `PATH` 項目、
 途中的任一連結或其目標位於專案根目錄內時不會執行，空白或相對的 `PATH` 項目一律不使用；
-此時 Claude 列為 `UNAVAILABLE`，原因碼是 `CLI_NOT_FOUND`、`CLI_INSIDE_PROJECT` 或
-`CLI_NOT_EXECUTABLE`。此規則的專案根目錄包含 `--project-root`（或工作目錄）、包住它的儲存庫，
+`claude` 只存在於專案內時，Claude 列為 `BLOCKED` 與 `CLAUDE_TEXT_PROBE_FAILED`；否則列為
+`UNAVAILABLE`，原因碼是 `CLI_NOT_FOUND` 或 `CLI_NOT_EXECUTABLE`。此規則的專案根目錄包含 `--project-root`（或工作目錄）、包住它的儲存庫，
 以及工作目錄與包住它的儲存庫；儲存庫指最外層含 `.git` 項目的目錄，家目錄或其上層只有在它就是
 指定或預設的專案根目錄時才算入。此規則有兩個限制：沒有 `.git` 的目錄樹只能從它的最上層目錄
 辨識；agent 執行的 Skill 輔助腳本使用 agent shell 的 `PATH`。啟動的 Host CLI 取得的 `PATH` 不含空白、相對與專案根目錄內的項目，

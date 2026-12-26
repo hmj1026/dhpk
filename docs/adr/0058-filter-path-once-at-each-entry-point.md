@@ -1,6 +1,6 @@
 # Each dhpk entry point filters PATH once
 
-Status: accepted
+Status: accepted (2026-12-26)
 
 ## Context
 
@@ -12,9 +12,13 @@ structural check can only see the call forms that it knows.
 ## Decision
 
 - **Each entry point filters `PATH` once.** The three launchers in `bin/` export
-  the filtered `PATH` before they start a program. Each Node script that they
-  start does the same in its first statement, so a direct `node` start is
-  covered. The asset installers filter at their start, with the directory of
+  the filtered `PATH` before they start a program. An entry script is each script
+  that a user is told to start for a consumer project: one that a launcher
+  starts, one that the platform guide or a dhpk message shows as a `node`
+  command, and one that starts directly and takes `--project-root` or
+  `--workspace`. Each does the same in its first statement, so a direct `node`
+  start is covered. Commands that work only on a dhpk checkout and take no
+  consumer project are outside. The asset installers filter at their start, with the directory of
   `--target`.
 - **The projects** are those of the working directory and of each directory
   that `--project-root` or `--workspace` names: the outermost repository around

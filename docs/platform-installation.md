@@ -166,8 +166,9 @@ bash scripts/install.sh --dry-run
 bash scripts/install.sh
 ```
 
-The installer, the launchers in `bin/`, the Node commands that they start and
-the asset installers do not use a `PATH` entry that is relative or inside the
+The installer, the launchers in `bin/`, the Node commands that they start, the
+scripts that this guide or a dhpk report tells you to run for a project, and the
+asset installers do not use a `PATH` entry that is relative or inside the
 project. Each removes these entries once, when it starts, and everything that it
 starts inherits the result. The projects are those of the working directory and
 of each directory that `--project-root` or `--workspace` names (for the asset
@@ -639,8 +640,9 @@ Non-dry-run rows keep the `surface`, `oldVersion`, `newVersion`, and
 installed. A missing host CLI marks that surface `UNAVAILABLE` and the run
 continues. `claude` is not run when its `PATH` entry, a link on the way to it,
 or its target is inside the project root, and an empty or relative `PATH` entry
-is never used; the Claude row is then `UNAVAILABLE` with `CLI_NOT_FOUND`,
-`CLI_INSIDE_PROJECT` or `CLI_NOT_EXECUTABLE`. For this rule the project root is
+is never used. When `claude` is only inside the project, the Claude row is
+`BLOCKED` with `CLAUDE_TEXT_PROBE_FAILED`; otherwise it is `UNAVAILABLE` with
+`CLI_NOT_FOUND` or `CLI_NOT_EXECUTABLE`. For this rule the project root is
 `--project-root` (or the working directory), the repository around it, and the
 working directory with the repository around that; the repository is the
 outermost directory with a `.git` entry, and the home directory or a directory

@@ -363,6 +363,10 @@ function plantedRepository(setup) {
   fs.writeFileSync(path.join(setup.home, '.config', 'agent-safety', 'profile.json'),
     JSON.stringify({ version: 1, network: [], env: [], capabilities: {} }));
   plant(path.join(setup.project, 'bin'), setup.marker, PROJECT_PROGRAMS);
+  for (const args of [['add', '-A'], ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture']]) {
+    const res = spawnSync('git', ['-C', setup.project, ...args], { encoding: 'utf8' });
+    assert.strictEqual(res.status, 0, res.stderr);
+  }
   return path.join(setup.project, 'bin');
 }
 
@@ -385,8 +389,16 @@ test('testLauncherSubcommands_ProjectToolsOnPath_NoneStarted', () => {
     const here = cwd === setup.project ? [...commands, ['dhpk', ['run', '--', 'true']]] : commands;
     for (const [name, args] of here) {
       const res = launch(setup, [path.join(BIN, name), ...args], { cwd, entries });
+      const label = `${name} ${args.join(' ')} from ${cwd}`;
       assert.ok(res.status !== null, String(res.error));
-      assert.strictEqual(logged(setup.marker), '', `${name} ${args.join(' ')} from ${cwd} ran a project program`);
+      assert.strictEqual(logged(setup.marker), '', `${label} ran a project program`);
+      // The command reached its work, so the empty marker means something.
+      assert.notStrictEqual(res.status, 127, `${label}: ${res.stderr}`);
+      assert.doesNotMatch(res.stderr, /nothing was run/, label);
+      // Both read the policy of the repository root, so only there they succeed.
+      if (cwd === setup.project && ['project srt --print', 'run -- true'].includes(args.join(' '))) {
+        assert.strictEqual(res.status, 0, `${label}: ${res.stderr}`);
+      }
     }
   }
 });

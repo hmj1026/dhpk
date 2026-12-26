@@ -480,7 +480,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/claude-duplicate-remediation.js",
-      "sha256": "68bf34fe9ea8aeaa10628c2560d23beaf21da3d013d023dcb5dc9eaff86945b8"
+      "sha256": "c4b0498c895f144ecb2083bc38a282d378951e60e2a9b80dd6235248c309677a"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/adapters/run-agy.sh",
@@ -840,7 +840,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-registry-state.js",
-      "sha256": "e0a177e3d219f8ab5feafa08337f3fed8e5127e89abd546a49c9fde04af9d848"
+      "sha256": "126064197269562a985495dd7972dc25d1f2d967cd9e771c2d5ea949c25e14e1"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-skill-listing.js",
