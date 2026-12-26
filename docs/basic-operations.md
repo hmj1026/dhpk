@@ -155,7 +155,7 @@ claude plugin install dhpk-stacks@dhpk \
   --config modules=php-8.x,laravel-11,phpunit-11,library-author
 ```
 
-To pin a specific release, add the marketplace at its tag, for example `claude plugin marketplace add hmj1026/dhpk@v0.108.2`. `claude plugin install` takes `<plugin>@<marketplace>` and has no separate version argument. Available stacks/versions live in `manifests/module-catalog.json` (SSOT); curated module presets are in `manifests/install-profiles.json`. Docker prerequisites: see [`docs/docker-setup.md`](./docker-setup.md).
+To pin a specific release, add the marketplace at its tag, for example `claude plugin marketplace add hmj1026/dhpk@vX.Y.Z`. `claude plugin install` takes `<plugin>@<marketplace>` and has no separate version argument. Available stacks/versions live in `manifests/module-catalog.json` (SSOT); curated module presets are in `manifests/install-profiles.json`. Docker prerequisites: see [`docs/docker-setup.md`](./docker-setup.md).
 
 After install, reconfigure any time from inside Claude Code:
 

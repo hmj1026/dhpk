@@ -154,7 +154,7 @@ as `/dhpk:<skill-name>`, for example `/dhpk:repo-verify` or `/dhpk:harness-setup
 The BREAKING changelog entries map each removed command name to its skill.
 
 To pin a release, add the marketplace at its tag, for example
-`claude plugin marketplace add hmj1026/dhpk@v0.108.2`. A pinned marketplace gets no
+`claude plugin marketplace add hmj1026/dhpk@vX.Y.Z`. A pinned marketplace gets no
 update until you remove it and add it again.
 
 From the root of a checkout, add the checkout as the marketplace once, then preview
@@ -462,6 +462,15 @@ For a copy that Grok Build installed, two findings have another step:
 
 When `grok plugin list --json` fails, the state stays as `inspect` shows it, the
 next step is that command, and its summary names the failure.
+
+<a id="verified-upgrade-origins"></a>
+
+## Verified upgrade origins
+
+An upgrade was run from **0.104.1** and from 0.107.0 to 0.108.2 on 2026-12-26, in
+disposable homes. The one from 0.104.1 included the removal of the retired
+project syncs and of the custom AGY install. An upgrade from an older release is
+not verified.
 
 <a id="last-release-with-uninstall"></a>
 
