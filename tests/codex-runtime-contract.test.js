@@ -6,7 +6,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 
 const ROOT = path.join(__dirname, '..');
 const CODEX_STUB_BIN = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-codex-runtime-stub-')));
@@ -61,10 +60,10 @@ const CODEX_BRIDGE_SURFACES = [
   'rules/execution-policy.md',
   'dist/plugin/com.cursor/rules/execution-policy.mdc',
 ];
-// Built on demand (never committed): checked inside their own package root.
-const ON_DEMAND_BRIDGE_SURFACES = [
-  { surface: 'agy-plugin', relative: 'rules/execution-policy.md' },
-  { surface: 'cursor-plugin', relative: 'rules/execution-policy.mdc' },
+// Checked with the built package as their own surface root.
+const PACKAGE_BRIDGE_SURFACES = [
+  'dist/plugin/rules/execution-policy.md',
+  'dist/plugin/com.cursor/rules/execution-policy.mdc',
 ];
 
 function tmpRoot(prefix) {
@@ -200,9 +199,7 @@ test('all committed direct roles match the approved runtime map and global defau
 test('every active Codex bridge surface selects only the GPT-6 family', () => {
   const bridgeSurfaces = [
     ...CODEX_BRIDGE_SURFACES.map((relative) => ({ label: relative, root: ROOT, relative })),
-    ...ON_DEMAND_BRIDGE_SURFACES.map(({ surface, relative }) => ({
-      label: `${surface}/${relative}`, root: builtPackage(surface), relative,
-    })),
+    ...PACKAGE_BRIDGE_SURFACES.map((relative) => ({ label: relative, root: path.join(ROOT, 'dist', 'plugin'), relative: relative.slice('dist/plugin/'.length) })),
   ];
   for (const { label: relative, root: surfaceRoot, relative: surfaceRelative } of bridgeSurfaces) {
     const surfacePath = path.join(surfaceRoot, surfaceRelative);

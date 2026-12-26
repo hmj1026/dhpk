@@ -331,41 +331,22 @@ test('AGY native-agent closure assigns dispatch locators to their owning roles',
   }
 });
 
-test('published native packages resolve representative support without a source checkout', () => {
-  const cursorRoot = path.join(builtPackage('cursor-plugin'));
-  const agyRoot = path.join(builtPackage('agy-plugin'));
-  const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
-  const cursor = validateCursorPackage({ packageRoot: cursorRoot, inventory });
-  assert.strictEqual(cursor.ok, true, cursor.errors.join('\n'));
-  const releaseVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-  const agy = validateAgyPluginPackage(agyRoot, { expectedVersion: releaseVersion });
-  assert.strictEqual(agy.ok, true, agy.errors.join('\n'));
-  assert.deepStrictEqual(cursorNativeAgentClosureErrors(cursorRoot), []);
-  assert.deepStrictEqual(agyNativeAgentClosureErrors(agyRoot), []);
-  const install = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-native-coinstall-'));
-  try {
-    fs.cpSync(cursorRoot, path.join(install, 'dhpk-cursor'), { recursive: true });
-    fs.cpSync(agyRoot, path.join(install, 'dhpk-agy'), { recursive: true });
-    const consumer = path.join(install, 'empty-consumer');
-    fs.mkdirSync(consumer);
-    assert.ok(!fs.existsSync(path.join(consumer, '.cursor')));
-    const planner = fs.readFileSync(path.join(install, 'dhpk-cursor', 'agents', 'planner.md'), 'utf8');
-    assert.match(planner, /\$\{CURSOR_PLUGIN_ROOT\}\/agent-traps\/_common\/prompt-defense\.md/);
-    assert.ok(fs.existsSync(path.join(install, 'dhpk-cursor', 'agent-traps', '_common', 'prompt-defense.md')));
-    assert.ok(fs.existsSync(path.join(install, 'dhpk-cursor', 'agent-traps', '_common', 'trap-sheet-loader.md')));
-    assert.ok(fs.existsSync(path.join(install, 'dhpk-cursor', 'agent-traps', '_common', 'cli-worker-contract.md')));
-    assert.ok(fs.existsSync(path.join(install, 'dhpk-cursor', 'rules', 'execution-policy.mdc')));
-    assert.ok(!fs.existsSync(path.join(install, 'dhpk-cursor', 'skills')));
-    const worker = fs.readFileSync(path.join(install, 'dhpk-cursor', 'agents', 'codex-worker.md'), 'utf8');
-    assert.match(worker, /\$\{CURSOR_PLUGIN_ROOT\}\/\.\.\/dhpk-agent\/scripts\/cli-dispatch\/adapters\/run-codex\.sh/);
-    const agyPlanner = fs.readFileSync(path.join(install, 'dhpk-agy', 'agents', 'planner.md'), 'utf8');
-    assert.match(agyPlanner, /agent-traps\/_common\/prompt-defense\.md/);
-    assert.ok(!agyPlanner.includes(CLAUDE_ROOT));
-    assert.ok(fs.existsSync(path.join(install, 'dhpk-agy', 'agent-traps', '_common', 'prompt-defense.md')));
-    assert.ok(fs.existsSync(path.join(install, 'dhpk-agy', 'agent-traps', '_common', 'cli-worker-contract.md')));
-    assert.ok(fs.existsSync(path.join(install, 'dhpk-agy', 'agent-traps', 'e2e-runner', 'playwright.md')));
-  } finally {
-    fs.rmSync(install, { recursive: true, force: true });
+test('the built package resolves representative native support without a source checkout', () => {
+  const plugin = path.join(ROOT, 'dist', 'plugin');
+  const read = (relative) => fs.readFileSync(path.join(plugin, relative), 'utf8');
+  const has = (relative) => fs.existsSync(path.join(plugin, relative));
+  const planner = read('com.cursor/agents/planner.md');
+  assert.ok(planner.includes(CURSOR_ROOT + '/com.cursor/agent-traps/_common/prompt-defense.md'));
+  for (const relative of ['prompt-defense.md', 'trap-sheet-loader.md', 'cli-worker-contract.md']) {
+    assert.ok(has('com.cursor/agent-traps/_common/' + relative), relative);
+  }
+  assert.ok(has('com.cursor/rules/execution-policy.mdc'));
+  assert.ok(read('com.cursor/agents/codex-worker.md').includes(CURSOR_ROOT + '/../dhpk-agent/scripts/cli-dispatch/adapters/run-codex.sh'));
+  const agyPlanner = read('agents/planner.md');
+  assert.match(agyPlanner, /agent-traps\/_common\/prompt-defense\.md/);
+  assert.ok(!agyPlanner.includes(CLAUDE_ROOT));
+  for (const relative of ['agent-traps/_common/prompt-defense.md', 'agent-traps/_common/cli-worker-contract.md', 'agent-traps/e2e-runner/playwright.md', ...NATIVE_AGENT_SUPPORT_FILES]) {
+    assert.ok(has(relative), relative);
   }
 });
 

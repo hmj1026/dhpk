@@ -480,5 +480,6 @@
   "version-diff.test.js": 0.5,
   "workflow-guidance.test.js": 0.2,
   "workflow-package-closure.test.js": 1.7,
-  "write-handoff.test.js": 0.6
+  "write-handoff.test.js": 0.6,
+  "physical-package-root.test.js": 0.1
 }

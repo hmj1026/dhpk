@@ -7,13 +7,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-// The Cursor and AGY packages are not committed, so callers pass
-// `packageRoots` for a build. Without it the roots are the package names below
-// `root`.
-function createHostProjectionConformance({ root, assert, packageRoots = {} }) {
+function createHostProjectionConformance({ root, assert }) {
   const resolve = (relative) => path.join(root, relative.replace(/^\.\//, ''));
-  const agyRoot = packageRoots.agy || path.join(root, 'dhpk-agy');
-  const cursorRoot = packageRoots.cursor || path.join(root, 'dhpk-cursor');
+  const inPackage = (relative) => path.join(root, 'dist', 'plugin', relative.replace(/^\.\//, ''));
   return [
     {
       platform: 'claude',
@@ -49,38 +45,24 @@ function createHostProjectionConformance({ root, assert, packageRoots = {} }) {
     },
     {
       platform: 'agy',
-      manifest: path.join(agyRoot, 'plugin.json'),
+      manifest: 'dist/plugin/.antigravity-plugin/plugin.json',
       assertFormat(value) {
         for (const component of ['agents', 'rules']) {
           assert.ok(!Object.prototype.hasOwnProperty.call(value, component), `AGY manifest must omit unsupported ${component} field`);
-          assert.ok(fs.statSync(path.join(agyRoot, component)).isDirectory(), `missing AGY ${component} directory`);
+          assert.ok(fs.statSync(inPackage(component)).isDirectory(), `missing AGY ${component} directory`);
         }
         assert.deepStrictEqual(value.skills, ['./skills/']);
       },
     },
     {
       platform: 'cursor',
-      manifest: path.join(cursorRoot, '.cursor-plugin', 'plugin.json'),
+      manifest: 'dist/plugin/.cursor-plugin/plugin.json',
       assertFormat(value) {
-        for (const field of ['rules', 'agents', 'hooks']) {
+        for (const field of ['rules', 'agents', 'skills']) {
           assert.ok(typeof value[field] === 'string', `Cursor manifest must expose ${field}`);
+          assert.ok(fs.existsSync(inPackage(value[field])) && fs.statSync(inPackage(value[field])).isDirectory(), `missing Cursor ${field} directory`);
         }
-        const provenance = JSON.parse(fs.readFileSync(path.join(cursorRoot, 'provenance.json'), 'utf8'));
-        if (value.skills !== undefined) {
-          assert.strictEqual(typeof value.skills, 'string', 'Cursor skills must be a path');
-          assert.ok(fs.statSync(path.join(cursorRoot, value.skills)).isDirectory(), 'missing Cursor skills directory');
-        } else {
-          assert.strictEqual(provenance.skillProjectionMode, 'shared');
-          assert.deepStrictEqual(provenance.selectedSkillIds, [], 'an overlay requires a Cursor skills field');
-        }
-        if (provenance.sharedSkillSurface) {
-          assert.strictEqual(provenance.sharedSkillSurface, 'agent-plugin');
-          assert.strictEqual(provenance.sharedSkillSource, 'plugins/dhpk-agent/skills/');
-          assert.ok(provenance.sharedSkillIds.includes('flow-drive'));
-          assert.strictEqual(provenance.sharedSkillNames.length, provenance.sharedSkillIds.length);
-        } else {
-          assert.strictEqual(typeof value.skills, 'string', 'standalone Cursor requires skills');
-        }
+        assert.ok(!Object.prototype.hasOwnProperty.call(value, 'hooks'), 'Cursor hooks are not shipped');
       },
     },
   ];

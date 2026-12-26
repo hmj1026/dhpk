@@ -320,7 +320,6 @@ test('receipt validation rejects an owner or surface swap', () => {
     const PLATFORM_CONFORMANCE = createHostProjectionConformance({
       root: ROOT,
       assert,
-      packageRoots: { agy: builtPackage('agy-plugin'), cursor: builtPackage('cursor-plugin') },
     });
 
     test('four platforms retain their projected manifest format contracts', () => {
