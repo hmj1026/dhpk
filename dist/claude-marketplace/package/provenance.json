@@ -257,7 +257,7 @@
       "sourcePath": "skills/change-verdict/scripts/review-cli.sh",
       "destination": "skills/change-verdict/scripts/review-cli.sh",
       "kind": "entry",
-      "sha256": "54797fc54ec74e63c41e2fe3c84d3244c0b4bb415d8778a1c0e9ce45ff698963"
+      "sha256": "da8d127624ceea2681ac9b91f3a2d0d9b641bee4bda510f59b41f046562607ae"
     },
     {
       "skillId": "change-verdict",
@@ -1705,7 +1705,7 @@
       "sourcePath": "skills/swift/scripts/iconify_gen.sh",
       "destination": "skills/flow-drive/references/swift/scripts/iconify_gen.sh",
       "kind": "branch",
-      "sha256": "37a2f68c477bd60337cb8481b72c8ffc9e43634336a396949b6301bb09ee0d7d"
+      "sha256": "7f24f075cab8cb44c67322069a514de2224e479e2dccb5f5ca838cee5b7dae26"
     },
     {
       "skillId": "vue-2-notes",
@@ -2617,7 +2617,7 @@
       "sourcePath": "skills/harness-setup/scripts/lib/install-assets-writer.sh",
       "destination": "skills/harness-setup/scripts/lib/install-assets-writer.sh",
       "kind": "entry",
-      "sha256": "bc972d26095c9d2aaa8c22007b69c9e6a1d33af089316edfb0ed598a5b429c41"
+      "sha256": "91a58f83315173d8a2e1750e6ba8242b1eedc8d52099eed100928c6479588485"
     },
     {
       "skillId": "harness-setup",
@@ -2921,7 +2921,7 @@
       "sourcePath": "skills/opsx-apply-resume/scripts/post-obs.sh",
       "destination": "skills/opsx-apply-resume/scripts/post-obs.sh",
       "kind": "entry",
-      "sha256": "0c7b200bc5f0f482ab464881d34739c946cdd716439bf0bf9de5adb7d6b9658c"
+      "sha256": "2f95d0229edb1429bfdec9eb6a19657e3f8c9a94e43e4a6391c44c5bbca62915"
     },
     {
       "skillId": "opsx-apply-resume",
@@ -2937,7 +2937,7 @@
       "sourcePath": "skills/opsx-apply-resume/scripts/write-handoff.sh",
       "destination": "skills/opsx-apply-resume/scripts/write-handoff.sh",
       "kind": "entry",
-      "sha256": "fcf5158ac36ce61dde100e6a329ad329235e210da5cb587b383524675cd5509f"
+      "sha256": "d2025e5a1105200168e0c157de6f9d868a3448f47ddad55efa4f236465110bae"
     },
     {
       "skillId": "precommit",

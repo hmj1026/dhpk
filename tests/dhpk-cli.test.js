@@ -127,6 +127,22 @@ function pathOnPath(command) {
   return '';
 }
 
+// A PATH directory of the named tools, outside the repository under test: the
+// launcher uses no PATH entry of the project.
+function withToolBin(names, callback) {
+  const tools = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk check tools '));
+  try {
+    for (const name of names) {
+      const source = pathOnPath(name);
+      assert.ok(source, `missing test prerequisite ${name}`);
+      fs.symlinkSync(source, path.join(tools, name));
+    }
+    callback(tools);
+  } finally {
+    fs.rmSync(tools, { recursive: true, force: true });
+  }
+}
+
 function copyDirectory(source, destination) {
   fs.mkdirSync(destination, { recursive: true });
   for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
@@ -334,20 +350,17 @@ for (const [moduleId, missing] of [
       prepareModuleCheckRepo(repo);
       fs.rmdirSync(path.join(repo, 'node_modules'));
       runGit(repo, ['add', '.']);
-      const tools = path.join(repo, 'tools');
-      fs.mkdirSync(tools);
-      for (const name of ['git', 'timeout', 'dirname', 'readlink', 'mktemp', 'rm', 'ls', 'sed', 'grep', 'tr', 'basename', 'python3']) {
-        fs.symlinkSync(pathOnPath(name), path.join(tools, name));
-      }
-      for (const mode of [['--staged'], ['--from-ref', 'HEAD^', '--to-ref', 'HEAD']]) {
-        if (mode[0] === '--from-ref') runGit(repo, ['commit', '-m', 'candidate']);
-        const result = invokeCheck(['check', moduleId, ...mode], repo, {
-          PATH: tools, JS_FRONTEND_ROOTS: 'frontend', PHP_CS_FIXER_BIN: '',
-          PYTHON_RUNNER: '', RUFF_BIN: 'ruff', PYTHON_TYPECHECKER: 'none',
-        });
-        assert.match(result.stderr, missing);
-        assert.strictEqual(result.status, 2, `${moduleId} ${mode[0]} expected 2, got ${result.status}`);
-      }
+      withToolBin(['git', 'timeout', 'dirname', 'readlink', 'mktemp', 'rm', 'ls', 'sed', 'grep', 'tr', 'basename', 'python3'], (tools) => {
+        for (const mode of [['--staged'], ['--from-ref', 'HEAD^', '--to-ref', 'HEAD']]) {
+          if (mode[0] === '--from-ref') runGit(repo, ['commit', '-m', 'candidate']);
+          const result = invokeCheck(['check', moduleId, ...mode], repo, {
+            PATH: tools, JS_FRONTEND_ROOTS: 'frontend', PHP_CS_FIXER_BIN: '',
+            PYTHON_RUNNER: '', RUFF_BIN: 'ruff', PYTHON_TYPECHECKER: 'none',
+          });
+          assert.match(result.stderr, missing);
+          assert.strictEqual(result.status, 2, `${moduleId} ${mode[0]} expected 2, got ${result.status}`);
+        }
+      });
     });
   });
 }
@@ -482,27 +495,22 @@ test('testDhpkCli_checkRunsWithoutNodeInPath', () => {
     fs.writeFileSync(path.join(repo, 'src.php'), '<?php\n');
     runGit(repo, ['add', '--', 'src.php']);
 
-    const minimalPath = path.join(repo, 'minimal-path');
-    fs.mkdirSync(minimalPath);
-    for (const command of ['git', 'timeout', 'dirname', 'readlink', 'mktemp', 'rm']) {
-      const source = pathOnPath(command);
-      assert.ok(source, `missing test prerequisite ${command}`);
-      fs.symlinkSync(source, path.join(minimalPath, command));
-    }
     const fakeTool = path.join(repo, 'fake-php-cs-fixer');
     const logPath = path.join(repo, 'args.log');
     writeExecutable(fakeTool, 'printf "%s\\n" "$@" >> "$ARG_LOG"\n');
-    assert.strictEqual(fs.existsSync(path.join(minimalPath, 'node')), false);
 
-    const result = invokeCheck(['check', 'php-7.4', '--staged'], repo, {
-      PATH: minimalPath,
-      TMPDIR: repo,
-      PHP_CS_FIXER_BIN: fakeTool,
-      ARG_LOG: logPath,
+    withToolBin(['git', 'timeout', 'dirname', 'readlink', 'mktemp', 'rm'], (minimalPath) => {
+      assert.strictEqual(fs.existsSync(path.join(minimalPath, 'node')), false);
+      const result = invokeCheck(['check', 'php-7.4', '--staged'], repo, {
+        PATH: minimalPath,
+        TMPDIR: repo,
+        PHP_CS_FIXER_BIN: fakeTool,
+        ARG_LOG: logPath,
+      });
+      assert.ifError(result.error);
+      assert.strictEqual(result.status, 0, result.stderr);
+      assert.ok(fs.readFileSync(logPath, 'utf8').includes('src.php'));
     });
-    assert.ifError(result.error);
-    assert.strictEqual(result.status, 0, result.stderr);
-    assert.ok(fs.readFileSync(logPath, 'utf8').includes('src.php'));
   });
 });
 

@@ -1,2 +1,2 @@
 scope: dhpk-install
-note: `scripts/install.sh` and the `change-verdict` Codex review script do not use a `PATH` entry that is relative or inside the project, and do not run a Host CLI that is found only there.
+note: `scripts/install.sh`, the launchers in `bin/`, the asset installer and the `change-verdict` Codex review script do not use a `PATH` entry that is relative or inside the project (the outermost Git repository around the working directory, or the working directory), and do not run a Host CLI that is found only there. Shipped shell scripts run their embedded Python in isolated mode.

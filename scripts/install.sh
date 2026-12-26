@@ -31,7 +31,7 @@ set -u
 # Builtins only until PATH is filtered below: `dirname` would come from PATH.
 SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$SCRIPT_DIR" != "${BASH_SOURCE[0]}" ]] || SCRIPT_DIR=.
-PLUGIN_ROOT="$(cd "${SCRIPT_DIR:-/}/.." && pwd)"
+PLUGIN_ROOT="$(CDPATH= cd "${SCRIPT_DIR:-/}/.." && pwd)"
 CATALOG="$PLUGIN_ROOT/manifests/module-catalog.json"
 PROFILES="$PLUGIN_ROOT/manifests/install-profiles.json"
 
@@ -41,7 +41,7 @@ source "$PLUGIN_ROOT/scripts/lib/install-prompts.sh"
 source "$PLUGIN_ROOT/scripts/lib/host-cli-path.sh"
 
 # A project can hold untrusted files: no program is started from inside it.
-CALLER_CLAUDE="$(command -v claude 2>/dev/null || true)"
+CALLER_CLAUDE="$(type -P claude || true)"
 if ! PROJECT_ROOT="$(dhpk_project_root)" \
   || ! FILTERED_PATH="$(dhpk_path_outside_project "$PROJECT_ROOT")"; then
   echo "[install] ERROR path-filter: cannot resolve the project root; no installation started." >&2
@@ -309,7 +309,7 @@ dhpk_validate_profiles() {
 
   # Python receives the path as argv data. Do not interpolate it or a profile
   # value into Python source code.
-  python3 - "$profiles_path" <<'PY'
+  python3 -I -S - "$profiles_path" <<'PY'
 import json
 import sys
 
@@ -344,7 +344,7 @@ dhpk_validate_profile_modules() {
     ' "$profiles_path" >/dev/null 2>&1
     return $?
   fi
-  python3 - "$profiles_path" "$catalog_path" <<'PY'
+  python3 -I -S - "$profiles_path" "$catalog_path" <<'PY'
 import json
 import sys
 
@@ -374,7 +374,7 @@ dhpk_profile_ids() {
     jq -r '.profiles | keys[] | select(. != "common")' "$profiles_path"
     return $?
   fi
-  python3 - "$profiles_path" <<'PY'
+  python3 -I -S - "$profiles_path" <<'PY'
 import json
 import sys
 
@@ -406,7 +406,7 @@ dhpk_profile_modules() {
     jq -r --arg preset "$preset_name" '.profiles[$preset].modules[]' "$profiles_path"
     return $?
   fi
-  python3 - "$profiles_path" "$preset_name" <<'PY'
+  python3 -I -S - "$profiles_path" "$preset_name" <<'PY'
 import json
 import sys
 
@@ -454,14 +454,17 @@ check_cmd() {
 MISSING_REQUIRED=0
 check_cmd bash    required "hook & helper scripts"
 check_cmd git     required "sentinel / artifact path resolution"
-if DHPK_CLAUDE_BIN="$(dhpk_host_cli claude "$PROJECT_ROOT")"; then
+CLAUDE_STATUS=0
+DHPK_CLAUDE_BIN="$(dhpk_host_cli claude "$PROJECT_ROOT")" || CLAUDE_STATUS=$?
+# The message names the project only when the place of the claude is known.
+if [[ $CLAUDE_STATUS -eq 0 ]]; then
   claude() { "$DHPK_CLAUDE_BIN" "$@"; }
   check_cmd claude required "Claude Code CLI — to invoke 'claude plugin install'"
-elif [[ -n "$CALLER_CLAUDE" && -z "$PROJECT_ROOT" ]]; then
-  printf '  [✗] %-10s — not used: relative or empty PATH entries are not used, and no other claude on PATH could be used. Put a claude in an absolute PATH directory\n' claude
+elif [[ $CLAUDE_STATUS -eq 3 ]] || dhpk_found_inside_project "$CALLER_CLAUDE" "$PROJECT_ROOT"; then
+  printf '  [✗] %-10s — on PATH only inside the project (%s); not used. Run the installer from another directory or put a claude outside the project on PATH\n' claude "$PROJECT_ROOT"
   MISSING_REQUIRED=1
 elif [[ -n "$CALLER_CLAUDE" ]]; then
-  printf '  [✗] %-10s — on PATH only inside the project (%s); not used. Run the installer from another directory or put a claude outside the project on PATH\n' claude "$PROJECT_ROOT"
+  printf '  [✗] %-10s — not used: relative or empty PATH entries are not used, and no other claude on PATH could be used. Put a claude in an absolute PATH directory outside the project\n' claude
   MISSING_REQUIRED=1
 else
   check_cmd claude required "Claude Code CLI — to invoke 'claude plugin install'"
@@ -755,7 +758,7 @@ dhpk_plugin_installed_for_scope() {
   json="$(claude plugin list --json 2>/dev/null || true)"
   [[ -n "${json//[[:space:]]/}" ]] || return 1
   command -v python3 >/dev/null 2>&1 || return 1
-  python3 - "$scope" "$json" "$plugin" <<'PY'
+  python3 -I -S - "$scope" "$json" "$plugin" <<'PY'
 import json
 import sys
 

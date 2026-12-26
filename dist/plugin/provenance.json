@@ -512,11 +512,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/transport/prepare-cli-request.py",
-      "sha256": "4066ce51fe2a69e1d6e92d188bf074d8a5cf44aff56270188262e8c75e7555cc"
+      "sha256": "25ee729451ce31a03a1f4183f4b69d8881697be3bb4223bc074430259b5e607d"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/transport/run-cli-transport.py",
-      "sha256": "a785c3d14898d56c941cf45047f104b0119d6beed783cf86f9e12310093c5dc8"
+      "sha256": "831093adfa0e35ef6f810ff66fdedc192cd4bf721ed5ec5b0f394ac95c1a9d51"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/verify-handoff.js",
@@ -832,7 +832,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-executable.js",
-      "sha256": "33d73044fc15659ca76f4d2486e22809ebddc7ea0822e098dcfc575e6a5ef5f7"
+      "sha256": "19c21f9d673d8a2767319a9ee58580ac4149d061a810820086fb088463d98a5d"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-observation.js",
@@ -944,11 +944,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/statusline/statusline.sh",
-      "sha256": "168de3c456d65b5cd77c2bf5ca9cd2983da6bc6e1cb177eeb4aa75c83e1303c0"
+      "sha256": "058abb20aee3ebbb1029ef04a7e12220697c84ba43929d2df1d9293eedb7aa71"
     },
     {
       "path": "com.anthropic.claude-code/scripts/version-diff.sh",
-      "sha256": "0f16b3b481db90f47e62eedc44ab2d7019638dd9220c3005f7d0c8d9104a39c3"
+      "sha256": "c2aaaa3151e945dbf2d09dc9a32c4c5a9b12fd36c1e429d9eafb02ad27aec527"
     },
     {
       "path": "com.anthropic.claude-code/templates/dhpk-versions.json",
@@ -1196,11 +1196,11 @@
     },
     {
       "path": "scripts/cli-dispatch/transport/prepare-cli-request.py",
-      "sha256": "4066ce51fe2a69e1d6e92d188bf074d8a5cf44aff56270188262e8c75e7555cc"
+      "sha256": "25ee729451ce31a03a1f4183f4b69d8881697be3bb4223bc074430259b5e607d"
     },
     {
       "path": "scripts/cli-dispatch/transport/run-cli-transport.py",
-      "sha256": "a785c3d14898d56c941cf45047f104b0119d6beed783cf86f9e12310093c5dc8"
+      "sha256": "831093adfa0e35ef6f810ff66fdedc192cd4bf721ed5ec5b0f394ac95c1a9d51"
     },
     {
       "path": "scripts/cli-dispatch/verify-handoff.js",
@@ -1328,7 +1328,7 @@
     },
     {
       "path": "skills/change-verdict/scripts/review-cli.sh",
-      "sha256": "54797fc54ec74e63c41e2fe3c84d3244c0b4bb415d8778a1c0e9ce45ff698963"
+      "sha256": "da8d127624ceea2681ac9b91f3a2d0d9b641bee4bda510f59b41f046562607ae"
     },
     {
       "path": "skills/change-verdict/scripts/risk-analyze.js",
@@ -1928,7 +1928,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-assets-writer.sh",
-      "sha256": "bc972d26095c9d2aaa8c22007b69c9e6a1d33af089316edfb0ed598a5b429c41"
+      "sha256": "91a58f83315173d8a2e1750e6ba8242b1eedc8d52099eed100928c6479588485"
     },
     {
       "path": "skills/harness-setup/templates/settings.local.example.json",
@@ -2052,7 +2052,7 @@
     },
     {
       "path": "skills/opsx-apply-resume/scripts/post-obs.sh",
-      "sha256": "0c7b200bc5f0f482ab464881d34739c946cdd716439bf0bf9de5adb7d6b9658c"
+      "sha256": "2f95d0229edb1429bfdec9eb6a19657e3f8c9a94e43e4a6391c44c5bbca62915"
     },
     {
       "path": "skills/opsx-apply-resume/scripts/set-handoff-state.sh",
@@ -2060,7 +2060,7 @@
     },
     {
       "path": "skills/opsx-apply-resume/scripts/write-handoff.sh",
-      "sha256": "fcf5158ac36ce61dde100e6a329ad329235e210da5cb587b383524675cd5509f"
+      "sha256": "d2025e5a1105200168e0c157de6f9d868a3448f47ddad55efa4f236465110bae"
     },
     {
       "path": "skills/precommit/SKILL.md",

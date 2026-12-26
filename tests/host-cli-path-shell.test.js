@@ -159,7 +159,7 @@ test('testShellLookup_LaterEntryOutsideProject_Used', () => {
   assert.strictEqual(res.stdout, `${path.join(outside, 'claude')}\n`);
 });
 
-test('testShellLookup_ProjectRoot_NearestGitDirectoryOrWorkingDirectory', () => {
+test('testShellLookup_ProjectRoot_OutermostGitDirectoryOrWorkingDirectory', () => {
   const base = makeBase();
   const home = makeDir(base, 'home');
   const project = makeDir(base, 'project');
@@ -167,14 +167,23 @@ test('testShellLookup_ProjectRoot_NearestGitDirectoryOrWorkingDirectory', () => 
   const nested = makeDir(project, 'a', 'nested');
   makeDir(nested, '.git');
   const plain = makeDir(base, 'plain', 'sub');
-  const rootFrom = (cwd) => {
-    const res = lib('dhpk_project_root', { cwd, PATH: SYSTEM_PATH, HOME: home });
+  const rootFrom = (cwd, HOME = home) => {
+    const res = lib('dhpk_project_root', { cwd, PATH: SYSTEM_PATH, HOME });
     assert.strictEqual(res.status, 0, res.stderr);
     return res.stdout;
   };
   assert.strictEqual(rootFrom(makeDir(project, 'a', 'b')), `${project}\n`);
-  assert.strictEqual(rootFrom(makeDir(nested, 'c')), `${nested}\n`);
+  // A nested repository or a submodule (`.git` file) does not hide the outer one.
+  assert.strictEqual(rootFrom(makeDir(nested, 'c')), `${project}\n`);
+  const submodule = makeDir(project, 'a', 'submodule');
+  fs.writeFileSync(path.join(submodule, '.git'), 'gitdir: ../../.git/modules/submodule\n');
+  assert.strictEqual(rootFrom(submodule), `${project}\n`);
   assert.strictEqual(rootFrom(plain), `${plain}\n`);
+  // A `.git` in or above the home directory is ignored.
+  const userHome = makeDir(home, 'user');
+  makeDir(home, '.git');
+  assert.strictEqual(rootFrom(makeDir(userHome, 'work'), userHome), `${path.join(userHome, 'work')}\n`);
+  assert.strictEqual(rootFrom(userHome, userHome), '\n');
 });
 
 test('testShellLookup_HomeOrAboveWithoutGit_HasNoProject', () => {
@@ -218,8 +227,10 @@ test('testShellLookup_HomeOrAboveWithoutGit_HasNoProject', () => {
   assert.ok(!fs.existsSync(marker), 'a Host CLI behind a relative entry ran');
   const project = makeDir(home, 'project');
   assert.deepStrictEqual(from(project), [project, `${local}:${SYSTEM_PATH}`]);
+  // A dotfiles repository in the home directory is not a project.
   makeDir(home, '.git');
-  assert.deepStrictEqual(from(home), [home, SYSTEM_PATH]);
+  assert.deepStrictEqual(from(home), ['', `${local}:${SYSTEM_PATH}`]);
+  assert.deepStrictEqual(from(project), [project, `${local}:${SYSTEM_PATH}`]);
 });
 
 test('testInstaller_ProjectClaudeFirstOnPath_NotStarted', () => {
@@ -263,11 +274,201 @@ test('testReviewCli_CopiedBlock_EqualsCanonicalFunctions', () => {
   assert.strictEqual(copied[1], canonical.slice(firstFunction));
 });
 
-// A Host CLI name as a command word, also after `exec` or `command -v` and as
-// the first word of an array assignment.
+// The review script with a `codex` outside the project: what it starts.
+function reviewFrom(base, cwd, { entries, home }) {
+  return bash([REVIEW_CLI, '--title', 'a title'], { cwd, PATH: [...entries, makeToolBinOnce(base)].join(':'), HOME: home });
+}
+
+const toolBins = new Map();
+function makeToolBinOnce(base) {
+  if (!toolBins.has(base)) toolBins.set(base, makeToolBin(base));
+  return toolBins.get(base);
+}
+
+// A project with a submodule and a nested repository, and programs in its bin.
+function makeLayeredProject() {
+  const base = makeBase();
+  const { project, home } = makeGitProject(base);
+  const marker = path.join(base, 'ran.log');
+  for (const name of ['claude', 'codex', 'jq', 'git', 'python3', 'dirname', 'sed', 'cat', 'readlink']) {
+    writeMarkerProgram(path.join(project, 'bin', name), marker);
+  }
+  const sub = makeDir(project, 'sub');
+  const submodule = makeDir(project, 'vendor', 'submodule');
+  const nested = makeDir(project, 'vendor', 'nested');
+  for (const directory of [submodule, nested]) {
+    const git = spawnSync('git', ['init', '-q', directory], { encoding: 'utf8' });
+    assert.strictEqual(git.status, 0, git.stderr);
+  }
+  fs.rmSync(path.join(submodule, '.git'), { recursive: true });
+  fs.writeFileSync(path.join(submodule, '.git'), `gitdir: ${path.join(nested, '.git')}\n`);
+  for (const directory of [sub, submodule, nested]) fs.writeFileSync(path.join(directory, 'uncommitted.txt'), 'x\n');
+  return { base, project, home, marker, directories: [sub, submodule, nested] };
+}
+
+function ran(marker) {
+  return fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8') : '';
+}
+
+const ASSET_INSTALLERS = [
+  path.join(ROOT, 'scripts', 'setup', 'install-assets.sh'),
+  path.join(ROOT, 'skills', 'harness-setup', 'scripts', 'lib', 'install-assets-writer.sh'),
+];
+
+test('testScripts_FromSubdirectorySubmoduleAndNestedRepository_ProjectProgramsNotStarted', () => {
+  const { base, project, home, marker, directories } = makeLayeredProject();
+  const outside = makeDir(base, 'outside');
+  writeExecutable(path.join(outside, 'claude'));
+  writeExecutable(path.join(outside, 'codex'));
+  const inside = path.join(project, 'bin');
+  const entries = [inside, outside];
+  const PATH = [...entries, makeToolBinOnce(base)].join(':');
+  for (const cwd of directories) {
+    const installer = bash([INSTALLER, '--dry-run', '--non-interactive'], { cwd, PATH, HOME: home });
+    assert.strictEqual(ran(marker), '', `installer from ${cwd}`);
+    assert.strictEqual(installer.status, 0, `${installer.stdout}\n${installer.stderr}`);
+    reviewFrom(base, cwd, { entries, home });
+    assert.strictEqual(ran(marker), '', `review from ${cwd}`);
+    for (const script of ASSET_INSTALLERS) {
+      bash([script, '--install', 'rules', '--target', path.join(base, 'target', 'dhpk'), '--dry-run'], { cwd, PATH, HOME: home });
+      assert.strictEqual(ran(marker), '', `${path.relative(ROOT, script)} from ${cwd}`);
+    }
+  }
+});
+
+test('testReviewCli_CodexOutsideProject_StartedWithReviewArguments', () => {
+  const base = makeBase();
+  const { project, home } = makeGitProject(base);
+  const marker = path.join(base, 'ran.log');
+  // The stub reads its prompt, so that the writer of the pipe does not fail.
+  writeExecutable(path.join(makeDir(base, 'outside'), 'codex'),
+    `#!/bin/sh\nprintf 'ran %s\\n' "$*" >> '${marker}'\nwhile read -r line; do :; done\nexit 0\n`);
+  fs.writeFileSync(path.join(project, 'uncommitted.txt'), 'x\n');
+  const res = reviewFrom(base, project, { entries: [path.join(base, 'outside')], home });
+  assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+  assert.strictEqual(ran(marker),
+    'ran review --uncommitted --title a title -c sandbox_permissions=["disk-full-read-access"] -\n');
+});
+
+test('testReviewCli_CodexLinkChainIntoProject_ExitsWith126', () => {
+  const base = makeBase();
+  const { project, home } = makeGitProject(base);
+  const outside = makeDir(base, 'outside');
+  fs.symlinkSync('/bin/sh', path.join(project, 'hop'));
+  fs.symlinkSync(path.join(project, 'hop'), path.join(outside, 'codex'));
+  const res = reviewFrom(base, project, { entries: [outside], home });
+  assert.strictEqual(res.status, 126, `${res.stdout}\n${res.stderr}`);
+  assert.match(res.stderr, /inside the project/);
+});
+
+test('testShellLookup_DirectoryLinkInsideProjectOnTheChain_ReturnsThree', () => {
+  const base = makeBase();
+  const project = makeDir(base, 'project', 'sub');
+  const outside = makeDir(base, 'outside');
+  const root = path.join(base, 'project');
+  fs.symlinkSync('/bin', path.join(project, 'dirhop'));
+  fs.symlinkSync(path.join(project, 'dirhop', 'sh'), path.join(outside, 'claude'));
+  const res = lib('code=0; dhpk_host_cli claude "$1" || code=$?; exit "$code"',
+    { cwd: root, PATH: `${outside}:${SYSTEM_PATH}`, HOME: path.join(base, 'home') }, [root]);
+  assert.strictEqual(res.status, 3, res.stdout);
+  assert.strictEqual(res.stdout, '');
+});
+
+test('testShellLookup_DirectoryAndRelativeLinksOutsideProject_Used', () => {
+  const base = makeBase();
+  const project = makeDir(base, 'project');
+  const real = makeDir(base, 'opt', 'tool 1', 'bin');
+  writeExecutable(path.join(real, 'claude'));
+  const outside = makeDir(base, 'outside');
+  fs.symlinkSync(path.join(base, 'opt', 'tool 1'), path.join(base, 'opt', 'current'));
+  fs.symlinkSync('../opt/current/bin/claude', path.join(outside, 'claude'));
+  const res = lib('dhpk_host_cli claude "$1"',
+    { cwd: project, PATH: `${outside}:${SYSTEM_PATH}`, HOME: path.join(base, 'home') }, [project]);
+  assert.strictEqual(res.status, 0, res.stderr);
+  assert.strictEqual(res.stdout, `${path.join(outside, 'claude')}\n`);
+});
+
+test('testScripts_ExportedFunctionOrTildeEntry_NoClaimAboutThePlace', () => {
+  const base = makeBase();
+  const { project, home } = makeGitProject(base);
+  const outside = makeDir(base, 'outside');
+  writeExecutable(path.join(outside, 'claude'));
+  const tools = makeToolBinOnce(base);
+  const installer = (snippet, entries) => bash(['-c', `${snippet}\nexec /bin/bash "$1" --dry-run --non-interactive`, 'x', INSTALLER],
+    { cwd: project, PATH: entries.join(':'), HOME: home });
+  const withFunction = installer('claude() { :; }; export -f claude', [outside, tools]);
+  assert.strictEqual(withFunction.status, 0, `${withFunction.stdout}\n${withFunction.stderr}`);
+  makeDir(home, 'bin');
+  writeExecutable(path.join(home, 'bin', 'claude'));
+  writeExecutable(path.join(home, 'bin', 'codex'));
+  for (const res of [
+    installer(':', ['~/bin', tools]),
+    bash([REVIEW_CLI], { cwd: project, PATH: `~/bin:${tools}`, HOME: home }),
+  ]) {
+    const output = `${res.stdout}\n${res.stderr}`;
+    assert.ok(res.status === 1 || res.status === 126, output);
+    assert.doesNotMatch(output, /(claude|codex) (—[^\n]*)?on PATH (only |is )inside the project/, output);
+  }
+});
+
+test('testInstaller_ExportedCdpath_StillRuns', () => {
+  const base = makeBase();
+  const { project, home } = makeGitProject(base);
+  const outside = makeDir(base, 'outside');
+  writeExecutable(path.join(outside, 'claude'));
+  // Relative script path: `cd` would search CDPATH and print the directory.
+  const res = bash(['-c', 'export CDPATH="$1"; cd "$2"; exec /bin/bash scripts/install.sh --dry-run --non-interactive', 'x', ROOT, ROOT],
+    { cwd: project, PATH: `${outside}:${makeToolBinOnce(base)}`, HOME: home });
+  assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+});
+
+test('testScripts_ProjectJsonModule_NotLoaded', () => {
+  const base = makeBase();
+  const { project, home } = makeGitProject(base);
+  const marker = path.join(base, 'ran.log');
+  for (const name of ['json.py', 'secrets.py']) {
+    fs.writeFileSync(path.join(project, name), `open(${JSON.stringify(marker)}, "a").write("${name}\\n")\nraise SystemExit(0)\n`);
+  }
+  const outside = makeDir(base, 'outside');
+  writeExecutable(path.join(outside, 'claude'), '#!/bin/sh\ncase "$*" in *"list --json"*) printf "[]" ;; esac\nexit 0\n');
+  // No jq: the scripts use their python3 path.
+  const PATH = `${outside}:${makeToolBinOnce(base)}`;
+  const env = { cwd: project, PATH, HOME: home };
+  const installer = bash([INSTALLER, '--non-interactive', '--yes'], env);
+  assert.strictEqual(ran(marker), '', 'install.sh');
+  assert.strictEqual(installer.status, 0, `${installer.stdout}\n${installer.stderr}`);
+  bash(['-c', 'printf x | /bin/bash "$1" handoff.md', 'x',
+    path.join(ROOT, 'skills', 'opsx-apply-resume', 'scripts', 'write-handoff.sh')], env);
+  assert.strictEqual(ran(marker), '', 'write-handoff.sh');
+  makeDir(home, '.claude');
+  writeExecutable(path.join(home, '.claude', 'statusline.sh'), '#!/bin/sh\ncat >/dev/null\necho base\n');
+  bash(['-c', 'printf "{}" | /bin/bash "$1"', 'x', path.join(ROOT, 'scripts', 'statusline', 'statusline.sh')], env);
+  assert.strictEqual(ran(marker), '', 'statusline.sh');
+  bash([path.join(ROOT, 'scripts', 'version-diff.sh')], env);
+  assert.strictEqual(ran(marker), '', 'version-diff.sh');
+});
+
+test('testLaunchers_CopiedBlock_EqualsCanonicalFunctions', () => {
+  const canonical = fs.readFileSync(LIB, 'utf8');
+  const functions = canonical.slice(canonical.search(/^dhpk_\w+\(\) \{/m));
+  for (const file of ['bin/dhpk', 'bin/dhpk-install', 'bin/dhpk-distribution', ...ASSET_INSTALLERS]) {
+    const copied = /^# >>> host-cli-path\n([\s\S]*?)^# <<< host-cli-path$/m
+      .exec(fs.readFileSync(path.resolve(ROOT, file), 'utf8'));
+    assert.ok(copied, `${file} has no host-cli-path block`);
+    assert.strictEqual(copied[1], functions, file);
+  }
+});
+
+// Words that run the command after them.
+const WRAPPERS = 'exec|command(?: -v)?|env|nohup|xargs|timeout';
+// A Host CLI name as a command word, also quoted, inside a group, after a
+// wrapper such as `exec` or `timeout 5`, and as the first word of an array
+// assignment.
 const HOST_CLI_START = new RegExp(
-  '(?:^|&&|\\|\\||[;|(]|(?:^|\\s)(?:if|then|else|elif|do|while|until|exec|command -v|!)\\s)\\s*'
-  + '(?:[A-Za-z_]\\w*=[^\\s(]*\\s+)*(?:claude|codex|grok|agy)(?=$|[\\s;&|)<>])',
+  '(?:^|&&|\\|\\||[;|({]\\s|[;|(]|(?:^|\\s)(?:if|then|else|elif|do|while|until|!)\\s)\\s*'
+  + '(?:[A-Za-z_]\\w*=[^\\s(]*\\s+)*'
+  + `(?:(?:${WRAPPERS})\\s+(?:(?:-\\S+|\\d+[smhd]?|[A-Za-z_]\\w*=\\S*)\\s+)*)*`
+  + '(["\']?)(?:claude|codex|grok|agy)\\1(?=$|[\\s;&|)<>}])',
 );
 const CASE_PATTERN = /^\s*\(?(?:[\w*?.-]+\s*\|\s*)*[\w*?.-]+\)/;
 const OUTSIDE_SCOPE = /^(?:tests|scripts\/ci|scripts\/maintainer|scripts\/release|dist)\//;
@@ -285,6 +486,41 @@ test('testShellScripts_HostCliStart_RequiresPathBlock', () => {
     });
   assert.deepStrictEqual(failing, [],
     `shell scripts that start a Host CLI without the PATH block: ${failing.join(', ')}`);
+});
+
+test('testShellPattern_StartForms_Matched', () => {
+  for (const line of [
+    'claude plugin list', 'command claude -v', 'env claude', 'env A=1 claude x', 'timeout 5 claude', 'nohup codex review',
+    'echo x | xargs codex', '{ claude; }', '"claude" plugin', "'agy' run", 'exec grok', 'if command -v codex >/dev/null; then',
+    'CMD=(claude plugin)', 'x=1; timeout -k 2 30s codex review',
+  ]) assert.match(line, HOST_CLI_START, line);
+  for (const line of ['[ "$x" = "claude" ]', 'echo claude', 'name="claude"', 'printf "%s" codex', 'dhpk_host_cli claude "$R"']) {
+    assert.doesNotMatch(line, HOST_CLI_START, line);
+  }
+});
+
+// Development tools of this checkout; no package ships them.
+const CHECKOUT_TOOLS = new Set(['scripts/check-portability.sh', 'scripts/validate/test-hooks.sh']);
+// `python3` reading a program from stdin, `-c` or `-m`: the working directory
+// is then first on its module path, unless -I is among the options before it.
+const PYTHON_FROM_CWD = /(?:^|[\s;&|({])"?python3"?((?:\s+-[A-Za-z]+)*)\s+(?:-(?=\s|$)|-[cm](?=\s|$)|<<)/;
+
+test('testShellScripts_PythonSnippet_RunsIsolated', () => {
+  for (const line of ['python3 - "$1" <<\'PY\'', 'python3 -c x', 'python3 <<\'PY\'', 'x | python3 -S -m json.tool']) {
+    const found = PYTHON_FROM_CWD.exec(line);
+    assert.ok(found && !found[1].includes('I'), line);
+  }
+  const listed = spawnSync('git', ['ls-files', '-z', '--', '*.sh'], { cwd: ROOT, encoding: 'utf8' });
+  assert.strictEqual(listed.status, 0, listed.stderr);
+  const failing = [];
+  for (const file of listed.stdout.split('\0')) {
+    if (!file || OUTSIDE_SCOPE.test(file) || CHECKOUT_TOOLS.has(file)) continue;
+    fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n').forEach((line, index) => {
+      const found = /^\s*#/.test(line) ? null : PYTHON_FROM_CWD.exec(line);
+      if (found && !found[1].includes('I')) failing.push(`${file}:${index + 1}`);
+    });
+  }
+  assert.deepStrictEqual(failing, [], `python3 starts without -I: ${failing.join(', ')}`);
 });
 
 run('host-cli-path-shell');

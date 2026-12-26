@@ -1,16 +1,152 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# A project can hold untrusted files: the launcher starts no program from
+# inside it. It does not change PATH, because `run`, `check <module>` and the
+# project commands use the tools of the project; only its own tools come from
+# the filtered TOOL_PATH.
+# The block is a copy of scripts/lib/host-cli-path.sh; a test compares them.
+# >>> host-cli-path
+dhpk_project_root() {
+  local here probe home="" outermost=""
+  here="$(pwd -P)" || return 1
+  if [ -n "${HOME:-}" ]; then home="$(CDPATH= cd -P "$HOME" 2>/dev/null && pwd -P)" || home=""; fi
+  probe="$here"
+  while [ "$probe" != / ]; do
+    if { [ -e "$probe/.git" ] || [ -L "$probe/.git" ]; } \
+      && ! { [ -n "$home" ] && dhpk_inside_project "$home" "$probe"; }; then
+      outermost="$probe"
+    fi
+    probe="${probe%/*}"
+    [ -n "$probe" ] || probe=/
+  done
+  if [ -z "$outermost" ]; then
+    outermost="$here"
+    if [ -n "$home" ] && dhpk_inside_project "$home" "$here"; then outermost=""; fi
+  fi
+  printf '%s\n' "$outermost"
+}
+
+# dhpk_inside_project <path> <physical-root>: true when <path> or an ancestor
+# is the same file-system object as the root.
+dhpk_inside_project() {
+  local probe="$1" root="$2"
+  [ -n "$root" ] || return 1
+  while :; do
+    [ "$probe" -ef "$root" ] && return 0
+    [ "$probe" = / ] && return 1
+    probe="${probe%/*}"
+    [ -n "$probe" ] || probe=/
+  done
+}
+
+# dhpk_path_outside_project <project-root>: prints PATH without its empty and
+# relative entries and without the entries inside the project root.
+dhpk_path_outside_project() {
+  local root="" entry physical kept="" old_ifs="$IFS" noglob=0
+  if [ -n "$1" ]; then root="$(CDPATH= cd -P "$1" 2>/dev/null && pwd -P)" || return 1; fi
+  case "$-" in *f*) noglob=1 ;; esac
+  set -f
+  IFS=:
+  for entry in $PATH; do
+    case "$entry" in /*) ;; *) continue ;; esac
+    physical="$(CDPATH= cd -P "$entry" 2>/dev/null && pwd -P)" || continue
+    dhpk_inside_project "$entry" "$root" && continue
+    dhpk_inside_project "$physical" "$root" && continue
+    kept="${kept:+$kept:}$entry"
+  done
+  IFS="$old_ifs"
+  [ "$noglob" -eq 1 ] || set +f
+  printf '%s' "$kept"
+}
+
+# dhpk_physical_outside_project <absolute-path> <physical-root>: walks the path
+# one name at a time, follows each link itself and prints the physical path.
+# Returns 3 when a link on the way or the result is inside the root, and 4 when
+# a link cannot be followed.
+dhpk_physical_outside_project() {
+  local pending="${1#/}" root="$2" current="" name target links=0
+  while [ -n "$pending" ]; do
+    name="${pending%%/*}"
+    case "$pending" in */*) pending="${pending#*/}" ;; *) pending="" ;; esac
+    case "$name" in
+      ''|.) continue ;;
+      ..) current="${current%/*}"; continue ;;
+    esac
+    if [ ! -L "$current/$name" ]; then current="$current/$name"; continue; fi
+    dhpk_inside_project "${current:-/}" "$root" && return 3
+    links=$((links + 1))
+    [ "$links" -le 40 ] || return 4
+    target="$(readlink "$current/$name")" || return 4
+    case "$target" in /*) current=""; target="${target#/}" ;; esac
+    pending="$target${pending:+/$pending}"
+  done
+  dhpk_inside_project "${current:-/}" "$root" && return 3
+  printf '%s\n' "${current:-/}"
+}
+
+# dhpk_found_inside_project <found> <physical-root>: true when the place of a
+# program that `type -P` found is known to be inside the root.
+dhpk_found_inside_project() {
+  local found="$1" root="$2" holder
+  case "$found" in /*) ;; *) return 1 ;; esac
+  dhpk_inside_project "$found" "$root" && return 0
+  holder="$(CDPATH= cd -P "${found%/*}/" 2>/dev/null && pwd -P)" || return 1
+  dhpk_inside_project "$holder" "$root"
+}
+
+# dhpk_host_cli <name> <project-root>: prints the PATH spelling of the program.
+# Returns 1 when PATH has none, 3 when its path leads into the project, and 4
+# when a link of it cannot be followed. Call it after PATH was replaced with
+# dhpk_path_outside_project.
+dhpk_host_cli() {
+  local name="$1" root="" candidate physical
+  if [ -n "$2" ]; then root="$(CDPATH= cd -P "$2" 2>/dev/null && pwd -P)" || return 1; fi
+  candidate="$(type -P "$name")" || return 1
+  case "$candidate" in /*) ;; *) return 1 ;; esac
+  physical="$(dhpk_physical_outside_project "$candidate" "$root")" || return $?
+  [ -f "$physical" ] && [ -x "$physical" ] || return 1
+  printf '%s\n' "$candidate"
+}
+# <<< host-cli-path
+
+if ! PROJECT_ROOT="$(dhpk_project_root)" \
+  || ! TOOL_PATH="$(dhpk_path_outside_project "$PROJECT_ROOT")"; then
+  echo "dhpk: cannot resolve the project root; nothing was run." >&2
+  exit 1
+fi
+# An empty PATH would mean the working directory.
+TOOL_PATH="${TOOL_PATH:-/dev/null}"
+
+# Runs one of the launcher's own tools from the filtered PATH.
+tool() {
+  (PATH="$TOOL_PATH"; "$@")
+}
+
 # PATH 連結會讓呼叫路徑偏離套件位置；逐層解析相對連結後再定位資源。
 SOURCE="${BASH_SOURCE[0]}"
+case "$SOURCE" in */*) ;; *) SOURCE="./$SOURCE" ;; esac
 while [ -L "$SOURCE" ]; do
-  LINK_DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
-  SOURCE="$(readlink "$SOURCE")"
+  LINK_DIR="$(CDPATH= cd -P "${SOURCE%/*}/" && pwd)"
+  SOURCE="$(tool readlink "$SOURCE")"
   if [[ "$SOURCE" != /* ]]; then
     SOURCE="$LINK_DIR/$SOURCE"
   fi
 done
-SCRIPT_DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+SCRIPT_DIR="$(CDPATH= cd -P "${SOURCE%/*}/" && pwd)"
+
+# Sets NODE_BIN, started by its absolute path so that PATH stays as it is.
+require_node() {
+  if ! NODE_BIN="$(PATH="$TOOL_PATH"; dhpk_host_cli node "$PROJECT_ROOT")"; then
+    echo "dhpk: node was not found on PATH outside the project; nothing was run." >&2
+    exit 127
+  fi
+}
+
+run_node() {
+  require_node
+  exec "$NODE_BIN" "$@"
+}
 
 usage() {
   printf '%s\n' 'usage: dhpk <distribution|harness|install|check|project|run> [args...]'
@@ -55,7 +191,7 @@ check_module() {
     return 2
   fi
 
-  repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+  repo_root="$(tool git rev-parse --show-toplevel 2>/dev/null)" || {
     printf '%s\n' 'dhpk check: current directory is not inside a git repository' >&2
     return 2
   }
@@ -73,29 +209,29 @@ check_module() {
         return 2
         ;;
     esac
-    from_sha="$(git -C "$repo_root" rev-parse --verify --end-of-options "${from_ref}^{commit}" 2>/dev/null)" || {
+    from_sha="$(tool git -C "$repo_root" rev-parse --verify --end-of-options "${from_ref}^{commit}" 2>/dev/null)" || {
       printf 'dhpk check: invalid from ref %s\n' "$from_ref" >&2
       return 2
     }
-    to_sha="$(git -C "$repo_root" rev-parse --verify --end-of-options "${to_ref}^{commit}" 2>/dev/null)" || {
+    to_sha="$(tool git -C "$repo_root" rev-parse --verify --end-of-options "${to_ref}^{commit}" 2>/dev/null)" || {
       printf 'dhpk check: invalid to ref %s\n' "$to_ref" >&2
       return 2
     }
   fi
 
-  path_file="$(mktemp "${TMPDIR:-/tmp}/dhpk-check.XXXXXX")" || {
+  path_file="$(tool mktemp "${TMPDIR:-/tmp}/dhpk-check.XXXXXX")" || {
     printf '%s\n' 'dhpk check: could not create a temporary path list' >&2
     return 2
   }
 
   if [ "$mode" = 'staged' ]; then
-    if ! git -C "$repo_root" diff --cached --name-only -z --diff-filter=ACMRT > "$path_file"; then
-      rm -f "$path_file" || true
+    if ! tool git -C "$repo_root" diff --cached --name-only -z --diff-filter=ACMRT > "$path_file"; then
+      tool rm -f "$path_file" || true
       printf '%s\n' 'dhpk check: could not list staged paths' >&2
       return 2
     fi
-  elif ! git -C "$repo_root" diff --name-only -z --diff-filter=ACMRT "$from_sha" "$to_sha" > "$path_file"; then
-    rm -f "$path_file" || true
+  elif ! tool git -C "$repo_root" diff --name-only -z --diff-filter=ACMRT "$from_sha" "$to_sha" > "$path_file"; then
+    tool rm -f "$path_file" || true
     printf '%s\n' "dhpk check: could not list paths between '$from_ref' and '$to_ref'" >&2
     return 2
   fi
@@ -103,7 +239,7 @@ check_module() {
   while IFS= read -r -d '' path; do
     paths+=("$path")
   done < "$path_file"
-  rm -f "$path_file" || true
+  tool rm -f "$path_file" || true
 
   case "$module" in
     js)
@@ -144,35 +280,37 @@ check_module() {
 case "${1:-}" in
   harness)
     shift
-    exec node "$SCRIPT_DIR/../scripts/dhpk-harness.js" "$@"
+    run_node "$SCRIPT_DIR/../scripts/dhpk-harness.js" "$@"
     ;;
   distribution)
     shift
-    exec "$SCRIPT_DIR/dhpk-distribution" "$@"
+    # This bash again: `env bash` of the first line would search PATH anew.
+    exec "$BASH" "$SCRIPT_DIR/dhpk-distribution" "$@"
     ;;
   install)
     shift
-    exec "$SCRIPT_DIR/dhpk-install" "$@"
+    exec "$BASH" "$SCRIPT_DIR/dhpk-install" "$@"
     ;;
   run)
     shift
-    exec node "$SCRIPT_DIR/../scripts/lib/dhpk-run.js" "$@"
+    run_node "$SCRIPT_DIR/../scripts/lib/dhpk-run.js" "$@"
     ;;
   project)
     shift
-    exec node "$SCRIPT_DIR/../scripts/lib/dhpk-project-srt.js" "$@"
+    run_node "$SCRIPT_DIR/../scripts/lib/dhpk-project-srt.js" "$@"
     ;;
   check)
     shift
     if [ "${1:-}" = paths ]; then
       shift
-      exec node "$SCRIPT_DIR/../scripts/lib/dhpk-check-paths.js" "$@"
+      run_node "$SCRIPT_DIR/../scripts/lib/dhpk-check-paths.js" "$@"
     fi
     check_module "$@"
     exit $?
     ;;
   --version|-v)
-    node -e 'process.stdout.write(require(process.argv[1]).version + "\n")' "$SCRIPT_DIR/../package.json"
+    require_node
+    "$NODE_BIN" -e 'process.stdout.write(require(process.argv[1]).version + "\n")' "$SCRIPT_DIR/../package.json"
     exit 0
     ;;
   --help|-h|help|"")

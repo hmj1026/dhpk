@@ -659,7 +659,9 @@ test('asset plan and relocated Skill install work with Python and no Node on PAT
     const result = spawnSync('bash', [
       path.join(relocated, 'install-assets.sh'), '--source-artifact', ctx.source,
       '--target', ctx.target, '--install', 'hooks',
-    ], { cwd: ctx.root, env, encoding: 'utf8', timeout: OUTER_LIMIT_MS });
+    // The tool directory is beside the working directory: one inside it would
+    // be a PATH entry of the project, which is not used.
+    ], { cwd: path.dirname(relocated), env, encoding: 'utf8', timeout: OUTER_LIMIT_MS });
     assert.strictEqual(result.status, 0, result.stderr);
     assert.ok(fs.existsSync(path.join(ctx.target, '.dhpk-asset-receipt.json')));
   } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }

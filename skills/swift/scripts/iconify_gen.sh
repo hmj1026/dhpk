@@ -35,7 +35,7 @@ case "$cmd" in
     q="${1:-}"; [ -n "$q" ] || die "usage: iconify_gen.sh search <query>"
     body="$(curl -fsSL "$API/search?query=$(urlenc "$q")&limit=40")" || die "search failed"
     if have python3; then
-        printf '%s' "$body" | python3 -c 'import sys,json; [print(i) for i in json.load(sys.stdin).get("icons",[])]'
+        printf '%s' "$body" | python3 -I -S -c 'import sys,json; [print(i) for i in json.load(sys.stdin).get("icons",[])]'
     else
         printf '%s\n' "$body"
     fi
