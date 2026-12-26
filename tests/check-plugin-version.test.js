@@ -32,7 +32,7 @@ function mkPluginRoot(version) {
   }
   const runtime = path.join(dir, 'scripts', 'lib');
   fs.mkdirSync(runtime);
-  for (const lib of ['host-registry-state.js', 'bounded-filesystem.js']) {
+  for (const lib of ['host-registry-state.js', 'bounded-filesystem.js', 'host-executable.js']) {
     fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', lib), path.join(runtime, lib));
   }
   fs.mkdirSync(path.join(dir, '.claude-plugin'), { recursive: true });
