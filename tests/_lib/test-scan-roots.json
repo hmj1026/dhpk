@@ -47,6 +47,7 @@
   "native-agent-support.test.js": ["agents", "rules", "scripts/cli-dispatch", "skills"],
   "native-hosts.test.js": ["scripts"],
   "nextjs-guidance.test.js": ["."],
+  "on-demand/subagent-context-budget.test.js": ["agents", "codex/agents", "modules"],
   "openspec-gitignore.test.js": ["openspec", "tests"],
   "orca-worktree-config.test.js": [".claude", "CLAUDE.local.md", "openspec/config.yaml"],
   "package-receipt.test.js": ["agents", "rules", "skills"],
