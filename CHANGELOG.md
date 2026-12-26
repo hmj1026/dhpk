@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## 0.108.2 — 2026-12-26 — The Codex consumer probe names an untrusted directory, and the release tools no longer use the retired Cursor CLI
+
+- **fix(install)** — `verify --consumer-probe` now reports `BLOCKED` with `DIRECTORY_NOT_TRUSTED` when Codex refuses to start outside a Git repository, instead of a general probe failure (#2605).
+- **refactor(release)** — The release and benchmark tools no longer look up or run the retired `cursor-agent`, and `consumer-platform-probe.js` refuses the platforms `cursor` and `agent-plugin` (#2608).
+
 ## 0.108.1 — 2026-12-25 — The consumer probe no longer reports a failure for Cursor, and names each surface that did not pass
 
 - **fix(install)** — `verify --consumer-probe` no longer runs `cursor-agent` for the Cursor surfaces, which report `NOT_RUN` with `NO_CLI_PROBE`, and its text output names each surface that did not pass with the reason code (#2603).
