@@ -14,7 +14,10 @@ const INSTALLER = path.join(ROOT, 'scripts', 'setup', 'install-assets.sh');
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-install-assets-'));
   const source = path.join(root, 'source');
-  const target = path.join(root, 'target');
+  // The target has a directory of its own: the installer uses no PATH entry of
+  // the project of the target, and the tool stubs of a test are beside it.
+  const target = path.join(root, 'project', 'target');
+  fs.mkdirSync(path.dirname(target));
   fs.mkdirSync(path.join(source, 'hooks'), { recursive: true });
   fs.mkdirSync(path.join(source, 'scripts', 'hooks'), { recursive: true });
   fs.mkdirSync(path.join(source, 'rules'), { recursive: true });

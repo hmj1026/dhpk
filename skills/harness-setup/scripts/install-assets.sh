@@ -119,6 +119,41 @@ fi
 # An empty PATH would mean the working directory.
 export PATH="${FILTERED_PATH:-/dev/null}"
 
+# The target can be in another project than the working directory: leave that
+# one out too, with builtins only, before the first program starts. The nearest
+# existing directory at or above the target stands for it.
+dhpk_path_outside_target() {
+  local argument named="" root kept="$PATH" take=0
+  for argument in "$@"; do
+    if [ "$take" -eq 1 ]; then
+      named="$argument"
+      take=0
+    else
+      case "$argument" in
+        --target) take=1; continue ;;
+        --target=*) named="${argument#*=}" ;;
+        *) continue ;;
+      esac
+    fi
+    while [ -n "$named" ] && [ ! -d "$named" ]; do
+      case "$named" in
+        */*) named="${named%/*}"; [ -n "$named" ] || named=/ ;;
+        .) named="" ;;
+        *) named=. ;;
+      esac
+    done
+    [ -n "$named" ] || continue
+    root="$(CDPATH= cd -P -- "$named" 2>/dev/null && dhpk_project_root)" || continue
+    kept="$(PATH="$kept"; dhpk_path_outside_project "$root")" || return 1
+  done
+  printf '%s' "$kept"
+}
+if ! FILTERED_PATH="$(dhpk_path_outside_target "$@")"; then
+    echo "[install-assets] BLOCKED: cannot resolve the project of the target; nothing was run." >&2
+    exit 1
+fi
+export PATH="${FILTERED_PATH:-/dev/null}"
+
 SCRIPT_NAME="$(basename -- "${BASH_SOURCE[0]}")"
 ADAPTER_NAME="${SCRIPT_NAME%.sh}"
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P)" || {

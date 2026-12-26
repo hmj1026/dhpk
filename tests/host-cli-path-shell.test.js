@@ -371,6 +371,31 @@ test('testScripts_FromSubdirectorySubmoduleAndNestedRepository_ProjectProgramsNo
   }
 });
 
+test('testAssetInstallers_TargetInOtherProject_ProjectProgramsNotStarted', () => {
+  const base = makeBase();
+  const { project, home } = makeGitProject(base);
+  const marker = path.join(base, 'ran.log');
+  for (const name of ['dirname', 'basename', 'python3', 'node', 'mktemp', 'rm', 'cat']) {
+    writeMarkerProgram(path.join(project, 'bin', name), marker);
+  }
+  const PATH = `${path.join(project, 'bin')}:${addAssetTools(makeToolBinOnce(base))}`;
+  const outside = makeDir(base, 'outside');
+  const present = makeDir(project, '.claude', 'dhpk');
+  const absent = path.join(project, 'not-yet', 'dhpk');
+  for (const script of ASSET_INSTALLERS) {
+    const source = script === ASSET_ADAPTER ? ['--source-artifact', ROOT] : [];
+    for (const target of [present, absent, path.relative(outside, absent)]) {
+      const forms = [['--target', target], ...(script === ASSET_ADAPTER ? [[`--target=${target}`]] : [])];
+      for (const form of forms) {
+        const label = `${path.relative(ROOT, script)} ${form.join(' ')}`;
+        const res = bash([script, ...source, '--install', 'rules', ...form, '--dry-run'], { cwd: outside, PATH, HOME: home });
+        assert.strictEqual(ran(marker), '', label);
+        assert.strictEqual(res.status, 0, `${label}: ${res.stdout}\n${res.stderr}`);
+      }
+    }
+  }
+});
+
 test('testAssetAdapter_ProjectHelpersOnPath_NotStarted', () => {
   const base = makeBase();
   const { project, home } = makeGitProject(base);
