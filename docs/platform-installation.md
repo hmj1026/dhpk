@@ -660,7 +660,7 @@ configuration, so use this flag only on trusted checkouts.
 | Codex | `codex exec '$flow-guide help'` |
 | AGY | `agy --print-timeout 119s -p '/flow-guide help'` |
 
-Exit 0 with `Available Codex skills (read-only usage catalog):` in stdout is `PASS`; so is exit 0 with every public skill name from the usage catalog in stdout as a whole token, which accepts a catalog whose header a reply-language instruction translated. A missing executable is `BLOCKED`.
+Exit 0 with `Available Codex skills (read-only usage catalog):` in stdout is `PASS`; so is exit 0 with every public skill name from the usage catalog in stdout as a whole token, which accepts a catalog whose header a reply-language instruction translated. A missing executable is `BLOCKED`. An executable that resolves inside the project root is not run: the surface is `BLOCKED` with `CLI_INSIDE_PROJECT`, and a later absolute `PATH` entry outside the project is still used.
 `BLOCKED` with `DIRECTORY_NOT_TRUSTED` means that Codex refused to start because the project root is not in a Git
 repository. Run the check in a Git repository. A `trust_level` entry in the Codex config does not remove this refusal.
 Each canary has a 120 s limit per Host. A timeout, non-zero exit, or missing marker is `FAIL`. Both `FAIL` and `BLOCKED`
