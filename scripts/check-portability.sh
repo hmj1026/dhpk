@@ -20,7 +20,7 @@ fail=0
 # Use a lexical scanner so comments, arithmetic $((...)), here-strings <<<,
 # and quoted literals (e.g. ch="<<-") never trigger false positives.
 _dhpk_check_cmdsubst_heredoc() {
-    DHPK_PORTABILITY_FILES="$1" DHPK_PORTABILITY_SELF="$2" python3 <<'PY'
+    DHPK_PORTABILITY_FILES="$1" DHPK_PORTABILITY_SELF="$2" python3 -I -S <<'PY'
 import os
 import sys
 

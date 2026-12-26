@@ -313,7 +313,9 @@ function ran(marker) {
 const ASSET_INSTALLERS = [
   path.join(ROOT, 'scripts', 'setup', 'install-assets.sh'),
   path.join(ROOT, 'skills', 'harness-setup', 'scripts', 'lib', 'install-assets-writer.sh'),
+  path.join(ROOT, 'skills', 'harness-setup', 'scripts', 'install-assets.sh'),
 ];
+const ASSET_ADAPTER = ASSET_INSTALLERS[2];
 
 test('testScripts_FromSubdirectorySubmoduleAndNestedRepository_ProjectProgramsNotStarted', () => {
   const { base, project, home, marker, directories } = makeLayeredProject();
@@ -333,6 +335,33 @@ test('testScripts_FromSubdirectorySubmoduleAndNestedRepository_ProjectProgramsNo
       bash([script, '--install', 'rules', '--target', path.join(base, 'target', 'dhpk'), '--dry-run'], { cwd, PATH, HOME: home });
       assert.strictEqual(ran(marker), '', `${path.relative(ROOT, script)} from ${cwd}`);
     }
+  }
+});
+
+test('testAssetAdapter_ProjectHelpersOnPath_NotStarted', () => {
+  const base = makeBase();
+  const { project, home } = makeGitProject(base);
+  const marker = path.join(base, 'ran.log');
+  for (const name of ['dirname', 'basename', 'mktemp', 'rm', 'cat']) {
+    writeMarkerProgram(path.join(project, 'bin', name), marker);
+  }
+  // The real tools, outside the project.
+  const tools = makeToolBinOnce(base);
+  for (const name of ['basename', 'mktemp', 'rm', 'find', 'cmp', 'mkdir', 'cp', 'chmod']) {
+    if (!fs.existsSync(path.join(tools, name))) {
+      fs.symlinkSync(['/usr/bin', '/bin'].map((dir) => path.join(dir, name)).find((file) => fs.existsSync(file)),
+        path.join(tools, name));
+    }
+  }
+  const PATH = `${path.join(project, 'bin')}:${tools}`;
+  for (const [index, cwd] of [project, makeDir(project, 'sub')].entries()) {
+    const target = path.join(base, `target-${index}`, 'dhpk');
+    for (const args of [['--help'], ['--source-artifact', ROOT, '--target', target, '--install', 'rules']]) {
+      const res = bash([ASSET_ADAPTER, ...args], { cwd, PATH, HOME: home });
+      assert.strictEqual(ran(marker), '', `${args[0]} from ${cwd}`);
+      assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+    }
+    assert.ok(fs.existsSync(path.join(target, '.dhpk-asset-receipt.json')), 'the normal run installed nothing');
   }
 });
 
@@ -499,8 +528,6 @@ test('testShellPattern_StartForms_Matched', () => {
   }
 });
 
-// Development tools of this checkout; no package ships them.
-const CHECKOUT_TOOLS = new Set(['scripts/check-portability.sh', 'scripts/validate/test-hooks.sh']);
 // `python3` reading a program from stdin, `-c` or `-m`: the working directory
 // is then first on its module path, unless -I is among the options before it.
 const PYTHON_FROM_CWD = /(?:^|[\s;&|({])"?python3"?((?:\s+-[A-Za-z]+)*)\s+(?:-(?=\s|$)|-[cm](?=\s|$)|<<)/;
@@ -514,7 +541,7 @@ test('testShellScripts_PythonSnippet_RunsIsolated', () => {
   assert.strictEqual(listed.status, 0, listed.stderr);
   const failing = [];
   for (const file of listed.stdout.split('\0')) {
-    if (!file || OUTSIDE_SCOPE.test(file) || CHECKOUT_TOOLS.has(file)) continue;
+    if (!file || OUTSIDE_SCOPE.test(file)) continue;
     fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n').forEach((line, index) => {
       const found = /^\s*#/.test(line) ? null : PYTHON_FROM_CWD.exec(line);
       if (found && !found[1].includes('I')) failing.push(`${file}:${index + 1}`);

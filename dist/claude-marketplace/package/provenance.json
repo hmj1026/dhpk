@@ -2609,7 +2609,7 @@
       "sourcePath": "skills/harness-setup/scripts/install-assets.sh",
       "destination": "skills/harness-setup/scripts/install-assets.sh",
       "kind": "entry",
-      "sha256": "6726bc1dc06494d541eca9f0867dd2f0ec16a5803729d2d9d31f75e3695addde"
+      "sha256": "74c1bb867955fc45ce8df8cb2f911a6be4549d552a1c2bacba795905f264abc7"
     },
     {
       "skillId": "harness-setup",
