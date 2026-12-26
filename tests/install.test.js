@@ -310,6 +310,29 @@ test('no-jq dry-run handles an apostrophe plugin path without side effects', () 
   assertNoInstallerSideEffects(pluginRoot, claudeLog);
 });
 
+test('selected modules go to dhpk-stacks and never to dhpk', () => {
+  const pluginRoot = makeInstallerFixture({ safe: { modules: ['php-5.6'] } });
+  const res = runScript(['--dry-run'], 'y\n', { script: path.join(pluginRoot, 'scripts', 'install.sh'), noJq: true });
+  assert.strictEqual(res.status, 0, res.stderr);
+  assert.match(res.stdout, /claude plugin install dhpk-stacks@dhpk --config modules=php-5\.6/);
+  assert.doesNotMatch(res.stdout, /install dhpk@dhpk[^\n]*modules=/);
+});
+
+test('a failed dhpk-stacks install is not reported as installed', () => {
+  const bin = makeTempDir('dhpk-install-stacks-');
+  TEMP_FIXTURES.push(bin);
+  const log = path.join(bin, 'calls.log');
+  fs.writeFileSync(path.join(bin, 'claude'), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> '${log}'\n[[ "$*" != *dhpk-stacks@dhpk* ]]\n`, { mode: 0o755 });
+  const pluginRoot = makeInstallerFixture({ safe: { modules: ['php-5.6'] } });
+  const res = runScript([], 'y\ny\n', {
+    script: path.join(pluginRoot, 'scripts', 'install.sh'), env: { PATH: `${bin}:${process.env.PATH}` },
+  });
+  assert.strictEqual(res.status, 1, `${res.stdout}\n${res.stderr}`);
+  assert.match(fs.readFileSync(log, 'utf8'), /plugin install dhpk-stacks@dhpk --config modules=php-5\.6/);
+  assert.match(res.stdout, /dhpk is installed, but/);
+  assert.doesNotMatch(res.stdout, /✓ Installed/);
+});
+
 test('no-jq malformed profile fails closed before prompts or destinations', () => {
   const pluginRoot = makeInstallerFixture('{"profiles":');
   const res = runScript(
@@ -457,6 +480,27 @@ test('an already installed plugin is updated in the scope the install command wo
   assert.ok(/(^|\s)-y(\s|$)/.test(updateLine), updateLine);
   assert.strictEqual(claudeInstallLine(lines), undefined, `install ran after the plugin was already installed:\n${lines.join('\n')}`);
   assert.ok(res.stdout.includes('✓ Installed.'), res.stdout);
+});
+
+test('an installed dhpk-stacks is updated with dhpk, also without selected modules', () => {
+  const outputRoot = makeTempDir('dhpk-install-update-stacks-');
+  TEMP_FIXTURES.push(outputRoot);
+  const claudeLog = path.join(outputRoot, 'claude.log');
+  const res = runScript(['--non-interactive', '--yes'], '', {
+    claudeLog,
+    env: {
+      DHPK_CLAUDE_PROFILE_OUT: outputRoot,
+      DHPK_TEST_CLAUDE_MODE: 'already-installed',
+      DHPK_TEST_CLAUDE_LIST_JSON: '[{"id":"dhpk@dhpk","scope":"user"},{"id":"dhpk-stacks@dhpk","scope":"user"}]',
+      DHPK_TEST_CLAUDE_INSTALL_HELP: INSTALL_HELP_USER,
+      DHPK_TEST_CLAUDE_UPDATE_HELP: UPDATE_HELP_SCOPE_YES,
+      DHPK_TEST_CLAUDE_UPDATE_RC: '0',
+    },
+  });
+  assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+  const lines = claudeCommands(claudeLog).join('\n');
+  assert.match(lines, /plugin update dhpk-stacks@dhpk --scope user -y/);
+  assert.doesNotMatch(lines, /plugin install dhpk-stacks/);
 });
 
 test('plugin update receives install config only when update accepts --config', () => {

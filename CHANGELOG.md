@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## 0.108.3 — 2026-12-26 — The documented update and removal commands work as printed, and the Grok Build removal no longer breaks Claude Code
+
+- **fix(install)** — The guides and `native-hosts.js` give update and removal commands that work as printed: Codex and AGY take the new version, `dhpk-stacks` is updated too, and the Grok Build removal no longer breaks the dhpk plugin of Claude Code.
+- **fix(dhpk-install)** — `update --reset` of one surface needs no `--scope`, a retired action ends with `RETIRED_ROUTE` without one, and the help names only options that the surface accepts.
+- **fix(install)** — `scripts/install.sh` installs `dhpk-stacks` with the selected modules, instead of passing `modules` to `dhpk`, which stored no setting at all.
+
 ## 0.108.2 — 2026-12-26 — The Codex consumer probe names an untrusted directory, and the release tools no longer use the retired Cursor CLI
 
 - **fix(install)** — `verify --consumer-probe` now reports `BLOCKED` with `DIRECTORY_NOT_TRUSTED` when Codex refuses to start outside a Git repository, instead of a general probe failure (#2605).

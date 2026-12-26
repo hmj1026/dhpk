@@ -10,6 +10,8 @@ const PACKAGE = '<source>/dist/plugin';
 // The Codex commands that messages outside the registry print too.
 const CODEX_PLUGIN_ADD = 'codex plugin add dhpk@dhpk';
 const CODEX_PLUGIN_REMOVE = 'codex plugin remove dhpk@dhpk';
+// Without it a reinstall takes the old version from the marketplace snapshot.
+const CODEX_MARKETPLACE_UPGRADE = 'codex plugin marketplace upgrade dhpk';
 
 // Commands of retired clients. On PATH such a name can be another product
 // (ADR-0057); the JavaScript guardrail refuses a script that names one.
@@ -22,7 +24,7 @@ const ROWS = [
     client: 'codex',
     version: /^codex-cli (\d+\.\d+\.\d+\S*)/m,
     install: [`codex plugin marketplace add ${REPOSITORY}`, CODEX_PLUGIN_ADD],
-    update: [CODEX_PLUGIN_REMOVE, CODEX_PLUGIN_ADD],
+    update: [CODEX_MARKETPLACE_UPGRADE, CODEX_PLUGIN_REMOVE, CODEX_PLUGIN_ADD],
     remove: [CODEX_PLUGIN_REMOVE, 'codex plugin marketplace remove dhpk'],
   },
   {
@@ -41,7 +43,9 @@ const ROWS = [
     version: /^grok (\d+\.\d+\.\d+)/m,
     install: [`grok plugin marketplace add ${REPOSITORY}`, 'grok plugin install dhpk --trust'],
     update: ['grok plugin update dhpk'],
-    remove: ['grok plugin uninstall dhpk', 'grok plugin marketplace remove dhpk'],
+    // Not `grok plugin marketplace remove dhpk`: it also deletes the marketplace of
+    // Claude Code, and its dhpk plugin then fails to load.
+    remove: ['grok plugin uninstall dhpk'],
   },
 ];
 

@@ -82,6 +82,12 @@ test('daily CI reruns for a changed base branch and ignores the pull request bod
   assert.ok(!workflow.includes('${{ github.event.pull_request.body }}'), 'PR body data must stay out of the workflow');
 });
 
+// #2477 and #2615: a body edit after the push cancelled the run of the same head, and the PR stayed blocked.
+test('a pull request edit does not cancel the CI run of its head', () => {
+  const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
+  assert.match(workflow, /^  cancel-in-progress: \$\{\{ github\.event\.action != 'edited' \}\}$/m);
+});
+
 test('light CI plans keep the generated-drift checks of the retained packages', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
   assert.match(workflow, /- name: Validate retained distribution packages\n        run: node scripts\/ci\/verify-platform-packages\.js\n/);

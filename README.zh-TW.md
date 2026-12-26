@@ -45,34 +45,42 @@ OpenSpec 是**可選的外部整合**——若需要 OpenSpec 工作流指令，
 | Host | 推薦路徑 | 第一個驗證 | 證據邊界 |
 |---|---|---|---|
 | Claude Code | `/plugin marketplace add hmj1026/dhpk`，再 `/plugin install dhpk@dhpk`；需要技術棧模組時另執行 `/plugin install dhpk-stacks@dhpk` | 重開 session 後執行 `/dhpk:flow-guide help` | 預設選擇以 install-profile SSOT 為準；詳細路徑與 receipt 行為見[平台安裝指南](./docs/platform-installation.zh-TW.md) |
-| Codex CLI | `codex plugin marketplace add <checkout>`、`codex plugin add dhpk@dhpk`，再執行 `$dhpk-setup`（[指令](#codexagygrok-build-的-native-途徑)） | `$flow-guide help` | Codex 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
+| Codex CLI | `codex plugin marketplace add hmj1026/dhpk`、`codex plugin add dhpk@dhpk`，再執行 `$dhpk-setup`（[指令](#codexagygrok-build-的-native-途徑)） | `$flow-guide help` | Codex 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
 | Cursor | 本版沒有受支援的 native 途徑（[未驗證的本機套件](./docs/platform-installation.zh-TW.md#native-cursor)） | 無 | 未經 release gate 驗證 |
 | AGY | `agy plugin install dist/plugin`（[指令](#codexagygrok-build-的-native-途徑)） | 在新 session 詢問 dhpk agents | AGY 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
 | Grok Build | `grok plugin marketplace add hmj1026/dhpk`，再 `grok plugin install dhpk --trust`（[指令](#codexagygrok-build-的-native-途徑)） | `grok inspect` | Grok Build 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
 
+<a id="native-routes"></a>
+
 ### Codex、AGY、Grok Build 的 native 途徑
 
-Codex 與 AGY 的指令在 checkout 或 release 原始碼封存檔的根目錄執行。
+AGY 的指令在 checkout 的根目錄執行（`git clone https://github.com/hmj1026/dhpk`）。
 
 ```bash
 # Codex：安裝，接著在 session 執行 $dhpk-setup
-codex plugin marketplace add <checkout>
+codex plugin marketplace add hmj1026/dhpk
 codex plugin add dhpk@dhpk
 # Codex：更新，接著再執行一次 $dhpk-setup
-codex plugin remove dhpk@dhpk && codex plugin add dhpk@dhpk
+codex plugin marketplace upgrade dhpk && codex plugin remove dhpk@dhpk && codex plugin add dhpk@dhpk
 # Codex：先執行 $dhpk-setup uninstall 再移除
 codex plugin remove dhpk@dhpk && codex plugin marketplace remove dhpk
 
 # AGY：安裝、更新、移除
 agy plugin install dist/plugin
-agy plugin uninstall dhpk && agy plugin install dist/plugin
+git pull && agy plugin uninstall dhpk && agy plugin install dist/plugin
 agy plugin uninstall dhpk
 
 # Grok Build：安裝、更新、移除
-grok plugin marketplace add hmj1026/dhpk && grok plugin install dhpk --trust
+grok plugin marketplace add hmj1026/dhpk
+grok plugin install dhpk --trust
 grok plugin update dhpk
-grok plugin uninstall dhpk && grok plugin marketplace remove dhpk
+grok plugin uninstall dhpk
 ```
+
+若 Claude Code 已有 `dhpk` marketplace，第一個 Grok Build 指令會以
+`Marketplace source already configured` 結束，請直接執行第二個。此時不要執行
+`grok plugin marketplace remove dhpk`：它也會弄壞
+[Claude Code](./docs/platform-installation.zh-TW.md#grok-build) 的 dhpk plugin。
 
 Grok Build 的 subagents 需要 0.107.0 之後的版本。stack modules（`dhpk-stacks`）以及 Grok Build
 同樣會找到的 Claude Code plugin，見 [Grok Build](./docs/platform-installation.zh-TW.md#grok-build)。
@@ -82,10 +90,11 @@ Grok Build 的 subagents 需要 0.107.0 之後的版本。stack modules（`dhpk-
 若你仍有它們的安裝，見
 [最後可解除安裝的版本](./docs/platform-installation.zh-TW.md#last-release-with-uninstall)。
 
-從 checkout 安裝時，`bash scripts/install.sh --dry-run` 預覽，`bash scripts/install.sh`
+從 checkout 安裝時，先執行一次 `claude plugin marketplace add "$PWD"` 加入該 checkout。接著 `bash scripts/install.sh --dry-run` 預覽，`bash scripts/install.sh`
 安裝。腳本或 CI 情境下，安裝腳本也支援非互動旗標（需要 `claude` CLI）：
 
 ```bash
+claude plugin marketplace add "$PWD"
 bash scripts/install.sh --dry-run --non-interactive
 bash scripts/install.sh --non-interactive --yes
 ```

@@ -127,7 +127,8 @@ test('the Grok Build row holds the commands of the supported route', () => {
   assert.strictEqual(client, 'grok');
   assert.deepStrictEqual(install, ['grok plugin marketplace add hmj1026/dhpk', 'grok plugin install dhpk --trust']);
   assert.deepStrictEqual(update, ['grok plugin update dhpk']);
-  assert.deepStrictEqual(remove, ['grok plugin uninstall dhpk', 'grok plugin marketplace remove dhpk']);
+  // The marketplace removal of Grok Build also deletes the marketplace of Claude Code.
+  assert.deepStrictEqual(remove, ['grok plugin uninstall dhpk']);
   assert.strictEqual(version.exec('grok 2.0.25 (d45bc0d81417) [unified]\n')?.[1], '2.0.25');
   assert.strictEqual(version.exec('grok-cli 1.0.0\n'), null);
 });

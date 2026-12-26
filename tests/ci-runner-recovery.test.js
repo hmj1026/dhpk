@@ -353,7 +353,7 @@ test('recovery and CI workflows enforce minimal permissions, clean concurrency, 
   assert.match(script, /pulls\.get/);
   assert.match(script, /reRunWorkflow/);
 
-  assert.match(ciWorkflow, /concurrency:\s*\n\s+group:\s*ci-\$\{\{\s*github\.ref\s*\}\}\s*\n\s+cancel-in-progress:\s*true/);
+  assert.match(ciWorkflow, /concurrency:\s*\n\s+group:\s*ci-\$\{\{\s*github\.ref\s*\}\}/);
   assert.doesNotMatch(ciWorkflow, /metadata_only|-edited-|fetchPriorSuccessfulAggregate|isMetadataOnlyPullRequestEdit/);
   assert.doesNotMatch(ciWorkflow, /:\s*write\b|write-all/);
   const planStart = ciWorkflow.indexOf('\n  plan:\n');

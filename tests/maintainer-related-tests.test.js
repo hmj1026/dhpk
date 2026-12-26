@@ -344,6 +344,38 @@ test('repository modules select their consumers', () => {
   }
 });
 
+test('a test that lists the directory of a changed file is selected, also without its name', () => {
+  const repo = createRepoFixture({
+    'scripts/a.js': '',
+    'docs/b.md': '',
+    'docsx/c.md': '',
+    'tests/names.test.js': '// docs/b.md docsx/c.md',
+    'tests/lists-docs.test.js': '',
+    'tests/lists-all.test.js': '',
+    'tests/_lib/test-scan-roots.json': JSON.stringify({ 'lists-docs.test.js': ['docs'], 'lists-all.test.js': ['.'], 'gone.test.js': ['.'] }),
+  });
+  try {
+    assert.strictEqual(runCli(repo, ['docs/b.md']).stdout, 'tests/lists-all.test.js\ntests/lists-docs.test.js\ntests/names.test.js\n');
+    assert.strictEqual(runCli(repo, ['docsx/c.md']).stdout, 'tests/lists-all.test.js\ntests/names.test.js\n');
+    // No other match: the empty selection runs the full suite.
+    assert.strictEqual(runCli(repo, ['scripts/a.js']).stdout, '');
+    assert.match(runCli(repo, ['--explain', 'docs/b.md']).stderr, /lists docs\ttests\/lists-docs\.test\.js/);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+// The CI failures that the selection missed: the changed file, then the test.
+test('the tree scans that CI alone found are selected', () => {
+  for (const [changed, missed] of [
+    ['scripts/maintainer/native-route-probe.js', 'native-hosts.test.js'], // run 51881556948
+    ['dist/plugin/provenance.json', 'reachability-packaging.test.js'], // run 50222152361
+  ]) {
+    const result = spawnSync(process.execPath, [SCRIPT, '--explain', changed], { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
+    assert.match(result.stderr, new RegExp(`^lists \\S+\ttests/${missed.replace(/\./g, '\\.')}$`, 'm'), missed);
+  }
+});
+
 test('help explains the bounded require walk', () => {
   assert.match(runCli(__dirname, ['--help']).stdout, /require.*hop.*20/is);
 });

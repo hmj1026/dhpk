@@ -1,26 +1,26 @@
 {
   "schema": "dhpk.portable-core-package.v1",
-  "sourceVersion": "0.108.2",
+  "sourceVersion": "0.108.3",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "7a554137c256513d495caa784d170738be8aadcca76b60510d409bad5db961c2"
+      "sha256": "7820ff4724bc4e10f3a3fbb83a4367064837a4c7b0a32e0c36c5ed82e1e07895"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "5c10c6b1c070192314cfa645ca82ea1f2245524ea414d52999b999167da39fbe"
+      "sha256": "f5a26eb6a8d0f5468c4df8f36aa3328f8859eae0a82c476c5174a7cad08d069f"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "e98848ca423a04e97e22f585a0ce301b46bdbdbb2b1a42e570df7a209fc50975"
+      "sha256": "d1d1d372d9cf185ee5ade5d14badbcb36789c90fcb1b11996d26d313148b4082"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "5e60aacc974ca747b9223457f07a302cd2b50b0caaa8852af9481cbcbd854b2d"
+      "sha256": "6e799554bf81f7429203b7d9f7406081d856a3cd12223f87fae3435da56dab5a"
     },
     {
       "path": ".grok-plugin/plugin.json",
-      "sha256": "d986d1a9eca22470464ffc5ae5eb70a8b718f7fc3f4dbaf63c0518ce18acd456"
+      "sha256": "cee9d1601c0dd8061112b3160d707f89cfa0da2c75546a64943f91805ebc1870"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -764,7 +764,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/bounded-child-process.js",
-      "sha256": "1ea25bb9d6fca4ae972825ae9eef0bae4f7d051733a8cc2d24c635d8e48fde79"
+      "sha256": "4b0d3cc96bd11e33ba740e98b9da5eee4ebc71766f71eeff31d0b6e3fde760e4"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/bounded-filesystem.js",
@@ -1452,7 +1452,7 @@
     },
     {
       "path": "skills/dhpk-setup/data/codex-agents.json",
-      "sha256": "bc7e532a25134bc6534aaeab008d556ad00a650de7feb2f73858e55d849b5559"
+      "sha256": "8ab7885a0217ab7aeb692ef2d6154e2577effdffa2aff1bb8814118a337b802a"
     },
     {
       "path": "skills/dhpk-setup/scripts/codex-agents.js",

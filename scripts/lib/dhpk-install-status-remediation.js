@@ -60,7 +60,8 @@ const WARNING_ONLY_CODES = Object.freeze([
   'CANONICAL_CHECKOUT_OVERLAP', 'PROJECTION_PRESENT', 'GROK_UNAVAILABLE',
 ]);
 
-const CLAUDE_HOST_UPDATE = 'In Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`.';
+const CLAUDE_HOST_UPDATE = 'In Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`. '
+  + 'If the drift stays, run `claude plugin update <plugin>@dhpk` for each plugin that the diagnostic names, then restart Claude Code.';
 
 // The user-level Cursor packages that status reads at
 // `~/.cursor/plugins/local/<name>`. `dhpk` is the current package, a copy of
