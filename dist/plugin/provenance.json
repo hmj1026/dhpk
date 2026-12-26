@@ -619,6 +619,10 @@
       "sha256": "e1f81926944efcb8ae8deefe9344792bf23ce8fb0f0fbbbf2a9c99a793231964"
     },
     {
+      "path": "com.anthropic.claude-code/scripts/hooks/_lib/graduation_scan.py",
+      "sha256": "96cf9ca1b91dcdccafa5ea5e387883e54b8a7eba47d28bbab9552288d46ac365"
+    },
+    {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/json-out.sh",
       "sha256": "72b9ef25473b18528f519b2d1dca9de7bd8465c47a32c3d9489876eb9acd4ce4"
     },
@@ -663,14 +667,6 @@
       "sha256": "c92497d378391c53db0859472c7d6c11430b8c3ef89271a87a6b5446f215bd22"
     },
     {
-      "path": "com.anthropic.claude-code/scripts/hooks/_lib/stop-dispatch-audit.sh",
-      "sha256": "0d440273a884925b478c9907a5707a17fee546c986982819dc2663a893ba5ec8"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/hooks/_lib/transcript.sh",
-      "sha256": "1043f271b979081168816b3477bedb3c212fd8610609477900a2c6338213c7d2"
-    },
-    {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/writer-roles.txt",
       "sha256": "d946e25b86028b0fe3c8e098ba01b25f23393f889e65e14167777f2c244d17f7"
     },
@@ -708,7 +704,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-edit-batch-gate.sh",
-      "sha256": "6df970c84ed2f04a39a3ab127ea9abfe55003a48e19ffe0c89df7d456212aaa0"
+      "sha256": "95b216ed780b33c185411d93aa975386b444f24466d70497b6b1b4f70b22de66"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-edit-guard.sh",
@@ -736,7 +732,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/stop-advisory-dispatch.sh",
-      "sha256": "b2ef185e35da6950f22c202aa7f6a062e1901117b5a1117e07c0ef26482f9597"
+      "sha256": "f9fb1c15024a4c687091c41bcf5a00c2f8577a97e1aed76c3cf916806b8ab4ca"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-verify.sh",

@@ -17,7 +17,7 @@ batch_gate_main() {
     # NOTE: DHPK_INLINE_BATCH_OK is checked LATER (just before the advisory),
     # not here — the override must suppress the advisory/block, but the distinct-
     # file counter below MUST still accumulate so the Stop-time dispatch audit
-    # (_lib/stop-dispatch-audit.sh, issue #80) can flag an override that grinds
+    # (stop-advisory-dispatch.sh, issue #80) can flag an override that grinds
     # inline edits with no fast-worker batch. Returning here left that counter
     # empty, silencing the audit for exactly the override case it targets.
 

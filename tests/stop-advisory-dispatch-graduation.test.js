@@ -618,8 +618,8 @@ test('minimal profile suppresses the surfaced message but still clears the findi
 
 // Begin merged tests from tests/stop-dispatch-audit.test.js.
 {
-// stop-dispatch-audit.sh — the post-hoc fast-worker dispatch-mandate audit sourced
-// by stop-advisory-dispatch.sh (Advisory 3). Covers issue #80: when orchestration_dispatch is on and a
+// dhpk_stop_dispatch_audit — the post-hoc fast-worker dispatch-mandate audit in
+// stop-advisory-dispatch.sh (Advisory 3). Covers issue #80: when orchestration_dispatch is on and a
 // session edited >=3 distinct source files inline (the pre-edit batch gate having
 // been overridden), Stop surfaces the violation instead of leaving it for a later
 // manual audit.
@@ -697,5 +697,183 @@ test('the advisory fires at most once per session even across multiple Stop turn
 });
 }
 // End merged tests from tests/stop-dispatch-audit.test.js.
+
+// Begin merged tests from tests/transcript.test.js.
+{
+// Coverage for extract_transcript_path() in stop-advisory-dispatch.sh. The
+// function text is taken from the hook, because sourcing the hook runs it.
+
+const { spawnSync } = require('node:child_process');
+
+const HOOK_TEXT = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'hooks', HOOK), 'utf8');
+const [FUNCTION_TEXT] = HOOK_TEXT.match(/^extract_transcript_path\(\) \{\n[\s\S]*?^\}$/m);
+
+function sh(cmd, extraEnv) {
+  const env = { ...process.env };
+  delete env.CLAUDE_TRANSCRIPT_PATH;
+  Object.assign(env, extraEnv);
+  return spawnSync('bash', ['-c', `${FUNCTION_TEXT}\n${cmd}`], { encoding: 'utf8', timeout: 10000, env });
+}
+
+test('extracts transcript_path from a JSON payload', () => {
+  const payload = JSON.stringify({ transcript_path: '/tmp/session-transcript.jsonl' });
+  const res = sh(`extract_transcript_path '${payload}'`);
+  assert.strictEqual(res.status, 0, res.stderr);
+  assert.strictEqual(res.stdout.trim(), '/tmp/session-transcript.jsonl');
+});
+
+test('falls back to legacy "transcript" key when transcript_path is absent', () => {
+  const payload = JSON.stringify({ transcript: '/tmp/legacy.jsonl' });
+  const res = sh(`extract_transcript_path '${payload}'`);
+  assert.strictEqual(res.status, 0, res.stderr);
+  assert.strictEqual(res.stdout.trim(), '/tmp/legacy.jsonl');
+});
+
+test('falls back to CLAUDE_TRANSCRIPT_PATH env when payload has neither key', () => {
+  const payload = JSON.stringify({ other: 'field' });
+  const res = sh(`extract_transcript_path '${payload}'`, { CLAUDE_TRANSCRIPT_PATH: '/tmp/env-fallback.jsonl' });
+  assert.strictEqual(res.status, 0, res.stderr);
+  assert.strictEqual(res.stdout.trim(), '/tmp/env-fallback.jsonl');
+});
+
+test('transcript_path takes precedence over legacy transcript and environment fallback', () => {
+  const payload = JSON.stringify({
+    transcript_path: '/tmp/primary.jsonl',
+    transcript: '/tmp/legacy.jsonl',
+  });
+  const res = sh(`extract_transcript_path '${payload}'`, { CLAUDE_TRANSCRIPT_PATH: '/tmp/env-fallback.jsonl' });
+  assert.strictEqual(res.status, 0, res.stderr);
+  assert.strictEqual(res.stdout.trim(), '/tmp/primary.jsonl');
+});
+
+test('malformed JSON payload (edge case) returns empty string, not a crash', () => {
+  const res = sh("extract_transcript_path 'not json{{{'");
+  assert.strictEqual(res.status, 0, res.stderr);
+  assert.strictEqual(res.stdout, '');
+});
+}
+// End merged tests from tests/transcript.test.js.
+
+// Direct coverage for scripts/hooks/_lib/graduation_scan.py.
+{
+const { spawnSync } = require('node:child_process');
+
+const LIB_DIR = path.join(__dirname, '..', 'scripts', 'hooks', '_lib');
+const SCANNER = path.join(LIB_DIR, 'graduation_scan.py');
+const OVERRIDES = ['CLAUDE_HOOK_MEMORY_DIR', 'CLAUDE_HOOK_MIN_SPAN_HOURS', 'CLAUDE_HOOK_MIN_DISTINCT_DATES'];
+
+function python(args, extraEnv) {
+  const env = { ...process.env, TZ: NOON_TZ };
+  for (const name of OVERRIDES) delete env[name];
+  return spawnSync('python3', ['-I', '-S', '-B', ...args], { encoding: 'utf8', timeout: 10000, env: { ...env, ...extraEnv } });
+}
+
+// Evaluate one expression against the imported module; returns its JSON value.
+function evaluate(expression, extraEnv) {
+  const code = `import json, sys; sys.path.insert(0, sys.argv[1]); import graduation_scan as g; print(json.dumps(${expression}))`;
+  const res = python(['-c', code, LIB_DIR], extraEnv);
+  assert.strictEqual(res.status, 0, res.stderr);
+  return JSON.parse(res.stdout);
+}
+
+function withFiles(body) {
+  const dir = mkDir('dhpk-gs-py-');
+  const files = {
+    transcript: path.join(dir, 'transcript.jsonl'),
+    counts: path.join(dir, 'counts.json'),
+    candidates: path.join(dir, 'candidates.md'),
+  };
+  fs.writeFileSync(path.join(dir, `${ENTRY}.md`), '# entry\n');
+  fs.writeFileSync(files.transcript, `${CITATION}\n`);
+  fs.writeFileSync(files.candidates, 'head\n<!-- AUTO-GENERATED:START -->\n<!-- AUTO-GENERATED:END -->\ntail\n');
+  const scan = () => {
+    const res = python([SCANNER, files.transcript, files.counts, files.candidates, dir], { CLAUDE_HOOK_MEMORY_DIR: dir });
+    assert.strictEqual(res.status, 0, res.stderr);
+  };
+  try {
+    body(files, scan);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const countOf = (files) => JSON.parse(fs.readFileSync(files.counts, 'utf8')).entries[ENTRY].count;
+
+test('graduation_scan.py exits non-zero with usage when a path argument is missing or empty', () => {
+  for (const args of [[], ['a', 'b', 'c'], ['a', 'b', 'c', '']]) {
+    const res = python([SCANNER, ...args]);
+    assert.strictEqual(res.status, 2, res.stderr);
+    assert.match(res.stderr, /^usage: graduation_scan\.py /);
+  }
+});
+
+test('graduation_scan.py updates the counts and only the generated region of the report', () => {
+  withFiles((files, scan) => {
+    scan();
+    assert.strictEqual(countOf(files), 1);
+    const report = fs.readFileSync(files.candidates, 'utf8');
+    assert.match(report, /^head\n<!-- AUTO-GENERATED:START -->\n\n## Active Candidates\n[\s\S]*<!-- AUTO-GENERATED:END -->\ntail\n$/);
+  });
+});
+
+test('graduation_scan.py exits 0 and writes no state when the transcript is missing', () => {
+  withFiles((files, scan) => {
+    fs.rmSync(files.transcript);
+    scan();
+    assert.ok(!fs.existsSync(files.counts));
+  });
+});
+
+test('graduation_scan.py starts a new state when the counts file is malformed', () => {
+  withFiles((files, scan) => {
+    fs.writeFileSync(files.counts, '{broken');
+    scan();
+    assert.strictEqual(countOf(files), 1);
+  });
+});
+
+test('graduation_scan.py does not create a missing report', () => {
+  withFiles((files, scan) => {
+    fs.rmSync(files.candidates);
+    scan();
+    assert.strictEqual(countOf(files), 1);
+    assert.ok(!fs.existsSync(files.candidates));
+  });
+});
+
+test('the time gate uses its defaults for unset and invalid overrides', () => {
+  const gate = (lastSeen, dates, env) => evaluate(
+    `g.passes_time_gate({"first_seen": "2026-07-01T00:00:00", "last_seen": "${lastSeen}", "seen_dates": list("${dates}")})`,
+    env
+  );
+  const invalid = { CLAUDE_HOOK_MIN_SPAN_HOURS: 'abc', CLAUDE_HOOK_MIN_DISTINCT_DATES: '' };
+  for (const env of [{}, invalid]) {
+    assert.strictEqual(gate('2026-07-02T00:00:00', 'abc', env), true);
+    assert.strictEqual(gate('2026-07-01T23:00:00', 'abc', env), false);
+    assert.strictEqual(gate('2026-07-02T00:00:00', 'ab', env), false);
+  }
+  const valid = { CLAUDE_HOOK_MIN_SPAN_HOURS: '1', CLAUDE_HOOK_MIN_DISTINCT_DATES: '1' };
+  assert.strictEqual(gate('2026-07-01T01:00:00', 'a', valid), true);
+});
+
+test('a schema v1 state gains seen_dates from its first and last dates', () => {
+  withFiles((files) => {
+    const old = { first_seen: '2026-07-01T00:00:00', last_seen: '2026-07-02T00:00:00' };
+    fs.writeFileSync(files.counts, JSON.stringify({ entries: { old } }));
+    const state = evaluate(`g.load_state(${JSON.stringify(files.counts)})[0]`);
+    assert.strictEqual(state.schema_version, 2);
+    assert.deepStrictEqual(state.entries.old.seen_dates, ['2026-07-01', '2026-07-02']);
+  });
+});
+
+test('the memory index and very short names are not cited entries', () => {
+  assert.deepStrictEqual(evaluate('sorted(g.cited_entries("memory/MEMORY.md memory/abc.md memory/Good_One.md"))'), ['good_one']);
+});
+
+test('the memory directory follows the Claude Code project slug', () => {
+  const dir = evaluate('str(g.resolve_memory_dir("/nonexistent/foo_bar"))', { HOME: '/nonexistent/u' });
+  assert.strictEqual(dir, '/nonexistent/u/.claude/projects/-nonexistent-foo-bar/memory');
+});
+}
 
 run('stop-advisory-dispatch-graduation');
