@@ -52,38 +52,30 @@ function stripGitNexusBlock(text) {
   return String(text || '').replace(/<!--\s*gitnexus:start\s*-->[\s\S]*?<!--\s*gitnexus:end\s*-->\s*/m, '');
 }
 
-function stripFencedCodeAndInlineCode(text) {
-  const lines = String(text || '').split(/\r?\n/);
-  const out = [];
-  let inFence = false;
+// The one fence scanner: for each line, true when it is outside fenced code.
+// Only a bare marker of the opening character, at least as long, closes a fence.
+function markdownLinesOutsideFences(markdownText) {
   let fenceChar = '';
   let fenceLen = 0;
-  for (const line of lines) {
-    const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
-    if (fenceMatch) {
-      const marker = fenceMatch[1];
-      if (!inFence) {
-        inFence = true;
-        fenceChar = marker[0];
-        fenceLen = marker.length;
-        out.push('');
-        continue;
-      }
-      if (marker[0] === fenceChar && marker.length >= fenceLen && /^\s*(`{3,}|~{3,})\s*$/.test(line)) {
-        inFence = false;
-        fenceChar = '';
-        fenceLen = 0;
-        out.push('');
-        continue;
-      }
+  return String(markdownText || '').split(/\r?\n/).map((line) => {
+    const marker = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+    if (!marker) return fenceLen === 0;
+    const [, run, rest] = marker;
+    if (fenceLen === 0) {
+      fenceChar = run[0];
+      fenceLen = run.length;
+    } else if (run[0] === fenceChar && run.length >= fenceLen && rest.trim() === '') {
+      fenceLen = 0;
     }
-    if (inFence) {
-      out.push('');
-      continue;
-    }
-    out.push(line.replace(/`[^`]*`/g, ''));
-  }
-  return out.join('\n');
+    return false;
+  });
+}
+
+function stripFencedCodeAndInlineCode(text) {
+  const outside = markdownLinesOutsideFences(text);
+  return String(text || '').split(/\r?\n/)
+    .map((line, index) => (outside[index] ? line.replace(/`[^`]*`/g, '') : ''))
+    .join('\n');
 }
 
 function githubSlug(headingText) {
@@ -101,13 +93,9 @@ function collectAnchors(markdownText) {
   const anchors = new Set();
   const seen = new Map();
   const lines = String(markdownText || '').split(/\r?\n/);
-  let inFence = false;
-  for (const line of lines) {
-    if (/^\s*(?:`{3,}|~{3,})/.test(line)) {
-      inFence = !inFence;
-      continue;
-    }
-    if (inFence) continue;
+  const outside = markdownLinesOutsideFences(markdownText);
+  for (const [index, line] of lines.entries()) {
+    if (!outside[index]) continue;
     for (const match of line.matchAll(/<a\s+[^>]*\bid=["']([^"']+)["'][^>]*>/gi)) {
       anchors.add(match[1].toLowerCase());
     }
@@ -122,7 +110,10 @@ function collectAnchors(markdownText) {
   return anchors;
 }
 
-function readCache() {
+// An unreadable file becomes one validation error and reads as empty text, so
+// every check still runs.
+function readCache(root) {
+  const readErrors = [];
   function memoize(load) {
     const values = new Map();
     return (file) => {
@@ -131,12 +122,20 @@ function readCache() {
     };
   }
   return {
-    read: memoize((file) => fs.readFileSync(file, 'utf8')),
+    readErrors,
+    read: memoize((file) => {
+      try {
+        return fs.readFileSync(file, 'utf8');
+      } catch (error) {
+        readErrors.push(`${path.relative(root, file)}: unable to read file: ${error.message}`);
+        return '';
+      }
+    }),
     list: memoize((dir) => fs.readdirSync(dir, { withFileTypes: true })),
   };
 }
 
-function checkRootGuidance(root, { maxRootLines = MAX_ROOT_GUIDANCE_LINES } = {}, cache = readCache()) {
+function checkRootGuidance(root, { maxRootLines = MAX_ROOT_GUIDANCE_LINES }, cache) {
   const errors = [];
   const agentsPath = path.join(root, 'AGENTS.md');
   if (!fs.existsSync(agentsPath)) {
@@ -187,7 +186,7 @@ function collectGuidanceDocs(root, cache) {
   return rels.sort();
 }
 
-function checkGuidanceLinks(root, cache = readCache()) {
+function checkGuidanceLinks(root, cache) {
   const errors = [];
   const anchorCache = new Map();
   const docs = collectGuidanceDocs(root, cache);
@@ -258,16 +257,32 @@ function checkNoTrackedSuperpowers(root) {
   return errors;
 }
 
+function loadInstallerClassification(manifestPath) {
+  try {
+    const { MACOS_INSTALLER_FILES, LINUX_ONLY_INSTALLER_FILES } = require(manifestPath);
+    return {
+      macosSet: new Set((MACOS_INSTALLER_FILES || []).map((entry) => entry.file)),
+      linuxSet: new Set(LINUX_ONLY_INSTALLER_FILES || []),
+    };
+  } finally {
+    delete require.cache[fs.realpathSync(manifestPath)];
+  }
+}
+
 function checkInstallerTestClassification(root) {
   const errors = [];
   const manifestPath = path.join(root, 'tests', '_lib', 'macos-installer-files.js');
   const testsDir = path.join(root, 'tests');
   if (!fs.existsSync(manifestPath) || !fs.existsSync(testsDir)) return errors;
 
-  delete require.cache[require.resolve(manifestPath)];
-  const { MACOS_INSTALLER_FILES, LINUX_ONLY_INSTALLER_FILES } = require(manifestPath);
-  const macosSet = new Set((MACOS_INSTALLER_FILES || []).map((entry) => entry.file));
-  const linuxSet = new Set(LINUX_ONLY_INSTALLER_FILES || []);
+  let classification;
+  try {
+    classification = loadInstallerClassification(manifestPath);
+  } catch (error) {
+    errors.push(`tests/_lib/macos-installer-files.js: unable to load the installer classification: ${error.message}`);
+    return errors;
+  }
+  const { macosSet, linuxSet } = classification;
 
   for (const file of macosSet) {
     if (linuxSet.has(file)) {
@@ -327,7 +342,7 @@ function frontmatterOf(text) {
   return match ? match[1] : '';
 }
 
-function checkModelTierTable(root, cache = readCache()) {
+function checkModelTierTable(root, cache) {
   const errors = [];
   const tablePath = path.join(root, 'rules', 'model-economics.md');
   if (!fs.existsSync(tablePath)) return errors;
@@ -369,7 +384,7 @@ function collectTextFiles(root, relDir, cache, files = []) {
   return files;
 }
 
-function checkNumberedRuleReferences(root, cache = readCache()) {
+function checkNumberedRuleReferences(root, cache) {
   const errors = [];
   const rulesDir = path.join(root, 'rules');
   if (!fs.existsSync(rulesDir)) return errors;
@@ -413,31 +428,6 @@ function collectMarkdownFiles(root, relDir, cache, files = [], errors = []) {
     }
   }
   return { files, errors };
-}
-
-function markdownLinesOutsideFences(markdownText) {
-  const outside = [];
-  let inFence = false;
-  let fenceChar = '';
-  let fenceLen = 0;
-  for (const line of String(markdownText || '').split(/\r?\n/)) {
-    const marker = line.match(/^\s*(`{3,}|~{3,})/);
-    if (marker) {
-      if (!inFence) {
-        inFence = true;
-        fenceChar = marker[1][0];
-        fenceLen = marker[1].length;
-      } else if (marker[1][0] === fenceChar && marker[1].length >= fenceLen && /^\s*(?:`{3,}|~{3,})\s*$/.test(line)) {
-        inFence = false;
-        fenceChar = '';
-        fenceLen = 0;
-      }
-      outside.push(false);
-    } else {
-      outside.push(!inFence);
-    }
-  }
-  return outside;
 }
 
 function collectSectionHeadings(markdownText) {
@@ -586,7 +576,7 @@ function resolveSectionPointerTarget(root, sourceRel, filePath, linkTarget) {
   return { missing: true, displayPath };
 }
 
-function checkSectionPointers(root, cache = readCache()) {
+function checkSectionPointers(root, cache) {
   const errors = [];
   const files = [];
   for (const dir of SECTION_POINTER_DIRS) collectMarkdownFiles(root, dir, cache, files, errors);
@@ -606,13 +596,8 @@ function checkSectionPointers(root, cache = readCache()) {
     }
     let headings = headingsByPath.get(target.path);
     if (!headings) {
-      try {
-        headings = collectSectionHeadings(cache.read(target.path)).map(normalizeSectionText).filter(Boolean);
-        headingsByPath.set(target.path, headings);
-      } catch (readError) {
-        errors.push(`${target.displayPath}: unable to read Markdown target: ${readError.message}`);
-        return;
-      }
+      headings = collectSectionHeadings(cache.read(target.path)).map(normalizeSectionText).filter(Boolean);
+      headingsByPath.set(target.path, headings);
     }
     const pointer = normalizeSectionText(text);
     const matches = pointer && headings.some((heading) => heading.startsWith(pointer) || pointer.startsWith(heading));
@@ -620,14 +605,8 @@ function checkSectionPointers(root, cache = readCache()) {
   };
   for (const sourceRel of files.sort()) {
     const sourceAbs = path.join(rootAbs, sourceRel);
-    let content;
-    try {
-      content = cache.read(sourceAbs);
-    } catch (error) {
-      errors.push(`${sourceRel}: unable to read Markdown file: ${error.message}`);
-      continue;
-    }
-    const lines = String(content).split(/\r?\n/);
+    const content = cache.read(sourceAbs);
+    const lines = content.split(/\r?\n/);
     const outside = markdownLinesOutsideFences(content);
     for (let index = 0; index < lines.length; index += 1) {
       if (!outside[index]) continue;
@@ -686,7 +665,7 @@ function probeHelp(scriptRel, root) {
   });
 }
 
-async function checkHelpClaimsAsync(root, probe = probeHelp, cache = readCache()) {
+async function checkHelpClaimsAsync(root, probe, cache) {
   const claims = helpClaims(root, cache);
   const scripts = [...new Set(claims.map(({ scriptRel }) => scriptRel))];
   const results = await mapWithConcurrency(scripts, 4, (script) => probe(script, root));
@@ -707,14 +686,14 @@ function repoChecks(root, options, cache) {
   ];
   return (helpErrors) => ({
     checkedDocs: linkCheck.checkedDocs,
-    errors: [...errors, ...helpErrors, ...(options.commitRange ? checkCommitRange(root, options.commitRange) : [])],
+    errors: [...errors, ...helpErrors, ...cache.readErrors, ...(options.commitRange ? checkCommitRange(root, options.commitRange) : [])],
   });
 }
 
 async function validateRepoAsync(root = ROOT, options = {}) {
-  const cache = readCache();
+  const cache = readCache(root);
   const finish = repoChecks(root, options, cache);
-  return finish(await checkHelpClaimsAsync(root, probeHelp, cache));
+  return finish(await checkHelpClaimsAsync(root, options.probeHelp || probeHelp, cache));
 }
 
 function parseArgs(argv) {
@@ -751,15 +730,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = {
-  checkHelpClaimsAsync,
-  validateRepoAsync,
-  checkRootGuidance,
-  checkGuidanceLinks,
-  checkNoTrackedSuperpowers,
-  checkInstallerTestClassification,
-  checkModelTierTable,
-  checkNumberedRuleReferences,
-  checkSectionPointers,
-  validateCommitMessage,
-};
+module.exports = { validateRepoAsync };

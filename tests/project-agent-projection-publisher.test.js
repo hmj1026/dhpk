@@ -626,7 +626,7 @@ const noBackups = (projectRoot) => !fs.readdirSync(path.join(projectRoot, '.agen
       fs.unlinkSync(link);
       fs.symlinkSync(PORTABLE_TARGET, link);
       fs.rmSync(ctx.p('.agents/claude-skills'), NO_OWNED);
-      const update = () => require('../scripts/lib/shared-projection-bindings').syncHostSkillBindings({ sourceRoot: ctx.sourceRoot, projectRoot, inventory: ctx.inventory, host, selectedStableIds: ['sample'], update: true });
+      const update = () => require('../scripts/lib/shared-projection-lifecycle').syncHostSkillBindings({ sourceRoot: ctx.sourceRoot, projectRoot, inventory: ctx.inventory, host, selectedStableIds: ['sample'], update: true });
       const migrated = update();
       assert.strictEqual(migrated.receipt.hostBindings.claude.discovery.sourceRoot, '.agents/claude-skills');
       assert.strictEqual(fs.readlinkSync(link), CLAUDE_TARGET);

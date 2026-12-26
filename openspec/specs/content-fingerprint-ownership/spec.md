@@ -84,13 +84,13 @@ insertion-order variant SHALL be recorded as a known risk.
 
 ### Requirement: Receipt primitives keep their public contract
 
-`scripts/lib/receipt-primitives.js` SHALL obtain its SHA-256, canonical JSON,
+`scripts/lib/harness-receipt.js` SHALL obtain its SHA-256, canonical JSON,
 and directory-fingerprint behavior from the shared module and SHALL keep the
-same exports and results for `harness-receipt` and its tests.
+same results for its production callers and its tests.
 
 #### Scenario: Existing receipt contract is unchanged
 
-- **WHEN** `tests/receipt-primitives.test.js` and the harness-receipt tests run
+- **WHEN** `tests/harness-operation-receipts.test.js` and the other harness-receipt tests run
 - **THEN** they pass without edits to their expected values
 
 ### Requirement: Managed copies and non-JavaScript digests stay out of scope
@@ -197,7 +197,7 @@ Each package surface SHALL record `fingerprintAlgorithm` in `provenance.json`, a
 
 ### Requirement: Retained sites keep their recipes with a recorded reason
 
-The `receipt-primitives` directory fingerprint (which includes modes, deliberately retained), the release artifact manifest content and mode fingerprints, the `prepare-release` rollback digest, and the Claude marketplace generator comparison SHALL keep their current recipes and values. The change record SHALL state per site why it is not migrated.
+The `scripts/lib/harness-receipt.js` directory fingerprint (which includes modes, deliberately retained), the release artifact manifest content and mode fingerprints, the `prepare-release` rollback digest, and the Claude marketplace generator comparison SHALL keep their current recipes and values. The change record SHALL state per site why it is not migrated.
 
 #### Scenario: Retained sites keep their recipes
 

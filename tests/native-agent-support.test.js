@@ -198,10 +198,12 @@ test('AGY validator accepts plugin-relative traps and rejects a Claude-only root
       'scripts/cli-dispatch/transport/run-cli-transport.py',
       'scripts/cli-dispatch/verify-handoff.js',
       'scripts/fast-worker-selector.js',
+      'scripts/lib/bounded-filesystem.js',
       'scripts/lib/dispatch-capability-evidence.js',
       'scripts/lib/dispatch-config.js',
       'scripts/lib/dispatch-contract.js',
       'scripts/lib/dispatch-engine.js',
+      'scripts/lib/host-executable.js',
       'scripts/lib/plugin-settings.js',
       'manifests/host-profiles.json',
       'manifests/provider-model-catalog.json',
@@ -440,6 +442,10 @@ test('support file prose carries no Claude plugin-root token on either host', ()
   const cursor = rewriteCursorNativeSupportBody(body);
   assert.ok(!cursor.includes(CLAUDE_ROOT));
   assert.ok(cursor.includes(`${CURSOR_ROOT}/rules/execution-policy.mdc`));
+  assert.equal(
+    rewriteCursorNativeSupportBody(`${CLAUDE_ROOT}/rules/a.md, ${CLAUDE_ROOT}/rules/b-kernel.md. ${CLAUDE_ROOT}/agent-traps/c.md`),
+    `${CURSOR_ROOT}/rules/a.mdc, ${CURSOR_ROOT}/rules/b-kernel.mdc. ${CURSOR_ROOT}/agent-traps/c.md`,
+  );
   const agy = rewriteAgyNativeSupportBody(body);
   assert.ok(!agy.includes(CLAUDE_ROOT));
   assert.ok(agy.includes('agent-traps/x.md') && agy.includes('rules/execution-policy.md'));

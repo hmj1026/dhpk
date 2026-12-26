@@ -149,7 +149,7 @@ claude plugin install dhpk-stacks@dhpk \
   --config modules=php-8.x,laravel-11,phpunit-11,library-author
 ```
 
-若要固定 release，請以 tag 加入 marketplace，例如 `claude plugin marketplace add hmj1026/dhpk@v0.108.2`。`claude plugin install` 接受 `<plugin>@<marketplace>`，沒有獨立的版本參數。
+若要固定 release，請以 tag 加入 marketplace，例如 `claude plugin marketplace add hmj1026/dhpk@vX.Y.Z`。`claude plugin install` 接受 `<plugin>@<marketplace>`，沒有獨立的版本參數。
 可用 stack／版本以 `manifests/module-catalog.json`（SSOT）為準，整理好的 bundle
 位於 `manifests/install-profiles.json`。Docker 前置條件請看
 [`docs/docker-setup.zh-TW.md`](./docker-setup.zh-TW.md)。

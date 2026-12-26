@@ -13,14 +13,14 @@
 
 set -o pipefail
 
-PLUGIN_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PLUGIN_ROOT="$(CDPATH= cd "$(dirname "$0")/.." && pwd)"
 fail=0
 
 # Bash 3.2 rejects or misparses heredocs (<< / <<-) inside $(...).
 # Use a lexical scanner so comments, arithmetic $((...)), here-strings <<<,
 # and quoted literals (e.g. ch="<<-") never trigger false positives.
 _dhpk_check_cmdsubst_heredoc() {
-    DHPK_PORTABILITY_FILES="$1" DHPK_PORTABILITY_SELF="$2" python3 <<'PY'
+    DHPK_PORTABILITY_FILES="$1" DHPK_PORTABILITY_SELF="$2" python3 -I -S <<'PY'
 import os
 import sys
 

@@ -9,13 +9,13 @@ BACKEND="cli"
 SCOPE="diff"
 DEPTH="fast"
 
+# A builtin, because PATH is not filtered yet when the arguments are read.
 usage() {
-  cat <<'EOF'
-Usage:
-  review.sh [--backend cli] [--scope diff|branch|doc|security|tests]
-            [--depth fast|full] [--base <branch>] [--title <text>]
-            [--prompt <text>]
-EOF
+  printf '%s\n' \
+    'Usage:' \
+    '  review.sh [--backend cli] [--scope diff|branch|doc|security|tests]' \
+    '            [--depth fast|full] [--base <branch>] [--title <text>]' \
+    '            [--prompt <text>]'
 }
 
 while [[ $# -gt 0 ]]; do
@@ -48,9 +48,136 @@ if [[ "$SCOPE" == "branch" && -z "$BASE_BRANCH" ]]; then
   exit 2
 fi
 
-if ! command -v codex >/dev/null 2>&1; then
+# A project can hold untrusted files: no program is started from inside it.
+# The block is a copy of scripts/lib/host-cli-path.sh; a test compares them.
+# >>> host-cli-path
+dhpk_project_root() {
+  local here probe home="" outermost=""
+  here="$(pwd -P)" || return 1
+  if [ -n "${HOME:-}" ]; then home="$(CDPATH= cd -P "$HOME" 2>/dev/null && pwd -P)" || home=""; fi
+  probe="$here"
+  while [ "$probe" != / ]; do
+    if { [ -e "$probe/.git" ] || [ -L "$probe/.git" ]; } \
+      && ! { [ -n "$home" ] && dhpk_inside_project "$home" "$probe"; }; then
+      outermost="$probe"
+    fi
+    probe="${probe%/*}"
+    [ -n "$probe" ] || probe=/
+  done
+  if [ -z "$outermost" ]; then
+    outermost="$here"
+    if [ "$here" = / ] || { [ -n "$home" ] && dhpk_inside_project "$home" "$here"; }; then outermost=""; fi
+  fi
+  printf '%s\n' "$outermost"
+}
+
+# dhpk_inside_project <path> <physical-root>: true when <path> or an ancestor
+# is the same file-system object as the root.
+dhpk_inside_project() {
+  local probe="$1" root="$2"
+  [ -n "$root" ] || return 1
+  while :; do
+    [ "$probe" -ef "$root" ] && return 0
+    [ "$probe" = / ] && return 1
+    probe="${probe%/*}"
+    [ -n "$probe" ] || probe=/
+  done
+}
+
+# dhpk_path_outside_project <project-root>: prints PATH without its empty and
+# relative entries and without the entries inside the project root.
+dhpk_path_outside_project() {
+  local root="" entry physical kept="" old_ifs="$IFS" noglob=0
+  if [ -n "$1" ]; then root="$(CDPATH= cd -P "$1" 2>/dev/null && pwd -P)" || return 1; fi
+  case "$-" in *f*) noglob=1 ;; esac
+  set -f
+  IFS=:
+  for entry in $PATH; do
+    case "$entry" in /*) ;; *) continue ;; esac
+    physical="$(CDPATH= cd -P "$entry" 2>/dev/null && pwd -P)" || continue
+    dhpk_inside_project "$entry" "$root" && continue
+    dhpk_inside_project "$physical" "$root" && continue
+    kept="${kept:+$kept:}$entry"
+  done
+  IFS="$old_ifs"
+  [ "$noglob" -eq 1 ] || set +f
+  printf '%s' "$kept"
+}
+
+# dhpk_physical_outside_project <absolute-path> <physical-root>: walks the path
+# one name at a time, follows each link itself and prints the physical path.
+# Returns 3 when a link on the way or the result is inside the root, and 4 when
+# a link cannot be followed.
+dhpk_physical_outside_project() {
+  local pending="${1#/}" root="$2" current="" name target links=0
+  while [ -n "$pending" ]; do
+    name="${pending%%/*}"
+    case "$pending" in */*) pending="${pending#*/}" ;; *) pending="" ;; esac
+    case "$name" in
+      ''|.) continue ;;
+      ..) current="${current%/*}"; continue ;;
+    esac
+    if [ ! -L "$current/$name" ]; then current="$current/$name"; continue; fi
+    dhpk_inside_project "${current:-/}" "$root" && return 3
+    links=$((links + 1))
+    [ "$links" -le 40 ] || return 4
+    target="$(readlink "$current/$name")" || return 4
+    case "$target" in /*) current=""; target="${target#/}" ;; esac
+    pending="$target${pending:+/$pending}"
+  done
+  dhpk_inside_project "${current:-/}" "$root" && return 3
+  printf '%s\n' "${current:-/}"
+}
+
+# dhpk_found_inside_project <found> <physical-root>: true when the place of a
+# program that `type -P` found is known to be inside the root.
+dhpk_found_inside_project() {
+  local found="$1" root="$2" holder
+  case "$found" in /*) ;; *) return 1 ;; esac
+  dhpk_inside_project "$found" "$root" && return 0
+  holder="$(CDPATH= cd -P "${found%/*}/" 2>/dev/null && pwd -P)" || return 1
+  dhpk_inside_project "$holder" "$root"
+}
+
+# dhpk_host_cli <name> <project-root>: prints the PATH spelling of the program.
+# Returns 1 when PATH has none, 3 when its path leads into the project, and 4
+# when a link of it cannot be followed. Call it after PATH was replaced with
+# dhpk_path_outside_project.
+dhpk_host_cli() {
+  local name="$1" root="" candidate physical
+  if [ -n "$2" ]; then root="$(CDPATH= cd -P "$2" 2>/dev/null && pwd -P)" || return 1; fi
+  candidate="$(type -P "$name")" || return 1
+  case "$candidate" in /*) ;; *) return 1 ;; esac
+  physical="$(dhpk_physical_outside_project "$candidate" "$root")" || return $?
+  [ -f "$physical" ] && [ -x "$physical" ] || return 1
+  printf '%s\n' "$candidate"
+}
+# <<< host-cli-path
+
+CALLER_CODEX="$(type -P codex || true)"
+if ! PROJECT_ROOT="$(dhpk_project_root)" \
+  || ! FILTERED_PATH="$(dhpk_path_outside_project "$PROJECT_ROOT")"; then
+  echo "[ERROR] cannot resolve the project root; nothing was run." >&2
+  exit 1
+fi
+# An empty PATH would mean the working directory.
+export PATH="${FILTERED_PATH:-/dev/null}"
+
+CODEX_STATUS=0
+CODEX_BIN="$(dhpk_host_cli codex "$PROJECT_ROOT")" || CODEX_STATUS=$?
+if [[ $CODEX_STATUS -eq 1 && -z "$CALLER_CODEX" ]]; then
   echo "[ERROR] codex CLI not found. Install: npm install -g @openai/codex" >&2
   exit 127
+fi
+# The message names the project only when the place of the codex is known.
+if [[ $CODEX_STATUS -eq 3 ]] \
+  || { [[ $CODEX_STATUS -ne 0 ]] && dhpk_found_inside_project "$CALLER_CODEX" "$PROJECT_ROOT"; }; then
+  echo "[ERROR] codex on PATH is inside the project; it was not run." >&2
+  exit 126
+fi
+if [[ $CODEX_STATUS -ne 0 ]]; then
+  echo "[ERROR] codex was not run: relative or empty PATH entries are not used, and no other codex on PATH could be used." >&2
+  exit 126
 fi
 if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo "[ERROR] Not inside a git repository." >&2
@@ -119,6 +246,7 @@ fi
 
 echo "[INFO] Running: ${CMD[*]}"
 echo ""
+CMD[0]="$CODEX_BIN"
 
 set +e
 printf '%s\n' "$CUSTOM_PROMPT" | "${CMD[@]}" -

@@ -232,8 +232,9 @@ test('--check-report round 2 checks the header and skips round 1 coverage', () =
 
 test('the full gate and --check-report share one report parser', () => {
   const source = fs.readFileSync(CLI, 'utf8');
-  assert.strictEqual((source.match(/Verdict: \(APPROVE\|CHANGES REQUESTED\)/g) || []).length, 1);
-  assert.strictEqual((source.match(/Round \(\\d\+\) of \(\\d\+\)/g) || []).length, 1);
+  const sources = source + fs.readFileSync(path.join(ROOT, 'scripts/lib/delivery-evidence.js'), 'utf8');
+  assert.strictEqual((sources.match(/Verdict: \(APPROVE\|CHANGES REQUESTED\)/g) || []).length, 1);
+  assert.strictEqual((sources.match(/Round \(\\d\+\) of \(\\d\+\)/g) || []).length, 1);
   assert.match(source, /--check-report/);
 });
 

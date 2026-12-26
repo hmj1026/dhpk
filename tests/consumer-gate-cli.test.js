@@ -6,6 +6,7 @@
 // Codex install — consumer-gate.js is only ever run for real inside the
 // tag-triggered release.yml job, on an ephemeral, clean CI runner.
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -14,16 +15,12 @@ const { test, run, assert } = require('./_lib/tinytest');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'release', 'consumer-gate.js');
-const {
-  discoverCodexSurface,
-  discoverCodexSurfaces,
-  fingerprintDir,
-  fingerprintPath,
-  fingerprintProjectSkill,
-  redactEvidence,
-} = require(CLI);
+const consumerGate = require(CLI);
+const { discoverCodexSurfaces, fingerprintDir, fingerprintPath } = require('../scripts/lib/codex-discovery');
 const { inspectCodexDiscovery } = require('../scripts/lib/host-observation');
 const { normalizeConsumerEvidence } = require('../scripts/lib/release-evidence');
+
+const { redactEvidence } = consumerGate;
 
 function mkBinStub(dir, name, body) {
   fs.mkdirSync(dir, { recursive: true });
@@ -837,31 +834,60 @@ test('consumer gate rejects a missing --surface value instead of running every p
   assert.match(res.stderr, /surface|value|required/i);
 });
 
+// A Codex receipt whose entries carry the given destination fingerprints.
+function writeCodexReceipt(project, { skills = {}, agents = {} }) {
+  const entries = (fingerprints) => Object.fromEntries(
+    Object.entries(fingerprints).map(([id, value]) => [id, { destination_fingerprint: value }]),
+  );
+  fs.writeFileSync(path.join(project, '.codex', '.dhpk-installed.json'), `${JSON.stringify({
+    schema_version: 3,
+    plugin_version: REAL_VERSION,
+    fingerprint_algorithm: 'tree-merkle-v1',
+    managed_entries: { skills: entries(skills), agents: entries(agents) },
+  })}\n`);
+}
+
+// Names the Portable Core schema, so entry errors come from the fingerprint walk
+// and not from a missing algorithm marker.
+function writePortableCoreMarker(nativeRoot) {
+  fs.writeFileSync(path.join(nativeRoot, 'provenance.json'), `${JSON.stringify({ schema: 'dhpk.portable-core-package.v1' })}\n`);
+}
+
+// A one-skill Portable Core package whose provenance is valid for its content.
+function writePortableCore(nativeRoot, id) {
+  const content = '# demo\n';
+  const relative = `skills/${id}/SKILL.md`;
+  fs.mkdirSync(path.join(nativeRoot, 'skills', id), { recursive: true });
+  fs.writeFileSync(path.join(nativeRoot, relative), content);
+  fs.writeFileSync(path.join(nativeRoot, 'provenance.json'), `${JSON.stringify({
+    schema: 'dhpk.portable-core-package.v1',
+    sourceVersion: REAL_VERSION,
+    files: [{ path: relative, sha256: crypto.createHash('sha256').update(content).digest('hex') }],
+  })}\n`);
+}
+
+test('consumer gate exports only the gate and its evidence redaction', () => {
+  assert.deepStrictEqual(Object.keys(consumerGate).sort(), ['redactEvidence', 'runGate']);
+});
+
 test('Codex surface discovery includes both skill and agent inventories', () => {
-  const surfaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-consumer-surface-'));
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-consumer-surface-'));
   try {
-    fs.mkdirSync(path.join(surfaceRoot, 'skills', 'demo-skill'), { recursive: true });
-    fs.writeFileSync(path.join(surfaceRoot, 'skills', 'demo-skill', 'SKILL.md'), 'skill\n');
-    fs.mkdirSync(path.join(surfaceRoot, 'agents', 'demo-agent'), { recursive: true });
-    fs.writeFileSync(path.join(surfaceRoot, 'agents', 'demo-agent', 'AGENT.md'), 'agent\n');
-    const entries = discoverCodexSurface({
-      root: surfaceRoot,
-      surfaceRoot,
-      label: 'project-local',
-      version: '1.0.0',
-      manifest: {
-        schema_version: 2,
-        plugin_version: '1.0.0',
-        managed_entries: {
-          skills: { 'demo-skill': { destination_fingerprint: require(CLI).fingerprintPath(path.join(surfaceRoot, 'skills', 'demo-skill')) } },
-          agents: { 'demo-agent': { destination_fingerprint: require(CLI).fingerprintPath(path.join(surfaceRoot, 'agents', 'demo-agent')) } },
-        },
-      },
+    const skill = path.join(project, '.codex', 'skills', 'demo-skill');
+    const agent = path.join(project, '.codex', 'agents', 'demo-agent');
+    fs.mkdirSync(skill, { recursive: true });
+    fs.writeFileSync(path.join(skill, 'SKILL.md'), 'skill\n');
+    fs.mkdirSync(agent, { recursive: true });
+    fs.writeFileSync(path.join(agent, 'AGENT.md'), 'agent\n');
+    writeCodexReceipt(project, {
+      skills: { 'demo-skill': fingerprintPath(skill) },
+      agents: { 'demo-agent': fingerprintPath(agent) },
     });
+    const { project: entries } = discoverCodexSurfaces({ root: project, project, version: REAL_VERSION });
     assert.deepStrictEqual(entries.map((entry) => `${entry.kind}:${entry.id}`), ['agents:demo-agent', 'skills:demo-skill']);
     assert.ok(entries.every((entry) => entry.owned && entry.current));
   } finally {
-    fs.rmSync(surfaceRoot, { recursive: true, force: true });
+    fs.rmSync(project, { recursive: true, force: true });
   }
 });
 
@@ -913,59 +939,34 @@ test('Codex native-link Host Bindings count as owned project-local skills', () =
 });
 
 test('project-local skill fingerprints use the native canonical contract while retaining receipt ownership', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-consumer-canonical-skill-'));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-consumer-canonical-skill-')));
   try {
-    const sourceSkill = path.join(root, 'source', 'skills', 'demo-skill');
+    const nativeRoot = path.join(root, 'native');
+    const id = 'demo-skill';
+    writePortableCore(nativeRoot, id);
+    const nativeSkill = path.join(nativeRoot, 'skills', id);
+    const sourceSkill = path.join(root, 'source', 'skills', id);
     const project = path.join(root, 'project');
-    const projectSkill = path.join(project, '.codex', 'skills', 'demo-skill');
-    const native = path.join(root, 'native');
-    const nativeSkill = path.join(native, 'skills', 'demo-skill');
+    const projectSkill = path.join(project, '.codex', 'skills', id);
+    fs.cpSync(nativeSkill, sourceSkill, { recursive: true });
     fs.mkdirSync(path.join(sourceSkill, '__pycache__'), { recursive: true });
-    fs.mkdirSync(nativeSkill, { recursive: true });
-    fs.mkdirSync(path.dirname(projectSkill), { recursive: true });
-    fs.writeFileSync(path.join(sourceSkill, 'SKILL.md'), '# demo\n');
-    fs.writeFileSync(path.join(nativeSkill, 'SKILL.md'), '# demo\n');
     fs.writeFileSync(path.join(sourceSkill, '__pycache__', 'fixture.pyc'), Buffer.from('generated bytecode'));
+    fs.mkdirSync(path.dirname(projectSkill), { recursive: true });
     fs.symlinkSync(sourceSkill, projectSkill, 'dir');
+    const ownership = fingerprintPath(projectSkill, { allowedRoots: [root] });
+    writeCodexReceipt(project, { skills: { [id]: ownership } });
 
-    const projectEntries = discoverCodexSurface({
-      root,
-      surfaceRoot: path.join(project, '.codex'),
-      label: 'project-local',
-      version: '1.0.0',
-      allowedRoots: [root],
-      fingerprintFnByKind: { skills: fingerprintProjectSkill },
-      ownershipFingerprintFn: fingerprintPath,
-      manifest: {
-        schema_version: 3,
-        plugin_version: '1.0.0',
-        managed_entries: {
-          skills: {
-            'demo-skill': {
-              destination_fingerprint: fingerprintPath(projectSkill, { allowedRoots: [root] }),
-            },
-          },
-        },
-      },
-    });
-    const nativeEntries = discoverCodexSurface({
-      root,
-      surfaceRoot: native,
-      label: 'native-experimental',
-      version: '1.0.0',
-      provenance: { valid: true, current: true },
-      expectedFingerprints: { 'demo-skill': fingerprintDir(nativeSkill) },
-      fingerprintFn: fingerprintDir,
-      expectedFingerprintFn: fingerprintDir,
-    });
+    const surfaces = discoverCodexSurfaces({ root, project, version: REAL_VERSION, nativeRoot });
     const report = inspectCodexDiscovery({
-      project: projectEntries,
-      native: nativeEntries,
+      project: surfaces.project,
+      native: surfaces.native,
       precedence: ['project-local'],
     });
 
-    assert.strictEqual(projectEntries[0].owned, true);
-    assert.strictEqual(projectEntries[0].fingerprint, fingerprintDir(nativeSkill));
+    assert.strictEqual(surfaces.project.length, 1);
+    assert.strictEqual(surfaces.project[0].owned, true);
+    assert.strictEqual(surfaces.project[0].fingerprint, fingerprintDir(nativeSkill));
+    assert.notStrictEqual(surfaces.project[0].fingerprint, ownership, 'only the ownership digest covers bytecode');
     assert.strictEqual(report.verdict, 'PASS');
     assert.strictEqual(report.duplicates.length, 1);
   } finally {
@@ -1002,15 +1003,7 @@ test('project-local fingerprinting rejects symlinks that resolve outside approve
     fs.mkdirSync(outside, { recursive: true });
     fs.writeFileSync(path.join(outside, 'SKILL.md'), 'outside\n');
     fs.symlinkSync(outside, target, 'dir');
-    const entries = discoverCodexSurface({
-      root: projectRoot,
-      surfaceRoot: path.join(projectRoot, '.codex'),
-      label: 'project-local',
-      version: '1.0.0',
-      allowedRoots: [projectRoot],
-      fingerprintFnByKind: { skills: fingerprintProjectSkill },
-      ownershipFingerprintFn: fingerprintPath,
-    });
+    const { project: entries } = discoverCodexSurfaces({ root: projectRoot, project: projectRoot, version: '1.0.0' });
     assert.strictEqual(entries.length, 1);
     assert.match(entries[0].fingerprintError, /approved root|outside|symlink/i);
     assert.strictEqual(entries[0].owned, false);
@@ -1029,15 +1022,10 @@ test('project-local fingerprinting rejects a symlinked surface ancestor', () => 
     fs.writeFileSync(path.join(outsideSkills, 'demo-skill', 'SKILL.md'), 'outside\n');
     fs.mkdirSync(path.join(projectRoot, '.codex'), { recursive: true });
     fs.symlinkSync(outsideSkills, path.join(projectRoot, '.codex', 'skills'), 'dir');
-    assert.throws(() => discoverCodexSurface({
-      root: projectRoot,
-      surfaceRoot: path.join(projectRoot, '.codex'),
-      label: 'project-local',
-      version: '1.0.0',
-      allowedRoots: [projectRoot],
-      fingerprintFnByKind: { skills: fingerprintProjectSkill },
-      ownershipFingerprintFn: fingerprintPath,
-    }), /approved root|outside|symlink/i);
+    assert.throws(
+      () => discoverCodexSurfaces({ root: projectRoot, project: projectRoot, version: '1.0.0' }),
+      /approved root|outside|symlink/i,
+    );
   } finally {
     fs.rmSync(projectRoot, { recursive: true, force: true });
     fs.rmSync(outsideRoot, { recursive: true, force: true });
@@ -1054,14 +1042,8 @@ test('native surface fingerprinting rejects a symlinked skill root', () => {
     fs.mkdirSync(outside, { recursive: true });
     fs.writeFileSync(path.join(outside, 'SKILL.md'), 'outside\n');
     fs.symlinkSync(outside, target, 'dir');
-    const entries = discoverCodexSurface({
-      root: nativeRoot,
-      surfaceRoot: nativeRoot,
-      label: 'native-experimental',
-      version: '1.0.0',
-      fingerprintFn: fingerprintDir,
-      expectedFingerprintFn: fingerprintDir,
-    });
+    writePortableCoreMarker(nativeRoot);
+    const { native: entries } = discoverCodexSurfaces({ root: nativeRoot, project: nativeRoot, version: '1.0.0', nativeRoot });
     assert.strictEqual(entries.length, 1);
     assert.match(entries[0].fingerprintError, /symlink/i);
     assert.strictEqual(entries[0].owned, false);
@@ -1079,14 +1061,8 @@ test('native surface fingerprinting rejects a symlinked ancestor', () => {
     fs.mkdirSync(path.join(outsideSkills, 'demo-native'), { recursive: true });
     fs.writeFileSync(path.join(outsideSkills, 'demo-native', 'SKILL.md'), 'outside\n');
     fs.symlinkSync(outsideSkills, path.join(nativeRoot, 'skills'), 'dir');
-    assert.throws(() => discoverCodexSurface({
-      root: nativeRoot,
-      surfaceRoot: nativeRoot,
-      label: 'native-experimental',
-      version: '1.0.0',
-      fingerprintFn: fingerprintDir,
-      expectedFingerprintFn: fingerprintDir,
-    }), /symlink/i);
+    writePortableCoreMarker(nativeRoot);
+    assert.throws(() => discoverCodexSurfaces({ root: nativeRoot, project: nativeRoot, version: '1.0.0', nativeRoot }), /symlink/i);
   } finally {
     fs.rmSync(nativeRoot, { recursive: true, force: true });
     fs.rmSync(outsideRoot, { recursive: true, force: true });
@@ -1116,36 +1092,20 @@ test('consumer fingerprint traversal rejects excessive directory depth before un
 });
 
 test('native surface ownership requires a tracked content fingerprint, not provenance shape alone', () => {
-  const surfaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-consumer-native-surface-'));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-consumer-native-surface-')));
   try {
-    const target = path.join(surfaceRoot, 'skills', 'demo-native');
-    fs.mkdirSync(target, { recursive: true });
-    fs.writeFileSync(path.join(target, 'SKILL.md'), 'native\n');
-    const actual = fingerprintDir(target);
-    const valid = discoverCodexSurface({
-      root: surfaceRoot,
-      surfaceRoot,
-      label: 'native-experimental',
-      version: '1.0.0',
-      provenance: { valid: true, current: true },
-      expectedFingerprints: { 'demo-native': actual },
-      fingerprintFn: fingerprintPath,
-      expectedFingerprintFn: fingerprintDir,
-    });
-    assert.strictEqual(valid[0].owned, true);
-    const tampered = discoverCodexSurface({
-      root: surfaceRoot,
-      surfaceRoot,
-      label: 'native-experimental',
-      version: '1.0.0',
-      provenance: { valid: true, current: true },
-      expectedFingerprints: { 'demo-native': '0'.repeat(64) },
-      fingerprintFn: fingerprintPath,
-      expectedFingerprintFn: fingerprintDir,
-    });
-    assert.strictEqual(tampered[0].owned, false);
+    const nativeRoot = path.join(root, 'native');
+    const id = 'demo-skill';
+    writePortableCore(nativeRoot, id);
+    const discoverSkill = () => discoverCodexSurfaces({ root, project: root, version: REAL_VERSION, nativeRoot })
+      .native.find((entry) => entry.kind === 'skills' && entry.id === id);
+    assert.strictEqual(discoverSkill().owned, true);
+    fs.appendFileSync(path.join(nativeRoot, 'skills', id, 'SKILL.md'), 'tampered\n');
+    const tampered = discoverSkill();
+    assert.strictEqual(tampered.fingerprintError, undefined);
+    assert.strictEqual(tampered.owned, false);
   } finally {
-    fs.rmSync(surfaceRoot, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 

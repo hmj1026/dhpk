@@ -257,7 +257,7 @@
       "sourcePath": "skills/change-verdict/scripts/review-cli.sh",
       "destination": "skills/change-verdict/scripts/review-cli.sh",
       "kind": "entry",
-      "sha256": "d7132dd89074912e60315ee614aa39dd4c83d989ea625e8c17d9a5fb8cd3b7d8"
+      "sha256": "702eb37e0cbbbb37df4ab0d7f8c2a6920a972575e0e5535fcedef8f900c371be"
     },
     {
       "skillId": "change-verdict",
@@ -593,7 +593,7 @@
       "sourcePath": "skills/dhpk-setup/data/codex-agents.json",
       "destination": "skills/dhpk-setup/data/codex-agents.json",
       "kind": "entry",
-      "sha256": "8ab7885a0217ab7aeb692ef2d6154e2577effdffa2aff1bb8814118a337b802a"
+      "sha256": "a969631302b04f2a5e7accd98e0e9b10dfb572972c2ec1b74fcf9826694ff619"
     },
     {
       "skillId": "dhpk-setup",
@@ -1705,7 +1705,7 @@
       "sourcePath": "skills/swift/scripts/iconify_gen.sh",
       "destination": "skills/flow-drive/references/swift/scripts/iconify_gen.sh",
       "kind": "branch",
-      "sha256": "37a2f68c477bd60337cb8481b72c8ffc9e43634336a396949b6301bb09ee0d7d"
+      "sha256": "7f24f075cab8cb44c67322069a514de2224e479e2dccb5f5ca838cee5b7dae26"
     },
     {
       "skillId": "vue-2-notes",
@@ -1873,7 +1873,7 @@
       "sourcePath": "skills/flow-guide/distribution.yaml",
       "destination": "skills/flow-guide/distribution.yaml",
       "kind": "entry",
-      "sha256": "a44a3057a519ae3558f9095974959ee0d9180459f70b0ed7ed3e41ca37c95edd"
+      "sha256": "e551ffe1298ed67a9cd2b77f779313e6017af0df8cc739a051dc89845283f5b4"
     },
     {
       "skillId": "flow-guide",
@@ -2049,7 +2049,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",
       "destination": "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",
       "kind": "entry",
-      "sha256": "03bc75b9e98098dd9ace5f370a30194e7e4ec69dd7e54893f145012f880c445a"
+      "sha256": "2611fccf58c1456cdfba644148bf3ef8b83e3491f6bee454db863abe9badbf7a"
     },
     {
       "skillId": "flow-guide",
@@ -2058,6 +2058,14 @@
       "destination": "skills/flow-guide/references/execution-bundle/scripts/fast-worker-selector.js",
       "kind": "entry",
       "sha256": "0f304d616843e1bcf28a5ccac6872ea84273a01a77f2e0ec712d14966cf04982"
+    },
+    {
+      "skillId": "flow-guide",
+      "ownerId": "flow-guide",
+      "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js",
+      "destination": "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js",
+      "kind": "entry",
+      "sha256": "9d4e5312dbb347699a99f1a1f773dd17c9df32c8fd0ee4c5ef4f83e5c4b1f060"
     },
     {
       "skillId": "flow-guide",
@@ -2098,6 +2106,14 @@
       "destination": "skills/flow-guide/references/execution-bundle/scripts/lib/flow-handoff-contract.js",
       "kind": "entry",
       "sha256": "5d9adae49b755ad85fcf5eba0a990be99dbffdb26f20489928f29e6349f222e2"
+    },
+    {
+      "skillId": "flow-guide",
+      "ownerId": "flow-guide",
+      "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/lib/host-executable.js",
+      "destination": "skills/flow-guide/references/execution-bundle/scripts/lib/host-executable.js",
+      "kind": "entry",
+      "sha256": "7eb6542dbee915d5a9cec8bdce549c1dbefcdb0c19cbfa6567ba83d26b40e4b7"
     },
     {
       "skillId": "flow-guide",
@@ -2609,7 +2625,7 @@
       "sourcePath": "skills/harness-setup/scripts/install-assets.sh",
       "destination": "skills/harness-setup/scripts/install-assets.sh",
       "kind": "entry",
-      "sha256": "6726bc1dc06494d541eca9f0867dd2f0ec16a5803729d2d9d31f75e3695addde"
+      "sha256": "b5def27997034e3453b3009361f6ce6622335c0f4119d7237980f4fc0d946725"
     },
     {
       "skillId": "harness-setup",
@@ -2617,7 +2633,7 @@
       "sourcePath": "skills/harness-setup/scripts/lib/install-assets-writer.sh",
       "destination": "skills/harness-setup/scripts/lib/install-assets-writer.sh",
       "kind": "entry",
-      "sha256": "bc972d26095c9d2aaa8c22007b69c9e6a1d33af089316edfb0ed598a5b429c41"
+      "sha256": "1d8d58434f67db11f4378e9f8cf30f1390a8f490b5d0106db074d2e382699ccc"
     },
     {
       "skillId": "harness-setup",
@@ -2921,7 +2937,7 @@
       "sourcePath": "skills/opsx-apply-resume/scripts/post-obs.sh",
       "destination": "skills/opsx-apply-resume/scripts/post-obs.sh",
       "kind": "entry",
-      "sha256": "0c7b200bc5f0f482ab464881d34739c946cdd716439bf0bf9de5adb7d6b9658c"
+      "sha256": "2f95d0229edb1429bfdec9eb6a19657e3f8c9a94e43e4a6391c44c5bbca62915"
     },
     {
       "skillId": "opsx-apply-resume",
@@ -2937,7 +2953,7 @@
       "sourcePath": "skills/opsx-apply-resume/scripts/write-handoff.sh",
       "destination": "skills/opsx-apply-resume/scripts/write-handoff.sh",
       "kind": "entry",
-      "sha256": "fcf5158ac36ce61dde100e6a329ad329235e210da5cb587b383524675cd5509f"
+      "sha256": "d2025e5a1105200168e0c157de6f9d868a3448f47ddad55efa4f236465110bae"
     },
     {
       "skillId": "precommit",

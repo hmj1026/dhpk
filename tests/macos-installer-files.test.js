@@ -16,7 +16,7 @@ test('Darwin installer subset lists existing files', () => {
     'tests/content-fingerprint.test.js',
     'tests/content-fingerprint-characterization.test.js',
     'tests/content-fingerprint-tree-merkle.test.js',
-    'tests/receipt-primitives.test.js',
+    'tests/harness-operation-receipts.test.js',
   ]);
   for (const entry of MACOS_INSTALLER_FILES) {
     assert.ok(fs.existsSync(path.join(ROOT, entry.file)), entry.file);

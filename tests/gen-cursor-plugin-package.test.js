@@ -15,7 +15,8 @@ const {
   fingerprintPath,
   cursorSkillProjection,
 } = require('../scripts/lib/cursor-plugin-package');
-const { validateCursorPackage, assertPhysicalPackageRoot } = require('../scripts/lib/cursor-package-validator');
+const { validateCursorPackage } = require('../scripts/lib/cursor-package-validator');
+const { assertPhysicalPackageRoot } = require('../scripts/lib/physical-package-root');
 const { writeCursorPackage } = require('./_lib/on-demand-packages-fixture');
 
 const tmpDir = (prefix = 'dhpk-cursor-') => fs.mkdtempSync(path.join(os.tmpdir(), prefix));

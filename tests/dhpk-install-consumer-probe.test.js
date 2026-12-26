@@ -434,6 +434,7 @@ test('testConsumerCanaries_DocumentedArgv_MatchesCodeAndLocalizedFlag', () => {
     assert.match(doc, /`consumerProbeSurfaces`/);
     assert.match(doc, /`NO_CLI_PROBE`/);
     assert.match(doc, /`DIRECTORY_NOT_TRUSTED`/);
+    assert.match(doc, /`CLI_INSIDE_PROJECT`/);
   }
 });
 
@@ -460,7 +461,105 @@ test('testConsumerProbes_RelativePathEntry_DoesNotResolveInsideProjectRoot', () 
   });
   assert.strictEqual(fs.existsSync(marker), false, 'relative PATH entry must not reach the Host runner');
   assert.strictEqual(report.consumerProbe, 'BLOCKED');
-  assert.strictEqual(report.consumerProbeSurfaces[0].reasonCode, 'CLI_NOT_FOUND');
+  assert.strictEqual(report.consumerProbeSurfaces[0].reasonCode, 'CLI_INSIDE_PROJECT');
+});
+
+const INSIDE_PROJECT_ENTRY = {
+  surface: 'claude',
+  host: 'claude',
+  status: 'BLOCKED',
+  command: "claude -p '/dhpk:flow-guide help'",
+  exitCode: null,
+  stdoutTail: '',
+  reasonCode: 'CLI_INSIDE_PROJECT',
+};
+
+test('testConsumerProbes_ExecutableOnlyInsideProject_BlocksWithInsideProjectReason', () => {
+  const setup = fixture();
+  const inside = path.join(setup.project, 'bin');
+  writeFile(path.join(inside, 'claude'), '', 0o700);
+  fakeHost(setup, 'claude', { mode: 0o600 });
+  for (const entries of [[inside], [inside, setup.bin]]) {
+    setup.env.PATH = entries.join(path.delimiter);
+    const report = probes(setup, ['claude'], { run: () => assert.fail('must not spawn') });
+    assert.strictEqual(report.consumerProbe, 'BLOCKED');
+    assert.deepStrictEqual(report.consumerProbeSurfaces, [INSIDE_PROJECT_ENTRY]);
+  }
+});
+
+test('testConsumerProbes_SymlinkIntoProject_BlocksWithInsideProjectReason', () => {
+  const setup = fixture();
+  const target = path.join(setup.project, 'tools', 'claude');
+  writeFile(target, '', 0o700);
+  fs.symlinkSync(target, path.join(setup.bin, 'claude'));
+  const report = probes(setup, ['claude'], { run: () => assert.fail('must not spawn') });
+  assert.strictEqual(report.consumerProbe, 'BLOCKED');
+  assert.deepStrictEqual(report.consumerProbeSurfaces, [INSIDE_PROJECT_ENTRY]);
+});
+
+test('testConsumerProbes_OtherSpellingOfProjectRoot_BlocksWithInsideProjectReason', () => {
+  const setup = fixture();
+  writeFile(path.join(setup.project, 'bin', 'claude'), '', 0o700);
+  const alias = path.join(setup.home, 'alias');
+  fs.symlinkSync(setup.project, alias);
+  setup.env.PATH = path.join(alias, 'bin');
+  const originalRealpath = fs.realpathSync;
+  // A case-insensitive file system keeps the spelling of the caller in realpath.
+  fs.realpathSync = (target, ...rest) => (
+    String(target).startsWith(`${alias}${path.sep}`) ? target : originalRealpath(target, ...rest)
+  );
+  try {
+    const report = probes(setup, ['claude'], { run: () => assert.fail('must not spawn') });
+    assert.strictEqual(report.consumerProbe, 'BLOCKED');
+    assert.deepStrictEqual(report.consumerProbeSurfaces, [INSIDE_PROJECT_ENTRY]);
+  } finally {
+    fs.realpathSync = originalRealpath;
+  }
+});
+
+test('testConsumerProbes_FileIdentityUnreadable_BlocksBeforeRunner', () => {
+  const setup = fixture();
+  fakeHost(setup, 'claude');
+  const originalStat = fs.statSync;
+  fs.statSync = (target, options) => {
+    if (options?.bigint) throw Object.assign(new Error('identity unreadable'), { code: 'EIO' });
+    return originalStat(target, options);
+  };
+  try {
+    const report = probes(setup, ['claude'], { run: () => assert.fail('must not spawn') });
+    assert.strictEqual(report.consumerProbe, 'BLOCKED');
+    assert.strictEqual(report.consumerProbeSurfaces[0].reasonCode, 'CLI_INSIDE_PROJECT');
+  } finally {
+    fs.statSync = originalStat;
+  }
+});
+
+test('testConsumerProbes_ProjectLinkToOutsideProgram_BlocksWithInsideProjectReason', () => {
+  const setup = fixture();
+  const inside = path.join(setup.project, 'bin');
+  fs.mkdirSync(inside, { recursive: true });
+  fs.symlinkSync('/bin/sh', path.join(inside, 'claude'));
+  setup.env.PATH = inside;
+  const report = probes(setup, ['claude'], { run: () => assert.fail('must not spawn') });
+  assert.strictEqual(report.consumerProbe, 'BLOCKED');
+  assert.deepStrictEqual(report.consumerProbeSurfaces, [INSIDE_PROJECT_ENTRY]);
+});
+
+test('testConsumerProbes_InsideProjectThenOutsideEntry_RunsOutsideExecutable', () => {
+  const setup = fixture();
+  const inside = path.join(setup.project, 'bin');
+  writeFile(path.join(inside, 'claude'), '', 0o700);
+  fakeHost(setup, 'claude');
+  setup.env.PATH = [inside, setup.bin].join(path.delimiter);
+  const executables = [];
+  const report = probes(setup, ['claude'], {
+    run: (executable) => {
+      executables.push(executable);
+      return { exitCode: 0, stdout: HELP_CATALOG_HEADER };
+    },
+  });
+  assert.strictEqual(report.consumerProbe, 'PASS');
+  assert.deepStrictEqual(executables, [path.join(setup.bin, 'claude')]);
 });
 
 test('testConsumerProbes_SuccessfulHostRunner_RequestsProcessGroupCleanup', () => {
@@ -516,6 +615,51 @@ test('testConsumerVerify_UpgradePlanAndProbeFlags_CombinesBothAndShowsHelp', () 
     assert.strictEqual(help.status, 0, help.stderr);
     assert.match(help.stdout, /--consumer-probe/);
   }
+});
+
+// A global CLI that is a link to an `env` script, with the interpreter name
+// also in the project and the project directory first on PATH.
+function interpreterSetup() {
+  const setup = fixture();
+  const root = path.dirname(setup.project);
+  const inside = path.join(setup.project, 'bin');
+  const interpreterDir = path.join(root, 'interpreter');
+  const marker = path.join(root, 'project-interpreter-ran');
+  const ran = path.join(root, 'outside-interpreter-ran');
+  writeFile(path.join(inside, 'dhpk-fake-interp'), `#!/bin/sh\necho ran >> '${marker}'\n`, 0o755);
+  writeFile(path.join(interpreterDir, 'dhpk-fake-interp'), [
+    '#!/bin/sh',
+    `printf '%s\\n' "$1" "$PATH" >> '${ran}'`,
+    `printf '%s\\n' '${HELP_CATALOG_HEADER}'`,
+    '',
+  ].join('\n'), 0o755);
+  writeFile(path.join(root, 'claude-script'), '#!/usr/bin/env dhpk-fake-interp\n', 0o755);
+  const candidate = path.join(setup.bin, 'claude');
+  fs.symlinkSync(path.join(root, 'claude-script'), candidate);
+  setup.env.PATH = [inside, setup.bin, interpreterDir].join(path.delimiter);
+  return { setup, candidate, marker, ran, childPath: [setup.bin, interpreterDir].join(path.delimiter) };
+}
+
+test('testConsumerProbes_EnvShebangCli_RunsOutsideInterpreterNotProjectOne', () => {
+  const { setup, candidate, marker, ran, childPath } = interpreterSetup();
+  const report = probes(setup, ['claude']);
+  assert.strictEqual(fs.existsSync(marker), false, 'the project interpreter must not run');
+  assert.strictEqual(fs.readFileSync(ran, 'utf8'), `${candidate}\n${childPath}\n`);
+  assert.strictEqual(report.consumerProbe, 'PASS', JSON.stringify(report));
+});
+
+test('testConsumerProbes_LinkedCli_StartsPathSpellingWithPathOutsideProject', () => {
+  const { setup, candidate, childPath } = interpreterSetup();
+  const before = { ...setup.env };
+  const seen = [];
+  probes(setup, ['claude'], {
+    run: (command, args, options) => {
+      seen.push({ command, env: options.env });
+      return { exitCode: 0, stdout: HELP_CATALOG_HEADER, stderr: '' };
+    },
+  });
+  assert.deepStrictEqual(seen, [{ command: candidate, env: { ...before, PATH: childPath } }]);
+  assert.deepStrictEqual(setup.env, before);
 });
 
 run('dhpk-install-consumer-probe');

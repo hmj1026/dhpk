@@ -23,7 +23,7 @@ const {
   isObject, recordAppliesToProject, resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain, attributeClaudeTextEntries, evaluateVersionPins,
 } = require('./host-registry-state');
 const planBoundary = require('./plan-boundary-envelope');
-const { ALL_SURFACES } = require('./dhpk-install-consumer-verify');
+const { ALL_SURFACES } = require('./dhpk-install-surfaces');
 const {
   AGY_BLOCKED_CLASSIFICATIONS, CURSOR_LOCAL_PACKAGES, completeSurfaceRemediation,
 } = require('./dhpk-install-status-remediation');
@@ -2138,7 +2138,6 @@ function listSurfaceResetCaches({ home, surface, targetVersion, loaded = [], isR
 }
 
 module.exports = {
-  ALL_SURFACES,
   inspectStatus,
   formatStatusReport,
   listSurfaceResetCaches,

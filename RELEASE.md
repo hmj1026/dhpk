@@ -363,7 +363,8 @@ named Host and commit the new record before the release.
 Before the release PR, run `node scripts/maintainer/doc-journeys.js`. It runs the
 update, removal and installer commands of the guides with the real `claude`,
 `codex`, `agy` and `grok` clients in disposable homes, with the network and without
-a login. Fix each `FAIL`. `UNAVAILABLE` (exit status 2) is no proof: install the
+a login. Fix each `FAIL`, unless the printed output of the client shows a network error;
+then run it again. `UNAVAILABLE` (exit status 2) is no proof: install the
 client, or run it again when the network works. CI does not run it.
 
 The last release with the archives `dhpk-agent-<version>.tar.gz`,

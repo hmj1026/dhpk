@@ -29,7 +29,9 @@ function resolveSourceFileAllowlist(physicalRoot, supplied, errors, inventory = 
     timeout: 15000,
   });
   if (rootResult.error) {
-    if (rootResult.error.code === 'ENOENT') return null;
+    // ENOTDIR: no PATH entry is left, so the search met only the null device.
+    const { code } = /** @type {NodeJS.ErrnoException} */ (rootResult.error);
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null;
     errors.push(`could not identify the source Git checkout: ${rootResult.error.message}`);
     return null;
   }

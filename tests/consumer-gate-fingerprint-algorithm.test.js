@@ -14,8 +14,7 @@ const {
   discoverCodexSurfaces,
   fingerprintDir,
   fingerprintPath,
-  fingerprintProjectSkill,
-} = require('../scripts/release/consumer-gate');
+} = require('../scripts/lib/codex-discovery');
 
 const FIXTURE = path.join(__dirname, 'fixtures', 'tree-fingerprint', 'installer');
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -191,15 +190,16 @@ test('fingerprintPath follows a symlinked file inside the approved roots', () =>
   assert.strictEqual(value, leafDigest(source));
 });
 
-test('fingerprintPath defaults to the tree recipe and agrees with fingerprintDir and fingerprintProjectSkill', () => {
-  const dir = tempDir('tree');
+test('fingerprintPath defaults to the tree recipe and agrees with fingerprintDir and project skill discovery', () => {
+  const project = projectRoot();
+  const dir = path.join(project, '.codex', 'skills', 'sample-skill');
   fs.mkdirSync(path.join(dir, 'a', 'empty'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'a', 'x.md'), 'x');
   fs.writeFileSync(path.join(dir, 'b.md'), 'b');
   const options = { allowedRoots: [dir] };
   const viaDefault = fingerprintPath(dir, options);
   assert.strictEqual(fingerprintPath(dir, { ...options, algorithm: 'tree-merkle-v1' }), viaDefault);
-  assert.strictEqual(fingerprintProjectSkill(dir, options), viaDefault);
+  assert.strictEqual(skillOf(projectEntries({ project, plugin: minimalPlugin() })).fingerprint, viaDefault);
   assert.strictEqual(fingerprintDir(dir), viaDefault);
 });
 

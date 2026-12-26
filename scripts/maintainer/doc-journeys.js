@@ -177,7 +177,7 @@ function createContext(options, workspace, id) {
       const file = path.join(options.guides, rel);
       printed = (fs.existsSync(file) ? select(fs.readFileSync(file, 'utf8')) : []).map((command) => ({ rel, command }));
       if (!printed.length) printed = [{ rel, command: null }];
-      for (const { command } of printed) if (command) await context.run(command);
+      for (const item of printed) if (item.command) item.done = await context.run(item.command);
     },
     async check(name, command, holds) {
       const done = await context.run(command);
@@ -199,11 +199,16 @@ async function runJourney(options, workspace, id) {
   return context.results;
 }
 
+// A time-out of the network looks like a wrong command without the words of the client.
+const lastLines = (output) => output.trim().split('\n').slice(-3).join('\n    ');
+
 function report(results) {
   return results.map((item) => {
     const line = `${item.result}: ${item.name}${item.reason ? ` (${item.reason})` : ''}`;
     if (item.result !== 'FAIL') return line;
-    return [line, ...item.printed.map(({ rel, command }) => `  ${rel}: ${command || 'the guide gives no such command'}`)].join('\n');
+    return [line, ...item.printed.map(({ rel, command, done }) => (command
+      ? `  ${rel}: ${command}\n    exit status ${done.status}: ${lastLines(done.output)}`
+      : `  ${rel}: the guide gives no such command`))].join('\n');
   }).join('\n');
 }
 

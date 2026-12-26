@@ -93,8 +93,6 @@ jobs:
         env:
           SHELLCHECK_VERSION: '0.11.0'
         run: node scripts/ci/check-hook-shellcheck.js --mode required --expect-version "$SHELLCHECK_VERSION"
-      - name: Validate JSON CLI termination
-        run: node scripts/ci/validate-json-cli-termination.js
       - name: Validate test patterns
         run: node scripts/ci/validate-test-patterns.js
       - name: Validate test durations

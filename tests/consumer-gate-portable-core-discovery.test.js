@@ -9,7 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { exportPortableCore } = require('../scripts/lib/portable-core-export');
-const { discoverCodexSurfaces } = require('../scripts/release/consumer-gate');
+const { discoverCodexSurfaces } = require('../scripts/lib/codex-discovery');
 
 const ROOT = path.join(__dirname, '..');
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;

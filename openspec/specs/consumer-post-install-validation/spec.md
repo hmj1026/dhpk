@@ -42,7 +42,7 @@ The consumer validation stage SHALL run `claude plugin validate <manifest> --str
 
 `scripts/ci/check-codex-discovery.js` SHALL compare the entries of a leftover
 project-local Codex projection and its receipt with the native package entries,
-using the discovery of `scripts/release/consumer-gate.js`. An invokable skill
+using the discovery of `scripts/lib/codex-discovery.js`. An invokable skill
 name that both providers expose while `dhpk@dhpk` is enabled SHALL be `BLOCKED`
 with `DUPLICATE_CODEX_PROVIDER`. A name that both sides hold with identical
 content SHALL be `BLOCKED` when one provider is stale or unowned, also when the

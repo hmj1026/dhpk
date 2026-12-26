@@ -78,6 +78,14 @@
         "destination": "references/execution-bundle/scripts/lib/flow-handoff-contract.js"
       },
       {
+        "source": "scripts/lib/host-executable.js",
+        "destination": "references/execution-bundle/scripts/lib/host-executable.js"
+      },
+      {
+        "source": "scripts/lib/bounded-filesystem.js",
+        "destination": "references/execution-bundle/scripts/lib/bounded-filesystem.js"
+      },
+      {
         "source": "manifests/provider-model-catalog.json",
         "destination": "references/execution-bundle/manifests/provider-model-catalog.json"
       },

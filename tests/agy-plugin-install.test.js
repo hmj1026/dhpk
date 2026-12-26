@@ -768,4 +768,14 @@ rt('dhpk-install agy-plugin status is retired on the canonical and the legacy pa
   }
 });
 
+test('the installed AGY view loads no package compiler', () => {
+  const view = path.join(ROOT, 'scripts', 'lib', 'agy-plugin-install.js');
+  const probe = `require(process.argv[1]);
+const compilers = ['agy-plugin-package.js', 'cursor-plugin-package.js', 'cursor-package-validator.js', 'host-package-pipeline.js'];
+const loaded = Object.keys(require.cache).filter((file) => compilers.some((name) => file.endsWith(name)));
+if (loaded.length > 0) { console.error(loaded.join('\\n')); process.exit(1); }`;
+  const result = spawnSync(process.execPath, ['-e', probe, view], { encoding: 'utf8' });
+  assert.strictEqual(result.status, 0, result.stderr);
+});
+
 run('agy-plugin-install');

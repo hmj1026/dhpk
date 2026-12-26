@@ -1,6 +1,9 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
+const { collectFileMapClosure } = require('../scripts/lib/installer-modules');
 const policy = require('../scripts/lib/shared-projection-bindings');
 
 const V3 = 'dhpk.project-agent-projection-receipt.v3';
@@ -251,6 +254,19 @@ test('testValidateProvision_legacyReceiptFlags_rejected', () => {
   const unflagged = validReceipt([]);
   unflagged.schema = 'dhpk.project-agent-projection-receipt.v2';
   assert.doesNotThrow(() => policy.validateClaudePluginProvision(unflagged));
+});
+
+test('testBindingsModule_staticRequireClosure_excludesPublisher', () => {
+  const root = path.resolve(__dirname, '..');
+  const files = {
+    has: (id) => fs.existsSync(path.join(root, id)),
+    get: (id) => ({ content: fs.readFileSync(path.join(root, id)) }),
+  };
+  const closure = collectFileMapClosure(files, ['scripts/lib/shared-projection-bindings.js']);
+  assert.strictEqual(closure.includes('scripts/lib/project-agent-projection-publisher.js'), false);
+  for (const name of ['syncHostSkillBindings', 'unbindHostSkills', 'recoverSharedProjection']) {
+    assert.strictEqual(Object.hasOwn(policy, name), false, `${name} belongs to shared-projection-lifecycle.js`);
+  }
 });
 
 run('project-agent-host-binding-policy');

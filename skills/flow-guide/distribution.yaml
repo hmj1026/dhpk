@@ -147,6 +147,18 @@
         ]
       },
       {
+        "path": "references/execution-bundle/scripts/lib/host-executable.js",
+        "required_by": [
+          "references/execution-bundle/scripts/cli-dispatch/verify-handoff.js"
+        ]
+      },
+      {
+        "path": "references/execution-bundle/scripts/lib/bounded-filesystem.js",
+        "required_by": [
+          "references/execution-bundle/scripts/lib/host-executable.js"
+        ]
+      },
+      {
         "path": "references/execution-bundle/scripts/lib/flow-handoff-contract.js",
         "required_by": [
           "scripts/route-result.js",
@@ -270,6 +282,14 @@
     {
       "source": "scripts/lib/flow-handoff-contract.js",
       "destination": "references/execution-bundle/scripts/lib/flow-handoff-contract.js"
+    },
+    {
+      "source": "scripts/lib/host-executable.js",
+      "destination": "references/execution-bundle/scripts/lib/host-executable.js"
+    },
+    {
+      "source": "scripts/lib/bounded-filesystem.js",
+      "destination": "references/execution-bundle/scripts/lib/bounded-filesystem.js"
     },
     {
       "source": "manifests/provider-model-catalog.json",

@@ -1,5 +1,7 @@
 'use strict';
 
+if (require.main === module) require('./host-executable').normalizeProcessPath();
+
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');

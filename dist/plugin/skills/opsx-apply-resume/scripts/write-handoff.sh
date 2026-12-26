@@ -22,7 +22,7 @@ fi
 # Preserve the caller's complete stdin payload before the here-document feeds
 # the embedded Python program on stdin.
 exec 3<&0
-python3 - "$1" 3<&3 <<'PY'
+python3 -I -S - "$1" 3<&3 <<'PY'
 import errno
 import os
 import secrets

@@ -139,6 +139,12 @@ test('the actual distribution CLI flushes complete large provenance JSON before 
       `module.exports = require(${JSON.stringify(actualDistributionLibrary)});\n`,
     );
 
+    // The entry script filters PATH before it loads the rest.
+    fs.writeFileSync(
+      path.join(fixtureLibraryDirectory, 'host-executable.js'),
+      `module.exports = require(${JSON.stringify(path.resolve(__dirname, '../scripts/lib/host-executable.js'))});\n`,
+    );
+
     const referenceDirectory = path.join(f.root, 'skills/alpha/references');
     fs.mkdirSync(referenceDirectory, { recursive: true });
     const resourceCount = 600;
@@ -147,7 +153,7 @@ test('the actual distribution CLI flushes complete large provenance JSON before 
       fs.writeFileSync(path.join(referenceDirectory, name), `Reference fixture ${String(index).padStart(4, '0')}.\n`);
     }
 
-    f.git(['add', 'scripts/dhpk-distribution.js', 'scripts/lib/dhpk-distribution.js', 'skills/alpha/references']);
+    f.git(['add', 'scripts/dhpk-distribution.js', 'scripts/lib/dhpk-distribution.js', 'scripts/lib/host-executable.js', 'skills/alpha/references']);
     f.git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'large CLI provenance fixture']);
     assert.deepStrictEqual(fs.readFileSync(fixtureCli), fs.readFileSync(actualCli));
 

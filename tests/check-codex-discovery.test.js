@@ -9,7 +9,7 @@ const { exportPortableCore } = require('../scripts/lib/portable-core-export');
 const { copyDereferenced } = require('../scripts/lib/copy-dereferenced');
 const {
   fingerprintPath,
-} = require('../scripts/release/consumer-gate');
+} = require('../scripts/lib/codex-discovery');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'ci', 'check-codex-discovery.js');
@@ -675,5 +675,13 @@ test('check-codex-discovery exposes help and rejects unknown arguments', () => {
     assert.deepStrictEqual(result.duplicateInvokableNames, ['dhpk-demo']);
   });
 }
+
+test('the discovery command and module do not load the release consumer gate', () => {
+  const gate = path.join(ROOT, 'scripts', 'release', 'consumer-gate.js');
+  const probe = 'require(process.argv[1]); process.exit(require.cache[process.argv[2]] ? 1 : 0);';
+  const result = spawnSync(process.execPath, ['-e', probe, CLI, gate], { encoding: 'utf8' });
+  assert.strictEqual(result.status, 0, result.stderr || 'consumer-gate.js was loaded');
+  assert.doesNotMatch(fs.readFileSync(CLI, 'utf8'), /consumer-gate/);
+});
 
 run('check-codex-discovery');

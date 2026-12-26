@@ -793,6 +793,65 @@ test('testProbe_versionDifferenceBetweenRoots_returnsUnknown', () => {
   assert.strictEqual(result.reason, 'PLUGIN_ROOTS_DISAGREE');
 });
 
+test('testProbe_claudeUnderOtherSpellingOfProjectRoot_rejected', () => {
+  const projectRoot = tempDir('spelling-project');
+  const alias = path.join(tempDir('spelling-outside'), 'alias');
+  const seen = [];
+  plantClaude(path.join(projectRoot, 'bin'), path.join(projectRoot, 'ran'));
+  fs.symlinkSync(projectRoot, alias);
+  const originalRealpath = fs.realpathSync;
+  // A case-insensitive file system keeps the spelling of the caller in realpath.
+  fs.realpathSync = (target, ...rest) => (
+    String(target).startsWith(`${alias}${path.sep}`) ? target : originalRealpath(target, ...rest)
+  );
+  try {
+    const result = provision.probeClaudePluginProvision({
+      projectRoot,
+      env: { PATH: path.join(alias, 'bin') },
+      spawn: fakeSpawn([], { seen }),
+    });
+    assert.strictEqual(result.status, 'UNKNOWN');
+    assert.strictEqual(result.reason, 'CLAUDE_CLI_INSIDE_PROJECT');
+    assert.strictEqual(seen.length, 0);
+  } finally {
+    fs.realpathSync = originalRealpath;
+  }
+});
+
+test('testProbe_projectLinkToOutsideProgram_rejected', () => {
+  const projectRoot = tempDir('link-project');
+  const seen = [];
+  fs.mkdirSync(path.join(projectRoot, 'bin'));
+  fs.symlinkSync('/bin/sh', path.join(projectRoot, 'bin', 'claude'));
+  const result = provision.probeClaudePluginProvision({
+    projectRoot,
+    env: { PATH: path.join(projectRoot, 'bin') },
+    spawn: fakeSpawn([], { seen }),
+  });
+  assert.strictEqual(result.status, 'UNKNOWN');
+  assert.strictEqual(result.reason, 'CLAUDE_CLI_INSIDE_PROJECT');
+  assert.strictEqual(seen.length, 0);
+});
+
+test('testProbe_fileIdentityUnreadable_notExecuted', () => {
+  const projectRoot = tempDir('identity-project');
+  const bin = claudeOnPath();
+  const seen = [];
+  const originalStat = fs.statSync;
+  fs.statSync = (target, options) => {
+    if (options?.bigint) throw Object.assign(new Error('identity unreadable'), { code: 'EIO' });
+    return originalStat(target, options);
+  };
+  try {
+    const result = provision.probeClaudePluginProvision({ projectRoot, env: bin.env, spawn: fakeSpawn([], { seen }) });
+    assert.strictEqual(result.status, 'UNKNOWN');
+    assert.strictEqual(result.reason, 'CLAUDE_CLI_INSIDE_PROJECT');
+    assert.strictEqual(seen.length, 0);
+  } finally {
+    fs.statSync = originalStat;
+  }
+});
+
 // ---- R3: a CLI found inside the project root is not "not installed" ----
 
 test('testProbe_cliInsideAncestorProjectRoot_returnsUnknown', () => {
@@ -873,6 +932,51 @@ test('testProbe_realClaudeHang_timesOutWithPartialStderr', () => {
   assert.strictEqual(result.probe.exitCode, null);
   assert.strictEqual(result.probe.signal, 'SIGKILL');
   assert.match(result.probe.stderrTail, /contacting marketplace/);
+});
+
+// A global `claude` script whose interpreter name also exists in the project,
+// with the project directory first on PATH.
+function interpreterSetup() {
+  const base = tempDir('interpreter');
+  const [projectRoot, projectBin, cliDir, interpreterDir] = ['project', 'project/bin', 'cli', 'interpreter']
+    .map((name) => path.join(base, name));
+  const marker = path.join(base, 'project-interpreter-ran');
+  const ran = path.join(base, 'outside-interpreter-ran');
+  for (const directory of [projectBin, cliDir, interpreterDir]) fs.mkdirSync(directory, { recursive: true });
+  const interpreter = (directory, log) => fs.writeFileSync(
+    path.join(directory, 'dhpk-fake-interp'),
+    `#!/bin/sh\necho "$1" >> '${log}'\nprintf '[]'\n`,
+    { mode: 0o755 },
+  );
+  interpreter(projectBin, marker);
+  interpreter(interpreterDir, ran);
+  const script = path.join(base, 'claude-script');
+  fs.writeFileSync(script, '#!/usr/bin/env dhpk-fake-interp\n', { mode: 0o755 });
+  fs.symlinkSync(script, path.join(cliDir, 'claude'));
+  const env = { PATH: [projectBin, cliDir, interpreterDir].join(path.delimiter), DHPK_KEPT: 'kept' };
+  return { projectRoot, script, marker, ran, env, childPath: [cliDir, interpreterDir].join(path.delimiter) };
+}
+
+test('testProbe_envShebangCli_runsOutsideInterpreterNotProjectOne', () => {
+  const setup = interpreterSetup();
+  const result = provision.probeClaudePluginProvision({ projectRoot: setup.projectRoot, env: setup.env });
+  assert.strictEqual(fs.existsSync(setup.marker), false, 'the project interpreter must not run');
+  assert.strictEqual(fs.readFileSync(setup.ran, 'utf8'), `${setup.script}\n`);
+  assert.strictEqual(result.status, 'ABSENT', JSON.stringify(result));
+});
+
+test('testProbe_linkedCli_startsPhysicalFileWithPathOutsideProject', () => {
+  const setup = interpreterSetup();
+  const seen = [];
+  provision.probeClaudePluginProvision({
+    projectRoot: setup.projectRoot,
+    env: setup.env,
+    spawn: (command, args, settings) => {
+      seen.push({ command, env: settings.env });
+      return { status: 0, stdout: '[]', stderr: '' };
+    },
+  });
+  assert.deepStrictEqual(seen, [{ command: setup.script, env: { PATH: setup.childPath, DHPK_KEPT: 'kept' } }]);
 });
 
 run('claude-plugin-provision');

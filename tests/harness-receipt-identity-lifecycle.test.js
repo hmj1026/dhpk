@@ -539,6 +539,137 @@ test('current consumer evidence rejects unsafe nested values before creating an 
   });
 });
 
+// Persists `payload` inside current consumer evidence and returns what was stored.
+function persistPayload(payload) {
+  return withRoot((root) => {
+    const consumerEvidence = { ...installationOnlyConsumerEvidence('PASS'), runtimeVerified: false };
+    consumerEvidence.surfaceResults[0].payload = payload;
+    const attempt = makeAttempt(root, { consumerEvidence });
+    return JSON.parse(fs.readFileSync(attempt.envelopePath, 'utf8')).consumerEvidence.surfaceResults[0].payload;
+  });
+}
+
+function assertUnsafePayload(label, payload) {
+  const error = thrown(() => persistPayload(payload));
+  assert.ok(error, `${label} must be rejected`);
+  assert.strictEqual(error.message, 'harness receipt: consumer evidence rejected (CURRENT_EVIDENCE_UNSAFE_JSON)', label);
+}
+
+const withProperty = (target, key, descriptor) => Object.defineProperty(target, key, { configurable: true, enumerable: true, ...descriptor });
+const nested = (levels) => (levels === 0 ? {} : { next: nested(levels - 1) });
+const filled = (length, value) => Array.from({ length }, () => value);
+const keyed = (length) => Object.fromEntries(Array.from({ length }, (_, index) => [`k${index}`, 1]));
+
+test('current consumer evidence rejects symbols, hidden properties, and non-plain containers', () => {
+  const customArray = ['value'];
+  Object.setPrototypeOf(customArray, { custom: true });
+  const cases = {
+    'symbol key': { visible: 'ok', [Symbol('hidden')]: 'secret' },
+    'non-enumerable property': withProperty({}, 'hidden', { value: 'secret', enumerable: false }),
+    'custom object prototype': Object.assign(Object.create({ inherited: true }), { visible: 'ok' }),
+    'custom array prototype': customArray,
+    'sparse array': new Array(1),
+    'array with an extra property': Object.assign(['value'], { extra: true }),
+    'sparse array with an extra property': Object.assign(new Array(1), { extra: true }),
+    'non-enumerable array index': withProperty([], '0', { value: 'secret', enumerable: false }),
+    // Validation covers values that redaction would replace anyway.
+    'unsafe value under a sensitive key': { token: { value: 1n } },
+  };
+  for (const [label, payload] of Object.entries(cases)) assertUnsafePayload(label, payload);
+});
+
+test('current consumer evidence rejects hostile proxies and never runs accessors', () => {
+  let getterCalls = 0;
+  const get = () => { getterCalls += 1; return 'must-not-be-read'; };
+  const deny = () => { throw new Error('descriptor enumeration denied'); };
+  const guarded = withProperty({}, 'value', { get });
+  const reportedLength = (value) => new Proxy([], {
+    getOwnPropertyDescriptor(target, key) {
+      return { ...Reflect.getOwnPropertyDescriptor(target, key), value };
+    },
+  });
+  assertUnsafePayload('array index getter', withProperty([], '0', { get }));
+  assertUnsafePayload('ownKeys trap', new Proxy(guarded, { ownKeys: deny }));
+  assertUnsafePayload('descriptor trap', new Proxy(guarded, { getOwnPropertyDescriptor: deny }));
+  assertUnsafePayload('prototype trap', new Proxy({}, { getPrototypeOf: deny }));
+  for (const length of ['private marker', -1, 0.5]) assertUnsafePayload(`reported length ${length}`, reportedLength(length));
+  assert.strictEqual(getterCalls, 0);
+});
+
+test('current consumer evidence bounds huge sparse arrays before allocation', () => {
+  const sparse = [];
+  sparse.length = 100_000_000;
+  const originalFrom = Array.from;
+  let largest = 0;
+  Array.from = function guardedFrom(arrayLike, ...args) {
+    const { length } = arrayLike;
+    if (length > 200) {
+      largest = length;
+      throw new Error('unbounded array materialization');
+    }
+    return Reflect.apply(originalFrom, this, [arrayLike, ...args]);
+  };
+  try {
+    assertUnsafePayload('huge sparse array', sparse);
+  } finally {
+    Array.from = originalFrom;
+  }
+  assert.strictEqual(largest, 0);
+});
+
+test('current consumer evidence accepts values at each bound and rejects values past it', () => {
+  // The payload itself sits at depth 3 of the 12 allowed levels.
+  const bounds = {
+    depth: [nested(9), nested(10)],
+    'object keys': [keyed(200), keyed(201)],
+    'array length': [filled(200, 1), filled(201, 1)],
+    'string bytes': ['x'.repeat(16_384), 'x'.repeat(16_385)],
+    'multi-byte string': ['é'.repeat(8_192), 'é'.repeat(8_193)],
+    'key bytes': [{ ['k'.repeat(4_096)]: 1 }, { ['k'.repeat(4_097)]: 1 }],
+    nodes: [[filled(200, filled(200, 1))], filled(2, filled(200, filled(200, 1)))],
+    'total bytes': [filled(200, 'x'.repeat(16_384)), filled(2, filled(200, 'x'.repeat(16_384)))],
+  };
+  for (const [label, [allowed, rejected]] of Object.entries(bounds)) {
+    assert.strictEqual(thrown(() => persistPayload(allowed)), null, `${label} at the bound must be accepted`);
+    assertUnsafePayload(label, rejected);
+  }
+});
+
+test('current consumer evidence copies shared references and null-prototype records', () => {
+  const shared = { nested: { value: 1 } };
+  const record = Object.assign(Object.create(null), { visible: 'ok' });
+  assert.deepStrictEqual(persistPayload({ left: shared, right: shared, record }), {
+    left: { nested: { value: 1 } },
+    right: { nested: { value: 1 } },
+    record: { visible: 'ok' },
+  });
+});
+
+test('current consumer evidence keeps only canonical numeric model-token metrics', () => {
+  const cost = (modelTokens, schema = 'dhpk.accepted-outcome-cost.v1') => ({
+    acceptedOutcomeCost: { schema, metrics: { modelTokens, apiToken: 'secret' } },
+  });
+  const persistedTokens = (payload) => {
+    const { metrics } = persistPayload(payload).acceptedOutcomeCost;
+    assert.strictEqual(metrics.apiToken, '<redacted>');
+    return metrics.modelTokens;
+  };
+  assert.strictEqual(persistedTokens(cost(1200)), 1200);
+  assert.strictEqual(persistedTokens(cost(0)), 0);
+  assert.strictEqual(persistedTokens(cost(null)), null);
+  for (const unsafe of ['secret-token-value', -1, 1.5, { value: 1 }]) assert.strictEqual(persistedTokens(cost(unsafe)), '<redacted>');
+  assert.strictEqual(persistedTokens(cost(1200, 'dhpk.accepted-outcome-cost.v2')), '<redacted>');
+  assert.deepStrictEqual(persistPayload({
+    schema: 'dhpk.accepted-outcome-cost.v1',
+    metrics: { modelTokens: 2400, unavailableModelTokens: null },
+    modelTokens: 1,
+  }), {
+    schema: 'dhpk.accepted-outcome-cost.v1',
+    metrics: { modelTokens: '<redacted>', unavailableModelTokens: '<redacted>' },
+    modelTokens: '<redacted>',
+  });
+});
+
 test('receipt validation preserves historical non-v2 runtimeVerified compatibility', () => {
   const consumerEvidence = {
     stage: 'CONSUMER',
@@ -652,14 +783,14 @@ test('plan, artifact, and strong identity bindings reject foreign evidence', () 
       stage: 'verify',
       producer: 'harness-test',
     };
-    assert.strictEqual(receipts.compareIdentity(expected, attempt.envelope).ok, true);
-    const foreign = receipts.compareIdentity({ ...expected, artifactFingerprint: FOREIGN }, attempt.envelope);
-    assert.strictEqual(foreign.ok, false);
-    assert.match(foreign.errors.join('\n'), /artifact|fingerprint|identity/i);
-
-    const rejected = receipts.validateReceipt(attempt.path, { expectedIdentity: { ...expected, sessionId: 'foreign-session' } });
-    assert.strictEqual(rejected.ok, false);
-    assert.match(rejected.errors.join('\n'), /session|identity|foreign/i);
+    const errorsFor = (changes) => receipts.validateReceipt(attempt.path, { expectedIdentity: { ...expected, ...changes } }).errors;
+    assert.deepStrictEqual(errorsFor({}), []);
+    assert.deepStrictEqual(errorsFor({ artifactFingerprint: FOREIGN }), ["identity field 'artifactFingerprint' does not match"]);
+    assert.deepStrictEqual(errorsFor({ sessionId: 'foreign-session' }), ["identity field 'sessionId' does not match"]);
+    assert.deepStrictEqual(errorsFor({ baseCommit: 'a'.repeat(40) }), ["identity field 'baseCommit' is missing"]);
+    // Case is normalized only for digest fields.
+    assert.deepStrictEqual(errorsFor({ sourceCommit: attempt.envelope.sourceCommit.toUpperCase() }), []);
+    assert.deepStrictEqual(errorsFor({ sessionId: 'Session-1' }), ["identity field 'sessionId' does not match"]);
   });
 });
 
@@ -671,9 +802,11 @@ test('readiness revalidates artifact bytes instead of trusting a marker or mtime
       path: artifactPath,
       fingerprint: 'sha256:d25252040204953b4a9926344bf5de38d5bbd36d01e71eb25b4c68a535f99248',
     };
-    assert.strictEqual(receipts.revalidateBytes(reference).ok, true);
+    const attempt = makeAttempt(root);
+    const check = () => receipts.validateReceipt(attempt.path, { byteReferences: [reference] });
+    assert.deepStrictEqual(check().errors, []);
     fs.writeFileSync(artifactPath, 'artifact-v2');
-    const stale = receipts.revalidateBytes(reference);
+    const stale = check();
     assert.strictEqual(stale.ok, false);
     assert.match(stale.errors.join('\n'), /digest|fingerprint|modified|stale/i);
   });

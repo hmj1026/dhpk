@@ -144,7 +144,6 @@ test('legacy discovery-budget exports remain present', () => {
     'evaluateDiscoveryBudget',
     'evaluateAggregateDiscoveryBudget',
     'normalizeEstimator',
-    'normalizeLimits',
   ]) {
     assert.ok(Object.prototype.hasOwnProperty.call(discoveryBudget, name), `missing legacy export ${name}`);
   }

@@ -154,7 +154,7 @@ as `/dhpk:<skill-name>`, for example `/dhpk:repo-verify` or `/dhpk:harness-setup
 The BREAKING changelog entries map each removed command name to its skill.
 
 To pin a release, add the marketplace at its tag, for example
-`claude plugin marketplace add hmj1026/dhpk@v0.108.2`. A pinned marketplace gets no
+`claude plugin marketplace add hmj1026/dhpk@vX.Y.Z`. A pinned marketplace gets no
 update until you remove it and add it again.
 
 From the root of a checkout, add the checkout as the marketplace once, then preview
@@ -165,6 +165,43 @@ claude plugin marketplace add "$PWD"
 bash scripts/install.sh --dry-run
 bash scripts/install.sh
 ```
+
+The installer, the launchers in `bin/`, the Node commands that they start, the
+scripts that this guide or a dhpk report tells you to run for a project, and the
+asset installers do not use a `PATH` entry that is relative or inside the
+project. Each removes these entries once, when it starts, and everything that it
+starts inherits the result. The projects are those of the working directory and
+of each directory that `--project-root` or `--workspace` names (for the asset
+installers, `--target`). The project of a directory is the outermost directory
+with a `.git` entry at or above it, where a `.git` in or above the home
+directory is ignored, or else the directory itself. A home directory, a directory
+above it, and `/` are no project here, so the entries below the home directory
+stay usable. The lookup of a Host CLI (`claude`, `codex`, `grok`, `agy`) is
+stricter: the named or default project root also counts when it is the home
+directory or above it. A `claude` found only in the project stops the installer.
+
+A named directory counts twice: by the directory it leads to, and by the
+repository around the path as you wrote it, which a link of that path can leave.
+For a `--target` that does not exist yet, the nearest existing directory counts.
+
+Because of this rule, `dhpk run -- <cmd>` gives its sandbox no `PATH` entry of a
+repository around the workspace.
+
+Limits. A name that was resolved before dhpk could filter `PATH`, or a tool of
+the project that you ask for, is not covered:
+
+- The launchers and scripts start through `bash` from `PATH`
+  (`#!/usr/bin/env bash`), and so does a `node` that you type.
+- A Host or an agent starts hooks, the status line (`statusline.sh`) and Skill
+  helper scripts, among them `version-diff.sh`, `run-skill.sh`,
+  `resolve-feature.sh` and `git-hooks/install.sh`. They use the `PATH` of its
+  shell.
+- `dhpk check <module>` uses your `PATH` from the moment it loads the module
+  check, and the command of `verify-handoff` after `--` uses it too.
+- A link that you made in a `PATH` directory outside the project, pointing to a
+  file of the project, is refused only by the lookups of the Host CLIs and of
+  `node`. The content of that file changes with the project.
+- The maintainer scripts of a dhpk checkout treat only that checkout as theirs.
 
 For scripted or CI use, the installer also accepts non-interactive flags
 (the `claude` CLI is required):
@@ -463,6 +500,15 @@ For a copy that Grok Build installed, two findings have another step:
 When `grok plugin list --json` fails, the state stays as `inspect` shows it, the
 next step is that command, and its summary names the failure.
 
+<a id="verified-upgrade-origins"></a>
+
+## Verified upgrade origins
+
+An upgrade was run from **0.104.1** and from 0.107.0 to 0.108.2 on 2026-12-26, in
+disposable homes. The one from 0.104.1 included the removal of the retired
+project syncs and of the custom AGY install. An upgrade from an older release is
+not verified.
+
 <a id="last-release-with-uninstall"></a>
 
 ## Last release with the uninstall
@@ -596,7 +642,22 @@ update, host-owned step, or blocked reason. A surface with nothing to change is
 Non-dry-run rows keep the `surface`, `oldVersion`, `newVersion`, and
 `result` columns. An absent surface is skipped, not
 installed. A missing host CLI marks that surface `UNAVAILABLE` and the run
-continues. An invalid receipt or an ambiguous AGY target stops that surface
+continues. `claude` is not run when its `PATH` entry, a link on the way to it,
+or its target is inside the project root, and an empty or relative `PATH` entry
+is never used. When `claude` is only inside the project, the Claude row is
+`BLOCKED` with `CLAUDE_TEXT_PROBE_FAILED`. When no `claude` can be used for
+another reason, the row is `UNAVAILABLE` with `CLI_NOT_FOUND` or
+`CLI_NOT_EXECUTABLE`. For this rule the project root is
+`--project-root` (or the working directory), the repository around it, and the
+working directory with the repository around that; the repository is the
+outermost directory with a `.git` entry, and the home directory or a directory
+above it counts only when it is the project root that was named or defaulted to.
+Two limits apply. A tree without `.git` is recognized only from its top
+directory. Skill helper scripts that an agent runs use the `PATH` of the agent's
+shell. A started Host CLI gets a `PATH`
+without empty, relative and in-project entries, so that its own lookups (for
+example `env node`) follow the same rule, and so does every other program that
+the command starts. An invalid receipt or an ambiguous AGY target stops that surface
 with its existing code and continues with the rest. No network leaves the
 Claude marketplace step `BLOCKED` with the reason; local surfaces still run.
 The command never forces ownership of a foreign target and never passes
@@ -640,7 +701,8 @@ Plugins/Marketplace UI, then reload or restart Cursor. `--purge` still requires
 <a id="consumer-probe-canaries"></a>
 
 `dhpk-install verify --consumer-probe --project-root <dir> --json` runs one bounded
-model canary per configured Host using the caller's `PATH`, `HOME`, and login.
+model canary per configured Host using the caller's `PATH` (without the entries
+inside the project), `HOME`, and login.
 The flag works with `--upgrade-plan`. `--offline` applies to the structural check.
 Host CLIs run inside the project root and honour the repository's hooks and MCP
 configuration, so use this flag only on trusted checkouts.
@@ -651,7 +713,7 @@ configuration, so use this flag only on trusted checkouts.
 | Codex | `codex exec '$flow-guide help'` |
 | AGY | `agy --print-timeout 119s -p '/flow-guide help'` |
 
-Exit 0 with `Available Codex skills (read-only usage catalog):` in stdout is `PASS`; so is exit 0 with every public skill name from the usage catalog in stdout as a whole token, which accepts a catalog whose header a reply-language instruction translated. A missing executable is `BLOCKED`.
+Exit 0 with `Available Codex skills (read-only usage catalog):` in stdout is `PASS`; so is exit 0 with every public skill name from the usage catalog in stdout as a whole token, which accepts a catalog whose header a reply-language instruction translated. A missing executable is `BLOCKED`. An executable is not run when its `PATH` entry, a link on the way to it, or its target is inside the project root, and an empty or relative `PATH` entry is never used: the surface is `BLOCKED` with `CLI_INSIDE_PROJECT`, and a later absolute `PATH` entry outside the project is still used.
 `BLOCKED` with `DIRECTORY_NOT_TRUSTED` means that Codex refused to start because the project root is not in a Git
 repository. Run the check in a Git repository. A `trust_level` entry in the Codex config does not remove this refusal.
 Each canary has a 120 s limit per Host. A timeout, non-zero exit, or missing marker is `FAIL`. Both `FAIL` and `BLOCKED`
@@ -870,7 +932,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | `RETIRED_ROUTE` (`codex-native`, `cursor` project scope) | A leftover project sync receipt. This release cannot uninstall it. Use [the last release with the uninstall](#last-release-with-uninstall), then the native steps of the Host (Cursor has none) |
 | `PROJECTION_BESIDE_NATIVE` (`codex-native`, `cursor`, `agy-plugin`) | The shared projection and the native package both deliver dhpk to the Host. `node <checkout>/scripts/ci/gen-agents-skills.js --project-root <dir> --uninstall` removes the projection for every Host in the receipt. For unreadable bindings, see [Recover receipt-owned shared skills](#recover-receipt-owned-shared-skills) |
 | `DUPLICATE_DISCOVERY` | Claude: the entries described under "Claude duplicate remediation"; Codex (`codex-native`): `check-duplicate-discovery.js --host codex` ([Check for duplicate Codex discovery](#check-for-duplicate-codex-discovery)) and keep one activation path. The Claude entries link [Duplicate Discovery](#duplicate-discovery-diagnostics) |
-| `CLAUDE_TEXT_PROBE_FAILED`, `CLAUDE_JSON_PROBE_FAILED`, `CLAUDE_JSON_PROBE_UNPARSEABLE` | Run `claude plugin list` or `claude plugin list --json` from the project directory to see the error; `--offline` skips live probes |
+| `CLAUDE_TEXT_PROBE_FAILED`, `CLAUDE_JSON_PROBE_FAILED`, `CLAUDE_JSON_PROBE_UNPARSEABLE` | First check with `command -v claude` that it is not a file of the project. Then run `claude plugin list` or `claude plugin list --json` from the project directory to see the error; `--offline` skips live probes |
 | `CODEX_PROBE_FAILED`, `CODEX_PROBE_UNPARSEABLE` | Run `codex plugin list --json --marketplace dhpk` or `codex debug prompt-input` from the project directory to see the error |
 | `CODEX_MARKETPLACE_SNAPSHOT_INVALID` | Run `codex plugin marketplace upgrade dhpk`. If you do not want the native plugin, `codex plugin marketplace remove dhpk` removes the leftover marketplace |
 | `CODEX_ROLE_FILE_MISSING` | In the project `.codex/config.toml`, remove each named `[agents.<name>]` table, or restore its role file; then start a new Codex session. dhpk never edits `config.toml` |
@@ -1316,7 +1378,8 @@ command is resolved from absolute `PATH` entries only and never from inside the
 project root; if none qualifies the state is `CLI_NOT_INSTALLED`. A `claude`
 found only inside the project root gives `UNKNOWN` with reason
 `CLAUDE_CLI_INSIDE_PROJECT` (use `--claude-plugin-state inactive` if the plugin
-is not enabled there). Plugin roots that disagree on version or identities give
+is not enabled there). A project-local link to a global `claude` is also
+refused; the fix is a `PATH` entry outside the project. Plugin roots that disagree on version or identities give
 `UNKNOWN` (`PLUGIN_ROOTS_DISAGREE`); a differing catalog digest alone does not,
 and the root the Host reads (`readFromFolder`, else `installPath`) supplies the
 recorded digest. The Host's

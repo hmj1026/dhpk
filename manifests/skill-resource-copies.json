@@ -70,13 +70,19 @@
     "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js": {
       "skill_id": "flow-guide",
       "source": "scripts/cli-dispatch/verify-handoff.js",
-      "sha256": "sha256:03bc75b9e98098dd9ace5f370a30194e7e4ec69dd7e54893f145012f880c445a",
+      "sha256": "sha256:2611fccf58c1456cdfba644148bf3ef8b83e3491f6bee454db863abe9badbf7a",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/fast-worker-selector.js": {
       "skill_id": "flow-guide",
       "source": "scripts/fast-worker-selector.js",
       "sha256": "sha256:0f304d616843e1bcf28a5ccac6872ea84273a01a77f2e0ec712d14966cf04982",
+      "mode": "0644"
+    },
+    "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js": {
+      "skill_id": "flow-guide",
+      "source": "scripts/lib/bounded-filesystem.js",
+      "sha256": "sha256:9d4e5312dbb347699a99f1a1f773dd17c9df32c8fd0ee4c5ef4f83e5c4b1f060",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-capability-evidence.js": {
@@ -107,6 +113,12 @@
       "skill_id": "flow-guide",
       "source": "scripts/lib/flow-handoff-contract.js",
       "sha256": "sha256:5d9adae49b755ad85fcf5eba0a990be99dbffdb26f20489928f29e6349f222e2",
+      "mode": "0644"
+    },
+    "skills/flow-guide/references/execution-bundle/scripts/lib/host-executable.js": {
+      "skill_id": "flow-guide",
+      "source": "scripts/lib/host-executable.js",
+      "sha256": "sha256:7eb6542dbee915d5a9cec8bdce549c1dbefcdb0c19cbfa6567ba83d26b40e4b7",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/partial-writer-handoff.js": {
@@ -178,7 +190,7 @@
     "skills/harness-setup/scripts/lib/install-assets-writer.sh": {
       "skill_id": "harness-setup",
       "source": "scripts/setup/install-assets.sh",
-      "sha256": "sha256:bc972d26095c9d2aaa8c22007b69c9e6a1d33af089316edfb0ed598a5b429c41",
+      "sha256": "sha256:1d8d58434f67db11f4378e9f8cf30f1390a8f490b5d0106db074d2e382699ccc",
       "mode": "0755"
     },
     "skills/harness-setup/templates/settings.local.example.json": {

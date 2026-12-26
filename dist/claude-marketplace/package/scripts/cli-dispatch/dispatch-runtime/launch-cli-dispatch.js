@@ -3,8 +3,10 @@
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { outermostRepository } = require('../../lib/host-executable');
 const { buildContext } = require('./build-cli-dispatch-context');
 const { createSessionDiagnostics } = require('./cli-role-resolver');
 const { writePhysicalImmutable } = require('./physical-file');
@@ -108,6 +110,15 @@ function validateOptionPaths(options) {
   if (!isContained(options.workdir, options.prompt)) throw new CliError('prompt must be lexically contained by workdir');
 }
 
+// The path itself when it cannot be resolved: then nothing is below it.
+function physicalPath(filePath) {
+  try {
+    return fs.realpathSync(filePath);
+  } catch (_) {
+    return path.resolve(filePath);
+  }
+}
+
 function validateScopePaths(workdir, scope) {
   for (const key of ['artifact_root', 'receipt_path', 'context_path']) requireAbsolutePath(scope[key], key);
   if (typeof scope.runtime_path !== 'string' || scope.runtime_path.length === 0 || scope.runtime_path.includes('\0')) {
@@ -116,6 +127,17 @@ function validateScopePaths(workdir, scope) {
   const runtimeEntries = scope.runtime_path.split(path.delimiter);
   if (runtimeEntries.some((entry) => entry.length === 0 || !path.isAbsolute(entry))) {
     throw new CliError('runtime_path must contain only absolute directory entries');
+  }
+  // A link above the workdir must not hide the repository around it, so the
+  // workdir and each entry are compared as written and by their physical path.
+  const spellings = (directory) => [path.resolve(directory), physicalPath(directory)];
+  const projects = spellings(workdir).flatMap((directory) => {
+    const repository = outermostRepository(directory, process.env.HOME || os.homedir());
+    return repository === null ? [directory] : [directory, repository];
+  });
+  if (runtimeEntries.some((entry) => spellings(entry).some(
+    (spelling) => projects.some((project) => spelling === project || isContained(project, spelling))))) {
+    throw new CliError('runtime_path must not name a directory inside workdir or the project');
   }
   if (!isContained(workdir, scope.artifact_root)) throw new CliError('artifact_root must be lexically contained by workdir');
   if (!isContained(scope.artifact_root, scope.receipt_path, { direct: true })) {

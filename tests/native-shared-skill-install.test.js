@@ -7,7 +7,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { snapshot: snapshotTree } = require('./_lib/adapter-journal-sweep');
-const { syncHostSkillBindings, unbindHostSkills } = require('../scripts/lib/shared-projection-bindings');
+const { syncHostSkillBindings, unbindHostSkills } = require('../scripts/lib/shared-projection-lifecycle');
 const { fingerprint } = require('../scripts/lib/distribution-projection-contract');
 const {
   validateRelocatableAgentsSkillsProjection,

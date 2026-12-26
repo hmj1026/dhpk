@@ -7,6 +7,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { checkFiles, main, PLANNER_MARKER } = require('../scripts/ci/validate-js-guardrails');
 
@@ -118,6 +119,53 @@ test('a marked json-cli module may not call process.exit()', () => {
   assert.ok(bad[0].includes('set process.exitCode'), bad[0]);
   const good = errorsFor({ 'scripts/ci/out.js': "'use strict';\n// dhpk:json-cli\nconsole.log(JSON.stringify({ ok: true }));\nprocess.exitCode = 0;\n" });
   assert.deepStrictEqual(good, []);
+});
+
+// The defect is invisible on newer Node runtimes, which drain stdout before
+// exit, so these tests check the source contract, not a pipe-size reproduction.
+const JSON_CLI_FILES = ['scripts/dhpk-install.js', 'scripts/dhpk-harness.js', 'scripts/release/source-gate.js'];
+
+function entrypointErrors(change) {
+  const root = fixture(Object.fromEntries(JSON_CLI_FILES.map((file) => [
+    file, fs.readFileSync(path.join(ROOT, file), 'utf8'),
+  ])));
+  try {
+    execFileSync('git', ['init', '-q', root]);
+    change(root);
+    return main(root).errors;
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('the registered JSON CLI entrypoints satisfy the termination policy', () => {
+  assert.deepStrictEqual(entrypointErrors(() => {}), []);
+});
+
+test('a registered JSON CLI entrypoint that calls process.exit fails closed with pipe-drain guidance', () => {
+  for (const file of JSON_CLI_FILES) {
+    const errors = entrypointErrors((root) => fs.appendFileSync(path.join(root, file), '\nprocess.exit(0);\n'));
+    assert.strictEqual(errors.length, 1, errors.join('\n'));
+    assert.match(errors[0], /^scripts\/\S+\.js:\d+: \S+ JSON-emitting CLI must set process\.exitCode so piped JSON can drain/);
+    assert.ok(errors[0].startsWith(`${file}:`), errors[0]);
+  }
+});
+
+test('a missing registered JSON CLI entrypoint fails closed with its identity', () => {
+  for (const file of JSON_CLI_FILES) {
+    const errors = entrypointErrors((root) => fs.rmSync(path.join(root, file)));
+    assert.strictEqual(errors.length, 1, errors.join('\n'));
+    assert.ok(errors[0].includes(`${path.basename(file, '.js')} JSON-emitting CLI entry point is missing`), errors[0]);
+  }
+});
+
+test('an unreadable registered JSON CLI entrypoint fails closed', () => {
+  const errors = entrypointErrors((root) => {
+    fs.rmSync(path.join(root, JSON_CLI_FILES[0]));
+    fs.mkdirSync(path.join(root, JSON_CLI_FILES[0]));
+  });
+  assert.strictEqual(errors.length, 1, errors.join('\n'));
+  assert.ok(errors[0].startsWith(`${JSON_CLI_FILES[0]}: could not be read`), errors[0]);
 });
 
 test('a read-only planner using descriptors with O_NOFOLLOW and fstatSync passes, and unmarked modules are unrestricted', () => {
@@ -487,6 +535,46 @@ test('comments, longer names, the registry, and files outside scripts may name a
     'scripts/lib/native-hosts.js': "'use strict';\nconst RETIRED_CLIENTS = ['cursor-agent'];\n",
     'bin/tool.js': "'use strict';\nconst client = 'cursor-agent';\n",
   }), []);
+});
+
+const BARE_START_MESSAGE = 'starts a Host CLI by its bare name; resolve it with scripts/lib/host-executable.js';
+
+test('testBareHostStart_LiteralHostNameAsCommand_Rejected', () => {
+  for (const line of [
+    "spawnSync('claude', ['--version'], { encoding: 'utf8' });",
+    'spawn("codex", ["exec"]);',
+    "execFileSync('grok', []);",
+    "runHostCliProbe('agy', ['--version'], {});",
+    "runHostCommand('claude', args, env);",
+  ]) {
+    for (const file of ['scripts/lib/update.js', 'skills/demo/scripts/run.js', 'bin/tool.js']) {
+      assert.deepStrictEqual(errorsFor({ [file]: `'use strict';\n${line}\n` }), [`${file}: ${BARE_START_MESSAGE}`], `${file}: ${line}`);
+    }
+  }
+});
+
+test('testBareHostStart_ResolvedPathCommentTestOrMaintainerTool_Accepted', () => {
+  assert.deepStrictEqual(errorsFor({
+    'scripts/lib/update.js': [
+      "'use strict';",
+      "const { candidate } = resolveHostExecutable('claude', { env, projectRoot });",
+      "spawnSync(candidate, ['--version']);",
+      "// spawnSync('claude', ['--version']);",
+      "runSafeProbe('grok', args, {});",
+      "spawnSync('git', ['status']);",
+      '',
+    ].join('\n'),
+    'scripts/release/consumer-gate.js': "'use strict';\nrunHostCliProbe('claude', ['--version'], {});\n",
+  }), []);
+  const root = fixture({
+    'package.json': JSON.stringify({ version: '9.9.9-fixture' }),
+    'tests/update.test.js': `'use strict';\nspawnSync('claude', []);\n${HARNESS_TAIL}`,
+  });
+  try {
+    assert.deepStrictEqual(checkFiles(root, ['tests/update.test.js']), []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 run('validate-js-guardrails');

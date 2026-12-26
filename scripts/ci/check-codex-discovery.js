@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 'use strict';
 
+if (require.main === module) require('../lib/host-executable').normalizeProcessPath();
+
 // Read-only diagnostic adapter for the Codex discovery registry. Filesystem
-// enumeration stays in the release consumer-gate module; this command only
+// enumeration stays in scripts/lib/codex-discovery.js; this command only
 // selects roots, invokes discovery, and serializes the registry report.
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { discoverCodexSurfaces } = require('../release/consumer-gate');
+const { discoverCodexSurfaces } = require('../lib/codex-discovery');
 const { inspectCodexActivation } = require('../lib/host-observation');
 const { CODEX_PLUGIN_REMOVE } = require('../lib/native-hosts');
 const {

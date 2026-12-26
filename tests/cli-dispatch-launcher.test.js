@@ -31,6 +31,7 @@ function projectedPackage() {
   for (const file of [
     'scripts/lib/dispatch-capability-evidence.js', 'scripts/lib/dispatch-config.js', 'scripts/lib/dispatch-contract.js',
     'scripts/lib/dispatch-engine.js', 'scripts/lib/plugin-settings.js', 'manifests/provider-model-catalog.json',
+    'scripts/lib/host-executable.js', 'scripts/lib/bounded-filesystem.js',
   ].filter((name) => fs.existsSync(path.join(__dirname, '..', name)))) {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     fs.copyFileSync(path.join(__dirname, '..', file), path.join(root, file));
@@ -94,6 +95,28 @@ test('descriptor-relative context writer stays in the pinned parent during a par
     try { writer.kill(); } catch (_) { /* child already exited */ }
     if (fs.existsSync(parent) && fs.lstatSync(parent).isSymbolicLink()) fs.unlinkSync(parent);
     if (fs.existsSync(backup)) fs.renameSync(backup, parent);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('testPhysicalFile_PythonPathNamesProject_ProjectModuleNotLoaded', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-dispatch-python-'));
+  try {
+    const marker = path.join(root, 'project-ran.log');
+    const out = path.join(root, 'out');
+    fs.mkdirSync(out);
+    fs.writeFileSync(path.join(root, 'sitecustomize.py'),
+      `open(${JSON.stringify(marker)}, 'w').write('ran')\n`);
+    const res = spawnSync(process.execPath, ['-e', `
+      const fs = require('node:fs');
+      const descriptor = fs.openSync(${JSON.stringify(out)}, fs.constants.O_RDONLY | fs.constants.O_DIRECTORY);
+      require(${JSON.stringify(path.join(SOURCE_SCRIPTS, 'physical-file.js'))})
+        .writePhysicalImmutable(descriptor, 'context.json', 'payload');
+    `], { cwd: root, env: { ...process.env, PYTHONPATH: '.:' }, encoding: 'utf8' });
+    assert.strictEqual(res.status, 0, res.stderr);
+    assert.strictEqual(fs.readFileSync(path.join(out, 'context.json'), 'utf8'), 'payload');
+    assert.strictEqual(fs.existsSync(marker), false, 'the project module ran');
+  } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
@@ -275,6 +298,137 @@ test('symlink-resolved artifact or context paths are BLOCKED before any outside 
     assert.strictEqual(symlinkedContext.status, 65, symlinkedContext.stderr);
     assert.match(symlinkedContext.stderr, /BLOCKED.*context/i);
     assert.strictEqual(fs.readFileSync(outsideTarget, 'utf8'), 'outside sentinel');
+    assert.strictEqual(fs.existsSync(marker), false);
+  } finally {
+    fs.rmSync(projected.root, { recursive: true, force: true });
+  }
+});
+
+test('testLauncher_RuntimePathInsideWorkdir_Rejected', () => {
+  const projected = projectedPackage();
+  try {
+    const workdir = path.join(projected.root, 'work');
+    const artifactRoot = path.join(workdir, '.dhpk', 'cli-receipts');
+    const prompt = path.join(workdir, 'prompt.txt');
+    const contextPath = path.join(artifactRoot, 'context.json');
+    const marker = path.join(projected.root, 'adapter-started');
+    fs.mkdirSync(artifactRoot, { recursive: true });
+    fs.writeFileSync(prompt, 'must not execute');
+
+    const adapter = path.join(projected.scripts, '..', 'adapters', 'run-agy.sh');
+    fs.writeFileSync(adapter, `#!/bin/sh\nprintf started > ${JSON.stringify(marker)}\n`, { mode: 0o755 });
+    const scopePath = path.join(projected.root, 'scope.json');
+    const configPath = path.join(projected.root, 'config.json');
+    writeJson(configPath, { worker_target: 'agy/task-model', agy_worker_timeout_secs: 90 });
+
+    for (const entry of [workdir, path.join(workdir, 'bin')]) {
+      writeJson(scopePath, {
+        artifact_root: artifactRoot,
+        receipt_path: path.join(artifactRoot, 'receipt.json'),
+        context_path: contextPath,
+        assigned_files: ['src/worker.js'],
+        report_only: true,
+        runtime_path: `/usr/bin:${entry}`,
+      });
+      const result = spawnSync(process.execPath, [projected.launcher,
+        '--dispatching-agent', 'codex', '--execution-provider', 'agy',
+        '--requested-role', 'agy-worker', '--mode', 'workspace-write',
+        '--task-id', 'task-123', '--attempt-id', 'attempt-1',
+        '--workdir', workdir, '--prompt', prompt, '--scope', scopePath,
+        '--config-layer', configPath,
+      ], { encoding: 'utf8' });
+
+      assert.strictEqual(result.status, 65, result.stderr);
+      assert.match(result.stderr, /runtime_path must not name a directory inside workdir/);
+      assert.strictEqual(fs.existsSync(contextPath), false);
+      assert.strictEqual(fs.existsSync(marker), false);
+    }
+  } finally {
+    fs.rmSync(projected.root, { recursive: true, force: true });
+  }
+});
+
+test('testLauncher_RuntimePathInRepositoryAroundWorkdir_Rejected', () => {
+  const projected = projectedPackage();
+  try {
+    const repository = path.join(projected.root, 'repo');
+    const workdir = path.join(repository, 'sub');
+    const artifactRoot = path.join(workdir, '.dhpk', 'cli-receipts');
+    const prompt = path.join(workdir, 'prompt.txt');
+    const marker = path.join(projected.root, 'adapter-started');
+    fs.mkdirSync(path.join(repository, '.git'), { recursive: true });
+    fs.mkdirSync(artifactRoot, { recursive: true });
+    fs.writeFileSync(prompt, 'must not execute');
+    fs.writeFileSync(path.join(projected.scripts, '..', 'adapters', 'run-agy.sh'),
+      `#!/bin/sh\nprintf started > ${JSON.stringify(marker)}\n`, { mode: 0o755 });
+    const scopePath = path.join(projected.root, 'scope.json');
+    const configPath = path.join(projected.root, 'config.json');
+    writeJson(configPath, { worker_target: 'agy/task-model', agy_worker_timeout_secs: 90 });
+    writeJson(scopePath, {
+      artifact_root: artifactRoot,
+      receipt_path: path.join(artifactRoot, 'receipt.json'),
+      context_path: path.join(artifactRoot, 'context.json'),
+      assigned_files: ['src/worker.js'],
+      report_only: true,
+      runtime_path: `/usr/bin:${path.join(repository, 'bin')}`,
+    });
+
+    const result = spawnSync(process.execPath, [projected.launcher,
+      '--dispatching-agent', 'codex', '--execution-provider', 'agy',
+      '--requested-role', 'agy-worker', '--mode', 'workspace-write',
+      '--task-id', 'task-123', '--attempt-id', 'attempt-1',
+      '--workdir', workdir, '--prompt', prompt, '--scope', scopePath,
+      '--config-layer', configPath,
+    ], { encoding: 'utf8' });
+
+    assert.strictEqual(result.status, 65, result.stderr);
+    assert.match(result.stderr, /runtime_path must not name a directory inside workdir or the project/);
+    assert.strictEqual(fs.existsSync(marker), false);
+  } finally {
+    fs.rmSync(projected.root, { recursive: true, force: true });
+  }
+});
+
+test('testLauncher_WorkdirThroughLinkOutsideRepository_ProjectRuntimePathRejected', () => {
+  const projected = projectedPackage();
+  try {
+    const repository = path.join(projected.root, 'repo');
+    fs.mkdirSync(path.join(repository, '.git'), { recursive: true });
+    fs.mkdirSync(path.join(repository, 'bin'));
+    fs.mkdirSync(path.join(repository, 'sub', 'work'), { recursive: true });
+    // The link is above the workdir: the workdir itself must be a plain directory.
+    const link = path.join(projected.root, 'link');
+    fs.symlinkSync(path.join(repository, 'sub'), link);
+    const workdir = path.join(link, 'work');
+    const artifactRoot = path.join(workdir, '.dhpk', 'cli-receipts');
+    const prompt = path.join(workdir, 'prompt.txt');
+    const marker = path.join(projected.root, 'adapter-started');
+    fs.mkdirSync(artifactRoot, { recursive: true });
+    fs.writeFileSync(prompt, 'must not execute');
+    fs.writeFileSync(path.join(projected.scripts, '..', 'adapters', 'run-agy.sh'),
+      `#!/bin/sh\nprintf started > ${JSON.stringify(marker)}\n`, { mode: 0o755 });
+    const scopePath = path.join(projected.root, 'scope.json');
+    const configPath = path.join(projected.root, 'config.json');
+    writeJson(configPath, { worker_target: 'agy/task-model', agy_worker_timeout_secs: 90 });
+    writeJson(scopePath, {
+      artifact_root: artifactRoot,
+      receipt_path: path.join(artifactRoot, 'receipt.json'),
+      context_path: path.join(artifactRoot, 'context.json'),
+      assigned_files: ['src/worker.js'],
+      report_only: true,
+      runtime_path: `/usr/bin:${path.join(repository, 'bin')}`,
+    });
+
+    const result = spawnSync(process.execPath, [projected.launcher,
+      '--dispatching-agent', 'codex', '--execution-provider', 'agy',
+      '--requested-role', 'agy-worker', '--mode', 'workspace-write',
+      '--task-id', 'task-123', '--attempt-id', 'attempt-1',
+      '--workdir', workdir, '--prompt', prompt, '--scope', scopePath,
+      '--config-layer', configPath,
+    ], { encoding: 'utf8' });
+
+    assert.strictEqual(result.status, 65, result.stderr);
+    assert.match(result.stderr, /runtime_path must not name a directory inside workdir or the project/);
     assert.strictEqual(fs.existsSync(marker), false);
   } finally {
     fs.rmSync(projected.root, { recursive: true, force: true });

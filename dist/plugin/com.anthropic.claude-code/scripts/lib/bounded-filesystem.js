@@ -273,6 +273,22 @@ function isInside(parent, candidate) {
   return rel === '' || (!rel.startsWith(`..${path.sep}`) && rel !== '..' && !path.isAbsolute(rel));
 }
 
+// Compares file-system identity, not spelling: true when `candidate` or one of
+// its ancestors is the same object as `parent`. Both paths must exist. A stat
+// error is thrown so that the caller refuses the candidate. BigInt keeps file
+// IDs above 2^53 exact.
+function isInsideByFileIdentity(parent, candidate) {
+  const root = fs.statSync(parent, { bigint: true });
+  let current = path.resolve(candidate);
+  while (true) {
+    const stat = fs.statSync(current, { bigint: true });
+    if (stat.dev === root.dev && stat.ino === root.ino) return true;
+    const up = path.dirname(current);
+    if (up === current) return false;
+    current = up;
+  }
+}
+
 function assertProjectionDestination(root, outDir, label) {
   const resolvedRoot = path.resolve(root);
   const resolvedOut = path.resolve(outDir);
@@ -349,7 +365,7 @@ function findSymlinks(directory, options = {}) {
   return walk(directory, 0);
 }
 
-// `.claude/skills` is an alias of `.agents/skills` only when both realpaths
+// The Claude project skills directory is an alias of `.agents/skills` only when both realpaths
 // are the same directory inside the project. Missing paths and real
 // directories are absent. A symlink that cannot be resolved is broken,
 // unreadable, or outside the project.
@@ -411,6 +427,7 @@ function physicalPackageRootError(directory, label) {
 module.exports = {
   lstatOrNull,
   isInside,
+  isInsideByFileIdentity,
   assertPhysicalAncestors,
   assertProjectionDestination,
   ensurePhysicalDirectory,

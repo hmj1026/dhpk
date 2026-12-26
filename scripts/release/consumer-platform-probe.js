@@ -18,7 +18,7 @@ const {
 } = require('../lib/host-cli-probe');
 const { validateAgentPluginPackage } = require('../lib/agent-plugin-package');
 const { checkPackage, validatePortableCoreProvenance } = require('../build/check-package');
-const { assertPhysicalPackageRoot } = require('../lib/cursor-package-validator');
+const { assertPhysicalPackageRoot } = require('../lib/physical-package-root');
 const { networkSandboxProbe, sandboxInvocation } = require('../lib/probe-sandbox');
 const { redactSensitiveText, redactedErrorText } = require('../lib/redaction');
 const { normalizeConsumerEvidence } = require('../lib/release-evidence');

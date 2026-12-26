@@ -6,8 +6,7 @@
 
 const os = require('node:os');
 const path = require('node:path');
-const { PACKAGE_SCHEMA } = require('./agy-plugin-package');
-const { readPackageProvenance } = require('./platform-provenance');
+const { PACKAGE_RECEIPT_SURFACES, readPackageProvenance } = require('./platform-provenance');
 const {
   createTraversalBudget,
   readFileBounded,
@@ -25,6 +24,7 @@ const { NATIVE_HOSTS } = require('./native-hosts');
 const { LAST_UNINSTALL_RELEASE, agyUninstallRemediation, nativeRemediation, nativeUpdateRemediation } = require('./retired-install-routes');
 
 const SURFACE = 'agy-plugin';
+const PACKAGE_SCHEMA = PACKAGE_RECEIPT_SURFACES['agy-plugin'].schema;
 const NATIVE_RECEIPT_SCHEMA = 'dhpk.portable-core-package.v1';
 const PACKAGE_METADATA = new Set(['plugin.json', 'provenance.json', 'fingerprints.json']);
 const INCIDENTAL_CANDIDATE_ENTRIES = new Set(['.DS_Store']);

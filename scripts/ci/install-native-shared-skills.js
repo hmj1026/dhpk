@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 'use strict';
 
+if (require.main === module) require('../lib/host-executable').normalizeProcessPath();
+
 const path = require('node:path');
-const { syncHostSkillBindings, unbindHostSkills, recoverSharedProjection } = require('../lib/shared-projection-bindings');
+const { syncHostSkillBindings, unbindHostSkills, recoverSharedProjection } = require('../lib/shared-projection-lifecycle');
 const { classifyHostBinding } = require('../lib/shared-projection-bindings');
 
 function parseArgs(argv) {

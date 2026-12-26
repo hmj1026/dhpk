@@ -14,7 +14,7 @@ const {
   AGY_BLOCKED_CLASSIFICATIONS, DOC_SECTIONS, REMEDIATION_BY_CODE, WARNING_ONLY_CODES, completeSurfaceRemediation,
 } = require('../scripts/lib/dhpk-install-status-remediation');
 const { pluginFixture, generate, writeSkill } = require('./_lib/claude-plugin-fixture');
-const { ALL_SURFACES } = require('../scripts/lib/dhpk-install-status');
+const { ALL_SURFACES } = require('../scripts/lib/dhpk-install-surfaces');
 const { nativeRemediation, nativeUpdateRemediation } = require('../scripts/lib/retired-install-routes');
 
 const ROOT = path.join(__dirname, '..');

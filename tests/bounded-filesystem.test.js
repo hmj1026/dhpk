@@ -7,6 +7,8 @@ const { test, run, assert } = require('./_lib/tinytest');
 const {
   DEFAULT_TRAVERSAL_LIMITS,
   createTraversalBudget,
+  isInside,
+  isInsideByFileIdentity,
   readFileBounded,
   readDirectoryEntries,
   listFilesNamedRecursively,
@@ -440,6 +442,38 @@ test('readBoundedJson follows a symlink only when asked and keeps the refusal me
     assert.deepStrictEqual([dir.present, dir.unsafe, dir.valid, dir.error], [true, true, false, 'symlink target is not a regular file']);
     const big = readBoundedJson(link, 3, { follow: true });
     assert.deepStrictEqual([big.unsafe, big.valid, big.error], [false, false, 'file exceeds 3 bytes']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('testIsInsideByFileIdentity_AncestorIsParentUnderOtherSpelling_ReturnsTrue', () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-bounded-identity-')));
+  try {
+    const project = path.join(root, 'project');
+    const sibling = path.join(root, 'sibling');
+    for (const directory of [path.join(project, 'bin'), sibling]) {
+      fs.mkdirSync(directory, { recursive: true });
+      fs.writeFileSync(path.join(directory, 'claude'), '');
+    }
+    const alias = path.join(root, 'alias');
+    fs.symlinkSync(project, alias);
+    const otherSpelling = path.join(alias, 'bin', 'claude');
+    assert.strictEqual(isInside(project, otherSpelling), false);
+    assert.strictEqual(isInsideByFileIdentity(project, otherSpelling), true);
+    assert.strictEqual(isInsideByFileIdentity(project, project), true);
+    assert.strictEqual(isInsideByFileIdentity(project, path.join(sibling, 'claude')), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('testIsInsideByFileIdentity_MissingCandidateOrParent_Throws', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-bounded-identity-missing-'));
+  try {
+    const missing = path.join(root, 'missing');
+    assert.throws(() => isInsideByFileIdentity(root, missing), { code: 'ENOENT' });
+    assert.throws(() => isInsideByFileIdentity(missing, root), { code: 'ENOENT' });
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const fingerprint = require('../scripts/lib/content-fingerprint');
-const receipts = require('../scripts/lib/receipt-primitives');
+const receipts = require('../scripts/lib/harness-receipt');
 const { packageFingerprints } = require('../scripts/lib/release-artifact-manifest');
 const { buildDispatchProjection } = require('../scripts/lib/dispatch-projection');
 

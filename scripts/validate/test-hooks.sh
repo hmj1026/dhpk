@@ -16,7 +16,7 @@
 # Exit codes: 0 = all green, 1 = any FAIL.
 set -o pipefail
 
-PLUGIN_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+PLUGIN_ROOT="$(CDPATH= cd "$(dirname "$0")/../.." && pwd)"
 HOOKS="$PLUGIN_ROOT/scripts/hooks"
 export CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT"
 
@@ -261,8 +261,8 @@ TMP_DIRS+=("$JSON_SYSTEM_F" "$JSON_CONTEXT_F" "$JSON_EMPTY_F")
     emit_system_message "" > "$JSON_EMPTY_F" 2>/dev/null
 )
 if [ -n "$(command -v jq python3 2>/dev/null)" ] || command -v python3 >/dev/null 2>&1; then
-    if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["systemMessage"].startswith("已完成")' "$JSON_SYSTEM_F" 2>/dev/null; then ok "emit_system_message → valid JSON, CJK+quote+newline safe"; else fail "system_message JSON invalid"; fi
-    if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["hookSpecificOutput"]["additionalContext"]=="hint /dhpk:foo"' "$JSON_CONTEXT_F" 2>/dev/null; then ok "emit_additional_context → valid JSON"; else fail "additional_context JSON invalid"; fi
+    if python3 -I -S -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["systemMessage"].startswith("已完成")' "$JSON_SYSTEM_F" 2>/dev/null; then ok "emit_system_message → valid JSON, CJK+quote+newline safe"; else fail "system_message JSON invalid"; fi
+    if python3 -I -S -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["hookSpecificOutput"]["additionalContext"]=="hint /dhpk:foo"' "$JSON_CONTEXT_F" 2>/dev/null; then ok "emit_additional_context → valid JSON"; else fail "additional_context JSON invalid"; fi
 fi
 if [ ! -s "$JSON_EMPTY_F" ]; then ok "emit_system_message '' → no-op (empty)"; else fail "empty message emitted output"; fi
 
