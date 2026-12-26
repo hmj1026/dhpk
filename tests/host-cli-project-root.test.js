@@ -172,6 +172,57 @@ test('testCommands_RepositoryOutsideHome_GlobalCliUsed', () => {
   statusUsesClaude(setup, makeDir(repository, 'a'), [setup.globalBin, setup.nodeBin, setup.tools]);
 });
 
+// The three commands of a start that names no root, with a Host CLI below the
+// home directory. Returns what each start reported and whether it used the CLI.
+const HOME_COMMANDS = [['update', '--all', '--dry-run'], ['claude', 'update', '--reset', '--dry-run'], ['status', '--all']];
+
+function fromHomeOrAbove(setup, cwd, extra, check) {
+  const entries = [path.join(setup.home, '.local', 'bin'), setup.nodeBin, setup.tools];
+  const options = { cwd, env: environment(setup, entries), encoding: 'utf8', input: '', timeout: 120000 };
+  for (const command of HOME_COMMANDS) {
+    for (const [file, first] of [[process.execPath, [CLI]], ['/bin/bash', [path.join(BIN, 'dhpk-install')]]]) {
+      fs.rmSync(setup.globalLog, { force: true });
+      const res = spawnSync(file, [...first, ...command, '--json', ...extra], options);
+      check(diagnosis(res), `${path.basename(first[0])} ${command.join(' ')} ${extra.join(' ')} from ${cwd}`);
+    }
+  }
+}
+
+test('testCommands_FromHomeOrAboveWithoutNamedRoot_CliBelowHomeUsed', () => {
+  const setup = fixture();
+  seedClaudeInstall(setup);
+  writeGlobal(path.join(setup.home, '.local', 'bin', 'claude'), setup.globalLog, 'claude');
+  const used = ({ status, found }, label) => {
+    assert.match(logged(setup.globalLog), /^claude plugin list/m, `${label}: claude not used`);
+    assert.ok(!found.includes('reasonCode=CLAUDE_TEXT_PROBE_FAILED'), `${label}: ${found.join(' ')}`);
+    assert.strictEqual(status, 0, label);
+  };
+  const homeLink = link(setup.home, path.join(setup.base, 'home-link'));
+  for (const cwd of [setup.home, homeLink, setup.base]) fromHomeOrAbove(setup, cwd, [], used);
+  // A dotfiles repository in the home directory changes nothing.
+  makeDir(setup.home, '.git');
+  fromHomeOrAbove(setup, setup.home, [], used);
+});
+
+test('testCommands_HomeNamedAsProjectRoot_CliBelowHomeRefused', () => {
+  const setup = fixture();
+  seedClaudeInstall(setup);
+  writeGlobal(path.join(setup.home, '.local', 'bin', 'claude'), setup.globalLog, 'claude');
+  const refused = ({ status, found }, label) => {
+    assert.strictEqual(logged(setup.globalLog), '', `${label}: claude was used`);
+    assert.ok(found.includes('verdict=BLOCKED'), `${label}: ${found.join(' ')}`);
+    if (label.includes('--reset')) {
+      assert.strictEqual(status, 2, label);
+      assert.ok(found.includes('reasonCode=CLAUDE_TEXT_PROBE_FAILED'), `${label}: ${found.join(' ')}`);
+    }
+  };
+  for (const extra of [['--project-root', '.'], ['--project-root', setup.home]]) {
+    fromHomeOrAbove(setup, setup.home, extra, refused);
+  }
+  // From an ordinary directory the named home directory is strict too.
+  fromHomeOrAbove(setup, makeDir(setup.base, 'elsewhere'), ['--project-root', setup.home], refused);
+});
+
 // --- launchers ---------------------------------------------------------------
 
 function launch(setup, argv, { cwd, entries }) {

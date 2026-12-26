@@ -25,7 +25,11 @@ structural check can only see the call forms that it knows.
   it, or the directory itself. For a named path, the outermost repository around
   the path as written counts too, without that fallback, because a link of the
   path can leave it. The home directory and above are not a project here. The
-  lookup of a Host CLI keeps its stricter rule for the named root.
+  lookup of a Host CLI keeps its stricter rule for a root that the start names
+  with one of these options. A root that the start did not name, and that is
+  the home directory or above it, is no project for the lookup either. The entry
+  script records what the start named; a lookup without that record, or with a
+  root that is not the working directory, treats its root as named.
 - **The PATH of the caller** goes from a launcher to Node in one variable, which
   the entry script reads and deletes. It only selects the reason code of a
   refused lookup; nothing is started from it. `dhpk check <module>` uses it for
@@ -46,7 +50,8 @@ structural check can only see the call forms that it knows.
 - The sandbox of `dhpk run` loses the `PATH` entries of a repository around the
   workspace.
 - When the named or working directory is the home directory, programs other than
-  the Host CLIs can come from a `PATH` entry below it.
+  the Host CLIs can come from a `PATH` entry below it. A Host CLI can come from
+  there too when the start named no root.
 
 ## Considered Options
 

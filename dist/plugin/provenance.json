@@ -832,7 +832,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-executable.js",
-      "sha256": "7eb6542dbee915d5a9cec8bdce549c1dbefcdb0c19cbfa6567ba83d26b40e4b7"
+      "sha256": "a58da40101f714e8d548598c4e1ee5962bedb57719f3aba69772df4cbc7280f7"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-observation.js",
@@ -1228,7 +1228,7 @@
     },
     {
       "path": "scripts/lib/host-executable.js",
-      "sha256": "7eb6542dbee915d5a9cec8bdce549c1dbefcdb0c19cbfa6567ba83d26b40e4b7"
+      "sha256": "a58da40101f714e8d548598c4e1ee5962bedb57719f3aba69772df4cbc7280f7"
     },
     {
       "path": "scripts/lib/plugin-settings.js",
@@ -1700,7 +1700,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/host-executable.js",
-      "sha256": "7eb6542dbee915d5a9cec8bdce549c1dbefcdb0c19cbfa6567ba83d26b40e4b7"
+      "sha256": "a58da40101f714e8d548598c4e1ee5962bedb57719f3aba69772df4cbc7280f7"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/partial-writer-handoff.js",
