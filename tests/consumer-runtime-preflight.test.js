@@ -2,7 +2,6 @@
 
 const { test, run, assert } = require('./_lib/tinytest');
 const preflight = require('../scripts/lib/consumer-runtime-preflight');
-const cursorPackage = require('../scripts/lib/cursor-plugin-package');
 const receipts = require('../scripts/lib/harness-receipt');
 const harness = require('../scripts/lib/harness');
 const releasePreflight = require('../scripts/release/consumer-runtime-preflight');
@@ -34,12 +33,12 @@ test('preflight identity normalizes exact head and never retains credentials', (
   const result = preflight.normalizePreflightIdentity({
     ...identity(),
     diagnostics: 'Authorization: Bearer super-secret and /home/private/.oauth',
-    sessionFiles: ['.config/cursor/auth.json', '.ssh/id_rsa'],
+    sessionFiles: ['.gemini/oauth_creds.json', '.ssh/id_rsa'],
   });
   assert.strictEqual(result.ok, true, JSON.stringify(result));
   assert.strictEqual(result.identity.sourceCommit, COMMIT);
   assert.strictEqual(result.identity.worktree, 'CLEAN');
-  assert.deepStrictEqual(result.identity.sessionFiles, ['.config/cursor/auth.json']);
+  assert.deepStrictEqual(result.identity.sessionFiles, ['.gemini/oauth_creds.json']);
   assert.doesNotMatch(JSON.stringify(result), /super-secret|Bearer|\/home\/private/);
 });
 
@@ -67,7 +66,7 @@ test('preflight PASS is runner readiness and cannot promote runtime completion',
     identity: identity(),
     status: 'PASS',
     surfaces: identity().selectedSurfaces.map((surface) => ({ surface, status: 'PASS', reasonCode: 'READY' })),
-    runner: { cursor: { status: 'PASS', version: '0.1.0' } },
+    runner: { agy: { status: 'PASS', version: '0.1.0' } },
   });
   assert.strictEqual(ready.status, 'PASS');
   const aggregate = preflight.aggregatePreflight({
@@ -82,16 +81,16 @@ test('preflight PASS is runner readiness and cannot promote runtime completion',
 
 test('preflight reason codes and runner metadata are bounded and redacted', () => {
   const normalized = preflight.normalizeRunnerCapabilities({
-    cursor: {
+    agy: {
       status: 'BLOCKED',
       reasonCode: 'AUTH_REQUIRED',
-      version: 'cursor /home/private/tool',
+      version: 'agy /home/private/tool',
       diagnostic: 'token=SECRET_MARKER',
       capabilities: ['token=CAPABILITY_SECRET_MARKER', '/home/private/capability'],
     },
-    session: { selectedFiles: ['.config/cursor/auth.json'], count: 1 },
+    session: { selectedFiles: ['.gemini/oauth_creds.json'], count: 1 },
   });
-  assert.strictEqual(normalized.cursor.reasonCode, 'AUTH_REQUIRED');
+  assert.strictEqual(normalized.agy.reasonCode, 'AUTH_REQUIRED');
   assert.doesNotMatch(JSON.stringify(normalized), /SECRET_MARKER|token=|\/home\/private/i);
   assert.ok(preflight.REASON_CODES.has('AUTH_REQUIRED'));
 });
@@ -115,13 +114,13 @@ test('executable resolution skips a cross-directory symlink and accepts a contai
   const realDir = path.join(root, 'real');
   fs.mkdirSync(linkDir);
   fs.mkdirSync(realDir);
-  const executable = path.join(realDir, 'cursor-agent');
+  const executable = path.join(realDir, 'client');
   fs.writeFileSync(executable, '#!/usr/bin/env sh\nexit 0\n', { mode: 0o755 });
-  fs.symlinkSync(executable, path.join(linkDir, 'cursor-agent'));
+  fs.symlinkSync(executable, path.join(linkDir, 'client'));
   try {
-    assert.strictEqual(preflight.resolveExecutable('cursor-agent', linkDir), null);
+    assert.strictEqual(preflight.resolveExecutable('client', linkDir), null);
     assert.strictEqual(
-      preflight.resolveExecutable('cursor-agent', [linkDir, realDir].join(path.delimiter)),
+      preflight.resolveExecutable('client', [linkDir, realDir].join(path.delimiter)),
       executable,
     );
   } finally {
@@ -142,12 +141,34 @@ test('controlled preflight CLI binds default target identity to the current chec
   assert.doesNotMatch((result.payload.diagnostics || []).join('; '), /targetCommit|targetTree does not match/i);
 });
 
-test('Cursor timeout and preflight diagnostics carry bounded machine-readable codes', () => {
-  assert.strictEqual(cursorPackage.cursorReasonCode({ status: 'SKIP_INCOMPATIBLE', timed_out: true, no_stdout: true }), 'TIMEOUT_SILENT');
-  assert.strictEqual(cursorPackage.cursorReasonCode({ status: 'BLOCKED', timed_out: true, diagnostic: 'progress: chunk' }), 'TIMEOUT_PARTIAL_OUTPUT');
-  assert.strictEqual(cursorPackage.cursorReasonCode({ status: 'BLOCKED', output_limited: true }), 'OUTPUT_LIMIT');
-  assert.strictEqual(cursorPackage.cursorStreamFrame('{"progress":"delta"}'), true);
-  assert.strictEqual(cursorPackage.cursorStreamFrame('nothing useful'), false);
+test('a stored receipt whose preflight holds a cursor runner capability still validates', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-preflight-stored-'));
+  const created = preflight.createPreflightResult({ identity: identity(), status: 'PASS' });
+  const stored = {
+    ...created,
+    identity: { ...created.identity, sessionFiles: ['.config/cursor/auth.json'], sessionFileCount: 1 },
+    runner: { cursor: { status: 'PASS', reasonCode: 'READY', sessionFiles: ['.config/cursor/auth.json'], sessionFileCount: 1 } },
+  };
+  try {
+    const attempt = receipts.createAttempt({
+      root,
+      command: 'harness preflight',
+      phase: 'preflight',
+      taskId: 'issue-237',
+      attemptId: 'attempt-1',
+      sourceCommit: COMMIT,
+      sourceTree: TREE,
+      identity: { targetCommit: TARGET, targetTree: TARGET_TREE, worktree: 'CLEAN', preflight: stored },
+      preflight: stored,
+      outcome: 'PASS',
+      lifecyclePhase: 'VERIFIED',
+    });
+    receipts.appendEvent(attempt, { outcome: 'PASS', lifecyclePhase: 'VERIFIED', preflight: stored });
+    const checked = receipts.validateReceipt(attempt.path);
+    assert.strictEqual(checked.ok, true, JSON.stringify(checked.errors));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('receipt binds preflight identity and release keeps runtime rows independent', () => {

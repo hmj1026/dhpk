@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
-const { pollUntil, processGone, killRecorded } = require('./_lib/poll-until');
+const { pollUntil, hasContent, processGone, killRecorded } = require('./_lib/poll-until');
 const { OUTER_LIMIT_MS, CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
 
 const ROOT = path.join(__dirname, '..');
@@ -152,7 +152,7 @@ test('cleanup failure fails closed instead of claiming a contained timeout', () 
       killed: (result) => result.status === 124 || result.status === 125,
       // The cleanup failed, and the detached descendant outlived it and wrote its marker.
       reached: (result) => result.status === 125
-        && pollUntil(() => fs.existsSync(markerFor(attempted)), { timeoutMs: attempted + 5000 }),
+        && pollUntil(() => hasContent(markerFor(attempted)), { timeoutMs: attempted + 5000 }),
     });
     assert.strictEqual(res.status, 125, `${res.stdout}\n${res.stderr}`);
     assert.strictEqual(fs.existsSync(markerFor(limit)), true, 'the fixture must prove cleanup was not silently reported as successful');

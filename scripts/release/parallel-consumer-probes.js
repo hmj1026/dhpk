@@ -155,7 +155,6 @@ function spawnWorker(args, surface, index, privateRoot) {
         DHPK_HARNESS_PROBE_TASK_ID: args.taskId || 'release',
         DHPK_HARNESS_PROBE_ATTEMPT_ID: args.attemptId || 'attempt',
         DHPK_CONSUMER_PROBE_HOST_CODEX_HOME: hostCodexHome,
-        DHPK_CURSOR_HOST_HOME: process.env.DHPK_CURSOR_HOST_HOME || hostHome,
         DHPK_AGY_HOST_HOME: process.env.DHPK_AGY_HOST_HOME || hostHome,
         HOME: privateHome,
         USERPROFILE: privateHome,

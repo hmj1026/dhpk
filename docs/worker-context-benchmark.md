@@ -55,9 +55,9 @@ sessions is reported as instability rather than averaged into a pass.
 Sessions are independent by construction: every call is a separate process in
 its own throwaway working directory, created and removed per call. Two adapters
 add an explicit flag on top of that — `claude` passes
-`--no-session-persistence` and `codex` passes `--ephemeral`. The `cursor-agent`
-and `agy` adapters carry no such flag, so for those two the process and
-working-directory boundary is the whole of the guarantee.
+`--no-session-persistence` and `codex` passes `--ephemeral`. The `agy` adapter
+carries no such flag, so for it the process and working-directory boundary is
+the whole of the guarantee.
 
 ```bash
 # Inspect the full matrix without spending anything.
@@ -75,5 +75,5 @@ node scripts/ci/worker-context-benchmark.js \
 Any *execution* plan larger than the 12-call directional-pilot footprint fails
 closed unless `--max-calls` is stated, and fails closed again if the plan
 exceeds it. The check runs before the first model call. A dry run is never quota
-gated, so `--sessions 3` above prints all 36 cells across 108 planned calls and
+gated, so `--sessions 3` above prints all 27 cells across 81 planned calls and
 spends nothing.

@@ -11,6 +11,7 @@ const {
   runStartAsync, findRecordPath, readRecord,
 } = require('./_lib/verification-run-fixture');
 const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
+const { hasContent } = require('./_lib/poll-until');
 
 function status(recordPath) {
   return spawnSync(process.execPath, [CLI, 'status', '--record', recordPath], {
@@ -384,10 +385,10 @@ childTest('source drift during a successful command becomes unknown and cannot b
       ready, source, String(ANSWER_LIMIT_MS / 2)];
     const pending = runStartAsync(fixture, { args });
     const deadline = Date.now() + ANSWER_LIMIT_MS;
-    while (!fs.existsSync(ready) && Date.now() < deadline) {
+    while (!hasContent(ready) && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
-    assert.strictEqual(fs.existsSync(ready), true, 'child did not start');
+    assert.ok(hasContent(ready), 'child did not start');
     fs.writeFileSync(source, 'GOOD');
     const result = await pending;
     assert.strictEqual(result.code, 2);

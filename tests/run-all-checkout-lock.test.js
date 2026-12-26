@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
+const { hasContent } = require('./_lib/poll-until');
 
 const REPO = path.join(__dirname, '..');
 const LOCK_NAME = 'dhpk-test-run-all.lock';
@@ -97,7 +98,7 @@ function delay(ms) {
 async function waitForFile(file, processHandle, timeoutMs = 15000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (fs.existsSync(file)) return;
+    if (hasContent(file)) return;
     if (processHandle.child.exitCode !== null || processHandle.child.signalCode !== null) {
       const result = await processHandle.closed;
       throw new Error(`runner exited before creating ${path.basename(file)}: ${result.stderr || result.stdout}`);

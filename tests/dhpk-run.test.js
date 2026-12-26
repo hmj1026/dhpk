@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
-const { pollUntil } = require('./_lib/poll-until');
+const { pollUntil, hasContent } = require('./_lib/poll-until');
 
 const cli = path.resolve(__dirname, '../bin/dhpk');
 const argv = ['bash', '-c', 'exit 37', '--', 'two words', ''];
@@ -176,7 +176,7 @@ if (fs.existsSync('/tmp/claude') || fs.existsSync('/private/tmp/claude')) {
     const portFile = root + '/port';
     const child = spawn(process.execPath, ['-e', stubCode, portFile], { stdio: 'ignore' });
     try {
-      assert.ok(pollUntil(() => fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8') !== ''), 'the token stub did not start');
+      assert.ok(pollUntil(() => hasContent(portFile)), 'the token stub did not start');
       fn('http://127.0.0.1:' + fs.readFileSync(portFile, 'utf8'));
     } finally {
       child.kill();

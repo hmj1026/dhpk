@@ -455,4 +455,38 @@ test('copies without a raw dereference option are accepted', () => {
   }), []);
 });
 
+const RETIRED_MESSAGE = 'names the retired client cursor-agent; use the clients of NATIVE_HOSTS in scripts/lib/native-hosts.js';
+
+test('a script that names a retired client command is rejected', () => {
+  for (const line of [
+    "case 'cursor': return { command: 'cursor-agent', args: ['-p', '/flow-guide help'] };",
+    "const client = findExecutable(['cursor-agent'], pathValue);",
+    "const command = 'cursor-agent --plugin-dir <agent-package> --mode ask';",
+    'const command = `timeout 5 cursor-agent --version`;',
+    "const client = '/usr/local/bin/cursor-agent';",
+    "const hosts = { cursor: 'cursor-agent' }; // trailing",
+  ]) {
+    const body = line.startsWith('case ') ? `switch (host) {\n  ${line}\n  }` : line;
+    const errors = errorsFor({ 'scripts/lib/probe.js': `'use strict';\nfunction f(host) {\n  ${body}\n}\n` });
+    assert.deepStrictEqual(errors, [`scripts/lib/probe.js: ${RETIRED_MESSAGE}`], line);
+  }
+});
+
+test('comments, longer names, the registry, and files outside scripts may name a retired client', () => {
+  assert.deepStrictEqual(errorsFor({
+    'scripts/lib/probe.js': [
+      "'use strict';",
+      '// `cursor-agent` on PATH can be another product.',
+      '/*',
+      " * spawn('cursor-agent')",
+      ' */',
+      "const logs = 'cursor-agent-logs';",
+      "const own = 'my-cursor-agent';",
+      '',
+    ].join('\n'),
+    'scripts/lib/native-hosts.js': "'use strict';\nconst RETIRED_CLIENTS = ['cursor-agent'];\n",
+    'bin/tool.js': "'use strict';\nconst client = 'cursor-agent';\n",
+  }), []);
+});
+
 run('validate-js-guardrails');

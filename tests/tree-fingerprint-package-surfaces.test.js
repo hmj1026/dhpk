@@ -24,6 +24,7 @@ const {
 const treeNodeFingerprint = (entries, prefix) => treeNodeFingerprints(entries, [prefix]).get(prefix);
 const agent = require('../scripts/lib/agent-plugin-package');
 const cursor = require('../scripts/lib/cursor-plugin-package');
+const { validateCursorPackage } = require('../scripts/lib/cursor-package-validator');
 
 const ROOT = path.resolve(__dirname, '..');
 const INVENTORY = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
@@ -176,7 +177,7 @@ test('Cursor: fingerprintPath computes the tree recipe and rejects any other alg
 
 test('Cursor: the validator requires the marker before comparing and fails closed on an absent or unknown algorithm', () => withDir('cursor-verify', (out) => {
   writeCursor(out);
-  const fingerprintErrors = () => cursor.validateCursorPackage({ packageRoot: out }).errors.filter((error) => /fingerprint/i.test(error));
+  const fingerprintErrors = () => validateCursorPackage({ packageRoot: out }).errors.filter((error) => /fingerprint/i.test(error));
   assert.deepStrictEqual(fingerprintErrors(), []);
   const provenancePath = path.join(out, 'provenance.json');
   const provenance = readJson(provenancePath);
@@ -197,7 +198,7 @@ test('Cursor: the validator requires the marker before comparing and fails close
 test('Cursor: unparseable provenance.json fails closed as unreadable, not as an absent marker', () => withDir('cursor-unreadable', (out) => {
   writeCursor(out);
   fs.writeFileSync(path.join(out, 'provenance.json'), '{ not json');
-  const errors = cursor.validateCursorPackage({ packageRoot: out }).errors.filter((error) => /provenance\.json/.test(error));
+  const errors = validateCursorPackage({ packageRoot: out }).errors.filter((error) => /provenance\.json/.test(error));
   assert.ok(errors.some((error) => error.includes('provenance.json is unreadable')), errors.join('; '));
   assert.ok(!errors.some((error) => error.includes(ABSENT_MARKER)), 'a parse error is not reported as an absent marker');
 }));

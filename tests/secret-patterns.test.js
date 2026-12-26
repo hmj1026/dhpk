@@ -40,7 +40,7 @@ test('the shared list detects every known secret form and passes clean text', ()
 });
 
 test('the Cursor and Agent MCP scans extend the shared base with their own rules (#1252)', () => {
-  const { CURSOR_SECRET_PATTERNS } = require('../scripts/lib/cursor-plugin-package');
+  const { CURSOR_SECRET_PATTERNS } = require('../scripts/lib/cursor-package-validator');
   const { MCP_SECRET_PATTERNS } = require('../scripts/lib/agent-plugin-package');
   for (const [label, list] of [['cursor', CURSOR_SECRET_PATTERNS], ['agent mcp', MCP_SECRET_PATTERNS]]) {
     const rules = list.map((pattern) => `/${pattern.source}/${pattern.flags}`);

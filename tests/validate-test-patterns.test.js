@@ -34,6 +34,28 @@ const PAST_1135 = ['DHPK_TEST_TIME', "OUT_MS: '100' }),"].join('');
 const PAST_1820 = ['DHPK_CODEX_PROBE_TIME', "OUT_SECONDS: '1',"].join('');
 const PAST_2535 = ['DHPK_CODEX_PROBE_TIME', "OUT_MS: '150',"].join('');
 
+// The waits that read a file before its content was written: #2601.
+const PAST_2601_NODE = ['while (!fs.exists', 'Sync(readyFile) && Date.now() < deadline) {'].join('');
+const PAST_2601_SH = ["'while [ ! ", '-f "$5" ]; do pause; done\','].join('');
+const POLL_EXISTS = ['poll', 'Until(() => fs.existsSync(marker))'].join('');
+const UNTIL_EXISTS = ['until [ ', '-e "$1" ]; do pause; done'].join('');
+// Ordinary forms that the first version of the check missed.
+const OTHER_EXISTENCE_WAITS = [
+  ["while (!require('node:fs').exists", 'Sync(ready)) {}'],
+  ['while (!require(\\"node:fs\\").exists', 'Sync(ready)) {}'],
+  ['poll', "Until(() => require('node:fs').existsSync(ready))"],
+  ['for (let i = 0; i < 9 && !fs.exists', 'Sync(file); i += 1) {}'],
+  ['while test ! ', '-f "$1"; do pause; done'],
+  ['while ! test ', '-f "$1"; do pause; done'],
+  ['while ! [ ', '-f "$1" ]; do pause; done'],
+  ['until test ', '-f "$1"; do pause; done'],
+  ['until [[ ', '-e "$1" ]]; do pause; done'],
+  // A wait that names path.dirname( but does not walk up (#2610).
+  ['poll', "Until(() => fs.existsSync(path.join(path.dirname(out), 'ready')))"],
+  ['while (!fs.exists', "Sync(path.join(path.dirname(out), 'ready'))) {}"],
+  ['for (let i = first(); (tries(i) < 9 && !fs.exists', 'Sync(file)); i += 1) {}'],
+].map((parts) => parts.join(''));
+
 const entry = (kind, count, reason = 'specific reason, #2107') => ({ [kind]: { count, reason } });
 
 // files: { "<path relative to tests/>": content }; allowlist: undefined (absent file), a raw string, or an object.
@@ -121,6 +143,37 @@ test('a count equal to the allowlist passes, including a nested test file', () =
 test('files under fixtures are not scanned, and _lib is not scanned for waits', () => {
   const files = { 'fixtures/a.test.js': [WAIT_ATOMICS, PAST_344].join('\n'), '_lib/b.test.js': WAIT_ATOMICS, 'c.test.js': '// clean\n' };
   withRoot(files, {}, (root) => assert.deepStrictEqual(validateTestPatterns(root), []));
+});
+
+test('a wait that only checks existence is rejected and names the helper', () => {
+  for (const line of [PAST_2601_NODE, PAST_2601_SH, POLL_EXISTS, UNTIL_EXISTS, ...OTHER_EXISTENCE_WAITS]) {
+    withRoot({ 'a.test.js': line }, {}, (root) => {
+      const errors = validateTestPatterns(root);
+      assert.strictEqual(errors.length, 1, line);
+      assert.ok(errors[0].startsWith('new existence-wait in a.test.js: 1 found, 0 allowed'), errors[0]);
+      assert.match(errors[0], /hasContent/);
+    });
+  }
+});
+
+test('a wait for content or for removal, and a single existence check, are allowed', () => {
+  const content = [
+    'while (!hasContent(ready) && Date.now() < deadline) {',
+    'while [ ! -s "$5" ]; do pause; done',
+    ['poll', 'Until(() => !fs.existsSync(lock))'].join(''),
+    'while (fs.existsSync(lock)) {',
+    'reached: () => fs.existsSync(started),',
+    'while (!fs.existsSync(current)) current = path.dirname(current);',
+    "for (const name of names) if (!fs.existsSync(name)) missing.push(name);",
+    // An absence check in the body of a loop is not a wait (#2610).
+    'for (let i = 0; i < 3; i += 1) assert.ok(!fs.existsSync(files[i]));',
+    'for (const name of names) { drop(name); assert.ok(!fs.existsSync(name)); }',
+    'while (files.length) assert.ok(!fs.existsSync(files.pop()));',
+    'while [ -f "$lock" ]; do pause; done',
+    'until [ ! -f "$lock" ]; do pause; done',
+    ['poll', "Until(() => !require('node:fs').existsSync(lock))"].join(''),
+  ].join('\n');
+  withRoot({ 'a.test.js': content }, {}, (root) => assert.deepStrictEqual(validateTestPatterns(root), []));
 });
 
 test('each past short time limit is rejected, in a test file and in _lib', () => {

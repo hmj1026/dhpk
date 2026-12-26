@@ -50,11 +50,7 @@
     }
   },
   "consumer-platform-probe.test.js": {
-    "fixed-wait": {
-      "count": 1,
-      "reason": "child script that sleeps 1000 ms so the Codex probe timeout path is exercised; no wait in the test process; #2107"
-    },
-    "short-time-limit": { "count": 2, "reason": "expects a kill: 2" }
+    "short-time-limit": { "count": 1, "reason": "expects a kill: 1" }
   },
   "credential-git.test.js": {
     "fixed-wait": {
@@ -106,13 +102,6 @@
       "count": 2,
       "reason": "reads shipped agents/fast-worker.md and docs/subagent-prompt-template.md to assert their wording; to be replaced by a structural check; #2107"
     }
-  },
-  "gen-cursor-plugin-package.test.js": {
-    "fixed-wait": {
-      "count": 3,
-      "reason": "child scripts that hang (setTimeout 1000 and 5000 ms) or ignore SIGTERM so probe timeout is exercised; no wait runs in the test process; #2107"
-    },
-    "short-time-limit": { "count": 8, "reason": "expects a kill: 2; data: 6" }
   },
   "harness-facade-contract.test.js": {
     "short-time-limit": { "count": 1, "reason": "data: 1" }

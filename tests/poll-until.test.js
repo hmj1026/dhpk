@@ -1,7 +1,7 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-const { pollUntil, processGone, processGroupGone, killRecorded } = require('./_lib/poll-until');
+const { pollUntil, hasContent, processGone, processGroupGone, killRecorded } = require('./_lib/poll-until');
 const { CHILD_LIFETIME_MS } = require('./_lib/run-until-killed');
 const { makeTempDir } = require('./_lib/temp-dir');
 const fs = require('node:fs');
@@ -43,6 +43,15 @@ test('pollUntil returns false once the deadline passes', () => {
   assert.strictEqual(result, false);
   assert.strictEqual(calls, 5);
   assert.strictEqual(clock.time, 120);
+});
+
+test('hasContent is false for a missing and an empty file, and true after a write', () => {
+  const file = path.join(makeTempDir('dhpk-has-content-'), 'signal');
+  assert.strictEqual(hasContent(file), false);
+  fs.writeFileSync(file, '');
+  assert.strictEqual(hasContent(file), false);
+  fs.writeFileSync(file, 'ready');
+  assert.strictEqual(hasContent(file), true);
 });
 
 test('pollUntil propagates a predicate error', () => {

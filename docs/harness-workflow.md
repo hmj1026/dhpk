@@ -127,22 +127,16 @@ Invoke the preflight and the release call with the same minimal environment.
 The preflight JSON reports readiness and selected tool versions; it does not
 capture a complete tool snapshot. The operator must separately record the
 resolved path, version, and SHA-256 of `node`, `git`, `bwrap`, `claude`,
-`codex`, `cursor-agent`, `agy`, and `python3` before and after the run.
+`codex`, `agy`, and `python3` before and after the run.
 
-The preflight reads provider session files from `DHPK_CURSOR_HOST_HOME`
-(falling back to `HOME`) and `DHPK_AGY_HOST_HOME`, using an allowlist of
-session files. These variables name session sources, not destinations. Do not
-point them at a whole developer home, put credentials in command arguments, or
-copy unallowlisted files.
+The preflight reads provider session files from `DHPK_AGY_HOST_HOME`, using an
+allowlist of session files. The variable names a session source, not a
+destination. Do not point it at a whole developer home, put credentials in
+command arguments, or copy unallowlisted files.
 
-Executable preflight is containment-aware. A `cursor-agent` symlink whose
-target is outside its `PATH` directory is skipped; `command -v` alone is not
-proof that preflight will select it. Keep the intended Node and Codex
-directories ahead of the physical Cursor bundle directory, then include that
-bundle directory later in `PATH`. This prevents Cursor's bundled Node or an
-older Codex from shadowing the recorded tools while still exposing a contained
-`cursor-agent`. Keep the complete Cursor bundle intact because its launcher
-uses sibling runtime assets.
+Executable preflight is containment-aware. An executable symlink whose target
+is outside its `PATH` directory is skipped; `command -v` alone is not proof
+that preflight will select it.
 
 A non-`PASS` preflight stops before any consumer process is started; missing
 tools, sandbox, or login are returned as `UNAVAILABLE` or `BLOCKED` with exit
