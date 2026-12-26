@@ -25,7 +25,7 @@ callable only after the named consumer probe discovers the projected content.
 | Surface | Install | Update / remove | Verify | Support boundary |
 |---|---|---|---|---|
 | Claude Code Full Plugin (Repository Marketplace) | `/plugin marketplace add hmj1026/dhpk`, then `/plugin install dhpk@dhpk` (from a checkout: `bash scripts/install.sh`) | In-session: `/plugin marketplace update dhpk`, then `/reload-plugins`. Terminal route (requires the `claude` binary): `claude plugin marketplace update dhpk`, then `claude plugin update dhpk@dhpk`, then restart Claude Code; `/reload-plugins` applies to the in-session route. Remove with `/plugin uninstall dhpk@dhpk` | Fresh-session `/dhpk:flow-guide help`; `dhpk-install claude status --strict` | Structural checks can pass; consumer discovery stays `NOT_RUN` until observed |
-| Claude Code stack modules | `/plugin install dhpk-stacks@dhpk` (requires Full Plugin `dhpk`) | Same as above; `modules` lives in this plugin's settings | Fresh-session `/dhpk:harness-setup --show` | Stack skills and modules only; no module is active until `modules` selects it |
+| Claude Code stack modules | `/plugin install dhpk-stacks@dhpk` (requires Full Plugin `dhpk`) | In-session: same as above. Terminal route: after the commands above, also `claude plugin update dhpk-stacks@dhpk`. Remove it before `dhpk`: `/plugin uninstall dhpk-stacks@dhpk`. `modules` lives in this plugin's settings | Fresh-session `/dhpk:harness-setup --show` | Stack skills and modules only; no module is active until `modules` selects it |
 | Claude Code Directory Plugin (`dhpk-lite`, instruction-only) | Not listed in the official Claude Plugin Directory (`NOT_PUBLISHED`); install the Full Plugin with `/plugin marketplace add hmj1026/dhpk` then `/plugin install dhpk@dhpk` (package source: `dist/claude-directory/package`); mutually exclusive with Full Plugin `dhpk` | Disable/uninstall `dhpk-lite` via `/plugin uninstall dhpk-lite` before installing `dhpk@dhpk` | Fresh-session `/dhpk-lite:flow-drive` | Instruction-only (`/dhpk-lite:<skill>`); ships every catalog skill in the package (6 via Manual Procedures in `mode: manual`) and its agents; omits hooks, scripts, `userConfig`, `agents/INDEX.md`, and external CLI agents |
 | Codex Public Plugin (native) | From a checkout: `codex plugin marketplace add <checkout>`, then `codex plugin add dhpk@dhpk`, then `$dhpk-setup` in a session for the subagents | [Update and remove](#native-codex) | `node scripts/maintainer/native-route-probe.js --host codex` | **Supported native route** for Codex when recorded `PASS`; do not activate it beside a leftover project sync |
 | Cursor local package (Portable Core, not verified) | Cursor desktop app only, from a checkout or release source: `cp -R dist/plugin ~/.cursor/plugins/local/dhpk` (the target must not exist) | [Update and remove](#native-cursor) | None: no probe | No supported native route for Cursor in this release; not verified by a release gate |
@@ -153,9 +153,15 @@ The plugins ship skills and agents with no `commands/` directory: call a skill
 as `/dhpk:<skill-name>`, for example `/dhpk:repo-verify` or `/dhpk:harness-setup`.
 The BREAKING changelog entries map each removed command name to its skill.
 
-From a checkout, preview and then run the installer:
+To pin a release, add the marketplace at its tag, for example
+`claude plugin marketplace add hmj1026/dhpk@v0.108.2`. A pinned marketplace gets no
+update until you remove it and add it again.
+
+From the root of a checkout, add the checkout as the marketplace once, then preview
+and run the installer:
 
 ```bash
+claude plugin marketplace add "$PWD"
 bash scripts/install.sh --dry-run
 bash scripts/install.sh
 ```
@@ -280,10 +286,11 @@ From a checkout, `codex plugin marketplace add <checkout>` adds the local copy
 instead. Then start a session and run `$dhpk-setup`. It shows its plan and writes
 the dhpk subagents only after your approval. Start a new session afterwards.
 
-Update, after you update the checkout or run `codex plugin marketplace upgrade dhpk`,
-then run `$dhpk-setup` again:
+Update, then run `$dhpk-setup` again. For a local checkout, run `git pull` in it
+instead of the first command, which accepts only a Git marketplace:
 
 ```bash
+codex plugin marketplace upgrade dhpk
 codex plugin remove dhpk@dhpk
 codex plugin add dhpk@dhpk
 ```
@@ -339,14 +346,16 @@ distribution.
 ### AGY native install
 
 This is the **Supported native route** for AGY. `agy plugin install` replaces an
-existing `~/.gemini/config/plugins/dhpk/` without a question. If a custom AGY
+existing `~/.gemini/config/plugins/dhpk/` without a question. To get a checkout, run
+`git clone https://github.com/hmj1026/dhpk` and work in its root. If a custom AGY
 install or your own files are there, back up the directory and move it away first:
 
 ```bash
 agy plugin install dist/plugin
 ```
 
-Update:
+Update. First get the new version: run `git pull` in the checkout, or extract the
+new source archive. The commands install the version of the checkout:
 
 ```bash
 agy plugin uninstall dhpk
@@ -375,6 +384,9 @@ grok plugin marketplace add hmj1026/dhpk
 grok plugin install dhpk --trust
 ```
 
+If Claude Code already has the `dhpk` marketplace, the first command ends with
+`Marketplace source already configured`. Then run only the second command.
+
 For the stack modules, also run `grok plugin install dhpk-stacks --trust`. The
 subagents need a release after 0.107.0: the published 0.107.0 has no
 `.grok-plugin` manifest and registers no dhpk agent. From a checkout,
@@ -387,13 +399,17 @@ Update (for the stack modules, also `grok plugin update dhpk-stacks`):
 grok plugin update dhpk
 ```
 
-Remove. The removal of the marketplace also uninstalls the `dhpk-stacks` that
-came from it:
+Remove (for the stack modules, also `grok plugin uninstall dhpk-stacks`):
 
 ```bash
 grok plugin uninstall dhpk
-grok plugin marketplace remove dhpk
 ```
+
+Run `grok plugin marketplace remove dhpk` only on a machine where Claude Code does
+not use the `dhpk` marketplace. The command also deletes that marketplace from the
+settings of Claude Code, and the dhpk plugin of Claude Code then fails to load with
+`Marketplace dhpk not found`. To repair it, run
+`claude plugin marketplace add hmj1026/dhpk`.
 
 The probe runs the two install commands with the checkout form and compares
 `grok inspect --json` with the package. It starts no session and sends no prompt.
@@ -467,7 +483,9 @@ bash dhpk-last-uninstall/bin/dhpk-install cursor uninstall --project-root <dir>
 node dhpk-last-uninstall/scripts/ci/install-agy-plugin.js uninstall --target <root>
 ```
 
-Run only the lines for the installs that you have. Then follow the native steps
+Run the clone outside of your project. `<root>` is the plugin directory itself:
+`~/.gemini/config/plugins/dhpk`, or `~/.gemini/antigravity-cli/plugins/dhpk` for an old
+install. Run only the lines for the installs that you have. Then follow the native steps
 of the Host. For a custom AGY install you can instead back up the directory and
 move it away. Do one of the two before `agy plugin install`, which replaces the
 directory without a question.
@@ -477,7 +495,7 @@ directory without a question.
 `RETIRED_ROUTE`. It does not read the content of the receipt. It reports retired
 Cursor packages and a custom AGY install as `RETIRED_ROUTE` too.
 
-The uninstalls of the old release do not remove the shared projection. If the
+The uninstalls of the old release can leave the shared projection. If the
 receipt `.agents/.dhpk-installed.json` stays after the Host uninstalls, run this
 with a checkout of this release:
 `node <checkout>/scripts/ci/gen-agents-skills.js --project-root <dir> --uninstall`.
@@ -840,7 +858,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 
 | Diagnostic code | Next step in the entry |
 | --- | --- |
-| `VERSION_DRIFT`, `CACHE_DRIFT` (`claude`) | For `NEWER_THAN_SOURCE`, update the dhpk source checkout. Otherwise, in Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`. Then re-run status. `dhpk-install claude update` is not enabled |
+| `VERSION_DRIFT`, `CACHE_DRIFT` (`claude`) | For `NEWER_THAN_SOURCE`, update the dhpk source checkout. Otherwise, in Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`. If the drift stays, run `claude plugin update <plugin>@dhpk` for each plugin that the diagnostic names and restart Claude Code. Then re-run status. `dhpk-install claude update` is enabled only with `--reset` |
 | `CACHE_DRIFT` (`cursor`) | A notice: it changes no state or exit code. dhpk cannot refresh or remove Cursor's marketplace cache (`~/.cursor/plugins/cache/dhpk/`). Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins/Marketplace UI, then reload or restart Cursor. See the [Cross-Host installation and verification matrix](#cross-host-installation-matrix) and [Unified lifecycle CLI](#unified-lifecycle-cli). Then re-run `dhpk-install cursor status --project-root <dir> --json` |
 | `VERSION_DRIFT` (`cursor`, user scope) | Replace the local `dhpk` package by hand ([unverified steps](#native-cursor)) |
 | `VERSION_DRIFT` (`agy-plugin`, native package) | Replace the native package ([steps](#native-agy)) |

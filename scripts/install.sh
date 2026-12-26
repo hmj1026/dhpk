@@ -638,24 +638,34 @@ echo "  claude_plugin     : dhpk@dhpk (main marketplace)"
 echo
 
 CMD=(claude plugin install dhpk@dhpk)
+# The `modules` setting belongs to dhpk-stacks (ADR-0040); dhpk refuses it and
+# then stores none of its other settings.
+STACKS_CMD=()
 if [[ ${#SELECTED_MODULES[@]} -gt 0 ]]; then
-  IFS=','; CMD+=(--config "modules=${SELECTED_MODULES[*]}"); IFS=$' \t\n'
+  IFS=','; STACKS_CMD=(claude plugin install dhpk-stacks@dhpk --config "modules=${SELECTED_MODULES[*]}"); IFS=$' \t\n'
 fi
 if [[ ${#REVIEW_AGENTS[@]} -gt 0 ]]; then
   IFS=','; CMD+=(--config "review_agents=${REVIEW_AGENTS[*]}"); IFS=$' \t\n'
 fi
 CMD+=(--config "hook_profile=$HOOK_PROFILE")
 
+dhpk_print_command() {
+  local arg
+  printf '  '
+  for arg in "$@"; do
+    if [[ "$arg" == *[!a-zA-Z0-9@_./=:,-]* ]]; then
+      printf "'%s' " "$arg"
+    else
+      printf '%s ' "$arg"
+    fi
+  done
+  printf '\n'
+}
+
 echo "Command to run:"
-printf '  '
-for arg in "${CMD[@]}"; do
-  if [[ "$arg" == *[!a-zA-Z0-9@_./=:,-]* ]]; then
-    printf "'%s' " "$arg"
-  else
-    printf '%s ' "$arg"
-  fi
-done
-printf '\n\n'
+dhpk_print_command "${CMD[@]}"
+if [[ ${#STACKS_CMD[@]} -gt 0 ]]; then dhpk_print_command "${STACKS_CMD[@]}"; fi
+printf '\n'
 
 if [[ $DRY_RUN -eq 1 ]]; then
   echo "(--dry-run set — not executing.)"
@@ -760,6 +770,18 @@ dhpk_print_installed() {
   echo "    • Reconfigure later : /dhpk:harness-setup  (inside Claude Code)"
 }
 
+# Also stores the modules when dhpk-stacks is already installed.
+dhpk_install_stacks() {
+  if [[ ${#STACKS_CMD[@]} -eq 0 ]]; then return 0; fi
+  "${STACKS_CMD[@]}" && return 0
+  local rc=$?
+  HIST_VERDICT="BLOCKED"
+  HIST_REASON="CLAUDE_PLUGIN_INSTALL_FAILED"
+  echo
+  echo "✗ dhpk is installed, but 'claude plugin install dhpk-stacks@dhpk' exited with status $rc."
+  exit "$rc"
+}
+
 dhpk_run_plugin_update() {
   local scope="$1" help i
   local -a update_cmd
@@ -842,6 +864,7 @@ if [[ $ran_update -eq 1 ]]; then
     HIST_VERDICT="INSTALL_PASS"
     HIST_AFTER_VERSION=""
     HIST_AFTER_STATE="current"
+    dhpk_install_stacks
     dhpk_print_installed
   else
     HIST_VERDICT="BLOCKED"
@@ -856,6 +879,7 @@ if [[ $rc -eq 0 ]]; then
   HIST_VERDICT="INSTALL_PASS"
   HIST_AFTER_VERSION=""
   HIST_AFTER_STATE="current"
+  dhpk_install_stacks
   dhpk_print_installed
 else
   HIST_VERDICT="BLOCKED"

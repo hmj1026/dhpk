@@ -15,7 +15,7 @@ const { retiredRoute } = require('../scripts/lib/retired-install-routes');
 const PACKAGE_SURFACES = ['agy-plugin', 'agent-plugin'];
 const PACKAGE_COMMANDS = [['plan'], ['verify'], ['install'], ['update'], ['update', '--reset'], ['update', '--reset', '--yes']];
 
-// `agent-plugin` has no default scope.
+// The uninstall of `agent-plugin` is not retired, and it has no default scope.
 const scopeFlags = (surface) => (surface === 'agent-plugin' ? ['--scope', 'user'] : []);
 // A temporary directory that cannot exist: a project copy would fail.
 const noCopy = (env) => ({ ...env, extraEnv: { TMPDIR: path.join(env.root, 'absent', 'tmp') } });
@@ -33,7 +33,7 @@ test('dhpk-install refuses each write and plan of the AGY and Agent Plugin surfa
     for (const [action, ...flags] of PACKAGE_COMMANDS) {
       const label = `${surface} ${action} ${flags.join(' ')}`;
       // The process contract is checked once per surface; the rest run in process.
-      const args = [surface, action, ...flags, ...scopeFlags(surface)];
+      const args = [surface, action, ...flags];
       if (action === 'install') assertRefused(runCli([...args, '--project-root', env.project], noCopy(env)), label);
       const report = runLifecycle(env, args);
       assert.strictEqual(report.exitCode, 2, label);

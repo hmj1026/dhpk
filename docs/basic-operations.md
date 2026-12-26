@@ -83,15 +83,15 @@ local package; Codex enters through `$flow-guide` /
 
 ### Codex, AGY and Grok Build: native routes first
 
-Run the Codex and AGY commands from the root of a checkout or release source archive. Details and
+Run the AGY commands from the root of a checkout (`git clone https://github.com/hmj1026/dhpk`). Details and
 evidence: [platform installation](./platform-installation.md#native-codex).
 
 Codex, the **Supported native route** (then run `$dhpk-setup` in a session):
 
 ```bash
-codex plugin marketplace add <checkout>          # install
+codex plugin marketplace add hmj1026/dhpk          # install
 codex plugin add dhpk@dhpk
-codex plugin remove dhpk@dhpk && codex plugin add dhpk@dhpk   # update
+codex plugin marketplace upgrade dhpk && codex plugin remove dhpk@dhpk && codex plugin add dhpk@dhpk   # update
 codex plugin remove dhpk@dhpk && codex plugin marketplace remove dhpk   # remove
 ```
 
@@ -105,16 +105,17 @@ AGY, the **Supported native route**:
 
 ```bash
 agy plugin install dist/plugin                                  # install
-agy plugin uninstall dhpk && agy plugin install dist/plugin     # update
+git pull && agy plugin uninstall dhpk && agy plugin install dist/plugin   # update
 agy plugin uninstall dhpk                                       # remove
 ```
 
 Grok Build, the **Supported native route** ([details](./platform-installation.md#grok-build)):
 
 ```bash
-grok plugin marketplace add hmj1026/dhpk && grok plugin install dhpk --trust   # install
-grok plugin update dhpk                                                        # update
-grok plugin uninstall dhpk && grok plugin marketplace remove dhpk              # remove
+grok plugin marketplace add hmj1026/dhpk   # install
+grok plugin install dhpk --trust
+grok plugin update dhpk                    # update
+grok plugin uninstall dhpk                 # remove
 ```
 
 ### Claude Code
@@ -149,12 +150,12 @@ claude plugin install dhpk@dhpk
 Add `--config` flags to pre-seed config (skip if you'd rather answer interactively via `/dhpk:harness-setup` after install) — see [`docs/configuration.md`](./configuration.md) for the full knob reference:
 
 ```bash
-claude plugin install dhpk@dhpk \
-  --config modules=php-8.x,laravel-11,phpunit-11,library-author \
-  --config hook_profile=standard
+claude plugin install dhpk@dhpk --config hook_profile=standard
+claude plugin install dhpk-stacks@dhpk \
+  --config modules=php-8.x,laravel-11,phpunit-11,library-author
 ```
 
-To pin a specific release, pin the marketplace to a tag; see the [platform installation SSOT](./platform-installation.md). `claude plugin install` takes `<plugin>@<marketplace>` and has no separate version argument. Available stacks/versions live in `manifests/module-catalog.json` (SSOT); curated module presets are in `manifests/install-profiles.json`. Docker prerequisites: see [`docs/docker-setup.md`](./docker-setup.md).
+To pin a specific release, add the marketplace at its tag, for example `claude plugin marketplace add hmj1026/dhpk@v0.108.2`. `claude plugin install` takes `<plugin>@<marketplace>` and has no separate version argument. Available stacks/versions live in `manifests/module-catalog.json` (SSOT); curated module presets are in `manifests/install-profiles.json`. Docker prerequisites: see [`docs/docker-setup.md`](./docker-setup.md).
 
 After install, reconfigure any time from inside Claude Code:
 
@@ -213,9 +214,12 @@ For live source edits during plugin development (no reinstall loop), see [§ Dev
 ```bash
 # User-scoped install (the CLI default)
 claude plugin update -y dhpk@dhpk
+claude plugin update -y dhpk-stacks@dhpk   # only if installed
 # Project-scoped install
 claude plugin update --scope project -y dhpk@dhpk
-claude plugin uninstall dhpk@dhpk      # remove the plugin
+# Remove; for a project-scoped install add --scope project to each uninstall
+claude plugin uninstall dhpk-stacks@dhpk   # only if installed
+claude plugin uninstall dhpk@dhpk
 claude plugin marketplace remove dhpk  # forget the marketplace entry
 ```
 
@@ -902,11 +906,12 @@ The marketplace install path (`claude plugin install`) copies the plugin into `~
 
 The root `package.json` is private and has zero dependencies. It offers two kinds of commands.
 
-**For package installers (`bin`)** — available through `npx` or after a global install. A marketplace-only install does not put `dhpk-install` on `PATH`; see [`dhpk-install` on `PATH` after a marketplace install](./platform-installation.md#dhpk-install-on-path):
+**For package installers (`bin`)** — run them from a clone as `bash bin/<command>`; no npm package is published. A marketplace-only install does not put `dhpk-install` on `PATH`; see [`dhpk-install` on `PATH` after a marketplace install](./platform-installation.md#dhpk-install-on-path):
 
 | Command | Purpose |
 |---------|---------|
-| `dhpk-install claude <plan\|status\|verify>` | Plan, check, or verify the Claude install |
+| `dhpk-install claude status` | Check the Claude install |
+| `dhpk-install claude <plan\|verify> --scope <scope>` | Check the plan and the distribution |
 | `dhpk-install <cursor\|agent-plugin\|agy-plugin> status` | Check a retired install route (ADR-0045) |
 | `dhpk harness ...` | Harness facade |
 | `dhpk distribution openai-submission <generate\|validate\|verify>` | OpenAI submission package operations |

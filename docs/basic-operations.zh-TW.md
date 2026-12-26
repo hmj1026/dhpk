@@ -76,15 +76,15 @@ Claude workflow 從 `/dhpk:flow-guide`、`/dhpk:flow-drive` 或明確 family ski
 
 ### Codex、AGY、Grok Build：優先使用 native 途徑
 
-Codex 與 AGY 的指令在 checkout 或 release 原始碼封存檔的根目錄執行。細節與證據：
+AGY 的指令在 checkout 的根目錄執行（`git clone https://github.com/hmj1026/dhpk`）。細節與證據：
 [平台安裝](./platform-installation.zh-TW.md#native-codex)。
 
 Codex，**支援的原生途徑**（安裝後在 session 執行 `$dhpk-setup`）：
 
 ```bash
-codex plugin marketplace add <checkout>          # 安裝
+codex plugin marketplace add hmj1026/dhpk          # 安裝
 codex plugin add dhpk@dhpk
-codex plugin remove dhpk@dhpk && codex plugin add dhpk@dhpk   # 更新
+codex plugin marketplace upgrade dhpk && codex plugin remove dhpk@dhpk && codex plugin add dhpk@dhpk   # 更新
 codex plugin remove dhpk@dhpk && codex plugin marketplace remove dhpk   # 移除
 ```
 
@@ -97,16 +97,17 @@ AGY，**支援的原生途徑**：
 
 ```bash
 agy plugin install dist/plugin                                  # 安裝
-agy plugin uninstall dhpk && agy plugin install dist/plugin     # 更新
+git pull && agy plugin uninstall dhpk && agy plugin install dist/plugin   # 更新
 agy plugin uninstall dhpk                                       # 移除
 ```
 
 Grok Build，**支援的原生途徑**（[說明](./platform-installation.zh-TW.md#grok-build)）：
 
 ```bash
-grok plugin marketplace add hmj1026/dhpk && grok plugin install dhpk --trust   # 安裝
-grok plugin update dhpk                                                        # 更新
-grok plugin uninstall dhpk && grok plugin marketplace remove dhpk              # 移除
+grok plugin marketplace add hmj1026/dhpk   # 安裝
+grok plugin install dhpk --trust
+grok plugin update dhpk                    # 更新
+grok plugin uninstall dhpk                 # 移除
 ```
 
 ### Claude Code
@@ -143,12 +144,12 @@ claude plugin install dhpk@dhpk
 完整旋鈕請看 [`docs/configuration.zh-TW.md`](./configuration.zh-TW.md)。
 
 ```bash
-claude plugin install dhpk@dhpk \
-  --config modules=php-8.x,laravel-11,phpunit-11,library-author \
-  --config hook_profile=standard
+claude plugin install dhpk@dhpk --config hook_profile=standard
+claude plugin install dhpk-stacks@dhpk \
+  --config modules=php-8.x,laravel-11,phpunit-11,library-author
 ```
 
-若要固定 release，請把 marketplace 固定到某個 tag，見[平台安裝 SSOT](./platform-installation.zh-TW.md)。`claude plugin install` 接受 `<plugin>@<marketplace>`，沒有獨立的版本參數。
+若要固定 release，請以 tag 加入 marketplace，例如 `claude plugin marketplace add hmj1026/dhpk@v0.108.2`。`claude plugin install` 接受 `<plugin>@<marketplace>`，沒有獨立的版本參數。
 可用 stack／版本以 `manifests/module-catalog.json`（SSOT）為準，整理好的 bundle
 位於 `manifests/install-profiles.json`。Docker 前置條件請看
 [`docs/docker-setup.zh-TW.md`](./docker-setup.zh-TW.md)。
@@ -206,9 +207,12 @@ installed-cache 檢查的 official non-zero 結果會阻擋完成；若 CLI 沒�
 ```bash
 # user scope 安裝（CLI 預設）
 claude plugin update -y dhpk@dhpk
+claude plugin update -y dhpk-stacks@dhpk   # 有安裝時才需要
 # project scope 安裝
 claude plugin update --scope project -y dhpk@dhpk
-claude plugin uninstall dhpk@dhpk      # 移除 plugin
+# 移除；project scope 安裝請在每個 uninstall 加上 --scope project
+claude plugin uninstall dhpk-stacks@dhpk   # 有安裝時才需要
+claude plugin uninstall dhpk@dhpk
 claude plugin marketplace remove dhpk  # 移除 marketplace 設定
 ```
 
@@ -864,11 +868,12 @@ Marketplace install path（`claude plugin install`）會將 plugin 複製到
 
 Root `package.json` 為 private、零 dependency，提供兩類指令。
 
-**套件安裝者（`bin`）**：可透過 `npx` 或全域安裝後使用。僅透過 marketplace 安裝時 `dhpk-install` 不在 `PATH` 上，見 [Marketplace 安裝後的 `dhpk-install` 與 `PATH`](./platform-installation.zh-TW.md#dhpk-install-on-path)：
+**套件安裝者（`bin`）**：在 clone 內以 `bash bin/<command>` 執行；沒有發布 npm 套件。僅透過 marketplace 安裝時 `dhpk-install` 不在 `PATH` 上，見 [Marketplace 安裝後的 `dhpk-install` 與 `PATH`](./platform-installation.zh-TW.md#dhpk-install-on-path)：
 
 | 指令 | 用途 |
 |------|------|
-| `dhpk-install claude <plan\|status\|verify>` | 規劃、查詢或驗證 Claude 安裝 |
+| `dhpk-install claude status` | 查詢 Claude 安裝 |
+| `dhpk-install claude <plan\|verify> --scope <scope>` | 檢查計畫與發布內容 |
 | `dhpk-install <cursor\|agent-plugin\|agy-plugin> status` | 查詢已退役的安裝途徑（ADR-0045） |
 | `dhpk harness ...` | Harness facade |
 | `dhpk distribution openai-submission <generate\|validate\|verify>` | OpenAI 提交套件操作 |

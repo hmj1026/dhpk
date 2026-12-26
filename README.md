@@ -46,34 +46,40 @@ install default in [`manifests/install-profiles.json`](./manifests/install-profi
 | Host | Recommended route | First verification | Evidence boundary |
 |---|---|---|---|
 | Claude Code | `/plugin marketplace add hmj1026/dhpk`, then `/plugin install dhpk@dhpk`; add `/plugin install dhpk-stacks@dhpk` for stack modules | Start a new session and run `/dhpk:flow-guide help` | The selected default is maintained in the install-profile SSOT; detailed routes and receipt behavior are in the [platform installation guide](./docs/platform-installation.md) |
-| Codex CLI | `codex plugin marketplace add <checkout>`, `codex plugin add dhpk@dhpk`, then `$dhpk-setup` ([commands](#native-routes-for-codex-agy-and-grok-build)) | `$flow-guide help` | Supported native route for Codex; recorded in `manifests/native-route-evidence.json` |
+| Codex CLI | `codex plugin marketplace add hmj1026/dhpk`, `codex plugin add dhpk@dhpk`, then `$dhpk-setup` ([commands](#native-routes-for-codex-agy-and-grok-build)) | `$flow-guide help` | Supported native route for Codex; recorded in `manifests/native-route-evidence.json` |
 | Cursor | No supported native route in this release ([unverified local package](./docs/platform-installation.md#native-cursor)) | None | Not verified by a release gate |
 | AGY | `agy plugin install dist/plugin` ([commands](#native-routes-for-codex-agy-and-grok-build)) | Ask a new session for the dhpk agents | Supported native route for AGY; recorded in `manifests/native-route-evidence.json` |
 | Grok Build | `grok plugin marketplace add hmj1026/dhpk`, then `grok plugin install dhpk --trust` ([commands](#native-routes-for-codex-agy-and-grok-build)) | `grok inspect` | Supported native route for Grok Build; recorded in `manifests/native-route-evidence.json` |
 
 ### Native routes for Codex, AGY and Grok Build
 
-Run the Codex and AGY commands from the root of a checkout or release source archive.
+Run the AGY commands from the root of a checkout (`git clone https://github.com/hmj1026/dhpk`).
 
 ```bash
 # Codex: install, then run $dhpk-setup in a session
-codex plugin marketplace add <checkout>
+codex plugin marketplace add hmj1026/dhpk
 codex plugin add dhpk@dhpk
 # Codex: update, then run $dhpk-setup again
-codex plugin remove dhpk@dhpk && codex plugin add dhpk@dhpk
+codex plugin marketplace upgrade dhpk && codex plugin remove dhpk@dhpk && codex plugin add dhpk@dhpk
 # Codex: remove, after $dhpk-setup uninstall
 codex plugin remove dhpk@dhpk && codex plugin marketplace remove dhpk
 
 # AGY: install, update, remove
 agy plugin install dist/plugin
-agy plugin uninstall dhpk && agy plugin install dist/plugin
+git pull && agy plugin uninstall dhpk && agy plugin install dist/plugin
 agy plugin uninstall dhpk
 
 # Grok Build: install, update, remove
-grok plugin marketplace add hmj1026/dhpk && grok plugin install dhpk --trust
+grok plugin marketplace add hmj1026/dhpk
+grok plugin install dhpk --trust
 grok plugin update dhpk
-grok plugin uninstall dhpk && grok plugin marketplace remove dhpk
+grok plugin uninstall dhpk
 ```
+
+If Claude Code already has the `dhpk` marketplace, the first Grok Build command ends
+with `Marketplace source already configured`; run the second one. Do not run
+`grok plugin marketplace remove dhpk` then: it also breaks the dhpk plugin of
+[Claude Code](./docs/platform-installation.md#grok-build).
 
 The Grok Build subagents need a release after 0.107.0. For the stack modules,
 `dhpk-stacks`, and the plugin of Claude Code that Grok Build also finds, see
@@ -86,11 +92,13 @@ the custom AGY installer are removed
 you still have one of their installs, see
 [the last release with the uninstall](./docs/platform-installation.md#last-release-with-uninstall).
 
-From a checkout, `bash scripts/install.sh --dry-run` previews and `bash scripts/install.sh`
+From a checkout, add it once with `claude plugin marketplace add "$PWD"`. Then
+`bash scripts/install.sh --dry-run` previews and `bash scripts/install.sh`
 installs. For scripted or CI use, the installer also accepts non-interactive flags
 (the `claude` CLI is required):
 
 ```bash
+claude plugin marketplace add "$PWD"
 bash scripts/install.sh --dry-run --non-interactive
 bash scripts/install.sh --non-interactive --yes
 ```

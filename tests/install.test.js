@@ -310,6 +310,29 @@ test('no-jq dry-run handles an apostrophe plugin path without side effects', () 
   assertNoInstallerSideEffects(pluginRoot, claudeLog);
 });
 
+test('selected modules go to dhpk-stacks and never to dhpk', () => {
+  const pluginRoot = makeInstallerFixture({ safe: { modules: ['php-5.6'] } });
+  const res = runScript(['--dry-run'], 'y\n', { script: path.join(pluginRoot, 'scripts', 'install.sh'), noJq: true });
+  assert.strictEqual(res.status, 0, res.stderr);
+  assert.match(res.stdout, /claude plugin install dhpk-stacks@dhpk --config modules=php-5\.6/);
+  assert.doesNotMatch(res.stdout, /install dhpk@dhpk[^\n]*modules=/);
+});
+
+test('a failed dhpk-stacks install is not reported as installed', () => {
+  const bin = makeTempDir('dhpk-install-stacks-');
+  TEMP_FIXTURES.push(bin);
+  const log = path.join(bin, 'calls.log');
+  fs.writeFileSync(path.join(bin, 'claude'), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> '${log}'\n[[ "$*" != *dhpk-stacks@dhpk* ]]\n`, { mode: 0o755 });
+  const pluginRoot = makeInstallerFixture({ safe: { modules: ['php-5.6'] } });
+  const res = runScript([], 'y\ny\n', {
+    script: path.join(pluginRoot, 'scripts', 'install.sh'), env: { PATH: `${bin}:${process.env.PATH}` },
+  });
+  assert.strictEqual(res.status, 1, `${res.stdout}\n${res.stderr}`);
+  assert.match(fs.readFileSync(log, 'utf8'), /plugin install dhpk-stacks@dhpk --config modules=php-5\.6/);
+  assert.match(res.stdout, /dhpk is installed, but/);
+  assert.doesNotMatch(res.stdout, /✓ Installed/);
+});
+
 test('no-jq malformed profile fails closed before prompts or destinations', () => {
   const pluginRoot = makeInstallerFixture('{"profiles":');
   const res = runScript(

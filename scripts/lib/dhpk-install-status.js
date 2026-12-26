@@ -805,7 +805,7 @@ function inspectClaudeSurface({
         && [...versions].every(version => [-1, 0].includes(compareStableVersions(version, sourceVersion)));
       const driftKind = newer ? 'NEWER_THAN_SOURCE' : (registryBehind ? 'REGISTRY_BEHIND_FOLDER' : 'STALE_CACHE');
       const nextStep = newer ? 'Update the dhpk source checkout.'
-        : 'The documented manual /plugin marketplace update dhpk step clears this drift.';
+        : `Run /plugin marketplace update dhpk, then claude plugin update ${pluginId} and restart Claude Code.`;
       const versionSummary = versionSources
         .filter(({ version }) => typeof version === 'string')
         .map(({ source, version, path: sourcePath }) => `${source} ${version}${sourcePath ? ` at ${sourcePath}` : ''}`);
