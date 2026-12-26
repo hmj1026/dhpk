@@ -41,7 +41,22 @@ function claudeUpdateCommands(markdown) {
     .flatMap((row) => [...row.matchAll(/`(claude plugin [^`]*update[^`]*)`/g)].map((match) => match[1]));
 }
 
-const hasClaudeVersion = (version) => (output) => output.split('Version: ').slice(1).filter((part) => part.startsWith(version)).length === 2;
+// The entries of `claude plugin list` that Claude Code loads, by plugin id.
+function loadedPlugins(output) {
+  return Object.fromEntries(output.split('❯ ').slice(1).filter((entry) => /Status: \S+ enabled/.test(entry))
+    .map((entry) => [entry.split(/\s/)[0], /Version: (\S+)/.exec(entry)?.[1]]));
+}
+
+const loadsDhpk = (output) => Object.hasOwn(loadedPlugins(output), 'dhpk@dhpk');
+const listsGrokDhpk = (output) => /: dhpk /.test(output);
+
+function storedModules(settings) {
+  try {
+    return JSON.parse(settings).pluginConfigs['dhpk-stacks@dhpk'].options.modules;
+  } catch {
+    return '';
+  }
+}
 
 async function claudeInstall(ctx, plugins) {
   await ctx.prepare(`claude plugin marketplace add ${REPOSITORY}`);
@@ -76,32 +91,36 @@ const JOURNEYS = {
   },
   'claude-update': async (ctx) => {
     await claudeInstall(ctx, ['dhpk', 'dhpk-stacks']);
-    await ctx.expect('claude plugin list', hasClaudeVersion(ctx.old));
+    const versions = (output) => ['dhpk@dhpk', 'dhpk-stacks@dhpk'].map((id) => loadedPlugins(output)[id]);
+    await ctx.expect('claude plugin list', (output) => versions(output).every((version) => version === ctx.old));
     await ctx.guide(INSTALL_GUIDE, claudeUpdateCommands);
     await ctx.check('Claude Code updates dhpk and dhpk-stacks', 'claude plugin list',
-      (output) => /dhpk@dhpk/.test(output) && /dhpk-stacks@dhpk/.test(output) && !output.includes(`Version: ${ctx.old}`));
+      (output) => versions(output).every((version) => version && version !== ctx.old));
   },
   'grok-beside-claude': async (ctx) => {
+    await ctx.prepare('grok --version');
     await claudeInstall(ctx, ['dhpk']);
-    await ctx.expect('claude plugin list', (output) => /Status: \S+ enabled/.test(output));
+    await ctx.expect('claude plugin list', loadsDhpk);
     await ctx.guide(README, linesWith(/^grok plugin (?:marketplace add|install)/));
-    await ctx.check('Grok Build installs dhpk beside Claude Code', 'grok plugin list', (output) => /: dhpk /.test(output));
+    await ctx.check('Grok Build installs dhpk beside Claude Code', 'grok plugin list', listsGrokDhpk);
     // The removal needs an install also when the documented one failed.
     await ctx.prepare('grok plugin list | grep -q ": dhpk " || grok plugin install dhpk --trust');
     await ctx.guide(README, linesWith(/^grok plugin (?:uninstall|marketplace remove)/));
-    await ctx.check('Claude Code still loads dhpk after the Grok Build removal', 'claude plugin list',
-      (output) => /dhpk@dhpk/.test(output) && !/failed to load/.test(output));
+    await ctx.check('Grok Build removes dhpk and Claude Code still loads it', 'grok plugin list && claude plugin list',
+      (output) => !listsGrokDhpk(output) && loadsDhpk(output));
   },
   'checkout-install': async (ctx) => {
+    await ctx.prepare('claude --version');
     await ctx.prepare('git clone -q "$DHPK_JOURNEY_ROOT" checkout');
     ctx.cwd = path.join(ctx.cwd, 'checkout');
     await ctx.guide(README, blockWith(/install\.sh --non-interactive --yes/));
-    await ctx.check('install.sh installs dhpk from a checkout', 'claude plugin list', (output) => /dhpk@dhpk/.test(output));
+    await ctx.check('install.sh installs dhpk from a checkout', 'claude plugin list', loadsDhpk);
   },
   'stack-modules': async (ctx) => {
     await ctx.prepare(`claude plugin marketplace add ${REPOSITORY}`);
     await ctx.guide(BASIC_GUIDE, linesWith(/^claude plugin install .*--config/));
-    await ctx.check('the documented modules setting is stored', 'cat "$HOME/.claude/settings.json"', (output) => output.includes('php-8.x'));
+    await ctx.check('the documented modules setting is stored', 'cat "$HOME/.claude/settings.json"',
+      (output) => storedModules(output).includes('php-8.x'));
   },
 };
 
@@ -146,7 +165,7 @@ function createContext(options, workspace, id) {
     run: (command) => runClient(workspace, 'bash', ['-c', command], { env, cwd: context.cwd, timeoutMs: TIMEOUT_MS }),
     async prepare(command) {
       const done = await context.run(command);
-      if (done.status !== 0) throw new Stop('UNAVAILABLE', `preparation failed: ${command}`);
+      if (done.status !== 0) throw new Stop('UNAVAILABLE', `preparation failed: ${command}: ${done.output.trim().split('\n').at(-1)}`);
     },
     async expect(command, holds) {
       const done = await context.run(command);
@@ -154,7 +173,8 @@ function createContext(options, workspace, id) {
     },
     // Runs each command also when an earlier one failed, as a user who pastes the block does.
     async guide(rel, select) {
-      printed = select(fs.readFileSync(path.join(options.guides, rel), 'utf8')).map((command) => ({ rel, command }));
+      const file = path.join(options.guides, rel);
+      printed = (fs.existsSync(file) ? select(fs.readFileSync(file, 'utf8')) : []).map((command) => ({ rel, command }));
       if (!printed.length) printed = [{ rel, command: null }];
       for (const { command } of printed) if (command) await context.run(command);
     },

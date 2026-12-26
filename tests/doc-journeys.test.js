@@ -28,13 +28,28 @@ esac
 exit 0
 `;
 
-function agyJourney(command, stubs = { git: GIT, agy: AGY }) {
+// Claude Code always loads dhpk here; the removal of Grok Build depends on the stub.
+const CLAUDE = '#!/usr/bin/env bash\n[ "$2" = list ] && printf "  ❯ dhpk@dhpk\\n    Version: 9.9.9\\n    Status: ✔ enabled\\n"\nexit 0\n';
+const grokStub = (uninstall) => `#!/usr/bin/env bash
+case "$2" in
+  install) touch "$HOME/grok" ;;
+  uninstall) ${uninstall} ;;
+  list) [ -e "$HOME/grok" ] && echo "  p-1: dhpk [local]" ;;
+esac
+exit 0
+`;
+const GROK_GUIDE = 'grok plugin marketplace add hmj1026/dhpk\ngrok plugin install dhpk --trust\ngrok plugin uninstall dhpk';
+
+const agyJourney = (command, stubs = { git: GIT, agy: AGY }) => journey('agy-update', command, stubs);
+const grokJourney = (stubs) => journey('grok-beside-claude', GROK_GUIDE, stubs);
+
+function journey(id, command, stubs) {
   const dir = makeTempDir('dhpk-doc-journeys-');
   const bin = path.join(dir, 'bin');
   fs.mkdirSync(bin);
   for (const [name, text] of Object.entries(stubs)) fs.writeFileSync(path.join(bin, name), text, { mode: 0o755 });
-  fs.writeFileSync(path.join(dir, 'README.md'), `# x\n\n\`\`\`bash\n${command}   # update\n\`\`\`\n`);
-  return spawnSync(process.execPath, [SCRIPT, '--journey', 'agy-update', '--guides', dir], {
+  if (command) fs.writeFileSync(path.join(dir, 'README.md'), `# x\n\n\`\`\`bash\n${command}   # update\n\`\`\`\n`);
+  return spawnSync(process.execPath, [SCRIPT, '--journey', id, '--guides', dir], {
     encoding: 'utf8', env: { PATH: `${bin}:/usr/bin:/bin`, HOME: '/nonexistent', SECRET_TOKEN: 'x' },
   });
 }
@@ -60,6 +75,27 @@ test('a guide without the command fails', () => {
   const done = agyJourney('echo nothing');
   assert.strictEqual(done.status, 1, done.stdout + done.stderr);
   assert.match(done.stdout, /README\.md: the guide gives no such command/);
+});
+
+test('a missing guide file fails and is named', () => {
+  const done = agyJourney(null);
+  assert.strictEqual(done.status, 1, done.stdout + done.stderr);
+  assert.match(done.stdout, /README\.md: the guide gives no such command/);
+});
+
+test('a Grok Build removal passes only when Grok Build no longer lists dhpk', () => {
+  const works = grokJourney({ claude: CLAUDE, grok: grokStub('rm "$HOME/grok"') });
+  assert.strictEqual(works.status, 0, works.stdout + works.stderr);
+  const refused = grokJourney({ claude: CLAUDE, grok: grokStub('exit 1') });
+  assert.strictEqual(refused.status, 1, refused.stdout + refused.stderr);
+  assert.match(refused.stdout, /^FAIL: Grok Build removes dhpk/m);
+});
+
+test('a missing client is UNAVAILABLE and never FAIL', () => {
+  for (const done of [grokJourney({ claude: CLAUDE }), journey('checkout-install', 'bash scripts/install.sh --non-interactive --yes', { git: GIT })]) {
+    assert.strictEqual(done.status, 2, done.stdout + done.stderr);
+    assert.match(done.stdout, /^UNAVAILABLE: .*preparation failed: \w+ --version/);
+  }
 });
 
 test('a client that cannot prepare the old version is UNAVAILABLE and never PASS', () => {
