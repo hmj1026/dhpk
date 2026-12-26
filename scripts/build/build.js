@@ -77,7 +77,7 @@ function buildPackageFiles({ root = ROOT, version = readJson(root, 'package.json
   const files = mergeFiles(
     skills,
     buildManifests({ root, skills, version }),
-    buildAgyForm({ root, version }),
+    buildAgyForm({ root }),
     buildClaudeExtension({ root, version }),
     buildCursorExtension({ root, inventory, version }),
   );

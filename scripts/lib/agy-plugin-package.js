@@ -773,6 +773,6 @@ function validateAgyPluginPackage(packageRoot, { expectedVersion = null, invento
 }
 
 module.exports = {
-  compileAgyPluginPackage,
+  compileAgyPluginPackage, // dhpk:unused-export-ok test fixture until the compilers are deleted (approved by paul, expires 2027-02-28)
   validateAgyPluginPackage,
 };
