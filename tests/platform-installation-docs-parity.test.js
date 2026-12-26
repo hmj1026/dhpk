@@ -381,7 +381,7 @@ test('one command that differs in a guide is reported', () => {
       ['codex plugin marketplace remove dhpk\n', 'codex plugin marketplace remove other\n', 'codex remove'],
       ['```bash\nagy plugin install dist/plugin\n', '```bash\nagy plugin add dist/plugin\n', 'agy install'],
       ['grok plugin install dhpk --trust\n', 'grok plugin install dhpk\n', 'grok install'],
-      ['grok plugin marketplace remove dhpk\n', 'grok plugin marketplace remove other\n', 'grok remove'],
+      ['```bash\ngrok plugin uninstall dhpk\n', '```bash\ngrok plugin uninstall other\n', 'grok remove'],
     ]) {
       assert.ok(markdown.includes(from), `${rel}: ${from}`);
       const problems = nativeCommandProblems(rel, markdown.replace(from, to));

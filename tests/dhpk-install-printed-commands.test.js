@@ -1,5 +1,7 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 
 const { setup, runCli } = require('./_lib/dhpk-install-update-fixtures');
@@ -12,6 +14,58 @@ test('surface help lists reset after the read-only actions', () => {
     assert.strictEqual(lines[lines.findIndex((line) => line.startsWith('actions:')) + 1],
       `reset: dhpk install ${surface} update --reset [--purge] [--dry-run] [--yes]`);
   }
+});
+
+const GUIDES = ['README', 'docs/platform-installation', 'docs/basic-operations']
+  .flatMap((name) => [`${name}.md`, `${name}.zh-TW.md`]);
+// The guides name this form only to say that it is not enabled.
+const NOT_A_ROUTE = new Set(['claude update']);
+
+// Each form that a guide gives: without its optional parts and with all of them.
+function documentedForms(text) {
+  const variants = [text.replace(/\s*\[[^\]]*\]/g, ''), text.replace(/[[\]]/g, '')];
+  return variants.flatMap((form) => {
+    const choice = /<(\w[\w-]*(?:\|[\w-]+)+)>/.exec(form);
+    return choice ? choice[1].split('|').map((value) => form.replace(choice[0], value)) : [form];
+  }).map((form) => form.replace('<surface>', 'claude').replace(/<scope>/g, 'user').replace(/<list>/g, 'claude'));
+}
+
+function refusedCommands(markdown) {
+  return markdown.split('\n').flatMap((line, index) => {
+    const spans = [...line.replaceAll('\\|', '|').matchAll(/(?:`|^|\/)dhpk-install ([a-z][^`#]*)/g)].map((match) => match[1].trim());
+    return spans.filter((span) => !span.includes('...') && !line.includes('dhpk-last-uninstall') && /\s/.test(span))
+      .flatMap(documentedForms).filter((form) => !NOT_A_ROUTE.has(form)).flatMap((form) => {
+        try {
+          lifecycle.parseRequest(form.split(/\s+/));
+          return [];
+        } catch (error) {
+          return [`${index + 1}: dhpk-install ${form}: ${error.message}`];
+        }
+      });
+  });
+}
+
+test('dhpk-install accepts each command that a guide gives', () => {
+  const problems = GUIDES.flatMap((rel) => refusedCommands(fs.readFileSync(path.join(__dirname, '..', rel), 'utf8'))
+    .map((problem) => `${rel}:${problem}`));
+  assert.deepStrictEqual(problems, [], problems.join('\n'));
+});
+
+test('a documented command without a required option is reported', () => {
+  assert.deepStrictEqual(refusedCommands('Run `dhpk-install claude <plan\\|status>`.'),
+    ["1: dhpk-install claude plan: --scope is required for 'claude'", "1: dhpk-install claude plan: --scope is required for 'claude'"]);
+});
+
+test('a reset needs no scope, and a write that is not retired does', () => {
+  for (const surface of ['claude', 'codex-native']) {
+    assert.strictEqual(lifecycle.parseRequest([surface, 'update', '--reset', '--yes']).scope, null);
+    assert.throws(() => lifecycle.parseRequest([surface, 'update']), /--scope is required/);
+  }
+});
+
+test('surface help names no option that the surface refuses', () => {
+  for (const surface of ['claude', 'codex-native']) assert.doesNotMatch(lifecycle.helpFor({ surface }), /--agent/);
+  assert.match(lifecycle.helpFor({ action: 'status' }), /--scope/);
 });
 
 test('a removed action fails before changing a project', () => {

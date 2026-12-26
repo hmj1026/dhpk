@@ -37,7 +37,8 @@ const LIFECYCLE_VERDICTS = Object.freeze(['INSTALL_PASS', 'CONSUMER_BLOCKED', 'N
 const VALUE_OPTIONS = new Set(['--scope', '--mode', '--source', '--agent-profile', '--agent', '--project-root']);
 const INSTALL_OPTIONS_HELP = [
   'options: --scope <project|user|local> --mode <auto|copy|symlink|client-managed> --project-root <dir> --source <source>',
-  '         --skill <id> --standalone <id> --agent-profile <core|extended|full> --agent <id> --offline --strict --dry-run --yes --reset --purge --json --help',
+  '         --skill <id> --standalone <id> --offline --strict --dry-run --yes --reset --purge --json --help',
+  '--scope is required for plan, verify, install, update without --reset, and uninstall; --strict is only valid with status.',
 ].join('\n');
 // A retired surface lists only its kept actions and the steps of its Host (ADR-0045).
 function retiredHelp(surface) {
@@ -67,7 +68,7 @@ const CONSUMER_PROBE_HELP = '--consumer-probe runs one model canary per configur
   + 'Host CLIs run inside the project root and honour its hooks and MCP configuration, so use this flag only on trusted checkouts.';
 const HELP = [
   'usage: dhpk install <surface> <action> [options]',
-  '       dhpk install status --all [--project-root <dir>] [--offline] [--strict] [--json]',
+  '       dhpk install status --all [--project-root <dir>] [--scope <project|user|local>] [--offline] [--strict] [--json]',
   '       dhpk install update --all [--project-root <dir>] [--dry-run] [--yes] [--reset] [--purge] [--json]',
   '       update --all previews changes unless you pass --yes.',
   '       dhpk install <surface> update --reset [--purge] [--dry-run] [--yes] [--json]',
@@ -95,8 +96,8 @@ function helpFor({ surface = null, action = null, all = false } = {}) {
       + 'options: --all --project-root <dir> --dry-run --yes --reset --purge --json --help\n';
   }
   if (all || (!surface && action === 'status')) {
-    return 'usage: dhpk install status --all [--project-root <dir>] [--offline] [--strict] [--json]\n'
-      + 'options: --all --project-root <dir> --offline --strict --json --help\n';
+    return 'usage: dhpk install status --all [--project-root <dir>] [--scope <project|user|local>] [--offline] [--strict] [--json]\n'
+      + 'options: --all --project-root <dir> --scope <project|user|local> --offline --strict --json --help\n';
   }
   if (!surface) return HELP;
   if (surface === 'grok') return grokHelp();
@@ -415,7 +416,9 @@ function parseRequest(argv) {
   }
   if (action !== 'status') {
     request.scope = request.scope || defaultScope(surface);
-    if (!request.scope && !help) throw failure(`--scope is required for '${surface}'`);
+    // A reset covers every scope that status finds, and a retired action is refused in any scope.
+    const needsScope = !request.reset && !retiredRoute(surface, action);
+    if (!request.scope && needsScope && !help) throw failure(`--scope is required for '${surface}'`);
   }
   // Accepted so that an old cursor command line ends with RETIRED_ROUTE.
   if ((request.migrate || request.legacyUpdate) && (surface !== 'cursor' || action !== 'update')) {

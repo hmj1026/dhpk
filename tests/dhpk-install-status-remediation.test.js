@@ -466,7 +466,7 @@ function statusVerify(surface) {
 }
 
 const CLAUDE_HOST_UPDATE_ENTRY = {
-  summary: 'dhpk cannot update Claude Code plugin state. In Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`. See docs/platform-installation.md#cross-host-installation-matrix.',
+  summary: 'dhpk cannot update Claude Code plugin state. In Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`. If the drift stays, run `claude plugin update <plugin>@dhpk` for each plugin that the diagnostic names, then restart Claude Code. See docs/platform-installation.md#cross-host-installation-matrix.',
   command: null,
   kind: 'manual-inspection',
 };

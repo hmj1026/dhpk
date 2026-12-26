@@ -22,7 +22,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 | Surface | 安裝 | 更新／移除 | 驗證 | 支援邊界 |
 |---|---|---|---|---|
 | Claude Code 預設（Repository Marketplace） | `/plugin marketplace add hmj1026/dhpk`，再 `/plugin install dhpk@dhpk`（checkout：`bash scripts/install.sh`） | Session 內：`/plugin marketplace update dhpk`，再 `/reload-plugins`。終端機途徑（需要 `claude` 執行檔）：`claude plugin marketplace update dhpk`，再 `claude plugin update dhpk@dhpk`，然後重新啟動 Claude Code；`/reload-plugins` 適用於 session 內途徑。移除用 `/plugin uninstall dhpk@dhpk` | Fresh-session `/dhpk:flow-guide help`；`dhpk-install claude status --strict` | 結構檢查可通過；consumer discovery 在實際觀察前維持 `NOT_RUN` |
-| Claude Code 技術棧模組 | `/plugin install dhpk-stacks@dhpk`（需要 `dhpk`） | 同上；`modules` 在此 plugin 的設定 | Fresh-session `/dhpk:harness-setup --show` | 只含技術棧 skill 與模組；`modules` 選取前沒有任何模組啟用 |
+| Claude Code 技術棧模組 | `/plugin install dhpk-stacks@dhpk`（需要 `dhpk`） | Session 內：同上。終端機途徑：執行上述指令後，另執行 `claude plugin update dhpk-stacks@dhpk`。移除時先於 `dhpk`：`/plugin uninstall dhpk-stacks@dhpk`。`modules` 在此 plugin 的設定 | Fresh-session `/dhpk:harness-setup --show` | 只含技術棧 skill 與模組；`modules` 選取前沒有任何模組啟用 |
 | Claude Code Directory Plugin（`dhpk-lite`，純指引） | 未上架官方 Claude Plugin Directory（`NOT_PUBLISHED`）；請改裝 Full Plugin：`/plugin marketplace add hmj1026/dhpk`，再執行 `/plugin install dhpk@dhpk`（套件來源：`dist/claude-directory/package`）；與 Full Plugin `dhpk` 互斥 | 安裝 `dhpk@dhpk` 前先透過 `/plugin uninstall dhpk-lite` 停用／移除 `dhpk-lite` | Fresh-session `/dhpk-lite:flow-drive` | 純指引（`/dhpk-lite:<skill>`）；隨附套件內的每個 catalog skill（其中 6 個透過 `mode: manual` 的 Manual Procedure 執行）及其 agents；不含 hooks、scripts、`userConfig`、`agents/INDEX.md` 與外部 CLI agents |
 | Codex Public Plugin（native） | 於 checkout：`codex plugin marketplace add <checkout>`、`codex plugin add dhpk@dhpk`，再於 session 執行 `$dhpk-setup` 取得 subagents | [更新與移除](#native-codex) | `node scripts/maintainer/native-route-probe.js --host codex` | 紀錄為 `PASS` 時，為 Codex **支援的原生途徑**；不可與殘留的 project sync 併用 |
 | Cursor 本機套件（Portable Core，未驗證） | 僅適用於 Cursor desktop app，於 checkout 或 release 原始碼：`cp -R dist/plugin ~/.cursor/plugins/local/dhpk`（目標目錄必須不存在） | [更新與移除](#native-cursor) | 無：沒有 probe | 本版 Cursor 沒有受支援的 native 途徑；未經 release gate 驗證 |
@@ -144,9 +144,14 @@ DHPK 提供兩種 Claude Code 發布版本。請只安裝其中**一種**（切�
 呼叫 skill，例如 `/dhpk:repo-verify`、`/dhpk:harness-setup`。每個已移除的
 command 名稱對應哪個 skill，見 BREAKING changelog 條目。
 
-從 checkout 安裝時，先預覽再執行安裝腳本：
+若要固定版本，以 tag 加入 marketplace，例如
+`claude plugin marketplace add hmj1026/dhpk@v0.108.2`。固定的 marketplace 不會更新，
+除非移除後重新加入。
+
+從 checkout 根目錄安裝時，先把該 checkout 加入為 marketplace（只需一次），再預覽並執行安裝腳本：
 
 ```bash
+claude plugin marketplace add "$PWD"
 bash scripts/install.sh --dry-run
 bash scripts/install.sh
 ```
@@ -262,9 +267,11 @@ codex plugin add dhpk@dhpk
 session 並執行 `$dhpk-setup`。它會先顯示計畫，經你核准後才寫入 dhpk
 subagents。之後請開新的 session。
 
-更新：先更新 checkout 或執行 `codex plugin marketplace upgrade dhpk`，執行下列指令後再執行一次 `$dhpk-setup`：
+更新，之後再執行一次 `$dhpk-setup`。若使用本機 checkout，請改在其中執行 `git pull` 取代第一個指令，
+該指令只接受 Git marketplace：
 
 ```bash
+codex plugin marketplace upgrade dhpk
 codex plugin remove dhpk@dhpk
 codex plugin add dhpk@dhpk
 ```
@@ -307,14 +314,15 @@ cp -R dist/plugin ~/.cursor/plugins/local/dhpk   # 僅更新時
 ### AGY native install
 
 這是 AGY 的支援的原生途徑。`agy plugin install` 會直接取代既有的
-`~/.gemini/config/plugins/dhpk/`，不會詢問。若該處有自訂的 AGY 安裝或你自己的
+`~/.gemini/config/plugins/dhpk/`，不會詢問。取得 checkout：執行
+`git clone https://github.com/hmj1026/dhpk`，並在其根目錄操作。若該處有自訂的 AGY 安裝或你自己的
 檔案，請先備份目錄並移走：
 
 ```bash
 agy plugin install dist/plugin
 ```
 
-更新：
+更新。請先取得新版：在 checkout 執行 `git pull`，或解開新的原始碼封存檔。下列指令安裝的是該 checkout 的版本：
 
 ```bash
 agy plugin uninstall dhpk
@@ -342,6 +350,9 @@ grok plugin marketplace add hmj1026/dhpk
 grok plugin install dhpk --trust
 ```
 
+若 Claude Code 已有 `dhpk` marketplace，第一個指令會以
+`Marketplace source already configured` 結束，此時只需執行第二個指令。
+
 需要 stack modules 時，另執行 `grok plugin install dhpk-stacks --trust`。subagents 需要
 0.107.0 之後的版本：已發布的 0.107.0 沒有 `.grok-plugin` manifest，不會註冊任何 dhpk agent。
 若使用 checkout，改用 `grok plugin marketplace add <checkout>` 加入本機副本。此時 marketplace
@@ -353,12 +364,16 @@ grok plugin install dhpk --trust
 grok plugin update dhpk
 ```
 
-移除。移除 marketplace 也會解除安裝來自它的 `dhpk-stacks`：
+移除（stack modules 另執行 `grok plugin uninstall dhpk-stacks`）：
 
 ```bash
 grok plugin uninstall dhpk
-grok plugin marketplace remove dhpk
 ```
+
+只有在 Claude Code 沒有使用 `dhpk` marketplace 的機器上，才執行
+`grok plugin marketplace remove dhpk`。該指令也會從 Claude Code 的設定刪除這個 marketplace，
+Claude Code 的 dhpk plugin 會因此無法載入，並顯示 `Marketplace dhpk not found`。修復方式：執行
+`claude plugin marketplace add hmj1026/dhpk`。
 
 probe 以 checkout 形式執行兩個安裝指令，再把 `grok inspect --json` 與套件比對。它不啟動
 session，也不送出 prompt。probe 未執行：更新與移除指令。在 probe 之外，2026-12-25 有一個
@@ -423,7 +438,8 @@ bash dhpk-last-uninstall/bin/dhpk-install cursor uninstall --project-root <dir>
 node dhpk-last-uninstall/scripts/ci/install-agy-plugin.js uninstall --target <root>
 ```
 
-只執行你有安裝的那幾行，接著做該 Host 的 native 步驟。自訂 AGY 安裝也可以改為備份目錄
+請在專案之外 clone。`<root>` 是 plugin 目錄本身：`~/.gemini/config/plugins/dhpk`，
+舊的安裝則為 `~/.gemini/antigravity-cli/plugins/dhpk`。只執行你有安裝的那幾行，接著做該 Host 的 native 步驟。自訂 AGY 安裝也可以改為備份目錄
 並移走。`agy plugin install` 之前請擇一完成，因為它會不經詢問就取代該目錄。
 
 `dhpk-install status` 將殘留 receipt `.codex/.dhpk-installed.json` 回報在
@@ -431,7 +447,7 @@ node dhpk-last-uninstall/scripts/ci/install-agy-plugin.js uninstall --target <ro
 `RETIRED_ROUTE`。它不讀取 receipt 內容。已退役的 Cursor 套件與自訂 AGY 安裝也回報為
 `RETIRED_ROUTE`。
 
-舊版的解除安裝不會移除共享 projection。若 Host 解除安裝後 receipt
+舊版的解除安裝可能留下共享 projection。若 Host 解除安裝後 receipt
 `.agents/.dhpk-installed.json` 仍在，請用本版的 checkout 執行：
 `node <checkout>/scripts/ci/gen-agents-skills.js --project-root <dir> --uninstall`。
 它會移除 receipt 中每個 Host 的 projection。`.claude/skills/` 內不屬於 dhpk 的 link
@@ -696,7 +712,7 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 
 | 診斷碼 | 項目中的下一步 |
 | --- | --- |
-| `VERSION_DRIFT`、`CACHE_DRIFT`（`claude`） | `NEWER_THAN_SOURCE` 時請更新 dhpk 原始碼。其他情況請在 Claude Code 執行 `/plugin marketplace update dhpk`，再執行 `/reload-plugins`，然後重跑 status。`dhpk-install claude update` 尚未啟用 |
+| `VERSION_DRIFT`、`CACHE_DRIFT`（`claude`） | `NEWER_THAN_SOURCE` 時請更新 dhpk 原始碼。其他情況請在 Claude Code 執行 `/plugin marketplace update dhpk`，再執行 `/reload-plugins`。若 drift 仍在，對診斷指出的每個 plugin 執行 `claude plugin update <plugin>@dhpk` 並重新啟動 Claude Code，然後重跑 status。`dhpk-install claude update` 只在搭配 `--reset` 時啟用 |
 | `CACHE_DRIFT`（`cursor`） | 屬於 notice：不改變狀態或退出碼。dhpk 無法更新或移除 Cursor 的 marketplace cache（`~/.cursor/plugins/cache/dhpk/`）。請在 Cursor 的 Plugins/Marketplace UI 更新或解除安裝 `dhpk` marketplace plugin，再重新載入或重新啟動 Cursor，然後重跑 status |
 | `VERSION_DRIFT`（`cursor`，user scope） | 手動替換本機 `dhpk` 套件（[未驗證的步驟](#native-cursor)） |
 | `VERSION_DRIFT`（`agy-plugin`，原生套件） | 替換原生套件（[步驟](#native-agy)） |
