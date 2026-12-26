@@ -6,7 +6,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { environmentOutsideProject } = require('./host-executable');
 
 const acceptAll = () => true;
 const skipNone = () => false;
@@ -38,16 +37,9 @@ function readTree(directory, filter = acceptAll) {
 // Git-tracked files when `root` is itself a Git checkout, so gitignored local
 // artifacts never count; null when `root` is not a checkout root.
 function listTrackedFiles(root) {
-  const top = spawnSync('git', ['-C', root, 'rev-parse', '--show-toplevel'], {
-    env: environmentOutsideProject(process.env, { projectRoot: root }),
-    encoding: 'utf8',
-  });
+  const top = spawnSync('git', ['-C', root, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' });
   if (top.status !== 0 || fs.realpathSync(top.stdout.trim()) !== fs.realpathSync(root)) return null;
-  const res = spawnSync('git', ['-C', root, 'ls-files', '-z'], {
-    env: environmentOutsideProject(process.env, { projectRoot: root }),
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  const res = spawnSync('git', ['-C', root, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (res.status !== 0) return null;
   return res.stdout.split('\0').filter(Boolean);
 }

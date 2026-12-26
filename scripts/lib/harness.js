@@ -19,7 +19,6 @@ const inventoryApi = require('./distribution-inventory');
 const { normalizeConsumerEvidence, combineConsumerEvidence } = require('./release-evidence');
 const runtimePreflight = require('./consumer-runtime-preflight');
 const releaseArtifactManifest = require('./release-artifact-manifest');
-const { environmentOutsideProject } = require('./host-executable');
 
 const PHASES = Object.freeze(['preflight', 'plan', 'generate', 'validate', 'test', 'probe', 'verify', 'release']);
 const PHASE_INDEX = new Map(PHASES.map((phase, index) => [phase, index]));
@@ -537,17 +536,9 @@ function helpFor(phase = null) {
 }
 
 function resolveSourceBinding(root) {
-  const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], {
-    cwd: root,
-    env: environmentOutsideProject(process.env, { projectRoot: root }),
-    encoding: 'utf8',
-  }).trim();
+  const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
   const sourceTree = receipts.resolveGitTree(root, sourceCommit);
-  const status = execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], {
-    cwd: root,
-    env: environmentOutsideProject(process.env, { projectRoot: root }),
-    encoding: 'utf8',
-  });
+  const status = execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: root, encoding: 'utf8' });
   return {
     sourceCommit,
     sourceTree,
@@ -614,11 +605,7 @@ function artifactReference(payload) {
 
 function isAncestor(root, ancestor, target) {
   try {
-    execFileSync('git', ['merge-base', '--is-ancestor', ancestor, target], {
-      cwd: root,
-      env: environmentOutsideProject(process.env, { projectRoot: root }),
-      encoding: 'utf8',
-    });
+    execFileSync('git', ['merge-base', '--is-ancestor', ancestor, target], { cwd: root, encoding: 'utf8' });
     return true;
   } catch (error) {
     if (error && error.status === 1) return false;
@@ -722,7 +709,6 @@ function runDistribution(root, parsed, binding) {
   const operation = parsed.phase === 'generate' ? 'generate' : parsed.phase === 'verify' ? 'verify' : 'validate';
   const child = spawnSync('bash', [path.join(root, 'bin', 'dhpk'), 'distribution', parsed.surface, operation, '--json'], {
     cwd: root,
-    env: environmentOutsideProject(process.env, { projectRoot: root }),
     encoding: 'utf8',
     timeout: 60000,
     maxBuffer: 2 * 1024 * 1024,

@@ -5,7 +5,6 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { isInside } = require('./bounded-filesystem');
-const { environmentOutsideProject } = require('./host-executable');
 
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 512 * 1024 * 1024;
@@ -25,7 +24,6 @@ function resolveSourceFileAllowlist(physicalRoot, supplied, errors, inventory = 
 
   const rootResult = spawnSync('git', ['rev-parse', '--show-toplevel'], {
     cwd: physicalRoot,
-    env: environmentOutsideProject(process.env, { projectRoot: physicalRoot }),
     encoding: 'utf8',
     maxBuffer: 1024 * 1024,
     timeout: 15000,
@@ -57,7 +55,6 @@ function resolveSourceFileAllowlist(physicalRoot, supplied, errors, inventory = 
 
   const trackedResult = spawnSync('git', ['ls-tree', '-rz', '--name-only', 'HEAD'], {
     cwd: physicalRoot,
-    env: environmentOutsideProject(process.env, { projectRoot: physicalRoot }),
     maxBuffer: 16 * 1024 * 1024,
     timeout: 15000,
   });
@@ -77,7 +74,6 @@ function resolveSourceFileAllowlist(physicalRoot, supplied, errors, inventory = 
 
   const indexResult = spawnSync('git', ['ls-files', '-z'], {
     cwd: physicalRoot,
-    env: environmentOutsideProject(process.env, { projectRoot: physicalRoot }),
     maxBuffer: 16 * 1024 * 1024,
     timeout: 15000,
   });

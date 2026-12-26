@@ -7,7 +7,6 @@ const { sha256Hex } = require('./content-fingerprint');
 const { assertCleanSourceCheckout } = require('./platform-provenance');
 const { compileMarketplacePublicationView } = require('./marketplace-selection');
 const { readSourceVersion, renderOpenaiSubmissionManifest } = require('./host-manifests');
-const { environmentOutsideProject } = require('./host-executable');
 
 const RECEIPT_SCHEMA = 'dhpk.openai-submission-artifact.v1';
 const MAX_RECEIPT_BYTES = 8 * 1024 * 1024;
@@ -153,18 +152,12 @@ function executeOpenaiSubmission(request, sourceRoot) {
     const manifest = request.options.manifest
       ? readJson(physicalPath(path.resolve(root, request.options.manifest)), 64 * 1024)
       : renderOpenaiSubmissionManifest(root, version);
-    const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], {
-      cwd: root, env: environmentOutsideProject(process.env, { projectRoot: root }), encoding: 'utf8',
-    }).trim();
-    const sourceTree = execFileSync('git', ['rev-parse', 'HEAD^{tree}'], {
-      cwd: root, env: environmentOutsideProject(process.env, { projectRoot: root }), encoding: 'utf8',
-    }).trim();
-    const objectFormat = execFileSync('git', ['rev-parse', '--show-object-format'], {
-      cwd: root, env: environmentOutsideProject(process.env, { projectRoot: root }), encoding: 'utf8',
-    }).trim();
+    const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+    const sourceTree = execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { cwd: root, encoding: 'utf8' }).trim();
+    const objectFormat = execFileSync('git', ['rev-parse', '--show-object-format'], { cwd: root, encoding: 'utf8' }).trim();
     if (objectFormat !== 'sha1') throw new Error(`unsupported source object format: ${objectFormat}`);
     const trackedSources = new Map(execFileSync('git', ['ls-tree', '-r', '-z', sourceCommit, '--'], {
-      cwd: root, env: environmentOutsideProject(process.env, { projectRoot: root }), encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
+      cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
     }).split('\0').filter(Boolean).map((entry) => {
       const separator = entry.indexOf('\t');
       const metadata = entry.slice(0, separator).split(' ');
@@ -190,10 +183,7 @@ function executeOpenaiSubmission(request, sourceRoot) {
       committedModes.set(record.destination, tracked.mode === '100755' ? 0o755 : 0o644);
     }
     assertCleanSourceCheckout(root);
-    const currentCommit = execFileSync('git', ['rev-parse', 'HEAD'], {
-      cwd: root, env: environmentOutsideProject(process.env, { projectRoot: root }), encoding: 'utf8',
-    }).trim();
-    if (currentCommit !== sourceCommit) {
+    if (execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim() !== sourceCommit) {
       throw new Error('source commit changed during generation');
     }
     const bytes = encodeOpenaiSubmissionZip(compiled.files.map((file) => ({

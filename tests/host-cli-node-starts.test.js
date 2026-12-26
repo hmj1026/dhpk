@@ -1,9 +1,9 @@
 'use strict';
 
 // A project can hold untrusted files, so the Node code of a dhpk command must
-// not start a program that the project supplies. A structural check covers
-// every module that a consumer entry point loads; the runs below prove the
-// lookup with a `git` in the project.
+// not start a program that the project supplies. Each entry point filters PATH
+// once; literal checks hold that, and the runs prove it with programs in the
+// project.
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -11,89 +11,13 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
-const { codeOnly, collectFileMapClosure } = require('../scripts/lib/installer-modules');
+const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 const ROOT = path.join(__dirname, '..');
 const BIN = path.join(ROOT, 'bin');
 const VERIFY_HANDOFF = path.join(ROOT, 'scripts', 'cli-dispatch', 'verify-handoff.js');
 const MANAGED_VERIFY_HANDOFF = path.join(ROOT, 'skills', 'flow-guide', 'references', 'execution-bundle',
   'scripts', 'cli-dispatch', 'verify-handoff.js');
-// Its `require` takes a name at run time, as the directory package build allows.
-const NON_LITERAL_REQUIRE = new Set(['skills/flow-guide/scripts/_lib/runtime-loader.js']);
-const START = /\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync)\s*\(/g;
-const LITERAL_PROGRAM = /^\s*(['"`])((?:(?!\1)[^\\\n])*)\1/;
-const FILTERED = /\benvironmentOutsideProject\s*\(/;
-
-// The scripts that the launchers in bin/ start, and the dispatch entry points.
-function entryPoints() {
-  const started = ['dhpk', 'dhpk-install', 'dhpk-distribution'].flatMap((name) => [
-    ...fs.readFileSync(path.join(BIN, name), 'utf8').matchAll(/\$SCRIPT_DIR\/\.\.\/(scripts\/[\w./-]+\.js)/g),
-  ].map((match) => match[1]));
-  const runtime = 'scripts/cli-dispatch/dispatch-runtime';
-  return [...new Set([
-    ...started,
-    'scripts/cli-dispatch/verify-handoff.js',
-    ...fs.readdirSync(path.join(ROOT, runtime)).filter((name) => name.endsWith('.js')).map((name) => `${runtime}/${name}`),
-  ])];
-}
-
-function consumerModules() {
-  const listed = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
-    { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  assert.strictEqual(listed.status, 0, listed.stderr);
-  const files = new Map(listed.stdout.split('\0').filter((id) => /\.(?:js|json)$/.test(id))
-    .map((id) => [id, { get content() { return fs.readFileSync(path.join(ROOT, id)); } }]));
-  return collectFileMapClosure(files, entryPoints(), { allowNonLiteral: NON_LITERAL_REQUIRE })
-    .filter((id) => !id.endsWith('.json'));
-}
-
-// The offset after the parenthesis that closes the one before `from`.
-function callEnd(code, from) {
-  let depth = 1;
-  for (let index = from; index < code.length; index += 1) {
-    if (code[index] === '(') depth += 1;
-    else if (code[index] === ')') depth -= 1;
-    if (depth === 0) return index + 1;
-  }
-  return code.length;
-}
-
-// `file:line: function 'program'` for each start of a bare program name whose environment
-// does not come from environmentOutsideProject.
-function unfilteredStarts(id, source) {
-  const code = codeOnly(source);
-  return [...code.matchAll(START)].flatMap((match) => {
-    const open = match.index + match[0].length;
-    const program = LITERAL_PROGRAM.exec(source.slice(open));
-    if (!program || program[2].includes('/')) return [];
-    if (FILTERED.test(code.slice(open, callEnd(code, open)))) return [];
-    const line = source.slice(0, match.index).split('\n').length;
-    return [`${id}:${line}: ${match[0].replace(/\W+$/, '')} '${program[2]}'`];
-  });
-}
-
-test('testStartCheck_StartForms_Reported', () => {
-  const source = [
-    "spawnSync('git', ['a']);",
-    'childProcess.execFileSync("git", args, { cwd: root, env: process.env });',
-    "exec('ls -l');",
-    "spawn('git', args, { env: environmentOutsideProject(process.env, { projectRoot: root }) });",
-    "spawnSync('/usr/bin/python3', []);",
-    'spawnSync(process.execPath, []);',
-    "// spawnSync('git')",
-  ].join('\n');
-  assert.deepStrictEqual(unfilteredStarts('a.js', source), [
-    "a.js:1: spawnSync 'git'", "a.js:2: execFileSync 'git'", "a.js:3: exec 'ls -l'",
-  ]);
-});
-
-test('testConsumerModules_BareProgramStart_UsesEnvironmentOutsideProject', () => {
-  const modules = consumerModules();
-  assert.ok(modules.length > 40, `closure of ${modules.length} modules`);
-  const found = modules.flatMap((id) => unfilteredStarts(id, fs.readFileSync(path.join(ROOT, id), 'utf8')));
-  assert.deepStrictEqual(found, [], found.join('\n'));
-});
-
 // --- runs with a project git -------------------------------------------------
 
 function makeDir(...parts) {
@@ -282,7 +206,7 @@ test('testEntryNormalization_PathWalkers_SkipProject', () => {
     `require(${JSON.stringify(path.join(ROOT, 'scripts', 'lib', 'consumer-runtime-preflight.js'))})`
     + '.collectRunnerCapabilities({ root: process.cwd() });\n'
     + `require(${JSON.stringify(path.join(ROOT, 'scripts', 'lib', 'host-cli-probe.js'))})`
-    + ".runHostCliProbe('codex', ['--version'], { env: process.env, timeoutMs: 5000 });\n");
+    + `.runHostCliProbe('codex', ['--version'], { env: process.env, timeoutMs: ${ANSWER_LIMIT_MS} });\n`);
   assert.strictEqual(fs.existsSync(setup.marker) ? fs.readFileSync(setup.marker, 'utf8') : '', '');
 });
 

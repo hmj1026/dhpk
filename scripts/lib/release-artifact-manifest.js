@@ -14,7 +14,6 @@ const {
   packageContentAndModeFingerprints,
 } = require('./content-fingerprint');
 const { execFileSync } = require('node:child_process');
-const { environmentOutsideProject } = require('./host-executable');
 
 const SCHEMA = 'dhpk.release-artifact-manifest.v2';
 const PRODUCER = 'verify-platform-packages';
@@ -28,12 +27,7 @@ const RECEIPT_SCHEMAS = Object.freeze({
 const PACKAGE_ROOTS = Object.freeze(Object.keys(RECEIPT_SCHEMAS));
 
 function git(root, args) {
-  return execFileSync('git', args, {
-    cwd: root,
-    env: environmentOutsideProject(process.env, { projectRoot: root }),
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore'],
-  }).trim();
+  return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 }
 
 function assertSafePackageRoot(root) {

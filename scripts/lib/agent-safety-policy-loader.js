@@ -5,7 +5,6 @@ const path = require('node:path');
 const { performance } = require('node:perf_hooks');
 const { spawnSync } = require('node:child_process');
 const { loadPolicy } = require('./agent-safety-policy');
-const { environmentOutsideProject } = require('./host-executable');
 
 // These mirror credential_policy.py's basename defaults and template exceptions.
 const DEFAULT_PROTECTED_PATHS = Object.freeze([
@@ -41,10 +40,7 @@ function runGit(repositoryRoot, args, deadline) {
     if (remainingMs <= 0) fail('scan time limit exceeded');
     options.timeout = remainingMs;
   }
-  const result = spawnSync('git', args, {
-    ...options,
-    env: environmentOutsideProject(process.env, { projectRoot: repositoryRoot }),
-  });
+  const result = spawnSync('git', args, options);
   if (result.error || result.status !== 0) fail('git operation failed');
   return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(result.stdout);
 }
