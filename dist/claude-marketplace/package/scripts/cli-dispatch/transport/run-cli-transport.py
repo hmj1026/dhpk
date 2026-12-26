@@ -507,19 +507,32 @@ def inside_workdir(path, workdir):
 
 
 def require_links_outside_workdir(candidate, name, workdir):
-    """Block when the candidate, or any of at most 40 link targets behind it, sits inside the work directory."""
-    step = candidate
-    for _ in range(41):
-        if inside_workdir(os.path.realpath(os.path.dirname(step)), workdir):
-            break
+    """Block when a link on the way to the candidate, one name at a time and at most 40, or its target sits inside the work directory."""
+    refusal = "restricted runtime executable is inside the work directory: %s" % name
+    current, pending, links = os.sep, candidate.split(os.sep), 0
+    while pending:
+        part = pending.pop(0)
+        if part in ("", "."):
+            continue
+        if part == "..":
+            current = os.path.dirname(current)
+            continue
+        step = os.path.join(current, part)
         try:
             target = os.readlink(step)
         except OSError as error:
-            if error.errno == errno.EINVAL:
-                return
-            raise Blocked("attested runtime executable is unavailable: %s" % error)
-        step = os.path.join(os.path.dirname(step), target)
-    raise Blocked("restricted runtime executable is inside the work directory: %s" % name)
+            if error.errno != errno.EINVAL:
+                raise Blocked("attested runtime executable is unavailable: %s" % error)
+            current = step
+            continue
+        links += 1
+        if links > 40 or inside_workdir(current, workdir):
+            raise Blocked(refusal)
+        if os.path.isabs(target):
+            current = os.sep
+        pending = target.split(os.sep) + pending
+    if inside_workdir(current, workdir):
+        raise Blocked(refusal)
 
 
 def attested_runtime_plan(context):

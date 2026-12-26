@@ -529,6 +529,24 @@ test('testTransport_RuntimeExecutableLinkedThroughWorkdir_Blocked', () => {
   });
 });
 
+test('testTransport_RuntimeExecutableThroughWorkdirDirectoryLink_Blocked', () => {
+  withRequest(({ root, provider, request }) => {
+    const targets = fs.realpathSync(path.dirname(provider));
+    const target = path.join(targets, 'codex-target');
+    fs.writeFileSync(target, LAUNCH_MARKER, { mode: 0o755 });
+    // The middle directory of the chain is a link that the work directory holds.
+    fs.symlinkSync(targets, path.join(root, 'dirhop'));
+    fs.rmSync(provider);
+    fs.symlinkSync(path.join(root, 'dirhop', 'codex-target'), provider);
+    request.runtime_executables.codex = { path: target, sha256: digest(target) };
+    request.command[0] = target;
+    const result = invoke(root, request);
+    assert.ok(!fs.existsSync(path.join(root, 'launched.txt')), 'a provider linked through the work directory must not start');
+    assert.strictEqual(result.status, 65, result.stderr);
+    assert.ok(/inside the work directory/.test(result.stdout + result.stderr), result.stderr);
+  });
+});
+
 test('a post-validation runtime drift writes a complete BLOCKED receipt', () => {
   withRequest(({ root, provider, request }) => {
     const replacement = '#!/bin/sh\nexit 0\n';

@@ -166,9 +166,16 @@ bash scripts/install.sh --dry-run
 bash scripts/install.sh
 ```
 
-The installer does not use a `PATH` entry that is relative or inside the project
-of the working directory, for `claude` and for its helper tools. A `claude` found
-only there stops the installer.
+The installer, the launchers in `bin/` and the asset installer do not use a
+`PATH` entry that is relative or inside the project, for `claude`, `node` and
+their helper tools. The project is the outermost directory with a `.git` entry
+at or above the working directory, where a `.git` in or above the home directory
+is ignored, or else the working directory itself; a run in or above the home
+directory without such a repository has no project. A `claude` found only there
+stops the installer. `bin/dhpk` does not change the `PATH` that it gives to
+`run`, `check <module>` and the project commands, which use the tools of the
+project. Limit: the launchers and scripts start through `bash` from `PATH`
+(`#!/usr/bin/env bash`), so a `bash` in a project `PATH` entry still runs.
 
 For scripted or CI use, the installer also accepts non-interactive flags
 (the `claude` CLI is required):
@@ -611,7 +618,11 @@ Non-dry-run rows keep the `surface`, `oldVersion`, `newVersion`, and
 installed. A missing host CLI marks that surface `UNAVAILABLE` and the run
 continues. `claude` is not run when its `PATH` entry, a link on the way to it,
 or its target is inside the project root, and an empty or relative `PATH` entry
-is never used; the Claude row is then `UNAVAILABLE` with `CLI_NOT_FOUND`,
+is never used. For this rule the project root is `--project-root` (or the working
+directory), the repository around it, and the working directory with the
+repository around that; the repository is the outermost directory with a `.git`
+entry, and the home directory or a directory above it counts only when it is the
+project root that was named or defaulted to; the Claude row is then `UNAVAILABLE` with `CLI_NOT_FOUND`,
 `CLI_INSIDE_PROJECT` or `CLI_NOT_EXECUTABLE`. A started Host CLI gets a `PATH`
 without empty, relative and in-project entries, so that its own lookups (for
 example `env node`) follow the same rule. An invalid receipt or an ambiguous AGY target stops that surface

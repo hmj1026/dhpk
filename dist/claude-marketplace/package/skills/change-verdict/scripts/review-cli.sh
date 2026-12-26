@@ -52,21 +52,23 @@ fi
 # The block is a copy of scripts/lib/host-cli-path.sh; a test compares them.
 # >>> host-cli-path
 dhpk_project_root() {
-  local here probe home
+  local here probe home="" outermost=""
   here="$(pwd -P)" || return 1
+  if [ -n "${HOME:-}" ]; then home="$(CDPATH= cd -P "$HOME" 2>/dev/null && pwd -P)" || home=""; fi
   probe="$here"
-  while :; do
-    if [ -e "$probe/.git" ]; then printf '%s\n' "$probe"; return 0; fi
-    [ "$probe" = / ] && break
+  while [ "$probe" != / ]; do
+    if { [ -e "$probe/.git" ] || [ -L "$probe/.git" ]; } \
+      && ! { [ -n "$home" ] && dhpk_inside_project "$home" "$probe"; }; then
+      outermost="$probe"
+    fi
     probe="${probe%/*}"
     [ -n "$probe" ] || probe=/
   done
-  if [ -n "${HOME:-}" ] && home="$(CDPATH= cd -P "$HOME" 2>/dev/null && pwd -P)" \
-    && dhpk_inside_project "$home" "$here"; then
-    printf '\n'
-    return 0
+  if [ -z "$outermost" ]; then
+    outermost="$here"
+    if [ -n "$home" ] && dhpk_inside_project "$home" "$here"; then outermost=""; fi
   fi
-  printf '%s\n' "$here"
+  printf '%s\n' "$outermost"
 }
 
 # dhpk_inside_project <path> <physical-root>: true when <path> or an ancestor
@@ -102,31 +104,57 @@ dhpk_path_outside_project() {
   printf '%s' "$kept"
 }
 
-# dhpk_host_cli <name> <project-root>: prints the PATH spelling of the Host
-# CLI. Returns 1 when PATH has none, 3 when a link of it leads into the project.
-# Call it after PATH was replaced with dhpk_path_outside_project.
-dhpk_host_cli() {
-  local name="$1" root="" candidate hop holder target links=0
-  if [ -n "$2" ]; then root="$(CDPATH= cd -P "$2" 2>/dev/null && pwd -P)" || return 1; fi
-  candidate="$(command -v "$name" 2>/dev/null)" || return 1
-  case "$candidate" in /*) ;; *) return 1 ;; esac
-  hop="$candidate"
-  while :; do
-    holder="$(CDPATH= cd -P "${hop%/*}/" 2>/dev/null && pwd -P)" || return 3
-    dhpk_inside_project "$holder" "$root" && return 3
-    hop="$holder/${hop##*/}"
-    [ -L "$hop" ] || break
+# dhpk_physical_outside_project <absolute-path> <physical-root>: walks the path
+# one name at a time, follows each link itself and prints the physical path.
+# Returns 3 when a link on the way or the result is inside the root, and 4 when
+# a link cannot be followed.
+dhpk_physical_outside_project() {
+  local pending="${1#/}" root="$2" current="" name target links=0
+  while [ -n "$pending" ]; do
+    name="${pending%%/*}"
+    case "$pending" in */*) pending="${pending#*/}" ;; *) pending="" ;; esac
+    case "$name" in
+      ''|.) continue ;;
+      ..) current="${current%/*}"; continue ;;
+    esac
+    if [ ! -L "$current/$name" ]; then current="$current/$name"; continue; fi
+    dhpk_inside_project "${current:-/}" "$root" && return 3
     links=$((links + 1))
-    [ "$links" -le 40 ] || return 3
-    target="$(readlink "$hop")" || return 3
-    case "$target" in /*) hop="$target" ;; *) hop="$holder/$target" ;; esac
+    [ "$links" -le 40 ] || return 4
+    target="$(readlink "$current/$name")" || return 4
+    case "$target" in /*) current=""; target="${target#/}" ;; esac
+    pending="$target${pending:+/$pending}"
   done
-  [ -f "$hop" ] && [ -x "$hop" ] || return 1
+  dhpk_inside_project "${current:-/}" "$root" && return 3
+  printf '%s\n' "${current:-/}"
+}
+
+# dhpk_found_inside_project <found> <physical-root>: true when the place of a
+# program that `type -P` found is known to be inside the root.
+dhpk_found_inside_project() {
+  local found="$1" root="$2" holder
+  case "$found" in /*) ;; *) return 1 ;; esac
+  dhpk_inside_project "$found" "$root" && return 0
+  holder="$(CDPATH= cd -P "${found%/*}/" 2>/dev/null && pwd -P)" || return 1
+  dhpk_inside_project "$holder" "$root"
+}
+
+# dhpk_host_cli <name> <project-root>: prints the PATH spelling of the program.
+# Returns 1 when PATH has none, 3 when its path leads into the project, and 4
+# when a link of it cannot be followed. Call it after PATH was replaced with
+# dhpk_path_outside_project.
+dhpk_host_cli() {
+  local name="$1" root="" candidate physical
+  if [ -n "$2" ]; then root="$(CDPATH= cd -P "$2" 2>/dev/null && pwd -P)" || return 1; fi
+  candidate="$(type -P "$name")" || return 1
+  case "$candidate" in /*) ;; *) return 1 ;; esac
+  physical="$(dhpk_physical_outside_project "$candidate" "$root")" || return $?
+  [ -f "$physical" ] && [ -x "$physical" ] || return 1
   printf '%s\n' "$candidate"
 }
 # <<< host-cli-path
 
-CALLER_CODEX="$(command -v codex 2>/dev/null || true)"
+CALLER_CODEX="$(type -P codex || true)"
 if ! PROJECT_ROOT="$(dhpk_project_root)" \
   || ! FILTERED_PATH="$(dhpk_path_outside_project "$PROJECT_ROOT")"; then
   echo "[ERROR] cannot resolve the project root; nothing was run." >&2
@@ -141,12 +169,14 @@ if [[ $CODEX_STATUS -eq 1 && -z "$CALLER_CODEX" ]]; then
   echo "[ERROR] codex CLI not found. Install: npm install -g @openai/codex" >&2
   exit 127
 fi
-if [[ $CODEX_STATUS -ne 0 && -z "$PROJECT_ROOT" ]]; then
-  echo "[ERROR] codex was not run: relative or empty PATH entries are not used, and no other codex on PATH could be used." >&2
+# The message names the project only when the place of the codex is known.
+if [[ $CODEX_STATUS -eq 3 ]] \
+  || { [[ $CODEX_STATUS -ne 0 ]] && dhpk_found_inside_project "$CALLER_CODEX" "$PROJECT_ROOT"; }; then
+  echo "[ERROR] codex on PATH is inside the project; it was not run." >&2
   exit 126
 fi
 if [[ $CODEX_STATUS -ne 0 ]]; then
-  echo "[ERROR] codex on PATH is inside the project; it was not run." >&2
+  echo "[ERROR] codex was not run: relative or empty PATH entries are not used, and no other codex on PATH could be used." >&2
   exit 126
 fi
 if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then

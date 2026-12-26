@@ -2,28 +2,33 @@
 # host-cli-path.sh — PATH lookup that leaves the project out. Sourced; defines
 # functions only, with Bash builtins plus readlink, for Bash 3.2 and later.
 # A project can hold untrusted files, so PATH entries inside it are not used.
-# skills/change-verdict/scripts/review-cli.sh holds a copy of the functions.
+# skills/change-verdict/scripts/review-cli.sh, the launchers in bin/ and the
+# asset installer hold copies of the functions.
 
-# dhpk_project_root: prints the nearest directory at or above the physical
-# working directory that holds `.git`, or else the working directory. Prints an
-# empty line, for no project, when there is no `.git` and the home directory is
-# the working directory or below it.
+# dhpk_project_root: prints the outermost directory at or above the physical
+# working directory that holds `.git`, so that a submodule or a nested
+# repository does not hide the one around it. A `.git` in or above the home
+# directory is ignored. Without such a directory it prints the working
+# directory, or an empty line, for no project, when the home directory is the
+# working directory or below it.
 dhpk_project_root() {
-  local here probe home
+  local here probe home="" outermost=""
   here="$(pwd -P)" || return 1
+  if [ -n "${HOME:-}" ]; then home="$(CDPATH= cd -P "$HOME" 2>/dev/null && pwd -P)" || home=""; fi
   probe="$here"
-  while :; do
-    if [ -e "$probe/.git" ]; then printf '%s\n' "$probe"; return 0; fi
-    [ "$probe" = / ] && break
+  while [ "$probe" != / ]; do
+    if { [ -e "$probe/.git" ] || [ -L "$probe/.git" ]; } \
+      && ! { [ -n "$home" ] && dhpk_inside_project "$home" "$probe"; }; then
+      outermost="$probe"
+    fi
     probe="${probe%/*}"
     [ -n "$probe" ] || probe=/
   done
-  if [ -n "${HOME:-}" ] && home="$(CDPATH= cd -P "$HOME" 2>/dev/null && pwd -P)" \
-    && dhpk_inside_project "$home" "$here"; then
-    printf '\n'
-    return 0
+  if [ -z "$outermost" ]; then
+    outermost="$here"
+    if [ -n "$home" ] && dhpk_inside_project "$home" "$here"; then outermost=""; fi
   fi
-  printf '%s\n' "$here"
+  printf '%s\n' "$outermost"
 }
 
 # dhpk_inside_project <path> <physical-root>: true when <path> or an ancestor
@@ -59,25 +64,51 @@ dhpk_path_outside_project() {
   printf '%s' "$kept"
 }
 
-# dhpk_host_cli <name> <project-root>: prints the PATH spelling of the Host
-# CLI. Returns 1 when PATH has none, 3 when a link of it leads into the project.
-# Call it after PATH was replaced with dhpk_path_outside_project.
-dhpk_host_cli() {
-  local name="$1" root="" candidate hop holder target links=0
-  if [ -n "$2" ]; then root="$(CDPATH= cd -P "$2" 2>/dev/null && pwd -P)" || return 1; fi
-  candidate="$(command -v "$name" 2>/dev/null)" || return 1
-  case "$candidate" in /*) ;; *) return 1 ;; esac
-  hop="$candidate"
-  while :; do
-    holder="$(CDPATH= cd -P "${hop%/*}/" 2>/dev/null && pwd -P)" || return 3
-    dhpk_inside_project "$holder" "$root" && return 3
-    hop="$holder/${hop##*/}"
-    [ -L "$hop" ] || break
+# dhpk_physical_outside_project <absolute-path> <physical-root>: walks the path
+# one name at a time, follows each link itself and prints the physical path.
+# Returns 3 when a link on the way or the result is inside the root, and 4 when
+# a link cannot be followed.
+dhpk_physical_outside_project() {
+  local pending="${1#/}" root="$2" current="" name target links=0
+  while [ -n "$pending" ]; do
+    name="${pending%%/*}"
+    case "$pending" in */*) pending="${pending#*/}" ;; *) pending="" ;; esac
+    case "$name" in
+      ''|.) continue ;;
+      ..) current="${current%/*}"; continue ;;
+    esac
+    if [ ! -L "$current/$name" ]; then current="$current/$name"; continue; fi
+    dhpk_inside_project "${current:-/}" "$root" && return 3
     links=$((links + 1))
-    [ "$links" -le 40 ] || return 3
-    target="$(readlink "$hop")" || return 3
-    case "$target" in /*) hop="$target" ;; *) hop="$holder/$target" ;; esac
+    [ "$links" -le 40 ] || return 4
+    target="$(readlink "$current/$name")" || return 4
+    case "$target" in /*) current=""; target="${target#/}" ;; esac
+    pending="$target${pending:+/$pending}"
   done
-  [ -f "$hop" ] && [ -x "$hop" ] || return 1
+  dhpk_inside_project "${current:-/}" "$root" && return 3
+  printf '%s\n' "${current:-/}"
+}
+
+# dhpk_found_inside_project <found> <physical-root>: true when the place of a
+# program that `type -P` found is known to be inside the root.
+dhpk_found_inside_project() {
+  local found="$1" root="$2" holder
+  case "$found" in /*) ;; *) return 1 ;; esac
+  dhpk_inside_project "$found" "$root" && return 0
+  holder="$(CDPATH= cd -P "${found%/*}/" 2>/dev/null && pwd -P)" || return 1
+  dhpk_inside_project "$holder" "$root"
+}
+
+# dhpk_host_cli <name> <project-root>: prints the PATH spelling of the program.
+# Returns 1 when PATH has none, 3 when its path leads into the project, and 4
+# when a link of it cannot be followed. Call it after PATH was replaced with
+# dhpk_path_outside_project.
+dhpk_host_cli() {
+  local name="$1" root="" candidate physical
+  if [ -n "$2" ]; then root="$(CDPATH= cd -P "$2" 2>/dev/null && pwd -P)" || return 1; fi
+  candidate="$(type -P "$name")" || return 1
+  case "$candidate" in /*) ;; *) return 1 ;; esac
+  physical="$(dhpk_physical_outside_project "$candidate" "$root")" || return $?
+  [ -f "$physical" ] && [ -x "$physical" ] || return 1
   printf '%s\n' "$candidate"
 }

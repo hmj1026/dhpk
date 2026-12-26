@@ -156,8 +156,12 @@ bash scripts/install.sh --dry-run
 bash scripts/install.sh
 ```
 
-安裝腳本不使用相對路徑或位於工作目錄所屬專案內的 `PATH` 項目，`claude` 與其輔助工具皆同。
-只在這類項目中找到的 `claude` 會讓安裝腳本停止。
+安裝腳本、`bin/` 內的啟動器與資產安裝器不使用相對路徑或位於專案內的 `PATH` 項目，`claude`、
+`node` 與其輔助工具皆同。專案是指工作目錄本身或其上層中最外層含 `.git` 項目的目錄（位於家目錄
+或其上層的 `.git` 不計）；沒有這種目錄時就是工作目錄本身；在家目錄或其上層執行且沒有這種儲存庫時
+則沒有專案。只在這類項目中找到的 `claude` 會讓安裝腳本停止。`bin/dhpk` 不會改動交給 `run`、
+`check <module>` 與 project 指令的 `PATH`，因為它們要使用專案的工具。限制：啟動器與腳本是經由
+`PATH` 中的 `bash` 啟動（`#!/usr/bin/env bash`），因此位於專案 `PATH` 項目中的 `bash` 仍會執行。
 
 腳本或 CI 情境下，安裝腳本也支援非互動旗標（需要 `claude` CLI）：
 
@@ -543,7 +547,10 @@ Claude 會更新套用於此專案根目錄的每一個過期 `dhpk` 與 `dhpk-s
 沒有變更的 surface 顯示 `CURRENT`。有待套用的變更不會讓 dry run 失敗。
 非 dry-run 保留 `surface`、`oldVersion`、`newVersion`、`result` 欄位。未安裝的 surface
 會略過；缺少 host CLI 則標記為 `UNAVAILABLE` 並繼續其餘項目。`claude` 的 `PATH` 項目、
-途中的任一連結或其目標位於專案根目錄內時不會執行，空白或相對的 `PATH` 項目一律不使用；
+途中的任一連結或其目標位於專案根目錄內時不會執行，空白或相對的 `PATH` 項目一律不使用。
+此規則的專案根目錄包含 `--project-root`（或工作目錄）、包住它的儲存庫，以及工作目錄與包住它的
+儲存庫；儲存庫指最外層含 `.git` 項目的目錄，家目錄或其上層只有在它就是指定或預設的專案根目錄時
+才算入；
 此時 Claude 列為 `UNAVAILABLE`，原因碼是 `CLI_NOT_FOUND`、`CLI_INSIDE_PROJECT` 或
 `CLI_NOT_EXECUTABLE`。啟動的 Host CLI 取得的 `PATH` 不含空白、相對與專案根目錄內的項目，
 使它自身的查找（例如 `env node`）也遵守同一規則。此指令絕不強行接管外來目標，

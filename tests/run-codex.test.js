@@ -110,6 +110,31 @@ test('testRunCodex_RuntimePathInsideWorkdir_BlockedByPrepare', () => {
   });
 });
 
+for (const [label, chain] of [
+  ['FileLink', (ctx, target) => {
+    fs.symlinkSync(target, path.join(ctx.dir, 'hop'));
+    return path.join(ctx.dir, 'hop');
+  }],
+  ['DirectoryLink', (ctx, target) => {
+    fs.symlinkSync(path.dirname(target), path.join(ctx.dir, 'dirhop'));
+    return path.join(ctx.dir, 'dirhop', path.basename(target));
+  }],
+]) {
+  test(`testRunCodex_RuntimeChainThroughWorkdir${label}_BlockedByPrepare`, () => {
+    withStub((ctx) => {
+      const provider = path.join(ctx.binDir, HOST.binary);
+      const target = path.join(ctx.binDir, 'codex-target');
+      fs.renameSync(provider, target);
+      fs.symlinkSync(chain(ctx, target), provider);
+      const { contextPath } = writeContext(ctx);
+      const result = runWrapper(ctx, HOST.defaultArgs(ctx), { contextPath });
+      assert.strictEqual(result.status, 65, result.stderr);
+      assert.ok(/inside the work directory/.test(result.stderr), result.stderr);
+      assert.ok(!fs.existsSync(ctx.argvOut));
+    });
+  });
+}
+
 test('attested model and effort bind the Codex argv', () => {
   withStub((ctx) => {
     const { contextPath } = writeContext(ctx, { model: 'gpt-5.6-luna', effort: 'xhigh' });

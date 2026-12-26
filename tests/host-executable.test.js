@@ -196,4 +196,82 @@ test('testEnvironment_WindowsPathSpelling_FilteredUnderBothNames', () => {
   );
 });
 
+// Runs `action` with `directory` as the working directory of this process.
+function from(directory, action) {
+  const previous = process.cwd();
+  process.chdir(directory);
+  try {
+    return action();
+  } finally {
+    process.chdir(previous);
+  }
+}
+
+test('testRoots_RepositoryAboveWorkingDirectoryOrProjectRoot_Refused', () => {
+  const setup = fixture();
+  const sub = path.join(setup.project, 'sub');
+  const nested = path.join(sub, 'nested');
+  for (const directory of [path.join(setup.project, '.git'), path.join(nested, '.git')]) fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(path.join(setup.project, 'bin', 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+  const entries = [path.join(setup.project, 'bin')];
+  // The default root is the working directory; the repository around it counts.
+  assert.deepStrictEqual(from(nested, () => resolveHostExecutable('claude', { env: { PATH: entries[0], HOME: setup.home } })),
+    REFUSED_INSIDE);
+  // So does the repository around an explicit root, from anywhere.
+  assert.deepStrictEqual(lookup(setup, entries, { projectRoot: nested }), REFUSED_INSIDE);
+  // And the working directory with its repository, for another explicit root.
+  assert.deepStrictEqual(from(sub, () => lookup(setup, entries, { projectRoot: setup.outside })), REFUSED_INSIDE);
+  assert.strictEqual(from(sub, () => environmentOutsideProject(
+    { PATH: entries[0], HOME: setup.home }, { projectRoot: setup.outside }).PATH), '/dev/null');
+});
+
+test('testRoots_GitFileAndUnreadableGitEntry_CountAsRepository', () => {
+  for (const make of [
+    (at) => fs.writeFileSync(at, 'gitdir: elsewhere\n'),
+    (at) => fs.symlinkSync('.git', at),
+  ]) {
+    const setup = fixture();
+    make(path.join(setup.project, '.git'));
+    fs.writeFileSync(path.join(setup.project, 'bin', 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+    fs.mkdirSync(path.join(setup.project, 'sub'));
+    assert.deepStrictEqual(lookup(setup, [path.join(setup.project, 'bin')], { projectRoot: path.join(setup.project, 'sub') }),
+      REFUSED_INSIDE);
+  }
+});
+
+test('testRoots_RepositoryInHomeOrAbove_NotAdded', () => {
+  const setup = fixture();
+  for (const directory of [setup.home, setup.base]) fs.mkdirSync(path.join(directory, '.git'));
+  const localBin = path.join(setup.home, '.local', 'bin');
+  link(setup.globalCli, path.join(localBin, 'claude'));
+  const found = (options) => resolveHostExecutable('claude', {
+    env: { PATH: localBin, HOME: setup.home }, ...options,
+  }).candidate;
+  const candidate = path.join(localBin, 'claude');
+  assert.strictEqual(from(setup.project, () => found({})), candidate);
+  assert.strictEqual(from(setup.home, () => found({ projectRoot: setup.project })), candidate);
+  // The root that was named is strict, also when it is the home directory.
+  assert.strictEqual(from(setup.project, () => found({ projectRoot: setup.home })), null);
+});
+
+test('testLookup_WindowsPathEntryWithoutDriveOrShare_NeverUsed', () => {
+  const setup = fixture();
+  // On Windows `\tools` is absolute, but on whichever drive is current. The
+  // host's `isAbsolute` and a directory of that name stand in for it here.
+  fs.mkdirSync(path.join(setup.outside, '\\tools'));
+  fs.writeFileSync(path.join(setup.outside, '\\tools', 'claude.exe'), '', { mode: 0o755 });
+  const hostIsAbsolute = path.isAbsolute;
+  path.isAbsolute = path.win32.isAbsolute;
+  try {
+    from(setup.outside, () => {
+      const options = { projectRoot: setup.project, platform: 'win32' };
+      const env = { PATH: '\\tools', PATHEXT: '.EXE' };
+      assert.strictEqual(resolveHostExecutable('claude', { env, ...options }).candidate, null);
+      assert.strictEqual(environmentOutsideProject(env, options).PATH, '\\\\.\\nul');
+    });
+  } finally {
+    path.isAbsolute = hostIsAbsolute;
+  }
+});
+
 run('host-executable');
