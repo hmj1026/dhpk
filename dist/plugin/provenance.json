@@ -960,7 +960,7 @@
     },
     {
       "path": "com.cursor/agent-traps/_common/build-resolver-skeleton.md",
-      "sha256": "158399ecfc0fb1ee7f84233e8a1185d28c914387e3c4ba4f01efefed12c2f35c"
+      "sha256": "26f4c1e39c0e8d807df882d654bbfb2c1fae70f45ae0399af7a2c5475e468034"
     },
     {
       "path": "com.cursor/agent-traps/_common/cli-prompt-composition.md",
