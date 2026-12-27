@@ -57,7 +57,7 @@ progression remains configured.
 | Public identity | Stable IDs and public names are owned by the distribution inventory |
 | Inventory SSOT | `manifests/distribution-inventory.json` schema v2 |
 | Module projection | Inventory-selected relative symlinks under `modules/*/skills/` |
-| Codex project projection | Direct `.agents/skills/` discovery ([ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md)) plus physical `.codex/agents/*.toml` and supporting assets; `--update` retires unchanged `.codex/skills/<name>` links |
+| Codex project projection | Direct `.agents/skills/` discovery ([ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md)) plus physical `.codex/agents/*.toml` and supporting assets; the route keeps one receipt-owned `.codex/skills/<name>` link for each skill, which Codex does not list twice |
 | Codex Public Plugin | Portable Core under `dist/plugin/`, built outside the checkout |
 | Codex project sync receipt | Leftover `.codex/.dhpk-installed.json` only: the project sync and its `DHPK_INSTALLER_ROOT` selector are removed |
 | Claude project assets | Standalone Asset Receipt `.claude/dhpk/.dhpk-asset-receipt.json` (`dhpk.asset-receipt.v1`) via `scripts/setup/install-assets.sh` (auto-updates unchanged snapshots; timestamped backup before `--force`) |
