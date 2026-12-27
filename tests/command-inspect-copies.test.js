@@ -9,8 +9,9 @@
 // the positional parameters, or a case-folding attribute. A value that only
 // exists at run time is out of scope (ADR 0037).
 
-const { test, run, assert } = require('./_lib/tinytest');
-const { withRepos, bashHook, expectStatus, BLOCK, BLOCK_MODE, GUARD_AND_DISPATCH } = require('./_lib/hookbypass');
+const { test: directTest, run, assert } = require('./_lib/tinytest');
+const { batchTest: test } = require('./_lib/hookreplay');
+const { withRepos, bashHook, expectStatus, ALLOW, BLOCK, BLOCK_MODE, GUARD_AND_DISPATCH } = require('./_lib/hookbypass');
 
 const C = 'git commit --no-verify -q -m x';
 const U = 'GİT COMMIT --NO-VERIFY -Q -M X';
@@ -124,14 +125,15 @@ for (const hook of GUARD_AND_DISPATCH) {
   for (const [label, command] of ALLOWED) {
     test(`${hook} allows ${label}`, () => {
       withRepos(({ featureRepo }) => {
-        const res = bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE });
-        assert.notStrictEqual(res.status, BLOCK, `${command}\n${res.stderr}`);
+        // A hook without an answer must fail the case, so the status must be ALLOW, not only "not BLOCK".
+        expectStatus(bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }), ALLOW, command);
       });
     });
   }
 }
 
-test('a value with many substitutions is read in bounded time', () => {
+// This case measures the hook, so it must not read its result from the batch.
+directTest('a value with many substitutions is read in bounded time', () => {
   withRepos(({ featureRepo }) => {
     const value = `$(git a) ${'some text '.repeat(40)}`;
     const started = Date.now();
