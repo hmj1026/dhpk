@@ -71,3 +71,13 @@ pairs in Codex 0.172.0.
   skill-list probes when available, keeping static and live verdicts separate.
 - Cursor's Consumer Evidence gate and ADR-0024's future Public Plugin
   distribution boundaries remain unaffected.
+
+## Amendment (2026-12-27)
+
+The project route `scripts/ci/gen-agents-skills.js` still writes one receipt-owned
+`.codex/skills/<name>` link for each skill, and this stays. Observed with
+codex-cli 0.180.0 (`codex debug prompt-input`): a skill is listed once when
+`.codex/skills/<name>` is a link to `.agents/skills/<name>`, and twice when it is
+a physical copy. So only a physical copy is Duplicate Discovery, and removing the
+links would change files in consumer projects without a visible effect. No update
+removes them.
