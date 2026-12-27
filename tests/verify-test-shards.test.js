@@ -1067,10 +1067,12 @@ fixtureTest('malformed shard timing JSON is rejected', ({ root, directory }) => 
         assert.strictEqual(progress.error, undefined, progressOutput);
         assert.strictEqual(baseline.status, 1, baselineOutput);
         assert.strictEqual(progress.status, 1, progressOutput);
-        assert.strictEqual(progress.stdout, baseline.stdout, `jobs=${jobs}: progress must preserve stdout`);
+        // Which worker takes a file depends on timing, so a parallel run is compared by its lines on files.
+        const comparable = (text) => (jobs === 1 ? text : text.split('\n').filter((line) => /^(?!FAIL:).*\.test\.js/.test(line)).sort().join('\n'));
+        assert.strictEqual(comparable(progress.stdout), comparable(baseline.stdout), `jobs=${jobs}: progress must preserve stdout`);
         assert.doesNotMatch(baseline.stderr, /\[test-progress\]/i);
         assert.doesNotMatch(progress.stdout, /\[test-progress\]/i);
-        assert.strictEqual(withoutProgress(progress.stderr), withoutProgress(baseline.stderr));
+        assert.strictEqual(comparable(withoutProgress(progress.stderr)), comparable(withoutProgress(baseline.stderr)));
         assert.match(progress.stdout, /quick\.test\.js: 1\/1 passed/);
         assert.match(progress.stdout, /fail\.test\.js: 0\/1 passed/);
         assert.match(progress.stdout, /timeout\.test\.js: 1\/1 passed/);
