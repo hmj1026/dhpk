@@ -286,7 +286,7 @@ test('a one-second stub blocks an outer timeout and stops the managed child', ()
   }
 });
 
-test('pre-bash-dispatch shares one command_gate parse across child hooks (#1409)', () => {
+test('pre-bash-dispatch reads one command_gate result and starts no hook of its own (#1409)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-shared-ci-'));
   const traceLog = path.join(dir, 'trace.log');
   const bashEnv = path.join(dir, 'env.sh');
@@ -314,9 +314,9 @@ test('pre-bash-dispatch shares one command_gate parse across child hooks (#1409)
     assert.strictEqual(res.status, 0, res.stderr);
     const trace = fs.readFileSync(traceLog, 'utf8');
     const pythonGateCalls = trace.split('\n').filter((line) => line.includes('python3 ') && line.includes('command_gate.py'));
-    const cacheLoadHits = trace.split('\n').filter((line) => line.includes('DHPK_GATE_HIT=1'));
+    const hookStarts = trace.split('\n').filter((line) => /bash \S*\/(pre-bash-guard|pretool-git-gate)\.sh/.test(line));
     assert.strictEqual(pythonGateCalls.length, 1, `expected command_gate.py once, got:\n${pythonGateCalls.join('\n')}`);
-    assert.ok(cacheLoadHits.length >= 2, `expected >=2 envelope hits in child hooks, got ${cacheLoadHits.length}`);
+    assert.deepStrictEqual(hookStarts, []);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

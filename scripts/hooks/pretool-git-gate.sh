@@ -24,12 +24,8 @@ _cmd="$(extract_tool_input command "$payload")"
 
 # Fast hit when pre-bash-dispatch.sh already ran command_gate.py for exact (_cmd, $PWD).
 if [ -n "$_cmd" ] && dhpk_gate_parse_envelope "$_cmd"; then
-    [ -n "${DHPK_GATE_GIT_ERR:-}" ] && dhpk_decode_octal "$DHPK_GATE_GIT_ERR" >&2
-    [ -n "${DHPK_GATE_GIT_OUT:-}" ] && dhpk_decode_octal "$DHPK_GATE_GIT_OUT"
-    if [ "${DHPK_GATE_GIT_RC:-0}" != "0" ]; then
-        exit 2
-    fi
-    exit 0
+    dhpk_gate_replay_git
+    exit
 fi
 
 # Standalone / cache miss: fail-closed Python gate owns protected branch verdict.

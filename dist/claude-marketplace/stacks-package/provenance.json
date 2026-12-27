@@ -1035,7 +1035,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/command-inspect.sh",
-      "sha256": "4bb95f590785adde1a6bf1099adbf5b4f9514d46d8eb4ed69c56d18fe8047e1a"
+      "sha256": "5fa08246f608fa7f8b97ab958dda85f61deae36bb26c439073d44b6f69913b25"
     },
     {
       "destination": "scripts/hooks/_lib/command_destructive.py",

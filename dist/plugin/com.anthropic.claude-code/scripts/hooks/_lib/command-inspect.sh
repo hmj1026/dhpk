@@ -137,6 +137,20 @@ dhpk_decode_octal() {
     printf '%b' "$1"
 }
 
+# Both replays need a parsed envelope. They print what the gate recorded and
+# return 0 for allow and 2 for block.
+dhpk_gate_replay_guard() {
+    [ "${DHPK_GATE_GUARD_RC:-0}" != "0" ] || return 0
+    dhpk_decode_octal "${DHPK_GATE_GUARD_ERR:-}" >&2
+    return 2
+}
+
+dhpk_gate_replay_git() {
+    dhpk_decode_octal "${DHPK_GATE_GIT_ERR:-}" >&2
+    dhpk_decode_octal "${DHPK_GATE_GIT_OUT:-}"
+    [ "${DHPK_GATE_GIT_RC:-0}" = "0" ] || return 2
+}
+
 # dhpk_inspect_command <cmd>
 #   Binds command for downstream dhpk_command_has_commit / dhpk_load_commit_roots calls.
 dhpk_inspect_command() {
