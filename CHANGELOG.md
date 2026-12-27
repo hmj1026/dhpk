@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## 0.109.0 — 2026-12-27 — dhpk does not start a version-manager shim as a Host CLI, and commands work from the home directory again
+
+- **BREAKING(install)** — `scripts/ci/install-native-shared-skills.js` keeps only `recover`; its `install`, `update`, `uninstall` and `classify` actions and the `DHPK_CURSOR_CONSUMER_EVIDENCE` and `DHPK_CODEX_CONSUMER_EVIDENCE` overrides are removed, and any other action fails with `unknown action`.
+- **fix(dhpk-install)** — A `dhpk-install` command that starts in the home directory or above it without `--project-root` runs a Host CLI below the home directory again, such as `~/.local/bin/claude`; a home directory that `--project-root` or `--workspace` names keeps the strict rule.
+- **fix(dhpk-install)** — A shim of a version manager (Volta, mise or asdf) selects a program by the working directory, so dhpk does not start one as a Host CLI: `status`, `update`, `verify --consumer-probe`, `scripts/install.sh`, the CLI dispatch and the `change-verdict` Codex review script name the reason (`CLI_VERSION_MANAGER_SHIM`, `host-cli-version-manager-shim`) and ask for the directory of the real CLI on `PATH`, and the Node lookups still use a later `PATH` entry that holds the real CLI.
+- **fix(dhpk-install)** — A working directory that is reached through a link inside a project counts as that project: the launchers in `bin/`, the Node entry scripts, `scripts/install.sh`, the asset installers and the `change-verdict` Codex review script also leave out the `PATH` entries of the outermost Git repository around the working directory as `PWD` spells it.
+
 ## 0.108.4 — 2026-12-26 — Programs that dhpk starts come from outside the project
 
 - **fix(dhpk-install)** — `dhpk-install verify --consumer-probe` does not run a Host CLI that resolves inside the project root; the surface reports `BLOCKED` with `CLI_INSIDE_PROJECT`.
