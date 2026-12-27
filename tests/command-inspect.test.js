@@ -6,22 +6,15 @@
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
+const { pythonCases } = require('./_lib/python-cases');
 
 const LIB = path.join(__dirname, '..', 'scripts', 'hooks', '_lib', 'command-inspect.sh');
 
 const PARSER_DIR = path.dirname(LIB);
 
 // Run a python snippet against command_git_gate; the snippet prints JSON, stdin is `input`.
-function pyJson(body, input) {
-  const res = spawnSync('python3', ['-B', '-c', `
-import json, sys
-sys.path.insert(0, sys.argv[1])
-from command_git_gate import inspect_command
-${body}
-  `, PARSER_DIR], { encoding: 'utf8', input });
-  assert.strictEqual(res.status, 0, res.error || res.stderr || res.stdout);
-  return JSON.parse(res.stdout);
-}
+const runCase = pythonCases(PARSER_DIR, 'import json, sys\nfrom command_git_gate import inspect_command');
+const pyJson = (body, input) => JSON.parse(runCase(body, input));
 
 function readGitInspection(command, cwd) {
   return pyJson(`
