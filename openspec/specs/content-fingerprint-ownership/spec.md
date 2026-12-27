@@ -2,85 +2,37 @@
 
 ## Purpose
 
-Keep every digest that dhpk persists in a checked-in file and later re-computes
-for comparison owned by one implementation per algorithm, so a writer and its
-verifier cannot diverge and consolidation never changes a persisted value.
+Keep the digest recipes that dhpk persists and later re-computes in one implementation each, so a writer and its verifier cannot diverge, and fail closed on a persisted tree fingerprint that does not name its recipe.
 
 ## Requirements
 
-### Requirement: Persisted digests have one implementation per algorithm
+### Requirement: Shared digest recipes have one implementation
 
-Each digest algorithm whose result is persisted in a checked-in file and later
-re-computed for comparison SHALL be implemented once, in `scripts/lib/content-fingerprint.js`.
-The writer that persists the value and every verifier that re-computes it SHALL
-call that same implementation. The module SHALL expose one named function per
-algorithm and SHALL NOT silently merge algorithms whose bytes differ.
+`scripts/lib/content-fingerprint.js` SHALL expose one named function per shared recipe and SHALL NOT merge recipes whose bytes differ: tree, canonical JSON, release content-and-mode, and receipt directory entries. A writer and a verifier of such a value SHALL use that function, except the standalone publication verifier.
 
 #### Scenario: Writer and verifier share the function
 
-- **WHEN** a package generator persists a fingerprint and the package validator re-computes it
-- **THEN** both obtain the value from the same named function in the shared module, and a test fails if either side computes it locally
+- **WHEN** the agents-skills generator writes a tree fingerprint and later verifies it
+- **THEN** both values come from the shared tree function
 
-#### Scenario: Byte-identical copies are removed
+#### Scenario: Standalone publication verifier
 
-- **WHEN** the repository is searched for local `digest(value)`, `digestJson`, `canonical`, and inventory-digest helpers in the in-scope files
-- **THEN** none remain outside the shared module, except the documented ledgered-source exception
+- **WHEN** its JSON digest and the shared function digest the same value
+- **THEN** the two results are equal
 
-### Requirement: Consolidation does not change persisted values
+### Requirement: Persisted fingerprints are re-computed from disk
 
-Moving a digest into the shared module SHALL NOT change any persisted value. Characterization tests with golden vectors taken from real checked-in fixtures SHALL pass before any call site moves and after every call site moves. Packages regenerated outside the checkout SHALL have `fingerprints.json` and `provenance.json` digests byte-identical to the checked-in packages, except for the sanctioned migration to `tree-merkle-v1`, whose only permitted differences are those stated by the requirement "Regeneration changes only fingerprint values, generator versions, and the algorithm field".
+A verifier SHALL re-compute a persisted fingerprint from the files on disk and SHALL report a difference.
 
-#### Scenario: Golden vectors hold across the move
+#### Scenario: Agent Plugin entry drifts
 
-- **WHEN** the characterization tests run against the shared module
-- **THEN** each named function returns the value recorded from the pre-change implementation for the same fixture input
-
-#### Scenario: Regenerated packages are byte-identical
-
-- **WHEN** the four packages are regenerated outside the checkout from the pre-change commit, before `tree-merkle-v1` is adopted
-- **THEN** every `fingerprints.json` value and every `provenance.json` digest equals the checked-in value
-
-### Requirement: Writer and verifier of one fingerprint converge on the persisted behavior
-
-Where a writer and a verifier of the same persisted fingerprint used different
-implementations (in-memory file list versus disk walk, in-memory Merkle versus
-disk Merkle, byte digest versus string digest), both SHALL use one function
-that reproduces the persisted value. When the two old implementations disagree
-on any real package content, the change SHALL stop and record the disagreement
-as a blocker instead of choosing silently.
-
-#### Scenario: Persisted fingerprints are re-computed from disk
-
-- **WHEN** the verifier re-computes each `fingerprints.json` entry of a generated Agent or Cursor package from the package on disk
-- **THEN** every re-computed value equals the persisted value
-
-#### Scenario: Cursor persisted fingerprints are verified
-
-- **WHEN** the Cursor package validator runs on a package whose `fingerprints.json` entry no longer matches its tree
-- **THEN** validation fails and names the drifted entry
+- **WHEN** a `fingerprints.json` skill entry no longer matches its tree
+- **THEN** validation fails and names the skill
 
 #### Scenario: Supporting-asset digests hash bytes
 
 - **WHEN** inventory `canonical_digest` and `projection_digest` are written and verified
 - **THEN** both sides hash the file bytes through the same function
-
-### Requirement: Surface-specific inventory digests keep their bytes
-
-Each surface's provenance `inventoryDigest` SHALL keep the serialization it uses
-today (insertion-order JSON for Codex native, Cursor, and the consumer gate;
-key-sorted JSON for the Agent and AGY plugins). Consolidation SHALL NOT make the
-two serializations produce one value. The key-order sensitivity of the
-insertion-order variant SHALL be recorded as a known risk.
-
-#### Scenario: Both serializations stay distinct
-
-- **WHEN** the same inventory is digested by the insertion-order and key-sorted functions and its top-level keys are reordered
-- **THEN** the key-sorted digest is unchanged and the insertion-order digest changes
-
-#### Scenario: Profile keys are excluded once
-
-- **WHEN** an inventory carries `profile_policy`, `standalone_dependencies`, and `project_agent_projection`
-- **THEN** both inventory digest functions exclude those three keys through one shared removal step
 
 ### Requirement: Receipt primitives keep their public contract
 
@@ -93,36 +45,18 @@ same results for its production callers and its tests.
 - **WHEN** `tests/harness-operation-receipts.test.js` and the other harness-receipt tests run
 - **THEN** they pass without edits to their expected values
 
-### Requirement: Managed copies and non-JavaScript digests stay out of scope
-
-The consolidation SHALL NOT edit a source listed in `manifests/skill-resources.json`
-(including `scripts/lib/dispatch-contract.js` and `scripts/cli-dispatch/verify-handoff.js`),
-a managed copy under `skills/*/scripts/**`, `scripts/cli-dispatch/**`, or
-`skills/flow-guide/references/execution-bundle/**`, or any Python hashing
-implementation. The skill-resource drift check SHALL stay green.
-
-#### Scenario: Ledgered sources are untouched
-
-- **WHEN** the change diff is compared against the skill-resources ledger
-- **THEN** no ledgered source file is modified and the managed-copy drift check passes
-
-### Requirement: Remaining tree-algorithm differences are inventoried
-
-The change record that migrates tree fingerprints SHALL include a table of every tree-fingerprint site with its current recipe, where its value is persisted, its verifier, whether it migrates or stays, and why, so a later change can remove the legacy recipes against a known ledger.
-
-#### Scenario: A follow-up can link to the table
-
-- **WHEN** a maintainer opens the legacy-removal issue
-- **THEN** it links to the site table in this change's `design.md` and lists each legacy recipe to delete
-
 ### Requirement: One tree recipe identifies a directory tree
 
-Every persisted directory-tree fingerprint in the migration ledger of this change SHALL be computed by one recipe, `tree-merkle-v1` (a per-directory Merkle digest), defined once in `scripts/lib/content-fingerprint.js`. A leaf SHALL hash `file\0` followed by the file bytes. A directory SHALL hash `directory\0` followed, for each child in UTF-16 code-unit order of its name, by the UTF-8 name, `\0`, the child's hex digest, and `\0`. Regular files contribute; modes, empty directories, and the root path SHALL NOT affect the digest. A symlink SHALL contribute a third node type, `link\0` followed by the link target text as read, and only under the record-links walk policy.
+Every persisted directory-tree fingerprint outside the retained sites SHALL be computed by one recipe, `tree-merkle-v1` (a per-directory Merkle digest), defined once in `scripts/lib/content-fingerprint.js`.
 
-#### Scenario: One recipe for every migrated site
+#### Scenario: One recipe for every site
 
-- **WHEN** each migrated writer and verifier computes the fingerprint of the same directory
-- **THEN** all return the same value, and a test fails if any of them computes it locally
+- **WHEN** a writer and a verifier compute the fingerprint of the same directory
+- **THEN** both return the same value
+
+### Requirement: The tree recipe has one byte layout
+
+A leaf SHALL hash `file\0` and the file bytes. A directory SHALL hash `directory\0` and, for each child in UTF-16 code-unit order of its name, the UTF-8 name, `\0`, the child's hex digest and `\0`. Modes, empty directories and the root path SHALL NOT affect the digest. A symlink SHALL hash `link\0` and its target text, only under the record-links walk policy.
 
 #### Scenario: Prefix-colliding names are unambiguous
 
@@ -131,7 +65,7 @@ Every persisted directory-tree fingerprint in the migration ledger of this chang
 
 #### Scenario: Empty directories and modes do not contribute
 
-- **WHEN** an empty directory is added to a tree (including as a directory entry passed by the Cursor caller) or a file mode changes
+- **WHEN** an empty directory is added to a tree or a file mode changes
 - **THEN** the digest is unchanged
 
 #### Scenario: Root path does not contribute
@@ -141,7 +75,7 @@ Every persisted directory-tree fingerprint in the migration ledger of this chang
 
 ### Requirement: Link nodes are limited to trees that hold links
 
-The `link\0<target text>` node SHALL be produced only by the record-links walk policy, the walk option that reads a symlink as its target text instead of refusing it. The digest SHALL depend on the target text, never on the target's content or location. Every other tree SHALL refuse symlinks.
+The `link\0<target text>` node SHALL be produced only by the record-links walk policy, the walk option that reads a symlink as its target text instead of refusing it. The digest SHALL depend on the target text, never on the target's content or location. Every other tree SHALL refuse symlinks unless its caller names another walk policy.
 
 #### Scenario: Link node over target text
 
@@ -155,17 +89,17 @@ The `link\0<target text>` node SHALL be produced only by the record-links walk p
 
 ### Requirement: Walk policy is explicit and separate from the recipe
 
-Symlink handling, bytecode skipping, and approved-root following SHALL be options of the directory walk, not part of the digest. The default walk SHALL refuse symlinks and skip `__pycache__` and `*.pyc`. A site that needs a different policy (a view with link nodes or with bytecode, consumer-gate approved-root following as a walk option) SHALL name it at the call site.
+Symlink handling, bytecode skipping and approved-root following SHALL belong to the directory walk, not to the digest. The shared walk SHALL refuse symlinks by default, and the `fingerprintPath` of `scripts/lib/content-fingerprint.js` SHALL also skip `__pycache__` and `*.pyc`. A caller that needs another policy SHALL name it.
 
 #### Scenario: Default walk refuses symlinks
 
 - **WHEN** the default walk meets a symlink
 - **THEN** it fails naming the relative path and returns no digest
 
-#### Scenario: Bytecode is skipped by default and kept by the complete view
+#### Scenario: Bytecode depends on the walk
 
 - **WHEN** a tree holds a `.pyc` file
-- **THEN** the default fingerprint ignores it and a walk that keeps bytecode includes it
+- **THEN** that `fingerprintPath` ignores it, and a walk that keeps bytecode includes it
 
 ### Requirement: Golden vectors pin the recipe
 
@@ -183,30 +117,30 @@ A fixture of golden vectors SHALL be checked in and consumed by the Node test. T
 
 ### Requirement: Persisted tree fingerprints name their algorithm
 
-Each package surface SHALL record `fingerprintAlgorithm` in `provenance.json`, and each receipt that stores a tree fingerprint SHALL record `fingerprint_algorithm`, with value `tree-merkle-v1`. `fingerprints.json` SHALL keep its flat name-to-digest shape. `.dhpk-installed.json` SHALL carry the marker beside `generatorVersion` under `receiptFingerprint`. The baseline persists nothing checked in. An absent field or an unrecognized value SHALL fail closed as stated by "Persisted records without a recognized marker fail closed". No record SHALL be written without the marker.
+A receipt that stores a tree fingerprint SHALL record `fingerprint_algorithm`, and an Agent Plugin package SHALL record `fingerprintAlgorithm` in `provenance.json`, with value `tree-merkle-v1`. No such record SHALL be written without the marker. `.dhpk-installed.json` SHALL carry it beside `generatorVersion` under `receiptFingerprint`.
 
-#### Scenario: Packages and receipts name the algorithm
+#### Scenario: The shared projection writes a receipt
 
-- **WHEN** the packages are regenerated and the shared projection writes a receipt
-- **THEN** each `provenance.json` carries `fingerprintAlgorithm: "tree-merkle-v1"` and the receipt carries `fingerprint_algorithm: "tree-merkle-v1"`
+- **WHEN** the shared projection writes a receipt
+- **THEN** it carries `fingerprint_algorithm: "tree-merkle-v1"`
 
 #### Scenario: Unknown algorithm fails closed
 
 - **WHEN** a verifier reads a package or receipt whose algorithm field holds an unrecognized value
 - **THEN** verification fails and names the field and the value
 
-### Requirement: Retained sites keep their recipes with a recorded reason
+### Requirement: Retained sites keep their recipes
 
-The `scripts/lib/harness-receipt.js` directory fingerprint (which includes modes, deliberately retained), the release artifact manifest content and mode fingerprints, the `prepare-release` rollback digest, and the Claude marketplace generator comparison SHALL keep their current recipes and values. The change record SHALL state per site why it is not migrated.
+The `scripts/lib/harness-receipt.js` directory fingerprint (which includes modes), the release artifact manifest content and mode fingerprints, the `prepare-release` rollback digest and the Claude marketplace generator comparison SHALL keep their own recipes and values.
 
 #### Scenario: Retained sites keep their recipes
 
-- **WHEN** the characterization tests for these four sites run on the pre-change commit and again on the post-change commit
-- **THEN** each returns the same value for the same fixture on both commits
+- **WHEN** the characterization tests for these four sites run
+- **THEN** each returns its pinned value for the fixture
 
 ### Requirement: Legacy tree recipes do not exist
 
-The repository SHALL contain exactly one persisted directory-tree recipe, `tree-merkle-v1`. `scripts/lib/content-fingerprint.js` SHALL NOT export a flat file-set recipe (`fileSetFingerprintCodeUnit`, `fileSetFingerprintLocale`, `fileSetFingerprintTerminated`) or the legacy Merkle recipe (`merkleFingerprint`). No verifier SHALL accept a value computed by a removed recipe. Tests that used a removed recipe as an oracle SHALL assert pinned literal digests captured before the removal.
+Apart from the retained sites, the repository SHALL contain exactly one persisted directory-tree recipe, `tree-merkle-v1`. `scripts/lib/content-fingerprint.js` SHALL NOT export a flat file-set recipe (`fileSetFingerprintCodeUnit`, `fileSetFingerprintLocale`, `fileSetFingerprintTerminated`) or the legacy Merkle recipe (`merkleFingerprint`). No verifier SHALL accept a value computed by a removed recipe. Tests SHALL assert pinned literal digests, not a removed recipe.
 
 #### Scenario: Removed recipes are gone
 
@@ -220,12 +154,7 @@ The repository SHALL contain exactly one persisted directory-tree recipe, `tree-
 
 ### Requirement: Persisted records without a recognized marker fail closed
 
-Every verifier of a persisted tree fingerprint SHALL fail closed when the record that carries it lacks its algorithm field or holds a value other than `tree-merkle-v1`. The record kinds are: `provenance.json` `fingerprintAlgorithm` of the Agent and Cursor packages (a missing `provenance.json` is a missing marker); the agents-skills receipt; and the project projection receipt and manifest. The diagnostic SHALL name the field and the observed value (or its absence) and SHALL state the 0.70.0 version boundary: this release accepts only records written by 0.69.x or later, and the two remediation paths are to upgrade through 0.69.x and run one install or update, or to uninstall and reinstall. A verifier SHALL NOT try another recipe. The only marker-less records that a verifier accepts are the agents-skills receipt of the precondition in `agents-skills-compatibility` and, by the publisher, a `2.0.0` project receipt on uninstall or explicit adopt, a `1.1.0` projection manifest on explicit adopt, and a `2.0.0` or `2.1.0` project projection manifest on explicit adopt. A `2.0.0` or `2.1.0` project projection manifest that holds a `fingerprint_algorithm` other than `tree-merkle-v1` SHALL fail closed on explicit adopt without changing a file; this one diagnostic names the field and not the value.
-
-#### Scenario: Adopt refuses a wrong manifest marker
-
-- **WHEN** explicit adopt reads a `2.0.0` or `2.1.0` project projection manifest whose `fingerprint_algorithm` is present and not `tree-merkle-v1`
-- **THEN** adopt fails with `LEGACY_UNBOUND`, names the field, and changes no file
+A verifier SHALL fail closed when an Agent Plugin `provenance.json`, an agents-skills receipt, or a project projection receipt or manifest lacks its algorithm field or holds another value than `tree-merkle-v1`, and SHALL NOT try another recipe. The diagnostic SHALL name the field and the value or its absence, and state the 0.70.0 boundary (records from 0.69.x or later) with both remedies: upgrade through 0.69.x, or reinstall.
 
 #### Scenario: Package without provenance fails
 
@@ -237,9 +166,18 @@ Every verifier of a persisted tree fingerprint SHALL fail closed when the record
 - **WHEN** the agents-skills generator reads a receipt with version `1.0.0`, or the publisher reads a receipt with version `2.0.0` outside its uninstall and adopt paths
 - **THEN** it fails with the version-boundary diagnostic
 
+### Requirement: Which marker-less records are accepted
+
+The only marker-less records that a verifier SHALL accept are the agents-skills receipt of the precondition in `agents-skills-compatibility` and, by the publisher, a `2.0.0` project receipt on uninstall or explicit adopt, and a `1.1.0`, `2.0.0` or `2.1.0` projection manifest on explicit adopt. Explicit adopt of a `2.0.0` or `2.1.0` manifest with a wrong marker SHALL fail without changing a file.
+
+#### Scenario: Adopt refuses a wrong manifest marker
+
+- **WHEN** explicit adopt reads a `2.0.0` or `2.1.0` project projection manifest whose `fingerprint_algorithm` is present and not `tree-merkle-v1`
+- **THEN** adopt fails with `LEGACY_UNBOUND`, names the field, and changes no file
+
 ### Requirement: Read gates accept only the current generator version
 
-The `agents-skills-package` and `project-agent-projection-publisher` generators SHALL accept only their `GENERATOR_VERSION` in their read gates, except for the publisher paths that "Persisted records without a recognized marker fail closed" names.
+The `agents-skills-package` and `project-agent-projection-publisher` generators SHALL accept only their `GENERATOR_VERSION` in their read gates, except for the publisher paths that "Which marker-less records are accepted" names.
 
 #### Scenario: Another generator version is read
 

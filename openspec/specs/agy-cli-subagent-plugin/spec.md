@@ -2,57 +2,32 @@
 
 ## Purpose
 
-Define the inventory-owned Antigravity native plugin projection and the
-evidence boundary between adapted agent files, AGY discovery, and runtime
-Subagent execution.
+Define the AGY form of the build, the adaptation of agent files to the AGY contract, and the evidence boundary between adapted files, AGY discovery, and runtime Subagent execution.
 
 ## Requirements
 
 ### Requirement: AGY publication is an explicit inventory surface
 
-The distribution inventory SHALL define an `agy-plugin` surface with a stable
-adapter identity, transform version, physical owner, selected component IDs,
-verification stages, and a versioned install-path contract. The generated
-package SHALL be derived from canonical agent, skill, rule, hook, and MCP
-sources. The build SHALL write its AGY form into the committed `dist/plugin/`
-package, which `agy plugin install` puts at the contract's canonical path
-`~/.gemini/config/plugins/dhpk/`. The contract SHALL retain
-`~/.gemini/antigravity-cli/plugins/dhpk/` as a legacy candidate for
-detection.
+The inventory `agy_plugin` entry SHALL list the agents and rules of the AGY form and a versioned install-path contract. The build writes the form into `dist/plugin/`, which `agy plugin install` puts at `~/.gemini/config/plugins/dhpk/`. The contract SHALL keep `~/.gemini/antigravity-cli/plugins/dhpk/` as a legacy candidate for detection.
 
-#### Scenario: Inventory selects a valid AGY package
+#### Scenario: Inventory selects the AGY form
 
-- **WHEN** the inventory contains valid `agy-plugin` entries and canonical
-  sources are present
-- **THEN** generation produces one package with stable IDs and no component
-  selected only because it happens to exist in a directory
+- **WHEN** the build runs
+- **THEN** the AGY agents and rules are the listed ones, with the agent trap sheets and, when an agent names them, the dispatch support files
 
-#### Scenario: Undeclared component is present
+#### Scenario: Undeclared file is present
 
-- **WHEN** an agent, skill, rule, hook, or MCP file exists under the generated
-  package but has no `agy-plugin` inventory entry
-- **THEN** validation fails and does not publish the package
+- **WHEN** `dist/plugin/` holds a file that the build does not produce
+- **THEN** `npm run build -- --check` reports it
 
 ### Requirement: AGY package layout is schema-valid and contained
 
-An AGY package SHALL contain a `plugin.json` manifest with `name: "dhpk"` and
-the required AGY package metadata, plus only declared optional
-`mcp_config.json` and `hooks.json` files and the inventory-selected
-`rules/`, `skills/`, and `agents/` roots. Every discovered path SHALL resolve
-inside the package root; absolute paths, parent escapes, and disallowed
-symlinks SHALL fail closed.
+The AGY form SHALL be `.antigravity-plugin/plugin.json` named `dhpk`, with `agents/` and `rules/` at the root of `dist/plugin/` and the shared `skills/`. A selected source that is missing, is a symlink or escapes the source root SHALL fail the build.
 
-#### Scenario: Package has the required roots
+#### Scenario: Source escapes its root
 
-- **WHEN** the generator materializes a package from a valid inventory
-- **THEN** the manifest and selected roots exist at the expected paths and
-  package validation passes structurally
-
-#### Scenario: Package path escapes its owner
-
-- **WHEN** a manifest entry, resource, or symlink resolves outside the AGY
-  package root
-- **THEN** validation returns a path-escape failure and publishes nothing
+- **WHEN** a selected agent or rule path leaves the source root or passes through a symlink
+- **THEN** the build fails
 
 ### Requirement: Agent frontmatter is adapted without changing canonical sources
 
@@ -145,28 +120,21 @@ canonical source files SHALL remain unchanged.
 #### Scenario: Unsupported field is not silently accepted
 
 - **WHEN** a new non-allowlisted field appears in a source agent
-- **THEN** the projection records the field and validation requires an explicit
-  compatibility decision before publication
+- **THEN** the field is removed, and the result lists it with a warning
 
-### Requirement: Package provenance is owner-scoped and deterministic
+### Requirement: AGY receipts are owner-scoped
 
-Every generated AGY package SHALL carry or reference a receipt containing the
-surface name, schema/version, generator identity, source version, inventory
-digest, selected stable IDs, transform identities, output fingerprints, and
-package root. Repeated generation with equivalent inputs SHALL produce the same
-normalized output and receipt fingerprints.
-
-#### Scenario: Equivalent package generation is stable
-
-- **WHEN** canonical sources, inventory, generator version, and package version
-  are unchanged
-- **THEN** generated files, selected IDs, and fingerprints are byte-identical
+An AGY receipt, of an installed copy or of an adapter staging tree, SHALL name the owner that `scripts/lib/platform-provenance.js` assigns to the `agy-plugin` surface and record a fingerprint for its files. A receipt of another surface or owner SHALL NOT establish AGY ownership. The adapter SHALL verify a staging receipt before it writes and SHALL refuse an installed plugin directory.
 
 #### Scenario: Foreign receipt is presented
 
-- **WHEN** a receipt for another surface is used to validate an AGY package
-- **THEN** validation reports an ownership mismatch and does not claim AGY
-  package validity
+- **WHEN** a receipt of another surface is read for an AGY copy
+- **THEN** reading reports an ownership mismatch
+
+#### Scenario: Staging receipt disagrees
+
+- **WHEN** a staging file does not match its recorded fingerprint
+- **THEN** the adapter fails before it changes a file
 
 ### Requirement: Discovery probes do not invoke agy plugin install
 
@@ -174,60 +142,27 @@ Isolated discovery probes MUST NOT invoke `agy plugin install`.
 
 #### Scenario: Discovery probe does not install
 
-- **WHEN** configured-platform validation probes `agy plugins list` and
-  `agy agents`
-- **THEN** those probes are read-only and do not call `agy plugin install`
+- **WHEN** the AGY project probe runs
+- **THEN** it gives a copy of the project to `agy` with `--add-dir` in plan mode and runs no `agy plugin` command
 
 ### Requirement: AGY verification reports separate support states
 
-The AGY verification flow SHALL report structural/package validation,
-`agy plugins list`, `agy agents`, and runtime Subagent invocation as separate
-evidence rows. The closed status vocabulary SHALL be `PASS`, `FAIL`, `NOT_RUN`,
-`NOT_CONFIGURED`, `SKIP_INCOMPATIBLE`, `BLOCKED`, and `UNAVAILABLE`. A static
-manifest or discovery result SHALL NOT upgrade runtime support.
+AGY verification SHALL report structural validation and runtime execution as separate results from the closed set `PASS`, `FAIL`, `NOT_RUN`, `NOT_CONFIGURED`, `SKIP_INCOMPATIBLE`, `BLOCKED` and `UNAVAILABLE`. A static manifest, receipt or discovery result SHALL NOT upgrade runtime support.
+
+#### Scenario: Runtime probe is not requested
+
+- **WHEN** the AGY project probe runs without `--execute`
+- **THEN** the result is `NOT_RUN`
 
 #### Scenario: AGY CLI is unavailable
 
-- **WHEN** the package is structurally valid but `agy` is not on `PATH`
-- **THEN** structural evidence may be `PASS`, while consumer evidence is
-  `UNAVAILABLE` and no runtime support claim is emitted
+- **WHEN** the artifact is structurally valid and `agy` is not on `PATH`
+- **THEN** the result is `UNAVAILABLE` and no runtime support is claimed
 
-#### Scenario: Discovery succeeds without invocation
+#### Scenario: Read-only probe passes
 
-- **WHEN** `agy agents` lists the inventory-derived roster but no Subagent
-  invocation has run
-- **THEN** discovery is recorded independently and runtime remains `NOT_RUN`
-
-#### Scenario: Isolated native discovery ignores import records
-
-- **WHEN** `agy plugins list` returns only import JSON or "No imported plugins"
-  and isolated `agy agents` does not list an inventory-derived agent
-- **THEN** plugin discovery does not PASS from the import record
-
-#### Scenario: Isolated empty discovery on a valid package is CLI-incompatible
-
-- **WHEN** package structure is `PASS`, `agy plugins list` is import-only or
-  empty of native plugins, and isolated `agy agents` does not list an
-  inventory-derived agent
-- **THEN** plugin discovery and agent discovery are `SKIP_INCOMPATIBLE` with a
-  diagnostic that the AGY CLI has no native filesystem plugin loader, and the
-  configured-platform gate is not failed for that reason
-
-#### Scenario: Native package is mounted at the consumer path
-
-- **WHEN** the read-only AGY sandbox runs discovery against a structurally
-  valid package
-- **THEN** the package is bound at the contract-declared
-  `/home/agy/.gemini/antigravity-cli/plugins/dhpk` consumer path rather than a
-  workspace copy, so isolated `agy agents` can load the native plugin if the
-  CLI supports that loader
-
-#### Scenario: Read-only Subagent probe passes
-
-- **WHEN** the configured AGY CLI discovers the package and completes the
-  bounded read-only Subagent smoke prompt with the expected agent identity
-- **THEN** the consumer-runtime row is `PASS` and includes the exact version,
-  package receipt, and redacted probe evidence
+- **WHEN** the executed probe returns its expected marker
+- **THEN** the result is `PASS` and carries the receipt plan and artifact fingerprints
 
 ### Requirement: AGY prompt and confirmation channels stay compatible
 
