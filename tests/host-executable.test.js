@@ -377,14 +377,14 @@ test('testRoots_RepositoryInHomeOrAbove_NotAdded', () => {
   for (const directory of [setup.home, setup.base]) fs.mkdirSync(path.join(directory, '.git'));
   const localBin = path.join(setup.home, '.local', 'bin');
   link(setup.globalCli, path.join(localBin, 'claude'));
-  const found = (options) => resolveHostExecutable('claude', {
-    env: { PATH: localBin, HOME: setup.home }, ...options,
-  }).candidate;
+  const found = (cwd, projectRoot = cwd) => lookupAfterStart(setup, {
+    cwd, entries: [localBin], start: false, options: `{ projectRoot: ${JSON.stringify(projectRoot)} }`,
+  })[0];
   const candidate = path.join(localBin, 'claude');
-  assert.strictEqual(from(setup.project, () => found({})), candidate);
-  assert.strictEqual(from(setup.home, () => found({ projectRoot: setup.project })), candidate);
+  assert.strictEqual(found(setup.project), candidate);
+  assert.strictEqual(found(setup.home, setup.project), candidate);
   // The root that was named is strict, also when it is the home directory.
-  assert.strictEqual(from(setup.project, () => found({ projectRoot: setup.home })), null);
+  assert.strictEqual(found(setup.project, setup.home), null);
 });
 
 // A new process that normalizes its PATH as an entry script does, with `argv`
@@ -533,9 +533,41 @@ test('testRoots_RepositoryAboveAHomeThatOnlyTheLookupGets_StaysAProject', () => 
   for (const directory of [home, path.dirname(projectCli)]) fs.mkdirSync(directory, { recursive: true });
   fs.writeFileSync(projectCli, '#!/bin/sh\n', { mode: 0o755 });
   link(projectCli, path.join(linkBin, 'claude'));
+  const options = `{ env: { ...process.env, HOME: ${JSON.stringify(home)} } }`;
+  const refused = [null, 'CLI_INSIDE_PROJECT'];
+  assert.deepStrictEqual(lookupAfterStart(setup, { cwd: setup.project, entries: [linkBin], options }), refused);
+  // Below the top, only the repository around the start holds the CLI.
+  fs.mkdirSync(path.join(setup.project, '.git'));
+  const below = path.join(setup.project, 'src');
+  fs.mkdirSync(below);
+  assert.deepStrictEqual(lookupAfterStart(setup, { cwd: below, entries: [linkBin], options }), refused);
   assert.deepStrictEqual(lookupAfterStart(setup, {
-    cwd: setup.project, entries: [linkBin], options: `{ env: { ...process.env, HOME: ${JSON.stringify(home)} } }`,
-  }), [null, 'CLI_INSIDE_PROJECT']);
+    cwd: setup.outside, entries: [linkBin], options: options.replace('{ env:', `{ projectRoot: ${JSON.stringify(below)}, env:`),
+  }), refused);
+});
+
+test('testRoots_RepositoryAtTheHomeOfTheProcessAndALookupHomeInside_IsNoProject', () => {
+  const { setup, localBin, candidate } = homeWithLocalCli();
+  fs.mkdirSync(path.join(setup.home, '.git'));
+  const home = path.join(setup.home, '.tmp-home');
+  fs.mkdirSync(home);
+  assert.deepStrictEqual(lookupAfterStart(setup, {
+    cwd: setup.project, entries: [localBin], options: `{ env: { ...process.env, HOME: ${JSON.stringify(home)} } }`,
+  }), [candidate, null]);
+});
+
+test('testRoots_HomeThatDoesNotExist_FreesNoDirectory', () => {
+  const setup = fixture();
+  const inside = path.join(setup.project, 'bin');
+  fs.writeFileSync(path.join(inside, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+  for (const home of [path.join(setup.base, 'missing', 'home'), 'missing', path.join('missing', 'home')]) {
+    assert.deepStrictEqual(lookupAfterStart(setup, {
+      cwd: setup.project, entries: [inside], start: false, options: `(process.env.HOME = ${JSON.stringify(home)}, { env: process.env })`,
+    }), [null, 'CLI_INSIDE_PROJECT'], home);
+    assert.deepStrictEqual(lookupAfterStart(setup, {
+      cwd: setup.project, entries: [inside], options: `(process.env.HOME = ${JSON.stringify(home)}, { env: { ...process.env, PATH: ${JSON.stringify(inside)} } })`,
+    }), [null, 'CLI_INSIDE_PROJECT'], home);
+  }
 });
 
 test('testLookup_WindowsPathEntryWithoutDriveOrShare_NeverUsed', () => {

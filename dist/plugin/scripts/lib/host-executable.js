@@ -180,6 +180,16 @@ function homeOf(env, platform) {
   return (platform === 'win32' ? env.USERPROFILE : env.HOME) || os.homedir();
 }
 
+// `env` can name another home than this process has, such as `--home <dir>`. The
+// nearest directory at or above both stands for them, or a repository around the
+// home of `env` would count as above home and be no project.
+function sharedHome(env, platform) {
+  const lookupHome = homeOf(env, platform);
+  let shared = path.resolve(homeOf(process.env, platform));
+  while (!isHomeOrAbove(shared, lookupHome)) shared = path.dirname(shared);
+  return shared;
+}
+
 // The project that a physical directory is in: the outermost repository around
 // it, or the directory itself. Null for the home directory and above it.
 function directoryProject(directory, home) {
@@ -216,11 +226,8 @@ function projectRoots(projectRoot, env, platform) {
   } catch (_) {
     return null;
   }
-  const home = homeOf(env, platform);
-  // `env` can name another home than this process has, such as `--home <dir>`; the
-  // directory must be at or above both, or a repository above that home gets free.
-  const atHome = isHomeOrAbove(root, home) && isHomeOrAbove(root, homeOf(process.env, platform));
-  const start = atHome && !wasNamed(root, here) ? null : root;
+  const home = sharedHome(env, platform);
+  const start = isHomeOrAbove(root, home) && !wasNamed(root, here) ? null : root;
   const roots = [start, directoryProject(root, home), ...workingDirectoryProjects(here, env, home)];
   return { start, roots: [...new Set(roots.filter(Boolean))] };
 }
