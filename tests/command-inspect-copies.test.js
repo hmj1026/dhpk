@@ -9,7 +9,8 @@
 // the positional parameters, or a case-folding attribute. A value that only
 // exists at run time is out of scope (ADR 0037).
 
-const { test, run, assert } = require('./_lib/tinytest');
+const { test: directTest, run, assert } = require('./_lib/tinytest');
+const { batchTest: test } = require('./_lib/hookreplay');
 const { withRepos, bashHook, expectStatus, BLOCK, BLOCK_MODE, GUARD_AND_DISPATCH } = require('./_lib/hookbypass');
 
 const C = 'git commit --no-verify -q -m x';
@@ -131,7 +132,8 @@ for (const hook of GUARD_AND_DISPATCH) {
   }
 }
 
-test('a value with many substitutions is read in bounded time', () => {
+// This case measures the hook, so it must not read its result from the batch.
+directTest('a value with many substitutions is read in bounded time', () => {
   withRepos(({ featureRepo }) => {
     const value = `$(git a) ${'some text '.repeat(40)}`;
     const started = Date.now();
