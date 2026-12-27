@@ -331,19 +331,15 @@ function resolveGeneratedFromTree(root, commit) {
 
 // --- Package Receipt -------------------------------------------------------
 // provenance.json + fingerprints.json shipped inside a generated Host package.
-// This table is the only place that decides a surface's inventory-digest
-// ordering, serialization, and fingerprints.json shape; orderings and shapes
-// stay per surface (openspec/specs/content-fingerprint-ownership).
+// This table is the only place that holds a surface's own provenance.json
+// requirements: fingerprint algorithm marker, schema, and package root.
 
 const PACKAGE_RECEIPT_FILES = Object.freeze({ provenance: 'provenance.json', fingerprints: 'fingerprints.json' });
 
 const PACKAGE_RECEIPT_SURFACES = Object.freeze({
-  'agent-plugin': Object.freeze({ inventoryOrder: 'key-sorted', serialization: 'insertion', fingerprintsShape: 'skills', requiresFingerprintAlgorithm: true }),
-  'cursor-plugin': Object.freeze({ inventoryOrder: 'insertion', serialization: 'insertion', fingerprintsShape: 'flat', requiresFingerprintAlgorithm: true }),
+  'agent-plugin': Object.freeze({ requiresFingerprintAlgorithm: true }),
+  'cursor-plugin': Object.freeze({ requiresFingerprintAlgorithm: true }),
   'agy-plugin': Object.freeze({
-    inventoryOrder: 'key-sorted',
-    serialization: 'canonical',
-    fingerprintsShape: 'files',
     requiresFingerprintAlgorithm: false,
     schema: 'dhpk.agy-plugin.v1',
     packageRoot: 'plugins/dhpk-agy',

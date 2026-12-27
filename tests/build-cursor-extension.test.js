@@ -6,7 +6,7 @@ const path = require('node:path');
 const { test, run } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { RULE_ACTIVATION_MAP } = require('../scripts/lib/rule-activation-map');
-const { NATIVE_AGENT_TRAP_FILES } = require('../scripts/lib/standalone-package-assets');
+const { NATIVE_AGENT_TRAP_FILES, collectNativeAgentTrapAssets } =require('../scripts/lib/standalone-package-assets');
 const {
   buildCursorExtension,
   extractKernelSections,
@@ -158,6 +158,23 @@ for (const [directory, name] of [['agents', 'sample.md'], ['rules', 'execution-p
     fs.writeFileSync(target, '---\nname: sample\ndescription: Sample\ntools: Read\n---\n\n# Document\n');
     fs.symlinkSync(target, path.join(fixture, directory, name));
     assert.throws(() => buildCursorExtension({ root: fixture, version }), /Cursor source must not be a symlink: /);
+  });
+}
+
+for (const [kind, linked] of [
+  ['file', 'agent-traps/_common/prompt-defense.md'],
+  ['ancestor directory', 'agent-traps/_common'],
+]) {
+  test(`a symlinked trap ${kind} below agent-traps/ is refused`, () => {
+    const fixture = makeTempDir('dhpk-trap-symlink-');
+    const trap = path.join(fixture, 'agent-traps', '_common', 'prompt-defense.md');
+    fs.mkdirSync(path.dirname(trap), { recursive: true });
+    fs.writeFileSync(trap, 'trap\n');
+    const link = path.join(fixture, ...linked.split('/'));
+    const target = path.join(fixture, 'target');
+    fs.renameSync(link, target);
+    fs.symlinkSync(target, link);
+    assert.throws(() => collectNativeAgentTrapAssets({ root: fixture }), /path contains a symlink/);
   });
 }
 

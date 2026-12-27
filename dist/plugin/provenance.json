@@ -900,7 +900,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/secret-patterns.js",
-      "sha256": "9793bfaf62db8ed5f8c1d8a172a477b4e0de945cc620211ed9cdf7f0f1bad35f"
+      "sha256": "c2b0c1cfec9d8ca9cf25169338a64ffd42ea8c5e1c8fcc16a19655d3a54b89ab"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/shared-projection-bindings.js",

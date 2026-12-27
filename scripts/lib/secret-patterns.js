@@ -2,9 +2,9 @@
 
 // Secret-shaped content that must never be published (#1248, #1252). This is
 // the shared base: the agents-skills generator, the project projection
-// publisher, and the AGY generator use it as is; the Cursor and Agent MCP
-// scans extend it with looser rules for connection settings. Every rule here
-// is a precise token format, so adding it to a scan cannot flag ordinary text.
+// publisher, and the AGY generator use it as is; the Agent MCP scan extends
+// it with looser rules for connection settings. Every rule here is a precise
+// token format, so adding it to a scan cannot flag ordinary text.
 
 const SECRET_PATTERNS = Object.freeze([
   /\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{20,}\b/i,

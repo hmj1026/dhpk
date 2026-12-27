@@ -276,6 +276,39 @@ test('receipt validation rejects an owner or surface swap', () => {
     });
   }
 
+test('installation receipt refuses a foreign owner, unsafe roots, and mismatched fingerprints', () => {
+  const installation = {
+    schema: 'dhpk.installation-receipt.v1',
+    planId: 'd'.repeat(64),
+    scope: 'project',
+    profileId: 'minimal',
+    selectedStableIds: ['flow-guide'],
+    supportClosure: { stableIds: ['flow-guide'] },
+    ownership: { owner: OWNERS['agent-plugin'], roots: ['skills'] },
+    fingerprints: { plan: 'd'.repeat(64), inventory: 'b'.repeat(64) },
+    rollbackIdentity: 'e'.repeat(64),
+  };
+  const errorsFor = (overrides) => validateSurfaceReceipt(surfaceReceipt({
+    surface: 'agent-plugin',
+    sourceVersion: '1.2.3',
+    sourceCommit: 'a'.repeat(40),
+    inventoryDigest: 'b'.repeat(64),
+    fingerprints: { package: 'c'.repeat(64) },
+    installation: { ...installation, ...overrides },
+  }), 'agent-plugin').errors;
+  assert.deepStrictEqual(errorsFor({}), []);
+  assert.deepStrictEqual(errorsFor({ ownership: { owner: 'foreign', roots: ['skills'] } }),
+    ['provenance installation ownership owner must match receipt owner']);
+  for (const root of ['/', '../x']) {
+    assert.deepStrictEqual(errorsFor({ ownership: { owner: OWNERS['agent-plugin'], roots: [root] } }),
+      [`provenance installation ownership root is unsafe: ${root}`]);
+  }
+  assert.deepStrictEqual(errorsFor({ fingerprints: { plan: 'e'.repeat(64), inventory: 'f'.repeat(64) } }), [
+    'provenance installation fingerprints.plan must match planId',
+    'provenance installation fingerprints.inventory must match inventoryDigest',
+  ]);
+});
+
 test('readProvenanceForValidation reports absent, parsed, and unreadable provenance', () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-provenance-read-')));
   try {

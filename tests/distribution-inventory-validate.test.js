@@ -683,6 +683,12 @@ test('rejects malformed and unsupported runtime-support declarations', () => {
   assert.ok(validation.errors.some((error) => error.includes("unsupported surface 'unsupported-surface'")));
 });
 
+test('rejects a runtime-support stable id listed twice for one surface', () => {
+  const inventory = checkedInInventory();
+  inventory.internal_runtime_skills['agy-plugin'] = ['flow-guide', 'flow-guide'];
+  errorsMatch(validateInternalRuntimeSkills({ inventory }), /internal_runtime_skills\.agy-plugin contains duplicate stable id 'flow-guide'/);
+});
+
 // Merged from tests/harness-platform-matrix.test.js.
 // RED-first contract tests for harness-facade-receipt-contract task 3.3.
 // The inventory platform matrix is the required-surface SSOT; projection
