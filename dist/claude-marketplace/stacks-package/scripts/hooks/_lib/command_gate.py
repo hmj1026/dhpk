@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Unified fail-closed command gate entrypoint for Bash PreToolUse hooks."""
 
-import argparse
 import json
 import os
 import sys
@@ -189,14 +188,26 @@ def _run(mode, marker, cmd_env):
     raise ValueError(f'unknown mode: {mode}')
 
 
+def _parse_args(argv):
+    # argparse alone would cost a fifth of the time of a gate run.
+    options = {'--mode': 'guard', '--marker': '', '--command-env': ''}
+    rest = iter(argv)
+    for arg in rest:
+        name, equals, value = arg.partition('=')
+        if name not in options:
+            continue
+        if not equals:
+            value = next(rest, None)
+            if value is None:
+                raise ValueError(f'{name} needs a value')
+        options[name] = value
+    return options
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument('--mode', default='guard')
-    parser.add_argument('--marker', default='')
-    parser.add_argument('--command-env', default='')
-    args, _ = parser.parse_known_args(argv)
     try:
-        return _run(args.mode, args.marker, args.command_env)
+        options = _parse_args(sys.argv[1:] if argv is None else argv)
+        return _run(options['--mode'], options['--marker'], options['--command-env'])
     except (ValueError, TypeError, OSError, RecursionError):
         msg = verdict.inspection_failure('payload').message()
         sys.stderr.write(f'[bash-guard] blocked: {msg}\n')

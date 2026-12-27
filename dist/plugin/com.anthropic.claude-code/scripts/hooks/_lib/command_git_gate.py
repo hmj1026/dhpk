@@ -8,7 +8,6 @@ import os
 import posixpath
 import re
 import shlex
-import subprocess
 import sys
 
 from credential_code import (
@@ -4724,6 +4723,7 @@ def evaluate_git_gate(inspect_res, env, payload_obj):
 
         if not patterns:
             continue
+        import subprocess
         try:
             top = subprocess.run(
                 ['git', '-C', op.repo, 'rev-parse', '--show-toplevel'],
@@ -4798,6 +4798,7 @@ def extract_commit_roots(inspect_res, marker, cwd):
             print('[commit-hook] blocked: target repository is not a literal path; not checking the session checkout', file=sys.stderr)
             continue
         repo = op.repo or cwd
+        import subprocess
         try:
             top = subprocess.run(
                 ['git', '-C', repo, 'rev-parse', '--show-toplevel'],

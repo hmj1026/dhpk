@@ -10,7 +10,6 @@ import fnmatch
 import os
 import posixpath
 import re
-import subprocess
 import time
 
 from credential_options import ListingResult, ReadPlan, Recovery, UnsupportedSyntax, AuxiliaryInput
@@ -500,6 +499,7 @@ def _git(workdir, args, deadline, attr_source=None, stdin=None, overrides=True, 
             argv += ['--no-ext-diff', '--no-textconv', '--ignore-submodules=all']
         else:
             argv.append(arg)
+    import subprocess
     try:
         result = subprocess.run(argv, cwd=workdir, env=_environment(), input=stdin,
                                 stdin=None if stdin is not None else subprocess.DEVNULL,

@@ -3,11 +3,9 @@
 import fnmatch
 import dataclasses
 import functools
-import hashlib
 import os
 import posixpath
 import shlex
-from pathlib import Path
 import re
 import stat
 import sys
@@ -103,6 +101,7 @@ def auxiliary_verdict(aux, patterns, cwd):
         return verdict.unsupported(None, 'auxiliary input needs a known working directory')
     if protected(path, patterns, cwd):
         return verdict.protected()
+    from pathlib import Path
     try:
         # 連結後的 .. 必須由檔案系統解析；正規化僅供字面政策比對。
         physical = os.path.join(cwd, path)
@@ -129,6 +128,7 @@ def safe_extraction(tokens, remote):
         info = os.lstat(helper)
         if not stat.S_ISREG(info.st_mode) or not EXTRACTOR_SHA256:
             return False
+        import hashlib
         with open(helper, 'rb') as source:
             return hashlib.sha256(source.read()).hexdigest() == EXTRACTOR_SHA256
     except OSError:

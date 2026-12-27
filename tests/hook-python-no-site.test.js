@@ -104,7 +104,9 @@ test('gate starts without site for allowed and blocked guard and git decisions',
     fs.cpSync(path.join(root, 'scripts/hooks'), hooks, { recursive: true, filter: (src) => !src.includes('__pycache__') });
     const gate = path.join(hooks, '_lib/command_gate.py');
     const source = fs.readFileSync(gate, 'utf8');
-    fs.writeFileSync(gate, source.replace('import argparse', "import sys\nif 'site' in sys.modules: sys.exit(97)\nimport argparse"));
+    const probed = source.replace('\nimport json\n', "\nimport sys\nif 'site' in sys.modules: sys.exit(97)\nimport json\n");
+    assert.notStrictEqual(probed, source, 'the site probe must be in the copied gate');
+    fs.writeFileSync(gate, probed);
     for (const [hook, command, expected] of [
       ['pre-bash-guard.sh', 'echo hello', 0],
       ['pre-bash-guard.sh', 'cat .env', 2],

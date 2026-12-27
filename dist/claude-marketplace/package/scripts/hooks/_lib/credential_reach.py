@@ -8,14 +8,11 @@ HEAD tree are read each time; the history answer is cached as the tips that were
 walked and are clean. Every doubt returns False, which keeps the listing verdict.
 """
 
-import hashlib
 import json
 import os
 import re
 import stat
-import subprocess
 import sys
-import tempfile
 import time
 
 if __name__ == '__main__':
@@ -182,6 +179,7 @@ def _cache_directory():
 
 
 def _cache_path(top, common, patterns):
+    import hashlib
     import credential_policy as policy
     # A pattern with a slash can match the directory of one linked worktree and not of another.
     scope = top if any('/' in pattern for pattern in patterns) else ''
@@ -215,6 +213,7 @@ def _load(path):
 
 
 def _save(path, record):
+    import tempfile
     handle, temporary = tempfile.mkstemp(dir=os.path.dirname(path), suffix='.tmp')
     try:
         with open(handle, 'w') as target:
@@ -293,6 +292,7 @@ def _start_build(top, path, patterns):
         lock = _lock(path)
     except OSError:
         return
+    import subprocess
     try:
         # No handle of the hook goes to the child, and -B keeps the plugin directory free of .pyc files.
         subprocess.Popen([sys.executable, '-I', '-S', '-B', os.path.abspath(__file__), top, path, json.dumps(patterns)],
