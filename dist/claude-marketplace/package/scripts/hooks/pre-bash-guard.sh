@@ -20,7 +20,7 @@ fi
 
 _cmd="$(extract_tool_input command "$payload")"
 
-# Fast hit when pre-bash-dispatch.sh already ran command_gate.py for exact (_cmd, $PWD).
+# A caller can hand over the result of command_gate.py for exact (_cmd, $PWD).
 if [ -n "$_cmd" ] && dhpk_gate_parse_envelope "$_cmd"; then
     dhpk_gate_replay_guard
     exit
