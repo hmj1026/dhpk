@@ -33,13 +33,4 @@ const RULE_ACTIVATION_MAP = Object.freeze({
   }),
 });
 
-function canonicalRulePath(basename) {
-  return `rules/${String(basename).replace(/\.(?:md|mdc|markdown|txt)$/i, '')}.md`;
-}
-
-function isMaintainerOnlyRule(basename) {
-  const entry = RULE_ACTIVATION_MAP[canonicalRulePath(basename)];
-  return Boolean(entry && entry.maintainerOnly);
-}
-
-module.exports = { RULE_ACTIVATION_MAP, canonicalRulePath, isMaintainerOnlyRule };
+module.exports = { RULE_ACTIVATION_MAP };

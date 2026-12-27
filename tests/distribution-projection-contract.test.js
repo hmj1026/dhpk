@@ -20,8 +20,6 @@ const {
 } = require('../scripts/lib/distribution-projection-contract');
 const { ProjectionArtifactStore } = require('../scripts/lib/projection-artifact-store');
 const { generateClaudeSkillRoots, compileClaudeProjection } = require('../scripts/lib/claude-projection-adapter');
-const { compileCursorPackage } = require('../scripts/lib/cursor-plugin-package');
-const { compileMarketplacePublicationView } = require('../scripts/lib/marketplace-selection');
 const { normalizeSkillUsage, usageFingerprint } = require('../scripts/lib/skill-usage');
 
 const ROOT = path.join(__dirname, '..');
@@ -523,54 +521,6 @@ test('plans can derive the ownership binding from an inventory without changing 
     assert.deepStrictEqual(snapshotTree(output), before);
     assert.deepStrictEqual(leftoverStages(outputParent), []);
   }));
-}
-
-// Moved source suite: distribution-selection-plan-binding.test.js
-{
-  const INVENTORY = loadRoot('manifests', 'distribution-inventory.json');
-  const SELECTION = loadRoot('manifests', 'marketplace-selection.json');
-
-  function expectedMarketplacePublication(surface) {
-    const publication = compileMarketplacePublicationView({
-      inventory: INVENTORY,
-      selection: SELECTION,
-      hostSurface: surface,
-    });
-    assert.deepStrictEqual(publication.errors, [], `${surface} publication must compile`);
-    return {
-      publicEntryIds: publication.publicEntries.map((entry) => entry.id).sort(),
-      hostOnlyIds: publication.hostOnly.map((entry) => entry.id).sort(),
-    };
-  }
-
-  test('default marketplace adapters retain canonical publication identity and bind output plans', () => {
-    const surfaces = [
-      ['cursor-plugin', (outDir) => compileCursorPackage({ inventory: INVENTORY, root: ROOT, outDir })],
-    ];
-    for (const [surface, compile] of surfaces) {
-      using([`dhpk-selection-plan-${surface}-`], (outDir) => {
-        const projection = compile(outDir);
-        const expectedPublication = expectedMarketplacePublication(surface);
-        const actualPublication = projection.provenance.marketplacePublication;
-        assert.ok(actualPublication, `${surface} must record its canonical marketplace publication`);
-        assert.deepStrictEqual(actualPublication.publicEntryIds, expectedPublication.publicEntryIds, `${surface} common public entries drifted from the canonical selection`);
-        assert.deepStrictEqual(actualPublication.hostOnlyIds, expectedPublication.hostOnlyIds, `${surface} Host-only entries drifted from the canonical selection`);
-        const expectedLocalIds = surface === 'cursor-plugin'
-          ? expectedPublication.hostOnlyIds
-          : [...expectedPublication.publicEntryIds, ...expectedPublication.hostOnlyIds].sort();
-        assert.deepStrictEqual(projection.provenance.selectedSkillIds, expectedLocalIds, `${surface} local selected IDs drifted`);
-        if (surface === 'cursor-plugin') {
-          assert.deepStrictEqual(projection.provenance.sharedSkillIds, expectedPublication.publicEntryIds,
-            'Cursor common entries must remain bound to the shared Agent package');
-        }
-        assert.deepStrictEqual(
-          projection.plan.selectedStableIds,
-          projection.plan.entries.map((entry) => entry.stableId),
-          `${surface} output plan IDs must bind every emitted file`,
-        );
-      });
-    }
-  });
 }
 
 // Moved source suite: projection-usage-binding.test.js

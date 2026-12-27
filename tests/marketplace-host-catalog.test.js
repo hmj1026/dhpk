@@ -6,7 +6,6 @@ const fs = require('node:fs');
 const { test, run, assert } = require('./_lib/tinytest');
 const os = require('node:os');
 const path = require('node:path');
-const { writeCursorPackage } = require('./_lib/on-demand-packages-fixture');
 const { resolveCapabilitySelection } = require('../scripts/lib/capability-bundle-selection');
 const { NATIVE_AGENT_SUPPORT_FILES } = require('../scripts/lib/native-agent-support');
 const claude = require('../scripts/ci/gen-claude-marketplace-package');
@@ -26,7 +25,6 @@ const COMMON_IDS = [
   'ui-ux-verify',
 ];
 const HOSTS = [
-  { name: 'Cursor', surface: 'cursor-plugin', generate: writeCursorPackage },
   { name: 'Claude', surface: 'claude-core', generate: (options) => claude.materialize({ root: options.root, out: options.outDir }) },
 ];
 const inventoryById = new Map(INVENTORY.skills.map((skill) => [skill.id, skill]));
@@ -97,7 +95,7 @@ function fixture() {
   return { temp, root, outDir };
 }
 
-function generate(host, state, profileSelection = null) {
+function generate(host, state) {
   if (host.name !== 'AGY') fs.mkdirSync(state.outDir, { recursive: true });
   return host.generate({
     root: state.root,
@@ -106,7 +104,6 @@ function generate(host, state, profileSelection = null) {
     version: '1.2.3',
     sourceVersion: '1.2.3',
     sourceCommit: host.name === 'AGY' ? 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' : 'fixture-source',
-    ...(profileSelection ? { profileSelection } : {}),
   });
 }
 
@@ -233,32 +230,6 @@ for (const host of HOSTS) {
     assert.deepStrictEqual(after, before, 'failed child validation must preserve the previous owned package bytes');
   }));
 }
-
-test('common profile selection preserves Host publication identities and folded common content', () => withFixture((state) => {
-  const profileSelection = commonProfileSelection();
-  const commonNames = COMMON_IDS.map((id) => inventoryById.get(id).name).sort();
-  for (const host of HOSTS.filter((candidate) => candidate.name !== 'Claude')) {
-    const hostState = { ...state, outDir: path.join(state.temp, `${host.surface}-common-package`) };
-    generate(host, hostState, profileSelection);
-
-    const hostOnlyNames = expectedHostOnly(host).map((skill) => skill.name).sort();
-    const expectedNames = host.name === 'Cursor'
-      ? hostOnlyNames
-      : [...commonNames, ...hostOnlyNames].sort();
-    assert.deepStrictEqual(rootSkillNames(hostState.outDir), expectedNames, `${host.name} common publication entries`);
-
-    if (host.name !== 'Cursor') {
-      const childEntrypoints = filesUnder(hostState.outDir).filter((relative) => new RegExp(`^skills/[^/]+/references/[^/]+/SKILL.md$`).test(relative));
-      assert.strictEqual(childEntrypoints.length, 22, `${host.name} common publication retains every folded child`);
-    }
-
-    if (host.name === 'Cursor') {
-      const receipt = readReceipt(hostState.outDir);
-      assert.deepStrictEqual(receipt.sharedSkillIds.slice().sort(), COMMON_IDS.slice().sort());
-      assert.strictEqual(receipt.sharedSkillSurface, 'agent-plugin');
-    }
-  }
-}));
 
 test('common publication fails closed when its canonical selected IDs drift from public entries', () => withFixture((state) => {
   const profiles = JSON.parse(JSON.stringify(PROFILES));

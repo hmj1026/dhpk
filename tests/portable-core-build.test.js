@@ -5,7 +5,6 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { buildCoreSkills } = require('../scripts/build/core-skills');
 const { buildManifests } = require('../scripts/build/manifests');
@@ -189,12 +188,6 @@ test('agy form: agents name package paths and no Claude plugin root', () => {
   for (const [relative, file] of form) {
     if (relative.endsWith('.md')) assert.ok(!file.content.includes('${' + 'CLAUDE_PLUGIN_ROOT}'), relative);
   }
-});
-
-test('agy form: loads no package compiler', () => {
-  const probe = 'require(process.argv[1]); process.exit(Object.keys(require.cache).some((file) => /(?:agy-plugin-package|cursor-plugin-package|cursor-package-validator|host-package-pipeline)\\.js$/.test(file)) ? 1 : 0);';
-  const result = spawnSync(process.execPath, ['-e', probe, path.join(ROOT, 'scripts', 'build', 'agy-form.js')], { encoding: 'utf8' });
-  assert.strictEqual(result.status, 0, result.stderr);
 });
 
 // A source root whose inventory selects the given AGY documents.

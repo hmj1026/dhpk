@@ -39,10 +39,9 @@ test('the shared list detects every known secret form and passes clean text', ()
   }
 });
 
-test('the Cursor and Agent MCP scans extend the shared base with their own rules (#1252)', () => {
-  const { CURSOR_SECRET_PATTERNS } = require('../scripts/lib/cursor-package-validator');
+test('the Agent MCP scan extends the shared base with its own rules (#1252)', () => {
   const { MCP_SECRET_PATTERNS } = require('../scripts/lib/agent-plugin-package');
-  for (const [label, list] of [['cursor', CURSOR_SECRET_PATTERNS], ['agent mcp', MCP_SECRET_PATTERNS]]) {
+  for (const [label, list] of [['agent mcp', MCP_SECRET_PATTERNS]]) {
     const rules = list.map((pattern) => `/${pattern.source}/${pattern.flags}`);
     for (const shared of SECRET_PATTERNS) {
       const rule = `/${shared.source}/${shared.flags}`;
@@ -55,7 +54,6 @@ test('the Cursor and Agent MCP scans extend the shared base with their own rules
     }
   }
   assert.ok(MCP_SECRET_PATTERNS.some((pattern) => pattern.test('Authorization: Basic abcdefgh12')), 'agent keeps bearer/basic');
-  assert.ok(CURSOR_SECRET_PATTERNS.some((pattern) => pattern.test('"token": "abcdefgh12"')), 'cursor keeps quoted key forms');
 });
 
 test('the agents-skills generator uses the shared list, including URL credentials', () => {

@@ -7,27 +7,18 @@
 // version-boundary diagnostic). Oracles are computed here from the shared
 // recipe over real files, never from the code under test.
 
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { writeCursorPackage } = require('./_lib/on-demand-packages-fixture');
 const {
   TREE_FINGERPRINT_ALGORITHM,
   treeFingerprint,
-  treeNodeFingerprints,
   collectDirectoryEntries,
   versionBoundaryMessage,
 } = require('../scripts/lib/content-fingerprint');
-
-const treeNodeFingerprint = (entries, prefix) => treeNodeFingerprints(entries, [prefix]).get(prefix);
 const agent = require('../scripts/lib/agent-plugin-package');
-const cursor = require('../scripts/lib/cursor-plugin-package');
-const { validateCursorPackage } = require('../scripts/lib/cursor-package-validator');
 
-const ROOT = path.resolve(__dirname, '..');
-const INVENTORY = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
 
 function tempDir(label) {
   return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `tree-surface-${label}-`)));
@@ -57,23 +48,6 @@ function oracleTree(directory) { return treeFingerprint(fileEntries(directory));
 // The one diagnostic every verifier raises for a missing or unknown marker.
 const ABSENT_MARKER = versionBoundaryMessage('fingerprintAlgorithm', undefined);
 const UNKNOWN_MARKER = versionBoundaryMessage('fingerprintAlgorithm', 'tree-merkle-v9');
-
-// ---------------------------------------------------------------------------
-test('treeNodeFingerprint: a file prefix is its bare leaf, a directory prefix equals the re-rooted tree, a missing prefix is empty', () => {
-  const entries = [
-    { path: 'skills/a/SKILL.md', type: 'file', content: Buffer.from('a') },
-    { path: 'skills/a/ref.md', type: 'file', content: Buffer.from('b') },
-    { path: 'hooks/hooks.json', type: 'file', content: Buffer.from('{}') },
-  ];
-  const leaf = crypto.createHash('sha256').update('file\0').update('{}').digest('hex');
-  assert.strictEqual(treeNodeFingerprint(entries, 'hooks/hooks.json'), leaf);
-  assert.strictEqual(
-    treeNodeFingerprint(entries, 'skills'),
-    treeFingerprint([{ path: 'a/SKILL.md', type: 'file', content: Buffer.from('a') }, { path: 'a/ref.md', type: 'file', content: Buffer.from('b') }]),
-  );
-  assert.strictEqual(treeNodeFingerprint(entries, 'rules'), '');
-  assert.strictEqual(treeNodeFingerprint(entries, 'hooks/hooks.json/x'), '');
-});
 
 // ---------------------------------------------------------------------------
 // Agent Plugin (the AGY package holds only per-file sha256 values, row 17)
@@ -127,70 +101,6 @@ test('Agent Plugin: unparseable provenance.json fails closed as unreadable, not 
   writeAgentPackage(out);
   fs.writeFileSync(path.join(out, 'provenance.json'), '{ not json');
   const errors = agent.validateAgentPluginPackage(out).errors.filter((error) => /provenance\.json/.test(error));
-  assert.ok(errors.some((error) => error.includes('provenance.json is unreadable')), errors.join('; '));
-  assert.ok(!errors.some((error) => error.includes(ABSENT_MARKER)), 'a parse error is not reported as an absent marker');
-}));
-
-// ---------------------------------------------------------------------------
-// Cursor: values must not change
-// ---------------------------------------------------------------------------
-
-function writeCursor(outDir) {
-  writeCursorPackage({ inventory: INVENTORY, root: ROOT, outDir, version: '1.2.3', sourceCommit: 'abc123' });
-}
-
-test('Cursor: writer emits the marker and the bumped version while every digest equals the tree value', () => withDir('cursor', (out) => {
-  assert.strictEqual(cursor.GENERATOR_VERSION, '1.1.0');
-  writeCursor(out);
-  const provenance = readJson(path.join(out, 'provenance.json'));
-  assert.strictEqual(provenance.fingerprintAlgorithm, TREE_FINGERPRINT_ALGORITHM);
-  assert.strictEqual(provenance.generatorVersion, '1.1.0');
-  const recorded = readJson(path.join(out, 'fingerprints.json'));
-  const keys = Object.keys(recorded);
-  assert.ok(keys.length > 0);
-  for (const key of keys) {
-    const target = path.join(out, key);
-    assert.strictEqual(recorded[key], cursor.fingerprintPath(target), `${key} equals the default recipe`);
-    assert.strictEqual(recorded[key], cursor.fingerprintPath(target, { algorithm: TREE_FINGERPRINT_ALGORITHM }), `${key} equals the tree recipe`);
-    const expected = fs.statSync(target).isFile()
-      ? crypto.createHash('sha256').update('file\0').update(fs.readFileSync(target)).digest('hex')
-      : oracleTree(target);
-    assert.strictEqual(recorded[key], expected, key);
-  }
-}));
-
-test('Cursor: fingerprintPath computes the tree recipe and rejects any other algorithm', () => withDir('cursor-path', (out) => {
-  writeCursor(out);
-  const target = path.join(out, 'hooks');
-  assert.strictEqual(cursor.fingerprintPath(target), oracleTree(target));
-  assert.throws(() => cursor.fingerprintPath(target, { algorithm: 'tree-merkle-v9' }), (error) => error.message === UNKNOWN_MARKER);
-  assert.throws(() => cursor.fingerprintPath(target, { algorithm: 'legacy' }), /0\.70\.0 accepts only records written by 0\.69\.x/);
-}));
-
-test('Cursor: the validator requires the marker before comparing and fails closed on an absent or unknown algorithm', () => withDir('cursor-verify', (out) => {
-  writeCursor(out);
-  const fingerprintErrors = () => validateCursorPackage({ packageRoot: out }).errors.filter((error) => /fingerprint/i.test(error));
-  assert.deepStrictEqual(fingerprintErrors(), []);
-  const provenancePath = path.join(out, 'provenance.json');
-  const provenance = readJson(provenancePath);
-  const { fingerprintAlgorithm: _removed, ...markerless } = provenance;
-  writeJson(provenancePath, markerless);
-  assert.ok(fingerprintErrors().some((error) => error.includes(ABSENT_MARKER)), 'a marker-less package fails closed');
-  writeJson(provenancePath, { ...provenance, fingerprintAlgorithm: 'tree-merkle-v9' });
-  assert.ok(fingerprintErrors().some((error) => error.includes(UNKNOWN_MARKER)));
-  fs.rmSync(provenancePath);
-  assert.ok(fingerprintErrors().some((error) => error.includes(ABSENT_MARKER)), 'a package without provenance.json fails closed');
-  writeJson(provenancePath, provenance);
-  writeJson(provenancePath, provenance);
-  fs.appendFileSync(path.join(out, 'README.md'), 'x');
-  fs.appendFileSync(path.join(out, 'hooks', 'hooks.json'), ' ');
-  assert.ok(fingerprintErrors().some((error) => /does not match package content/.test(error)), 'a real edit is still detected');
-}));
-
-test('Cursor: unparseable provenance.json fails closed as unreadable, not as an absent marker', () => withDir('cursor-unreadable', (out) => {
-  writeCursor(out);
-  fs.writeFileSync(path.join(out, 'provenance.json'), '{ not json');
-  const errors = validateCursorPackage({ packageRoot: out }).errors.filter((error) => /provenance\.json/.test(error));
   assert.ok(errors.some((error) => error.includes('provenance.json is unreadable')), errors.join('; '));
   assert.ok(!errors.some((error) => error.includes(ABSENT_MARKER)), 'a parse error is not reported as an absent marker');
 }));

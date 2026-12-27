@@ -8,7 +8,6 @@ const ROOT = path.resolve(__dirname, '..');
 // Every registered Host Adapter (GLOSSARY, ADR-0009) exposes the contract
 // operations that have a caller.  Entries name the exported functions per adapter.
 const HOST_ADAPTERS = [
-  { id: 'cursor-plugin (compile)', module: 'scripts/lib/cursor-plugin-package.js', compile: 'compileCursorPackage' },
   { id: 'claude-marketplace', module: 'scripts/ci/gen-claude-marketplace-package.js', compile: 'compileClaudeMarketplacePackage', materialize: 'materialize', verify: 'verifyClaudeMarketplacePackage' },
   { id: 'claude-capability-bundle', module: 'scripts/lib/claude-capability-bundle.js', compile: 'compileClaudeCapabilityBundle', materialize: 'materializeClaudeCapabilityBundle' },
   // The Claude Host Adapter is a pair: claude-projection-adapter.js is pure

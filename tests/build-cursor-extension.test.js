@@ -3,7 +3,6 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
 const { test, run } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { RULE_ACTIVATION_MAP } = require('../scripts/lib/rule-activation-map');
@@ -121,12 +120,6 @@ test('every com.cursor path that a Cursor document names is a file of the extens
   const literal = named.filter(({ target }) => !target.includes('<'));
   assert.ok(literal.length > 0);
   assert.deepEqual(literal.filter(({ target }) => !output.has(target)), []);
-});
-
-test('Cursor extension loads no package compiler', () => {
-  const probe = 'require(process.argv[1]); process.exit(Object.keys(require.cache).some((file) => /(?:agy-plugin-package|cursor-plugin-package|cursor-package-validator|host-package-pipeline)\\.js$/.test(file)) ? 1 : 0);';
-  const result = spawnSync(process.execPath, ['-e', probe, path.join(root, 'scripts', 'build', 'cursor-extension.js')], { encoding: 'utf8' });
-  assert.equal(result.status, 0, result.stderr);
 });
 
 // A source root with a valid kernel rule; the test adds the document to refuse.

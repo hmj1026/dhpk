@@ -5,12 +5,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
-const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 const {
   RECEIPT_SCHEMA,
-  SURFACE_OWNERS,
   assertCleanSourceCheckout,
-  resolveGeneratedFromTree,
   validateSurfaceReceipt,
   readPackageProvenance,
   readProvenanceForValidation,
@@ -32,6 +29,8 @@ function surfaceReceipt({ surface, sourceCommit, generatedFromCommit = sourceCom
     evidence: {},
   };
 }
+
+const treeOf = (root, commit) => git(root, ['rev-parse', commit + '^{tree}']);
 
 function git(root, args) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -64,7 +63,7 @@ function gitFixture() {
     baseCommit,
     siblingCommit,
     targetCommit,
-    targetTree: resolveGeneratedFromTree(root, targetCommit),
+    targetTree: treeOf(root, targetCommit),
   };
 }
 
@@ -74,7 +73,7 @@ function receiptFor(root, generatedFromCommit) {
     sourceVersion: '1.2.3',
     sourceCommit: generatedFromCommit,
     generatedFromCommit,
-    generatedFromTree: resolveGeneratedFromTree(root, generatedFromCommit),
+    generatedFromTree: treeOf(root, generatedFromCommit),
     inventoryDigest: 'b'.repeat(64),
     fingerprints: { 'dhpk-example': 'c'.repeat(64) },
   });
@@ -91,7 +90,7 @@ test('surface receipts carry an owner that is independent per publication surfac
   });
   assert.strictEqual(receipt.schema, RECEIPT_SCHEMA);
   assert.strictEqual(receipt.surface, 'agent-plugin');
-  assert.strictEqual(receipt.owner, SURFACE_OWNERS['agent-plugin']);
+  assert.strictEqual(receipt.owner, OWNERS['agent-plugin']);
   assert.strictEqual(validateSurfaceReceipt(receipt, 'agent-plugin').ok, true);
   assert.strictEqual(validateSurfaceReceipt(receipt, 'cursor-plugin').ok, false);
 });
@@ -134,62 +133,6 @@ test('AGY preview receipts remain rejected after common-schema remapping', () =>
   const formal = validateSurfaceReceipt({ ...agyReceipt, schema: agyReceipt.provenanceSchema }, 'agy-plugin');
   assert.strictEqual(formal.ok, false);
   assert.match(formal.errors.join('\n'), /preview/i);
-});
-
-test('surface receipts can carry a normalized installation identity without changing their native schema', () => {
-  const installation = {
-    schema: 'dhpk.installation-receipt.v1',
-    planId: 'd'.repeat(64),
-    scope: 'project',
-    profileId: 'minimal',
-    selectedStableIds: ['flow-guide'],
-    supportClosure: { stableIds: ['flow-guide'] },
-    ownership: { owner: 'plugins/dhpk-agent', roots: ['plugins/dhpk-agent'] },
-    fingerprints: { plan: 'd'.repeat(64), inventory: 'b'.repeat(64) },
-    rollbackIdentity: 'e'.repeat(64),
-  };
-  const receipt = surfaceReceipt({
-    surface: 'agent-plugin', sourceVersion: '1.2.3', sourceCommit: 'a'.repeat(40),
-    inventoryDigest: 'b'.repeat(64), fingerprints: { 'dhpk-example': 'c'.repeat(64) }, installation,
-  });
-  assert.strictEqual(receipt.schema, RECEIPT_SCHEMA);
-  assert.deepStrictEqual(receipt.installation, installation);
-  assert.strictEqual(validateSurfaceReceipt(receipt, 'agent-plugin').ok, true);
-
-  receipt.installation.rollbackIdentity = 'unsafe';
-  assert.ok(validateSurfaceReceipt(receipt, 'agent-plugin').errors.some((error) => /rollbackIdentity/));
-});
-
-test('installation receipt identity rejects cross-owner cleanup roots and mismatched fingerprints', () => {
-  const receipt = surfaceReceipt({
-    surface: 'agent-plugin', sourceVersion: '1.2.3', sourceCommit: 'a'.repeat(40),
-    inventoryDigest: 'b'.repeat(64), fingerprints: { package: 'c'.repeat(64) },
-    installation: {
-      schema: 'dhpk.installation-receipt.v1', planId: 'd'.repeat(64), scope: 'project', profileId: 'minimal',
-      selectedStableIds: ['flow-guide'], supportClosure: { stableIds: ['flow-guide'] },
-      ownership: { owner: 'foreign', roots: ['/', '../foreign', '.', 'C:\\Windows', '\\\\server\\share'] },
-      fingerprints: { plan: 'e'.repeat(64), inventory: 'f'.repeat(64) }, rollbackIdentity: 'e'.repeat(64),
-    },
-  });
-  const errors = validateSurfaceReceipt(receipt, 'agent-plugin').errors.join('\n');
-  assert.match(errors, /owner must match receipt owner/);
-  assert.match(errors, /ownership root is unsafe/);
-  assert.match(errors, /fingerprints\.plan must match planId/);
-  assert.match(errors, /fingerprints\.inventory must match inventoryDigest/);
-});
-
-test('tracked package receipts emit the shared installation identity', () => {
-  const root = path.join(__dirname, '..');
-  for (const relative of [
-    path.join(builtPackage('cursor-plugin'), 'provenance.json'),
-  ]) {
-    const receipt = JSON.parse(fs.readFileSync(path.resolve(root, relative), 'utf8'));
-    assert.strictEqual(receipt.installation.schema, 'dhpk.installation-receipt.v1', relative);
-    assert.ok(receipt.installation.selectedStableIds.length > 0, relative);
-    assert.strictEqual(receipt.installation.fingerprints.plan, receipt.installation.planId, relative);
-    assert.strictEqual(receipt.installation.fingerprints.inventory, receipt.inventoryDigest, relative);
-    assert.strictEqual(receipt.installation.ownership.owner, receipt.owner, relative);
-  }
 });
 
 test('standalone surface receipts retain closure identity and validate as a distinct selection mode', () => {
@@ -294,31 +237,11 @@ test('receipt validation rejects an owner or surface swap', () => {
     inventoryDigest: 'b'.repeat(64),
     fingerprints: {},
   });
-  const swapped = { ...receipt, owner: SURFACE_OWNERS['agent-plugin'] };
+  const swapped = { ...receipt, owner: OWNERS['agent-plugin'] };
   const result = validateSurfaceReceipt(swapped, 'cursor-plugin');
   assert.strictEqual(result.ok, false);
   assert.ok(result.errors.some((error) => /owner/i.test(error)));
 });
-
-  // Merged from tests/platform-boundary.test.js.
-  {
-
-    const fs = require('node:fs');
-    const path = require('node:path');
-    const { validateAgentPluginPackage } = require('../scripts/lib/agent-plugin-package');
-    const { validateCursorPackage } = require('../scripts/lib/cursor-package-validator');
-
-    const ROOT = path.join(__dirname, '..');
-    const INVENTORY = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests/distribution-inventory.json'), 'utf8'));
-
-    test('Cursor native package is not accepted as a portable Agent Plugin package', () => {
-      const result = validateAgentPluginPackage(builtPackage('cursor-plugin'));
-      assert.strictEqual(result.ok, false);
-      assert.ok(result.errors.some((error) => /plugin\.json|skills/i.test(error)));
-      const cursor = validateCursorPackage({ packageRoot: builtPackage('cursor-plugin'), inventory: INVENTORY });
-      assert.strictEqual(cursor.ok, true, cursor.errors.join('\n'));
-    });
-  }
 
   // Merged from tests/platform-conformance.test.js.
   {
@@ -390,6 +313,29 @@ test('testReadPackageProvenance_foreignOwnerOrSurface_isRefused', () => {
       ["provenance owner 'plugins/dhpk-cursor' does not own surface 'agy-plugin'"]);
     assert.deepStrictEqual(errorsFor({ ...valid, surface: 'cursor-plugin', owner: OWNERS['cursor-plugin'] }),
       ["provenance surface 'cursor-plugin' does not match expected 'agy-plugin'"]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('testReadPackageProvenance_agentPluginWithoutFingerprintAlgorithm_isRefused', () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-provenance-algorithm-')));
+  const receipt = surfaceReceipt({
+    surface: 'agent-plugin',
+    sourceVersion: '1.2.3',
+    sourceCommit: 'a'.repeat(40),
+    inventoryDigest: 'b'.repeat(64),
+    packageRoot: 'plugins/dhpk-agent',
+  });
+  const errorsFor = (value) => {
+    fs.writeFileSync(path.join(root, 'provenance.json'), JSON.stringify(value));
+    return readPackageProvenance(root, { surface: 'agent-plugin' }).errors;
+  };
+  try {
+    assert.deepStrictEqual(errorsFor({ ...receipt, fingerprintAlgorithm: 'tree-merkle-v1' }), []);
+    const refused = errorsFor(receipt);
+    assert.strictEqual(refused.length, 1, refused.join('; '));
+    assert.match(refused[0], /'fingerprintAlgorithm' must be "tree-merkle-v1" but the observed value is absent/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

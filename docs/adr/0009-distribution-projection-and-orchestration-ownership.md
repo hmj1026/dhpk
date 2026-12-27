@@ -118,3 +118,10 @@ caller (#2493). This amends the "Adapter name and shape" point above.
   operation.
 - **The writer does not change.** `ProjectionArtifactStore` stays the sole writer
   for the trees that are still materialized.
+
+## Amendment 2026-12-27
+
+The Cursor plugin and AGY package compilers and `validateAgyPluginPackage` are
+deleted with their last caller (ADR-0045). This amends the amendment of
+2026-12-24: no Host Adapter of Cursor or AGY remains. The Host Extensions of the
+Portable Core are rendered by the build.

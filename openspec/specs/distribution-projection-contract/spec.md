@@ -444,7 +444,7 @@ The in-checkout branch of `materializeAgentsSkillsProjection` SHALL publish `.ag
 
 ### Requirement: Host Adapters expose the operations that have a caller
 
-A Host Adapter SHALL expose an operation only where it has a caller. The Cursor plugin adapter SHALL expose `compile`. The Claude marketplace adapter SHALL expose `compile`, `materialize`, and `verify`, the Claude capability bundle adapter SHALL expose `compile` and `materialize`, and the Claude projection adapter SHALL expose `compile` and `verify`. The Agent Plugin keeps only package validation. `render` and `validate` are consumed by `materializeDistribution`. The Claude compile, skill-root generation, and verify operations SHALL live in a Claude Host Adapter module outside `scripts/lib/distribution-inventory.js`, with unchanged behavior for existing callers.
+A Host Adapter SHALL expose an operation only where it has a caller. The Claude marketplace adapter SHALL expose `compile`, `materialize`, and `verify`, the Claude capability bundle adapter SHALL expose `compile` and `materialize`, and the Claude projection adapter SHALL expose `compile` and `verify`. The Agent Plugin keeps only package validation. `render` and `validate` are consumed by `materializeDistribution`. The Claude compile, skill-root generation, and verify operations SHALL live in a Claude Host Adapter module outside `scripts/lib/distribution-inventory.js`, with unchanged behavior for existing callers.
 
 #### Scenario: Adapter lacks an operation
 

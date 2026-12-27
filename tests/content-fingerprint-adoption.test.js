@@ -9,10 +9,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 const { fingerprintDir: agentFingerprintDir } = require('../scripts/lib/agent-plugin-package');
 const { fingerprintPath: cursorFingerprintPath } = require('../scripts/lib/content-fingerprint');
-const { validateCursorPackage } = require('../scripts/lib/cursor-package-validator');
 
 const ROOT = path.resolve(__dirname, '..');
 const ADVERSARIAL = path.join(__dirname, 'fixtures', 'content-fingerprint', 'adversarial');
@@ -79,38 +77,6 @@ test('Cursor fingerprintPath returns the tree-merkle-v1 value; an empty director
     assert.strictEqual(cursorFingerprintPath(path.join(dir, 'missing')), '');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('Cursor validator recomputes every fingerprints.json entry and names a corrupted one', () => {
-  const copy = tempDir('cursor');
-  try {
-    fs.cpSync(path.join(builtPackage('cursor-plugin')), copy, { recursive: true });
-    const fingerprintsPath = path.join(copy, 'fingerprints.json');
-    const fingerprints = JSON.parse(fs.readFileSync(fingerprintsPath, 'utf8'));
-    assert.deepStrictEqual(validateCursorPackage({ packageRoot: copy }).errors, []);
-    const corrupted = { ...fingerprints, agents: '0'.repeat(64) };
-    fs.writeFileSync(fingerprintsPath, `${JSON.stringify(corrupted, null, 2)}\n`);
-    const errors = validateCursorPackage({ packageRoot: copy }).errors;
-    assert.deepStrictEqual(errors, ["fingerprints.json entry 'agents' does not match package content"]);
-  } finally {
-    fs.rmSync(copy, { recursive: true, force: true });
-  }
-});
-
-test('Cursor validator cannot be bypassed by adding a surface key to fingerprints.json', () => {
-  const copy = tempDir('cursor-bypass');
-  try {
-    fs.cpSync(path.join(builtPackage('cursor-plugin')), copy, { recursive: true });
-    const fingerprintsPath = path.join(copy, 'fingerprints.json');
-    const fingerprints = JSON.parse(fs.readFileSync(fingerprintsPath, 'utf8'));
-    const tampered = { ...fingerprints, surface: 'x', agents: '0'.repeat(64) };
-    fs.writeFileSync(fingerprintsPath, `${JSON.stringify(tampered, null, 2)}\n`);
-    const errors = validateCursorPackage({ packageRoot: copy }).errors;
-    assert.ok(errors.includes("fingerprints.json entry 'agents' does not match package content"), errors.join('; '));
-    assert.ok(errors.some((error) => error.includes("'surface'")), errors.join('; '));
-  } finally {
-    fs.rmSync(copy, { recursive: true, force: true });
   }
 });
 
