@@ -1,0 +1,33 @@
+name: Compute the CI plan
+description: >-
+  Writes the CI plan of this pull request to $RUNNER_TEMP/ci-plan.json. The
+  jobs on the critical path compute it themselves, because waiting for a plan
+  job adds a runner start to each run. The aggregate job compares the uploaded
+  plan with its own. Callers must run actions/checkout with the full history
+  and set up Node.js first.
+inputs:
+  summary:
+    description: "'true' adds the plan and its reason to the job summary."
+    default: 'false'
+outputs:
+  mode:
+    description: full or light
+    value: ${{ steps.plan.outputs.mode }}
+  macos:
+    description: "'true' when the plan needs the macOS installer job"
+    value: ${{ steps.plan.outputs.macos }}
+runs:
+  using: composite
+  steps:
+    - id: plan
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
+        CHECKOUT_SHA: ${{ github.sha }}
+        SUMMARY: ${{ inputs.summary }}
+      run: |
+        PLAN_ARGS=()
+        if [ "$SUMMARY" = "true" ]; then PLAN_ARGS=(--summary "$GITHUB_STEP_SUMMARY"); fi
+        node scripts/ci/ci-plan.js plan --base-sha "$BASE_SHA" --head-sha "$HEAD_SHA" --checkout-sha "$CHECKOUT_SHA" --base-ref "$BASE_REF" --out "$RUNNER_TEMP/ci-plan.json" --github-output "$GITHUB_OUTPUT" "${PLAN_ARGS[@]}"

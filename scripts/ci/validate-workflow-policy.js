@@ -15,7 +15,7 @@ const NODE_BASELINE = '26';
 // The ci.yml preflight job alone may also set up this version, as the setup for
 // its last step: the copy tests, where the Node behavior differs from the baseline.
 const NODE_OLDEST_SUPPORTED = '24';
-const OLDEST_NODE_CONDITION = /^\s*if:\s*needs\.plan\.outputs\.mode == 'full'\s*$/;
+const OLDEST_NODE_CONDITION = /^\s*if:\s*steps\.plan\.outputs\.mode == 'full'\s*$/;
 const OLDEST_NODE_STEP = /^\s*- name: Copy tests on the oldest supported Node\s*$/;
 const NODE_VERSION_FILE = '.nvmrc';
 // Every Linux job pins one explicit image so CI and Release never diverge and
