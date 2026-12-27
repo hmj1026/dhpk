@@ -1,5 +1,4 @@
 {
-  "command-inspect.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "command-shapes.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "credential-code-strings.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "credential-find.test.js": "Issue #2704: measured 11.1 s, the mean of CI runs 52132988221 and 52133475334; remove when the file drops under 10 s",
@@ -12,7 +11,6 @@
   "dhpk-four-platform-verify.test.js": "Issue #2696: measured 22.6 s, the mean of CI runs 52119215405 and 52123332430; remove when the file drops under 10 s",
   "dhpk-install-claude-duplicate-remediation-run.test.js": "Issue #2467: measured 19.2 s locally; runs the Claude duplicate remediation command, package executable and receipt-owned withdrawal; remove when the file drops under 10 s",
   "dhpk-install-status.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
-  "dispatch-telemetry-report.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "gen-agents-skills.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "heredoc-data-message.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "hook-bypass-git-gate.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
