@@ -167,7 +167,7 @@ The shared platform resolver SHALL recognize Cursor markers, including a
 `.cursor-plugin/plugin.json` projection, the portable/package markers, and a
 project-local `.cursor/.dhpk-installed.json` receipt, which a retired project
 sync left (ADR-0045). Cursor validation SHALL retain independent evidence for
-the portable and Cursor-native package routes when both are present.
+the portable package and the Cursor-native components when both are present.
 
 #### Scenario: Repository configures the standard package for Cursor
 
@@ -205,7 +205,7 @@ being silently treated as incompatible.
 ### Requirement: Final gate aggregates platform rows without conflation
 
 The configured-platform gate SHALL keep portable Agent Plugin, Cursor-native
-package, and runtime rows separate. A structural `PASS` SHALL NOT be promoted
+component, and runtime rows separate. A structural `PASS` SHALL NOT be promoted
 to launch/runtime `PASS`; existing `FAIL`/`BLOCKED` precedence and
 policy-backed `SKIP_INCOMPATIBLE` semantics remain unchanged.
 
@@ -218,8 +218,8 @@ policy-backed `SKIP_INCOMPATIBLE` semantics remain unchanged.
 
 #### Scenario: Portable package passes but Cursor-native is unconfigured
 
-- **WHEN** Agent Plugins structural checks pass and no Cursor-native package is
-  requested
+- **WHEN** Agent Plugins structural checks pass and no Cursor-native components
+  are requested
 - **THEN** the portable row may be `PASS`, Cursor-native is `NOT_CONFIGURED`,
   and the report does not claim full Cursor Plugin parity
 

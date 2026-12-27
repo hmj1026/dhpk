@@ -15,6 +15,11 @@ Keep the digest recipes that dhpk persists and later re-computes in one implemen
 - **WHEN** the agents-skills generator writes a tree fingerprint and later verifies it
 - **THEN** both values come from the shared tree function
 
+#### Scenario: Validators without a tree fingerprint
+
+- **WHEN** `scripts/ci/validate-distribution.js` or `scripts/ci/check-codex-discovery.js` starts to compute a tree fingerprint
+- **THEN** a test fails
+
 #### Scenario: Standalone publication verifier
 
 - **WHEN** its JSON digest and the shared function digest the same value
