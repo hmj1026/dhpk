@@ -15,15 +15,12 @@ const { RULE_ACTIVATION_MAP } = require('../lib/rule-activation-map');
 const { collectNativeAgentTrapAssets } = require('../lib/standalone-package-assets');
 
 const ROOT_REFERENCE = '${CURSOR_PLUGIN_ROOT}/';
-const KNOWN_GAPS = Object.freeze([
-  ROOT_REFERENCE + '../dhpk-agent/scripts/cli-dispatch',
-]);
-const ROOT_REFERENCE_PATTERN = /\$\{CURSOR_PLUGIN_ROOT\}\/(?:(rules|agent-traps|agents)\/|\.\.\/dhpk-agent\/scripts\/cli-dispatch(?=\/|[\s`"'<>()[\]{}:,;]|$))?/g;
+const ROOT_REFERENCE_PATTERN = /\$\{CURSOR_PLUGIN_ROOT\}\/(?:(rules|agent-traps|agents)\/|(scripts\/cli-dispatch)\/)?/g;
 
 function rewriteReferences(content, destination) {
-  return content.replace(ROOT_REFERENCE_PATTERN, (reference, directory) => {
+  return content.replace(ROOT_REFERENCE_PATTERN, (reference, directory, shared) => {
     if (directory) return ROOT_REFERENCE + 'com.cursor/' + directory + '/';
-    if (KNOWN_GAPS.includes(reference)) return reference;
+    if (shared) return reference;
     throw new Error(`Unsupported CURSOR_PLUGIN_ROOT reference in ${destination}`);
   });
 }
@@ -201,4 +198,4 @@ function buildCursorExtension({ root, version }) {
   return new Map(entries.sort(([left], [right]) => (left < right ? -1 : Number(left > right))));
 }
 
-module.exports = { buildCursorExtension, extractKernelSections, KERNEL_SECTIONS, KNOWN_GAPS };
+module.exports = { buildCursorExtension, extractKernelSections, KERNEL_SECTIONS };

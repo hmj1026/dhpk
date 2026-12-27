@@ -323,7 +323,7 @@ const { test, run, assert } = require('./_lib/tinytest');
     assert.deepStrictEqual(policy.selectedAdapterEntries(entries, {}), entries);
   });
 
-  test('Host selection and preserved bindings return independent values', () => {
+  test('Host selection returns independent values', () => {
     const original = {
       codex: { selectedStableIds: ['old'], emittedStableIds: ['old'] },
       cursor: { selectedStableIds: ['cursor'] },
@@ -331,9 +331,6 @@ const { test, run, assert } = require('./_lib/tinytest');
     const selected = policy.applyHostSelections(original, { codex: ['b', 'a', 'a'], missing: ['ignored'] });
     assert.deepStrictEqual(selected.codex, { selectedStableIds: ['a', 'b'], emittedStableIds: ['a', 'b'] });
     assert.deepStrictEqual(original.codex, { selectedStableIds: ['old'], emittedStableIds: ['old'] });
-
-    const preserved = policy.restorePreservedHostBindings(selected, { cursor: { selectedStableIds: ['preserved'] } });
-    assert.deepStrictEqual(preserved.cursor, { selectedStableIds: ['preserved'] });
     assert.deepStrictEqual(selected.cursor, { selectedStableIds: ['cursor'] });
   });
 

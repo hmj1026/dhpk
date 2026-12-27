@@ -44,8 +44,8 @@ skills or arbitrary Markdown resources.
 
 #### Scenario: Valid Cursor agent is discoverable
 
-- **WHEN** `agents/security-reviewer.md` of a generated Cursor package has valid Cursor
-  frontmatter and is registered or discoverable by its manifest
+- **WHEN** a `security-reviewer.md` in the agent directory that the Cursor
+  manifest names has valid Cursor frontmatter
 - **THEN** discovery includes it once in the Cursor-native inventory
 
 #### Scenario: Portable skill resource is not an agent

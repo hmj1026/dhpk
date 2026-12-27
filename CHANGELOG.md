@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## 0.109.1 — 2026-12-27 — The Cursor worker agents start the dispatch scripts of their own package
+
+- **fix(cursor)** — The Cursor agents `codex-worker`, `codex-reasoner`, `codex-reviewer` and `agy-worker` start the dispatch scripts of their own package instead of a sibling package that is no longer installed, and the package check refuses a Cursor document that names a missing file.
+- **fix(host-cli)** — `check-duplicate-discovery.js --home <dir>` with a directory inside a repository keeps that repository a project root for the Host CLI lookup, also when the command starts below the top of the repository.
+
 ## 0.109.0 — 2026-12-27 — dhpk does not start a version-manager shim as a Host CLI, and commands work from the home directory again
 
 - **BREAKING(install)** — `scripts/ci/install-native-shared-skills.js` keeps only `recover`; its `install`, `update`, `uninstall` and `classify` actions and the `DHPK_CURSOR_CONSUMER_EVIDENCE` and `DHPK_CODEX_CONSUMER_EVIDENCE` overrides are removed, and any other action fails with `unknown action`.

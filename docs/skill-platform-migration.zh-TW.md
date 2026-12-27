@@ -50,7 +50,7 @@ caller 並終止；Public Workflow 保留既有 progression。
 | Public identity | Stable ID 與 public name 由 distribution inventory 管理 |
 | Inventory SSOT | `manifests/distribution-inventory.json` schema v2 |
 | Module projection | `modules/*/skills/` 下由 inventory 選取的相對 symlink |
-| Codex 專案 projection | 直接從 `.agents/skills/` 探索（[ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md)）加上實體 `.codex/agents/*.toml` 與 supporting assets；`--update` 會退役未變更的 `.codex/skills/<name>` 連結 |
+| Codex 專案 projection | 直接從 `.agents/skills/` 探索（[ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md)）加上實體 `.codex/agents/*.toml` 與 supporting assets；此路徑為每個 skill 保留一個 receipt-owned `.codex/skills/<name>` 連結，Codex 不會重複列出 |
 | Codex Public Plugin | checkout 外建置的 Portable Core `dist/plugin/` |
 | Codex project sync receipt | 僅剩殘留的 `.codex/.dhpk-installed.json`：project sync 與其 `DHPK_INSTALLER_ROOT` 選擇器已移除 |
 | Claude 專案資產 | 透過 `scripts/setup/install-assets.sh` 維護獨立 Asset Receipt `.claude/dhpk/.dhpk-asset-receipt.json`（`dhpk.asset-receipt.v1`；未修改快照自動更新、`--force` 先時間戳記備份） |

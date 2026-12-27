@@ -82,7 +82,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/bounded-filesystem.js",
-      "sha256": "sha256:05d9ebbe19fef8c8de285bbf6a5bcf9de303f5929e3003f9680bdfa9a98d8751",
+      "sha256": "sha256:a76ec6536567e0605eff17dd033b0a8e589011085427e07ef80314393a88d06d",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-capability-evidence.js": {
@@ -118,7 +118,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/lib/host-executable.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/host-executable.js",
-      "sha256": "sha256:4266a2b852af2c836eca25e5bb8a6cb1b2bafd4ab26fb1d40029f1120f5fb38e",
+      "sha256": "sha256:ead6b6c59fdf06c681112b6418a25771ae2382f06b458677b54265012b469312",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/partial-writer-handoff.js": {

@@ -1,26 +1,26 @@
 {
   "schema": "dhpk.portable-core-package.v1",
-  "sourceVersion": "0.109.0",
+  "sourceVersion": "0.109.1",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "fcf0a3b248bd810b147347b1f7a55c20673776fe3fee08a971b86d1d8217c57a"
+      "sha256": "22009d8ad836b07bf6fbfb69f839819b8bc66bc0d63aabbeb157d7f7c9756d66"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "06a20bb0d06ded562176a5fdb0b33cad1101489a35085cd155e4a9fc929b740a"
+      "sha256": "90bc10048a2fc9a0e6a1d81dec77b4a2eb7dd79ca3a6bf4b9432b82ea927eb3c"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "53221d9a065d3303f0d02d344e0ba20f00a2df73acd4376cec06868bf7e17f3d"
+      "sha256": "6346169c23f9845ce45ae4edecc64728662e7233ffaa3c1df752078a6ded6c1e"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "4744b013e3a9cc0335214760e6dcc6afa7849a6ff4d03f6b37acd903fb13c027"
+      "sha256": "10a791e84a7ab78b3c473a4849d2d6a63a57d8ffdfcd10c29b4e610c6605c25e"
     },
     {
       "path": ".grok-plugin/plugin.json",
-      "sha256": "447fac85b623c5a6c8eb52e8e8ffb955322a35c981e6ff8e63fc6bc100dafa75"
+      "sha256": "ca85c5e620e1c9a3355a8daea70a16e944e4a3ff9885ae9723831bb8ea1dc5b2"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -764,7 +764,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/bounded-filesystem.js",
-      "sha256": "05d9ebbe19fef8c8de285bbf6a5bcf9de303f5929e3003f9680bdfa9a98d8751"
+      "sha256": "a76ec6536567e0605eff17dd033b0a8e589011085427e07ef80314393a88d06d"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/claude-projection-adapter.js",
@@ -776,7 +776,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/content-fingerprint.js",
-      "sha256": "ae23f32591b8220d2471ff4b1ce90bf6187560f5d281ec6f281650efe1b30eb2"
+      "sha256": "d0d019eb7e811e1f7c52b74864e735dbc07d93d5e1905e2fea46643c2294da5f"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dispatch-capability-evidence.js",
@@ -832,7 +832,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-executable.js",
-      "sha256": "4266a2b852af2c836eca25e5bb8a6cb1b2bafd4ab26fb1d40029f1120f5fb38e"
+      "sha256": "ead6b6c59fdf06c681112b6418a25771ae2382f06b458677b54265012b469312"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-observation.js",
@@ -848,7 +848,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/internal-runtime-skills.js",
-      "sha256": "2ab1a017f2ae053fccc0ea002630adafa34d22c4d9bc39315b776a48bae58dfb"
+      "sha256": "411c7dac77b2a6a2a8deae8d66eb983e638352cbd33a56c55a3ba9eae2f51b66"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/package-root.js",
@@ -876,7 +876,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/project-agent-projection-publisher.js",
-      "sha256": "f5017dab2cf2ce4cac5969f73f35e89b98b71befb0f96c5eb88e6ed764bd8b1d"
+      "sha256": "76ac1b54d7382e4f9348bee11a95fc9302646c35fae2a1db794c1b5bfed8cd60"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/projection-artifact-store.js",
@@ -900,11 +900,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/secret-patterns.js",
-      "sha256": "9793bfaf62db8ed5f8c1d8a172a477b4e0de945cc620211ed9cdf7f0f1bad35f"
+      "sha256": "c2b0c1cfec9d8ca9cf25169338a64ffd42ea8c5e1c8fcc16a19655d3a54b89ab"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/shared-projection-bindings.js",
-      "sha256": "f92336e8efe7e1f2a57ddacecec9e009a16efeb4c449dba4cd022479f40bae68"
+      "sha256": "61b20b32bbdc927ed4eb66d749b0c5f568f6d45209b4789822a160ca740648cf"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/skill-routing-projection.js",
@@ -996,7 +996,7 @@
     },
     {
       "path": "com.cursor/agents/agy-worker.md",
-      "sha256": "e4ddbbd8a24004efee70b265d37a1abd2091ab0c13a81c5841f457e0786f9679"
+      "sha256": "a13df8f06c371fb587c0b746624b3574f713b10f4d820d60a96fc8cef129661d"
     },
     {
       "path": "com.cursor/agents/architect.md",
@@ -1012,15 +1012,15 @@
     },
     {
       "path": "com.cursor/agents/codex-reasoner.md",
-      "sha256": "57b6b0345319dbe0614462c09eb7d163b8c2910846f3c3cdcfc52732107ec12d"
+      "sha256": "84e96da403e66e27ec1d0c29ffdbc8b9b6a90beff2f59de446ee40c84404f2a4"
     },
     {
       "path": "com.cursor/agents/codex-reviewer.md",
-      "sha256": "46858d69bea8383fdcdcc5a9abffae553d75c206120dedcca7c70fbbd414c65a"
+      "sha256": "be4b666ce44bfd0af3158c4e397f5e54f88293f2e9617359fe4b1819f2aaca2a"
     },
     {
       "path": "com.cursor/agents/codex-worker.md",
-      "sha256": "f10dcc6de4bbfda67d698724719cdd63a23ea8a41c43ba0606e18083902c7da5"
+      "sha256": "8d4343b70d0d87c596ef687789e4e8b40e267f8f794bd096e318c95156d44df8"
     },
     {
       "path": "com.cursor/agents/database-reviewer.md",
@@ -1208,7 +1208,7 @@
     },
     {
       "path": "scripts/lib/bounded-filesystem.js",
-      "sha256": "05d9ebbe19fef8c8de285bbf6a5bcf9de303f5929e3003f9680bdfa9a98d8751"
+      "sha256": "a76ec6536567e0605eff17dd033b0a8e589011085427e07ef80314393a88d06d"
     },
     {
       "path": "scripts/lib/dispatch-capability-evidence.js",
@@ -1228,7 +1228,7 @@
     },
     {
       "path": "scripts/lib/host-executable.js",
-      "sha256": "4266a2b852af2c836eca25e5bb8a6cb1b2bafd4ab26fb1d40029f1120f5fb38e"
+      "sha256": "ead6b6c59fdf06c681112b6418a25771ae2382f06b458677b54265012b469312"
     },
     {
       "path": "scripts/lib/plugin-settings.js",
@@ -1456,7 +1456,7 @@
     },
     {
       "path": "skills/dhpk-setup/data/codex-agents.json",
-      "sha256": "a975814a24914bfe1ea4de0cdfc6366fa4b8cc7c3029a55d1e67f4f00484bfad"
+      "sha256": "3e9d42b6ae7aafd490cf318e3d359540ced3e04bf4e7d54727a12bd8f87ed0e0"
     },
     {
       "path": "skills/dhpk-setup/scripts/codex-agents.js",
@@ -1676,7 +1676,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js",
-      "sha256": "05d9ebbe19fef8c8de285bbf6a5bcf9de303f5929e3003f9680bdfa9a98d8751"
+      "sha256": "a76ec6536567e0605eff17dd033b0a8e589011085427e07ef80314393a88d06d"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-capability-evidence.js",
@@ -1700,7 +1700,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/host-executable.js",
-      "sha256": "4266a2b852af2c836eca25e5bb8a6cb1b2bafd4ab26fb1d40029f1120f5fb38e"
+      "sha256": "ead6b6c59fdf06c681112b6418a25771ae2382f06b458677b54265012b469312"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/partial-writer-handoff.js",

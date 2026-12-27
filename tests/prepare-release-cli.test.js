@@ -34,8 +34,8 @@ function seedPackageSources(root) {
   for (const relative of [
     'distribution/directory-plugin/README.md', 'LICENSE', 'docs/contracts/artifact-contract.md',
     // Portable Core build inputs (scripts/build/): listing metadata and the
-    // execution-policy kernel embedded into Cursor subagents.
-    'manifests/listing-metadata.json', 'rules/execution-policy-kernel.md',
+    // execution-policy kernel embedded into Cursor subagents, which names the full policy.
+    'manifests/listing-metadata.json', 'rules/execution-policy-kernel.md', 'rules/execution-policy.md',
     'skills/flow-guide/assets/dhpk-icon.svg', 'hooks/hooks.json',
     'distribution/stacks-plugin/README.md', 'distribution/stacks-plugin/hooks/hooks.json',
     'distribution/stacks-plugin/scripts/hooks/stacks-pre-bash-dispatch.sh',

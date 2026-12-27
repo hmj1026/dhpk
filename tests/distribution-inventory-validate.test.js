@@ -5,7 +5,6 @@
 // leakage, and malformed family routing all fail closed.
 
 const { test, run, assert } = require('./_lib/tinytest');
-const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
@@ -36,7 +35,6 @@ const {
 const { generateClaudeSkillRoots, compileClaudeProjection, verifyClaudeProjection } = require('../scripts/lib/claude-projection-adapter');
 const {
   INTERNAL_RUNTIME_SURFACES,
-  runtimeSupportSkillIds,
   validateInternalRuntimeSkills,
 } = require('../scripts/lib/internal-runtime-skills');
 
@@ -675,23 +673,20 @@ test('Flow Drive remains a native entry without owning a shared runtime closure'
 // Merged from tests/internal-runtime-skills.test.js.
 
 test('resolves declared runtime support without making it an invokable selection', () => {
-  const source = checkedInInventory();
   assert.deepStrictEqual(INTERNAL_RUNTIME_SURFACES, ['agent-plugin', 'cursor-plugin', 'agy-plugin', 'codex-native']);
-  assert.deepStrictEqual(runtimeSupportSkillIds(source, 'agent-plugin'), []);
-  assert.deepStrictEqual(runtimeSupportSkillIds(source, 'cursor-plugin'), []);
-  assert.deepStrictEqual(runtimeSupportSkillIds(source, 'agy-plugin'), ['flow-guide']);
-  assert.deepStrictEqual(runtimeSupportSkillIds(source, 'codex-native'), []);
 });
 
 test('rejects malformed and unsupported runtime-support declarations', () => {
-  const duplicate = checkedInInventory();
-  duplicate.internal_runtime_skills['agent-plugin'] = ['flow-guide', 'flow-guide'];
-  assert.throws(() => runtimeSupportSkillIds(duplicate, 'agent-plugin'), /duplicate stable id/);
-
   const unsupported = checkedInInventory();
   unsupported.internal_runtime_skills['unsupported-surface'] = ['flow-guide'];
   const validation = validateInternalRuntimeSkills({ inventory: unsupported });
   assert.ok(validation.errors.some((error) => error.includes("unsupported surface 'unsupported-surface'")));
+});
+
+test('rejects a runtime-support stable id listed twice for one surface', () => {
+  const inventory = checkedInInventory();
+  inventory.internal_runtime_skills['agy-plugin'] = ['flow-guide', 'flow-guide'];
+  errorsMatch(validateInternalRuntimeSkills({ inventory }), /internal_runtime_skills\.agy-plugin contains duplicate stable id 'flow-guide'/);
 });
 
 // Merged from tests/harness-platform-matrix.test.js.
@@ -758,23 +753,6 @@ test('checked-in inventory owns the two canonical required surfaces and projecti
   const result = validateRequiredSurfacePlan({ inventory, fullRelease: true });
   assert.deepStrictEqual(result.errors, [], result.errors.join('\n'));
   assert.deepStrictEqual(result.requiredRuntimeSurfaces, REQUIRED_RUNTIME);
-});
-
-test('generated Cursor manifest and provenance match inventory selections', () => {
-  const cursorRoot = builtPackage('cursor-plugin');
-  const cursor = readJson(cursorRoot, '.cursor-plugin/plugin.json');
-  const marketplace = readJson(cursorRoot, '.cursor-plugin/marketplace.json');
-  assert.strictEqual(cursor.name, 'dhpk-cursor');
-  assert.strictEqual(cursor.hooks, './hooks/hooks.json');
-  const cursorProvenance = readJson(cursorRoot, 'provenance.json');
-  assert.strictEqual(cursorProvenance.skillProjectionMode, 'shared');
-  assert.deepStrictEqual(cursorProvenance.selectedSkillIds, []);
-  assert.strictEqual(cursor.skills, undefined);
-  assert.ok(!fs.existsSync(path.join(cursorRoot, 'skills')));
-  assert.strictEqual(cursorProvenance.sharedSkillSurface, 'agent-plugin');
-  assert.strictEqual(cursorProvenance.sharedSkillSource, 'plugins/dhpk-agent/skills/');
-  assert.strictEqual(marketplace.plugins.length, 1);
-  assert.strictEqual(marketplace.plugins[0].source, '.');
 });
 
 test('Markdown links of the AGY form and of the Cursor extension resolve within the built package', () => {

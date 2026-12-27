@@ -293,4 +293,21 @@ test('checkPackage fails on a component path to a directory the package does not
   assert.ok(result.violations.some((violation) => violation.rule === 'manifest-path-missing' && violation.message.includes('./rules/')));
 });
 
+test('a Cursor document that names a file outside the package is refused', () => {
+  const root = '${CURSOR_PLUGIN_ROOT}/';
+  const check = (text) => {
+    const files = cleanPackage();
+    files.set('scripts/run.sh', file('#!/bin/sh\n'));
+    files.set('com.cursor/agents/one.md', file(text));
+    return checkPackage(files).violations.map(({ entry, rule }) => [entry, rule]);
+  };
+  const refused = [['com.cursor/agents/one.md', 'cursor-reference-missing']];
+  assert.deepStrictEqual(check(`bash "${root}scripts/run.sh" and \`${root}com.cursor/agents/one.md\`.`), []);
+  assert.deepStrictEqual(check(`Read ${root}scripts/run.sh.`), []);
+  assert.deepStrictEqual(check(`Read ${root}com.cursor/agent-traps/<agent-name>/<S>.md`), []);
+  assert.deepStrictEqual(check(`bash "${root}scripts/gone.sh"`), refused);
+  assert.deepStrictEqual(check(`bash "${root}../other/scripts/run.sh"`), refused);
+  assert.deepStrictEqual(check(`bash "${root}../plugin/scripts/run.sh"`), refused);
+});
+
 run('portable-core-check-package');

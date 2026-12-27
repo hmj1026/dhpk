@@ -421,7 +421,6 @@ const writePhysicalImmutable = (root, file, content) => {
 module.exports = {
   PRIVATE_MODE,
   sameIdentity,
-  ensurePhysicalDirectory,
   readPhysicalFile,
   writePhysicalImmutable,
 };

@@ -593,7 +593,7 @@
       "sourcePath": "skills/dhpk-setup/data/codex-agents.json",
       "destination": "skills/dhpk-setup/data/codex-agents.json",
       "kind": "entry",
-      "sha256": "a975814a24914bfe1ea4de0cdfc6366fa4b8cc7c3029a55d1e67f4f00484bfad"
+      "sha256": "3e9d42b6ae7aafd490cf318e3d359540ced3e04bf4e7d54727a12bd8f87ed0e0"
     },
     {
       "skillId": "dhpk-setup",
@@ -2065,7 +2065,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js",
       "destination": "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js",
       "kind": "entry",
-      "sha256": "05d9ebbe19fef8c8de285bbf6a5bcf9de303f5929e3003f9680bdfa9a98d8751"
+      "sha256": "a76ec6536567e0605eff17dd033b0a8e589011085427e07ef80314393a88d06d"
     },
     {
       "skillId": "flow-guide",
@@ -2113,7 +2113,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/lib/host-executable.js",
       "destination": "skills/flow-guide/references/execution-bundle/scripts/lib/host-executable.js",
       "kind": "entry",
-      "sha256": "4266a2b852af2c836eca25e5bb8a6cb1b2bafd4ab26fb1d40029f1120f5fb38e"
+      "sha256": "ead6b6c59fdf06c681112b6418a25771ae2382f06b458677b54265012b469312"
     },
     {
       "skillId": "flow-guide",

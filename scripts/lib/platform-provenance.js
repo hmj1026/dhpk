@@ -8,13 +8,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const {
-  canonicalJson,
-  inventoryDigestInsertionOrder,
-  inventoryDigestKeySorted,
-  requireTreeMerkle,
-  sha256Hex,
-} = require('./content-fingerprint');
+const { requireTreeMerkle } = require('./content-fingerprint');
 const { readFileBounded } = require('./bounded-filesystem');
 
 const RECEIPT_SCHEMA = 'dhpk.platform-provenance.v1';
@@ -31,39 +25,6 @@ const SURFACE_OWNERS = Object.freeze({
 const SHA256 = /^[a-f0-9]{64}$/i;
 const COMMIT = /^[a-f0-9]{40}$/i;
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-
-function createInstallationReceiptIdentity({
-  surface,
-  scope,
-  sourceVersion,
-  inventoryDigest,
-  profileId,
-  selectedStableIds,
-  supportClosure = null,
-  ownedRoots = [],
-  planFingerprint = null,
-} = {}) {
-  if (!Object.prototype.hasOwnProperty.call(SURFACE_OWNERS, surface)) throw new Error(`unknown installation surface: ${surface}`);
-  if (!Array.isArray(selectedStableIds) || selectedStableIds.length === 0
-    || selectedStableIds.some((id) => typeof id !== 'string' || id.trim() === '')) {
-    throw new Error('installation selectedStableIds must be a non-empty string array');
-  }
-  const selection = [...new Set(selectedStableIds || [])].sort();
-  const planId = planFingerprint || sha256Hex(JSON.stringify({
-    schema: 'dhpk.installation-receipt.v1', surface, scope, sourceVersion, inventoryDigest, profileId, selection,
-  }));
-  return {
-    schema: 'dhpk.installation-receipt.v1',
-    planId,
-    scope,
-    profileId,
-    selectedStableIds: selection,
-    supportClosure: supportClosure || { stableIds: selection },
-    ownership: { owner: SURFACE_OWNERS[surface], roots: [...new Set(ownedRoots)].sort() },
-    fingerprints: { plan: planId, inventory: inventoryDigest },
-    rollbackIdentity: sha256Hex(JSON.stringify({ surface, scope, owner: SURFACE_OWNERS[surface], planId })),
-  };
-}
 
 function parsePorcelainV1Z(raw) {
   if (!raw) return [];
@@ -370,19 +331,15 @@ function resolveGeneratedFromTree(root, commit) {
 
 // --- Package Receipt -------------------------------------------------------
 // provenance.json + fingerprints.json shipped inside a generated Host package.
-// This table is the only place that decides a surface's inventory-digest
-// ordering, serialization, and fingerprints.json shape; orderings and shapes
-// stay per surface (openspec/specs/content-fingerprint-ownership).
+// This table is the only place that holds a surface's own provenance.json
+// requirements: fingerprint algorithm marker, schema, and package root.
 
 const PACKAGE_RECEIPT_FILES = Object.freeze({ provenance: 'provenance.json', fingerprints: 'fingerprints.json' });
 
 const PACKAGE_RECEIPT_SURFACES = Object.freeze({
-  'agent-plugin': Object.freeze({ inventoryOrder: 'key-sorted', serialization: 'insertion', fingerprintsShape: 'skills', requiresFingerprintAlgorithm: true }),
-  'cursor-plugin': Object.freeze({ inventoryOrder: 'insertion', serialization: 'insertion', fingerprintsShape: 'flat', requiresFingerprintAlgorithm: true }),
+  'agent-plugin': Object.freeze({ requiresFingerprintAlgorithm: true }),
+  'cursor-plugin': Object.freeze({ requiresFingerprintAlgorithm: true }),
   'agy-plugin': Object.freeze({
-    inventoryOrder: 'key-sorted',
-    serialization: 'canonical',
-    fingerprintsShape: 'files',
     requiresFingerprintAlgorithm: false,
     schema: 'dhpk.agy-plugin.v1',
     packageRoot: 'plugins/dhpk-agy',
@@ -393,33 +350,6 @@ function packageReceiptSurface(surface) {
   const config = PACKAGE_RECEIPT_SURFACES[surface];
   if (!config) throw new Error(`unknown Package Receipt surface: ${surface}`);
   return config;
-}
-
-function packageInventoryDigest(surface, inventory) {
-  return packageReceiptSurface(surface).inventoryOrder === 'key-sorted'
-    ? inventoryDigestKeySorted(inventory)
-    : inventoryDigestInsertionOrder(inventory);
-}
-
-function serializeReceiptJson(config, value) {
-  return config.serialization === 'canonical' ? `${canonicalJson(value)}\n` : `${JSON.stringify(value, null, 2)}\n`;
-}
-
-function fingerprintsDocument(surface, config, fingerprints, generatorVersion) {
-  if (config.fingerprintsShape === 'skills') return { generatorVersion, surface, skills: fingerprints };
-  if (config.fingerprintsShape === 'files') return { schema: config.schema, files: fingerprints };
-  return fingerprints;
-}
-
-// Returns the exact file text; callers hand it to the artifact store, which is
-// the only writer of package trees (ADR-0009).
-function serializePackageReceipt(surface, { provenance, fingerprints, generatorVersion } = {}) {
-  const config = packageReceiptSurface(surface);
-  const version = generatorVersion === undefined && provenance ? provenance.generatorVersion : generatorVersion;
-  return {
-    provenance: serializeReceiptJson(config, provenance),
-    fingerprints: serializeReceiptJson(config, fingerprintsDocument(surface, config, fingerprints, version)),
-  };
 }
 
 function readReceiptFile(packageRoot, name, errors) {
@@ -501,15 +431,10 @@ function packageFingerprintAlgorithm(packageRoot) {
 
 module.exports = {
   PACKAGE_RECEIPT_SURFACES,
-  packageInventoryDigest,
-  serializePackageReceipt,
   readPackageProvenance,
   packageFingerprintAlgorithm,
   readProvenanceForValidation,
   RECEIPT_SCHEMA,
-  SURFACE_OWNERS,
-  createInstallationReceiptIdentity,
-  resolveGeneratedFromTree,
   parsePorcelainV1Z,
   listDirtyCheckoutPaths,
   assertCleanSourceCheckout,

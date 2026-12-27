@@ -97,29 +97,17 @@ function rewriteCursorHarnessBody(body) {
     .trim();
 }
 
-const CURSOR_PORTABLE_SKILL_OWNER = 'dhpk-agent';
-
 // Native Cursor agents are loaded from the installed plugin, not from a
-// project-local `.cursor/dhpk` sync. Support files live in that package.
-// Worker adapters stay in the co-installed portable owner. The installation
-// guide places the two packages side by side as `dhpk-cursor` and `dhpk-agent`.
+// project-local `.cursor/dhpk` sync. Support files and worker adapters live in
+// that package.
 function rewriteCursorNativeAgentBody(body) {
   const canonicalSharedScriptPrefix = `${CLAUDE_PLUGIN_ROOT_TOKEN}/scripts/cli-dispatch/`;
-  const packagedSharedScriptPrefix = `${CURSOR_PLUGIN_ROOT_TOKEN}/../${CURSOR_PORTABLE_SKILL_OWNER}/scripts/cli-dispatch/`;
+  const packagedSharedScriptPrefix = `${CURSOR_PLUGIN_ROOT_TOKEN}/scripts/cli-dispatch/`;
   return rewriteCursorHarnessBody(String(body || '').split(canonicalSharedScriptPrefix).join(packagedSharedScriptPrefix))
     .split('.cursor/dhpk/agent-traps/').join(`${CURSOR_PLUGIN_ROOT_TOKEN}/agent-traps/`)
     .split('.cursor/dhpk/contracts/').join(`${CANONICAL_REPOSITORY_URL}docs/contracts/`)
     .split('.cursor/dhpk/policies/execution-policy.md').join(`${CURSOR_PLUGIN_ROOT_TOKEN}/rules/execution-policy.mdc`)
     .split('.cursor/rules/').join(`${CURSOR_PLUGIN_ROOT_TOKEN}/rules/`);
-}
-
-function cursorDocumentDestinationName(kind, basename) {
-  if (kind !== 'rules') return basename;
-  return basename.replace(/\.(?:md|markdown)$/i, '.mdc');
-}
-
-function retainsClaudePluginRoot(content) {
-  return String(content || '').includes(CLAUDE_PLUGIN_ROOT_TOKEN);
 }
 
 module.exports = {
@@ -130,6 +118,4 @@ module.exports = {
   rewriteCursorNativeAgentBody,
   rewriteCursorSupportingAssetBody,
   cursorAgentModel,
-  cursorDocumentDestinationName,
-  retainsClaudePluginRoot,
 };

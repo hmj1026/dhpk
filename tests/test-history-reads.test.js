@@ -15,7 +15,6 @@ const ALLOWLIST = Object.freeze({
   'harness-operation-receipts.test.js': 'binds receipts to the checkout commit; HEAD is an opaque id',
   'verify-platform-packages.test.js': 'adds a detached worktree of HEAD as a copy of the source',
   'workflow-package-closure.test.js': 'compares a short head with the checkout HEAD as an opaque id',
-  '_lib/on-demand-packages-fixture.js': 'the compilers resolve the source commit in the checkout, so the fixture reads its HEAD',
 });
 
 const MESSAGE = 'A test must not read the history of the checkout it runs in (HEAD, origin/ refs, git log): CI '
