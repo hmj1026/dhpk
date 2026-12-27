@@ -418,14 +418,14 @@ jobs:
           NODE
 
       - name: Download full test timing evidence
-        if: needs.plan.outputs.mode == 'full'
+        if: needs.plan.outputs.mode != 'light'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: dhpk-test-timing-${{ github.run_id }}-${{ github.run_attempt }}-shard-*
           path: ${{ runner.temp }}/dhpk-test-shards
 
       - name: Verify shard coverage and timing evidence
-        if: needs.plan.outputs.mode == 'full'
+        if: needs.plan.outputs.mode != 'light'
         env:
           GH_RUN_ID: ${{ github.run_id }}
           GH_RUN_ATTEMPT: ${{ github.run_attempt }}

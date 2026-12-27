@@ -574,6 +574,7 @@ test('CLI exposes the harness help contract', () => {
     const preflight = jobBlock(workflow, 'preflight');
     const tests = jobBlock(workflow, 'tests');
     const validate = jobBlock(workflow, 'validate');
+    const plan = jobBlock(workflow, 'plan');
 
     assert.match(preflight, /timeout-minutes:\s*10/);
     assert.doesNotMatch(preflight, /run-all\.js|run-bounded-node-test\.sh/);
@@ -587,6 +588,16 @@ test('CLI exposes the harness help contract', () => {
       assert.doesNotMatch(block, /\n    (?:needs|if):/, 'the job must start without a wait for another job');
       assert.match(block, /- id: plan\n        uses: \.\/\.github\/actions\/compute-ci-plan\n/);
     }
+    // A lost output leaves an empty mode, which must not skip the shard evidence.
+    assert.match(stepBlock(validate, 'Verify shard coverage and timing evidence'), /\n        if: needs\.plan\.outputs\.mode != 'light'\n/);
+    const action = read('.github/actions/compute-ci-plan/action.yml');
+    for (const output of ['mode', 'macos']) {
+      assert.ok(action.includes(`\n    value: \${{ steps.plan.outputs.${output} }}\n`), output);
+      assert.ok(plan.includes(`\n      ${output}: \${{ steps.plan.outputs.${output} }}\n`), output);
+    }
+    for (const name of ['Summarize test shard timing', 'Upload test shard timing evidence']) {
+      assert.match(stepBlock(tests, name), /\n        if: always\(\) && steps\.plan\.outputs\.mode != 'light'\n/, name);
+    }
     for (const name of ['Install pinned Claude CLI for package verification', 'Run bounded repository test shard']) {
       assert.match(stepBlock(tests, name), /\n        if: steps\.plan\.outputs\.mode != 'light'\n/, name);
     }
@@ -595,16 +606,13 @@ test('CLI exposes the harness help contract', () => {
     assert.match(tests, /DHPK_TEST_HEAD_SHA:\s*\$\{\{\s*github\.event\.pull_request\.head\.sha\s*\}\}/);
     assert.match(tests, /DHPK_TEST_SOURCE_TREE="\$\(git rev-parse 'HEAD\^\{tree\}'\)"/);
     assert.match(validate, /--tree "\$\(git rev-parse 'HEAD\^\{tree\}'\)"/);    assert.match(tests, /DHPK_TEST_TIMING_FILE:\s*\$\{\{\s*runner\.temp\s*\}\}\/dhpk-test-timing\.json/);
-    for (const consumer of [validate]) {
-      assert.match(consumer, /actions\/download-artifact@[0-9a-f]{40}/);
-      assert.match(consumer, /dhpk-ci-plan-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}/);
-      assert.match(consumer, /readFileSync/);
-      assert.doesNotMatch(consumer, /DHPK_CI_PLAN|needs\.plan\.outputs\.plan|process\.env\.PLAN/);
-    }
+    assert.match(validate, /actions\/download-artifact@[0-9a-f]{40}/);
+    assert.match(validate, /dhpk-ci-plan-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}/);
+    assert.match(validate, /readFileSync/);
+    assert.doesNotMatch(validate, /DHPK_CI_PLAN|needs\.plan\.outputs\.plan|process\.env\.PLAN/);
     assert.doesNotMatch(workflow, /mapfile[^\n]*<\s*</);
-    const plan = jobBlock(workflow, 'plan');
     assert.match(plan, /uses: \.\/\.github\/actions\/compute-ci-plan\n/);
-    assert.match(read('.github/actions/compute-ci-plan/action.yml'), /--out "\$RUNNER_TEMP\/ci-plan\.json" --github-output "\$GITHUB_OUTPUT"/);
+    assert.match(action, /--out "\$RUNNER_TEMP\/ci-plan\.json" --github-output "\$GITHUB_OUTPUT"/);
     assert.match(plan, /actions\/upload-artifact@[0-9a-f]{40}/);
     assert.doesNotMatch(plan, /outputs\.plan|JSON\.parse\(process\.argv/);
     assert.match(tests, /--shard-count "\$SHARD_COUNT"/);
@@ -622,7 +630,7 @@ test('CLI exposes the harness help contract', () => {
     assert.match(validate, /--count \"\$count\"/);
     assert.match(validate, /node scripts\/ci\/verify-test-shards\.js/);
     assert.match(validate, /count="\$\(node -p '[^']*\.shardCount' "\$plan_file"\)"/);
-    assert.match(validate, /name: Download full test timing evidence[\s\S]*if: needs\.plan\.outputs\.mode == 'full'[\s\S]*pattern: dhpk-test-timing-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-shard-\*/);
+    assert.match(validate, /name: Download full test timing evidence[\s\S]*if: needs\.plan\.outputs\.mode != 'light'[\s\S]*pattern: dhpk-test-timing-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-shard-\*/);
     assert.doesNotMatch(workflow, /selected|generatedChecks|packageSurfaces/);
     assert.doesNotMatch(workflow, /claude-profile:|gen-claude-profile-bundles/);
     for (const script of ['gen-claude-manifest', 'gen-claude-marketplace-package']) {
