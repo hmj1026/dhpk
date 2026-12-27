@@ -20,7 +20,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
-      shards: ${{ steps.plan.outputs.shards }}
       macos: ${{ steps.plan.outputs.macos }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -31,13 +30,9 @@ jobs:
         with:
           node-version: '26'
       - id: plan
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-          CHECKOUT_SHA: ${{ github.sha }}
-        run: |
-          node scripts/ci/ci-plan.js plan --base-sha "$BASE_SHA" --head-sha "$HEAD_SHA" --checkout-sha "$CHECKOUT_SHA" --base-ref "$BASE_REF" --out "$RUNNER_TEMP/ci-plan.json" --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+        uses: ./.github/actions/compute-ci-plan
+        with:
+          summary: 'true'
       - name: Upload complete CI plan
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -48,7 +43,6 @@ jobs:
 
   preflight:
     name: Preflight
-    needs: plan
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -57,19 +51,17 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: needs.plan.outputs.mode == 'light'
-        with:
-          node-version: '26'
       - uses: ./.github/actions/setup-dhpk-test-env
-        if: needs.plan.outputs.mode != 'light'
+
+      - id: plan
+        uses: ./.github/actions/compute-ci-plan
 
       - name: Check script types against baseline
-        if: needs.plan.outputs.mode == 'full'
+        if: steps.plan.outputs.mode == 'full'
         run: npm run validate:typecheck
 
       - name: Validate workflow syntax
-        if: needs.plan.outputs.mode == 'full'
+        if: steps.plan.outputs.mode == 'full'
         uses: reviewdog/action-actionlint@d45c560fb3782db3d1dfa463ee1922f9ece3efa5 # v1.85.3
         with:
           actionlint_flags: -color
@@ -77,7 +69,7 @@ jobs:
       - name: Validate workflow policy
         run: node scripts/ci/validate-workflow-policy.js
       - name: Install pinned ShellCheck
-        if: needs.plan.outputs.mode != 'light'
+        if: steps.plan.outputs.mode != 'light'
         env:
           SHELLCHECK_VERSION: '0.11.0'
           SHELLCHECK_SHA256: '8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198'
@@ -89,7 +81,7 @@ jobs:
           sudo install -m 0755 "$RUNNER_TEMP/shellcheck-v${SHELLCHECK_VERSION}/shellcheck" /usr/local/bin/shellcheck
           test "$(shellcheck --version | awk '/^version:/ { print $2 }')" = "$SHELLCHECK_VERSION"
       - name: ShellCheck hook scripts
-        if: needs.plan.outputs.mode != 'light'
+        if: steps.plan.outputs.mode != 'light'
         env:
           SHELLCHECK_VERSION: '0.11.0'
         run: node scripts/ci/check-hook-shellcheck.js --mode required --expect-version "$SHELLCHECK_VERSION"
@@ -98,17 +90,17 @@ jobs:
       - name: Validate test durations
         run: node scripts/ci/validate-test-durations.js
       - name: Validate JavaScript guardrails
-        if: needs.plan.outputs.mode == 'full'
+        if: steps.plan.outputs.mode == 'full'
         run: node scripts/ci/validate-js-guardrails.js
       - name: Validate unused exports
-        if: needs.plan.outputs.mode != 'light'
+        if: steps.plan.outputs.mode != 'light'
         run: npm run validate:unused-exports
       - name: Validate plugin root resolution
         run: node scripts/ci/validate-plugin-root-resolution.js
 
       # Structure check (bash). Exit 1 = errors (fail); exit 2 = warnings (ok).
       - name: Harness structure
-        if: needs.plan.outputs.mode == 'full'
+        if: steps.plan.outputs.mode == 'full'
         run: bash scripts/validate/validate-harness.sh || [ $? -eq 2 ]
 
       # Zero-dep Node validators in strict mode (warnings become errors).
@@ -119,10 +111,10 @@ jobs:
       - name: Validate modules
         run: node scripts/ci/validate-modules.js --strict
       - name: Validate plugin manifest
-        if: needs.plan.outputs.mode == 'full'
+        if: steps.plan.outputs.mode == 'full'
         run: node scripts/ci/validate-plugin.js --strict
       - name: Validate distribution inventory
-        if: needs.plan.outputs.mode == 'full'
+        if: steps.plan.outputs.mode == 'full'
         run: node scripts/ci/validate-distribution.js --strict
       - name: Validate skill resource copies
         run: node scripts/ci/sync-skill-resources.js --check
@@ -133,13 +125,13 @@ jobs:
       - name: Install pinned Claude CLI for package verification
         run: npm install -g "@anthropic-ai/claude-code@$(cat scripts/ci/claude-code-cli-version.txt)"
       - name: Portable Core build drift check
-        if: needs.plan.outputs.mode == 'full'
+        if: steps.plan.outputs.mode == 'full'
         run: npm run build -- --check
       - name: Install agy CLI for Portable Core validation
-        if: needs.plan.outputs.mode == 'full'
+        if: steps.plan.outputs.mode == 'full'
         run: bash scripts/ci/install-agy-cli.sh "$RUNNER_TEMP/agy-bin"
       - name: Validate Portable Core with host CLIs
-        if: needs.plan.outputs.mode == 'full'
+        if: steps.plan.outputs.mode == 'full'
         env:
           AGY_BIN: ${{ runner.temp }}/agy-bin/agy
         run: bash scripts/ci/validate-portable-core.sh
@@ -151,7 +143,7 @@ jobs:
       - name: No-drift Claude marketplace package check
         run: node scripts/ci/gen-claude-marketplace-package.js --check
       - name: Validate invocation policy
-        if: needs.plan.outputs.mode == 'full'
+        if: steps.plan.outputs.mode == 'full'
         run: node scripts/ci/validate-invocation-policy.js
 
       # Count SSOT: README / manifest exact claims must match reality.
@@ -221,11 +213,11 @@ jobs:
       # these files also run on the oldest supported version. Keep these last:
       # every step above stays on the CI Runtime Baseline.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: needs.plan.outputs.mode == 'full'
+        if: steps.plan.outputs.mode == 'full'
         with:
           node-version: '24'
       - name: Copy tests on the oldest supported Node
-        if: needs.plan.outputs.mode == 'full'
+        if: steps.plan.outputs.mode == 'full'
         run: |
           node tests/copy-dereferenced.test.js
           node tests/build-stacks.test.js
@@ -237,14 +229,13 @@ jobs:
 
   tests:
     name: Tests (shard ${{ matrix.shard }})
-    needs: plan
-    if: needs.plan.outputs.mode != 'light'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+        # FULL_SHARD_COUNT entries. In a light plan each shard ends before its tests.
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -253,31 +244,16 @@ jobs:
 
       - uses: ./.github/actions/setup-dhpk-test-env
 
+      - id: plan
+        uses: ./.github/actions/compute-ci-plan
+
       # tests/verify-platform-packages.test.js runs `claude plugin validate`.
       - name: Install pinned Claude CLI for package verification
+        if: steps.plan.outputs.mode != 'light'
         run: npm install -g "@anthropic-ai/claude-code@$(cat scripts/ci/claude-code-cli-version.txt)"
 
-      - name: Download complete CI plan
-        id: ci-plan
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: dhpk-ci-plan-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/dhpk-ci-plan
-
-      # CI evidence is bound to one run attempt (plan and shard timing names
-      # carry run_attempt; verify-test-shards rejects a mismatch), so
-      # "Re-run failed jobs" cannot reuse an earlier attempt's plan (#1286).
-      - name: Require the CI plan from this run attempt
-        if: steps.ci-plan.outcome == 'failure'
-        env:
-          RUN_ID: ${{ github.run_id }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
-        run: |
-          echo "::error::CI plan dhpk-ci-plan-${RUN_ID}-${RUN_ATTEMPT} is missing. CI evidence is bound to one run attempt, so re-running only failed jobs cannot reuse an earlier plan. Re-run all jobs: gh run rerun ${RUN_ID}"
-          exit 1
-
       - name: Run bounded repository test shard
+        if: steps.plan.outputs.mode != 'light'
         env:
           DHPK_BOUNDED_REQUIRE_CGROUP: '1'
           DHPK_TEST_JOBS: '4'
@@ -292,19 +268,19 @@ jobs:
           DHPK_TEST_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
           SHARD_INDEX: ${{ matrix.shard }}
         run: |
-          SHARD_COUNT="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).shardCount' "$RUNNER_TEMP/dhpk-ci-plan/ci-plan.json")"
+          SHARD_COUNT="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).shardCount' "$RUNNER_TEMP/ci-plan.json")"
           DHPK_TEST_SOURCE_TREE="$(git rev-parse 'HEAD^{tree}')"
           export DHPK_TEST_SOURCE_TREE
           ./scripts/ci/run-bounded-node-test.sh node tests/run-all.js --shard-index "$SHARD_INDEX" --shard-count "$SHARD_COUNT"
 
       - name: Summarize test shard timing
-        if: always()
+        if: always() && steps.plan.outputs.mode != 'light'
         env:
           DHPK_TEST_TIMING_FILE: ${{ runner.temp }}/dhpk-test-timing.json
         run: node scripts/ci/render-test-timing.js --file "$DHPK_TEST_TIMING_FILE" --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Upload test shard timing evidence
-        if: always()
+        if: always() && steps.plan.outputs.mode != 'light'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dhpk-test-timing-${{ github.run_id }}-${{ github.run_attempt }}-shard-${{ matrix.shard }}
@@ -327,6 +303,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+          # The plan and the evidence need the commits and trees, not each old file.
+          filter: blob:none
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

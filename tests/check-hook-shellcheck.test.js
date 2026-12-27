@@ -299,7 +299,7 @@ test('the required CLI fails with exit 1 when the tool is missing', () => {
 test('CI installs the pinned ShellCheck and runs it required on non-light plans', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
   assert.doesNotMatch(workflow, /^  shellcheck:/m);
-  assert.match(workflow, /if:\s*needs\.plan\.outputs\.mode\s*!=\s*'light'/);
+  assert.match(workflow, /if:\s*steps\.plan\.outputs\.mode\s*!=\s*'light'/);
   assert.match(workflow, new RegExp(SHELLCHECK_LINUX_SHA256));
   assert.match(workflow, /node scripts\/ci\/check-hook-shellcheck\.js --mode required --expect-version "\$SHELLCHECK_VERSION"/);
   assert.match(workflow, /sha256sum -c -/);

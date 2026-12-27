@@ -70,11 +70,9 @@ function main(argv = process.argv.slice(2)) {
     if (outputPath) {
       fs.writeFileSync(outputPath, serializedPlan);
       if (githubOutputPath) {
-        const shards = Array.from({ length: plan.shardCount || 0 }, (_, index) => index);
         const macos = plan.requiredJobs.includes('macos-installer');
         fs.appendFileSync(githubOutputPath, [
           `mode=${plan.mode}`,
-          `shards=${JSON.stringify(shards)}`,
           `macos=${macos}`,
           '',
         ].join('\n'));

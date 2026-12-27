@@ -5,10 +5,11 @@ const { execFileSync } = require('node:child_process');
 
 const { MINIMUM_RUNNER_WAIT_MS, classifyJobOutcome } = require('./ci-runner-recovery');
 
-// The one place that says how many shards a full plan runs; the workflow reads it from the plan.
+// How many shards a full plan runs. The shard list in ci.yml must have the same length; a test compares them.
 const FULL_SHARD_COUNT = 12;
 const JOBS = Object.freeze(['preflight', 'tests', 'validate', 'macos-installer', 'release-rehearsal', 'lint']);
-const LIGHT_REQUIRED = Object.freeze(['preflight', 'validate', 'lint']);
+// The shards of a light plan compute the plan and end without tests, so their job reports success.
+const LIGHT_REQUIRED = Object.freeze(['preflight', 'tests', 'validate', 'lint']);
 const FULL_REQUIRED = Object.freeze(['preflight', 'tests', 'validate', 'macos-installer', 'lint']);
 const SCHEMA = 'dhpk.ci-plan.v2';
 

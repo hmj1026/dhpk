@@ -47,8 +47,8 @@ const exists = (...files) => Object.fromEntries(files.map((file) => [file, 'befo
 function assertLight(plan) {
   assert.strictEqual(plan.mode, 'light');
   assert.strictEqual(plan.reason, 'prose-only');
-  assert.deepStrictEqual(plan.requiredJobs, ['preflight', 'validate', 'lint']);
-  assert.deepStrictEqual(plan.skippedJobs, ['tests', 'macos-installer', 'release-rehearsal']);
+  assert.deepStrictEqual(plan.requiredJobs, ['preflight', 'tests', 'validate', 'lint']);
+  assert.deepStrictEqual(plan.skippedJobs, ['macos-installer', 'release-rehearsal']);
   assert.deepStrictEqual(plan.testFiles, []);
   assert.strictEqual(plan.shardCount, 0);
 }
@@ -229,7 +229,7 @@ test('the reason names the first path in sorted order that forced full', () => {
 test('validate accepts the authoritative plan and rejects a plan that claims light for a script', () => {
   withRepo({ base: exists('scripts/tool.js'), change: edit('scripts/tool.js') }, ({ inputs, plan }) => {
     assert.strictEqual(validateCiPlan(plan, inputs).ok, true);
-    const forged = { ...plan, mode: 'light', reason: 'prose-only', requiredJobs: ['preflight', 'validate', 'lint'], skippedJobs: ['tests', 'macos-installer', 'release-rehearsal'], testFiles: [], shardCount: 0 };
+    const forged = { ...plan, mode: 'light', reason: 'prose-only', requiredJobs: ['preflight', 'tests', 'validate', 'lint'], skippedJobs: ['macos-installer', 'release-rehearsal'], testFiles: [], shardCount: 0 };
     const result = validateCiPlan(forged, inputs);
     assert.strictEqual(result.ok, false);
     assert.ok(result.errors.some((error) => /plan mode does not match the authoritative plan/.test(error)));
@@ -267,10 +267,10 @@ test('validate rejects malformed plans without reading missing fields', () => {
 
 test('aggregate accepts only explicitly skipped jobs for a light plan', () => {
   withRepo({ base: exists('docs/guide.md'), change: edit('docs/guide.md') }, ({ inputs, plan }) => {
-    const skipped = { tests: 'skipped', 'macos-installer': 'skipped', 'release-rehearsal': 'skipped' };
-    const passing = { preflight: 'success', validate: 'success', lint: 'success', ...skipped };
+    const skipped = { 'macos-installer': 'skipped', 'release-rehearsal': 'skipped' };
+    const passing = { preflight: 'success', tests: 'success', validate: 'success', lint: 'success', ...skipped };
     assert.strictEqual(verifyCiResults(plan, passing, inputs).ok, true);
-    assert.strictEqual(verifyCiResults(plan, { ...passing, tests: 'success' }, inputs).ok, false);
+    assert.strictEqual(verifyCiResults(plan, { ...passing, tests: 'skipped' }, inputs).ok, false);
     assert.strictEqual(verifyCiResults(plan, { ...passing, lint: 'cancelled' }, inputs).ok, false);
     assert.strictEqual(verifyCiResults(plan, { ...passing, extra: 'success' }, inputs).ok, false);
   });
@@ -293,7 +293,7 @@ test('plan CLI writes the plan to a file, bounded routing outputs and a summary 
       assert.strictEqual(JSON.parse(fs.readFileSync(out, 'utf8')).mode, 'full');
       assert.strictEqual(
         fs.readFileSync(output, 'utf8'),
-        `mode=full\nshards=${JSON.stringify(Array.from({ length: FULL_SHARD_COUNT }, (_, index) => index))}\nmacos=false\n`,
+        'mode=full\nmacos=false\n',
       );
       assert.match(fs.readFileSync(summary, 'utf8'), /Reason: non-prose-path: scripts\/hooks\/guard\.sh/);
     } finally {

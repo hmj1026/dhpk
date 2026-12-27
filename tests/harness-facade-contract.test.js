@@ -579,13 +579,23 @@ test('CLI exposes the harness help contract', () => {
     assert.doesNotMatch(preflight, /run-all\.js|run-bounded-node-test\.sh/);
     assert.match(tests, /timeout-minutes:\s*10/);
     assert.match(tests, /fail-fast:\s*false/);
-    assert.match(tests, /shard:\s*\$\{\{\s*fromJSON\(needs\.plan\.outputs\.shards\)\s*\}\}/);
+    const { FULL_SHARD_COUNT } = require('../scripts/lib/ci-plan');
+    const shards = tests.match(/\n        shard: (\[[^\]]*\])\n/);
+    assert.ok(shards, 'the shard list must be a literal');
+    assert.deepStrictEqual(JSON.parse(shards[1]), Array.from({ length: FULL_SHARD_COUNT }, (_, index) => index));
+    for (const block of [preflight, tests]) {
+      assert.doesNotMatch(block, /\n    (?:needs|if):/, 'the job must start without a wait for another job');
+      assert.match(block, /- id: plan\n        uses: \.\/\.github\/actions\/compute-ci-plan\n/);
+    }
+    for (const name of ['Install pinned Claude CLI for package verification', 'Run bounded repository test shard']) {
+      assert.match(stepBlock(tests, name), /\n        if: steps\.plan\.outputs\.mode != 'light'\n/, name);
+    }
     assert.match(tests, /DHPK_TEST_JOBS:\s*['"]?4/);
     assert.match(tests, /DHPK_TEST_SOURCE_COMMIT:\s*\$\{\{\s*github\.sha\s*\}\}/);
     assert.match(tests, /DHPK_TEST_HEAD_SHA:\s*\$\{\{\s*github\.event\.pull_request\.head\.sha\s*\}\}/);
     assert.match(tests, /DHPK_TEST_SOURCE_TREE="\$\(git rev-parse 'HEAD\^\{tree\}'\)"/);
     assert.match(validate, /--tree "\$\(git rev-parse 'HEAD\^\{tree\}'\)"/);    assert.match(tests, /DHPK_TEST_TIMING_FILE:\s*\$\{\{\s*runner\.temp\s*\}\}\/dhpk-test-timing\.json/);
-    for (const consumer of [tests, validate]) {
+    for (const consumer of [validate]) {
       assert.match(consumer, /actions\/download-artifact@[0-9a-f]{40}/);
       assert.match(consumer, /dhpk-ci-plan-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}/);
       assert.match(consumer, /readFileSync/);
@@ -593,7 +603,8 @@ test('CLI exposes the harness help contract', () => {
     }
     assert.doesNotMatch(workflow, /mapfile[^\n]*<\s*</);
     const plan = jobBlock(workflow, 'plan');
-    assert.match(plan, /--out "\$RUNNER_TEMP\/ci-plan\.json" --github-output "\$GITHUB_OUTPUT"/);
+    assert.match(plan, /uses: \.\/\.github\/actions\/compute-ci-plan\n/);
+    assert.match(read('.github/actions/compute-ci-plan/action.yml'), /--out "\$RUNNER_TEMP\/ci-plan\.json" --github-output "\$GITHUB_OUTPUT"/);
     assert.match(plan, /actions\/upload-artifact@[0-9a-f]{40}/);
     assert.doesNotMatch(plan, /outputs\.plan|JSON\.parse\(process\.argv/);
     assert.match(tests, /--shard-count "\$SHARD_COUNT"/);
