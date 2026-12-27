@@ -2,142 +2,83 @@
 
 ## Purpose
 
-Define the generated Cursor Plugin form: rules, agents, commands, and hooks adapted to Cursor's schema, including fixed rule activation, versioned hooks, shared-skill ownership, provenance, and separate evidence classes for discovery and runtime.
+Define the Cursor form of the build: the `.cursor-plugin/plugin.json` manifest, Cursor agents and rules in the Cursor extension directory of `dist/plugin/`, the shared skills, fixed rule activation, the dispatch contract, and separate evidence classes for discovery and runtime.
 
 ## Requirements
 
-### Requirement: Cursor-native components use a separate Cursor Plugin surface
+### Requirement: Cursor components form a Cursor Extension
 
-The optional `cursor-plugin` surface SHALL be generated as a Cursor Plugin
-with `.cursor-plugin/plugin.json`. It MAY include `skills`, `mcpServers`,
-`rules`, `agents`, `commands`, `hooks`, and `variables` using Cursor's manifest
-and component contracts. Cursor-only components SHALL NOT be added to the
-closed portable Agent Plugins manifest. Portable skills SHALL be consumed from
-the shared standard Agent Plugin package by default; a physical Cursor
-`skills/` projection requires an explicit inventory overlay row.
+The build SHALL write `.cursor-plugin/plugin.json` named `dhpk` into `dist/plugin/`, pointing `agents` and `rules` at `com.cursor/` directories and `skills` at `./skills/`. Every literal `com.cursor/` path that a Cursor document names SHALL be a file of the extension.
 
-#### Scenario: Cursor-native package has full component discovery
+#### Scenario: The extension is built
 
-- **WHEN** the Cursor generator selects a rule, agent, command, hook, or
-  variable from the canonical inventory
-- **THEN** the package contains valid Cursor frontmatter/configuration and its
-  manifest resolves only relative paths inside the package
+- **WHEN** the Cursor form is built
+- **THEN** it holds every canonical agent, every consumer rule, the agent trap sheets and the manifest, and no maintainer-only rule
 
-### Requirement: Shared portable skills have one physical project owner
+### Requirement: Cursor reads the shared skills
 
-The capability matrix SHALL mark identical Cursor portable skills as `shared`
-when the standard Agent Plugin package is their physical owner. In that mode,
-the Cursor native package SHALL not contain a second physical `skills/` tree. Its
-provenance SHALL record the shared source surface and selected stable IDs, while
-the standard Agent Plugin package remains the sole physical owner. A
-Cursor-specific skill copy is valid only for an explicit `overlay` matrix row
-that records the transform and fallback.
+The Cursor form SHALL NOT hold its own copy of a skill. Cursor SHALL load skills from the shared `skills/` directory of `dist/plugin/`.
 
-#### Scenario: Cursor uses the default shared skill store
+#### Scenario: No Cursor skill copy
 
-- **WHEN** the `agent-plugin` package's `skills/` is selected as the shared portable store
-- **THEN** the Cursor package contains no `skills/` directory, and its
-  provenance points to the Agent Plugin surface without claiming a second
-  generated skill owner
-
-#### Scenario: Cursor needs an environment-specific skill adaptation
-
-- **WHEN** the matrix declares a Cursor `overlay` row for a stable skill ID
-- **THEN** only that explicitly selected skill is materialized under the Cursor
-  package, with a recorded transform, fallback, and independent fingerprint
-
-#### Scenario: Portable package does not promise Cursor-native features
-
-- **WHEN** a consumer installs only `agent-plugin`
-- **THEN** documentation and validation report skills/MCP support only and do
-  not claim rules, agents, commands, hooks, or variables are available
+- **WHEN** the Cursor form is built
+- **THEN** it emits no skill file, and the manifest `skills` field is `./skills/`
 
 ### Requirement: Cursor projection preserves canonical identity and policy
 
-Cursor skill, agent, command, and rule projections SHALL preserve stable
-inventory IDs and public names, while adapting only the frontmatter and
-runtime fields required by Cursor. Any omitted Claude/Codex lifecycle behavior
-MUST be recorded in the projection matrix with a reason and fallback.
+Cursor agents and rules SHALL keep their canonical names and adapt only what Cursor requires: agent frontmatter is `name`, `description`, `model` and `readonly`; rule frontmatter is `name`, `description`, `alwaysApply` and `globs`. A source document that Cursor cannot load SHALL fail the build.
 
 #### Scenario: Cursor frontmatter needs adaptation
 
-- **WHEN** a canonical agent contains Claude-only frontmatter or a command uses
-  Claude namespace syntax
-- **THEN** the generated Cursor file retains its public identity, removes
-  unsupported fields, and records the adapted invocation/fallback rather than
-  copying an invalid definition
+- **WHEN** a canonical agent holds Claude-only frontmatter
+- **THEN** the Cursor file keeps the name, drops those fields and is `readonly` unless the agent can write or edit
 
-#### Scenario: A capability cannot be represented
+#### Scenario: Unloadable document
 
-- **WHEN** a Claude hook or Codex agent feature has no Cursor equivalent
-- **THEN** the Cursor report marks that capability `SKIP_INCOMPATIBLE` with the
-  source capability and reason, and the package gate does not call it parity
+- **WHEN** an agent has no description or a name that is not Cursor-safe
+- **THEN** the build fails
 
-### Requirement: Cursor variables and hooks are safe and reviewable
+### Requirement: The Cursor manifest declares no hooks and no secrets
 
-Cursor `variables` SHALL declare schemas only and SHALL never contain secret
-values. Generated hooks SHALL use supported event names, package-contained
-commands, and explicit failure behavior. A hook or variable that cannot be
-validated SHALL block the Cursor-native publication.
+The Cursor manifest SHALL declare `variables` as a schema with no property and SHALL NOT declare `hooks` or `commands`.
 
-#### Scenario: Secret is embedded in a Cursor package
+#### Scenario: Manifest content
 
-- **WHEN** a generated manifest or MCP config contains a literal token or
-  credential instead of a declared variable placeholder
-- **THEN** the Cursor package gate fails and reports the secret-bearing path
-
-#### Scenario: Hook references an escaping command
-
-- **WHEN** `hooks/hooks.json` invokes an absolute or parent-relative command
-- **THEN** validation fails before publication and the package is not reported
-  as Cursor-compatible
+- **WHEN** the Cursor manifest is built
+- **THEN** it holds no secret value, no `hooks` key and no `commands` key
 
 ### Requirement: Cursor marketplace and local-install evidence is explicit
 
-The Cursor projection SHALL document its local path, marketplace manifest (if
-used), version, source commit, inventory digest, and consumer result. A static
-manifest or marketplace listing SHALL not count as runtime discovery evidence.
+A static manifest or marketplace listing SHALL NOT count as runtime discovery evidence. The manual Cursor probe SHALL stage a disposable copy outside the checkout and leave the user's Cursor configuration to the maintainer, who records the client version and result.
 
-#### Scenario: Local smoke succeeds
+#### Scenario: Probe fixture is staged
 
-- **WHEN** the projection is loaded from Cursor's documented local plugin path
-  and all selected components are discoverable
-- **THEN** the evidence records the exact package, client version, component
-  counts, and `PASS`
+- **WHEN** `scripts/release/portable-core-cursor-probe.js` runs with an empty directory outside the checkout
+- **THEN** it stages the copy and prints the manual steps
 
-#### Scenario: Marketplace metadata exists without a client probe
+#### Scenario: No client probe
 
-- **WHEN** `.cursor-plugin/marketplace.json` is valid but no local or live Cursor
-  load was executed
-- **THEN** the result remains `NOT_RUN`/`UNAVAILABLE` and cannot graduate
-  Cursor support
+- **WHEN** the root marketplace is valid and no Cursor load was run
+- **THEN** no runtime support is claimed
 
 ### Requirement: Cursor projection exposes the Provider-neutral dispatch contract
 
-The Cursor portable and Cursor-native projections SHALL expose the same
-Provider-neutral Role, Host, Provider, Model, Effort, Transport, capability,
-fallback, and receipt contract as the canonical source. A Cursor projection MAY
-adapt invocation metadata required by Cursor, but SHALL not remove supported
-external Provider targets or replace them with Cursor-native Model selection.
+The dispatch projection of the `cursor-plugin` surface SHALL carry the same Role, authority, Effort, Transport, fallback and receipt contract as every other surface. A Cursor Host SHALL keep an explicit external target and SHALL NOT replace it with a Cursor native Model.
 
-#### Scenario: Cursor invokes Claude Code Opus5
+#### Scenario: Explicit external target
 
-- **WHEN** the Cursor projection receives an explicit Claude Code Opus5 target
-- **THEN** it preserves the target and invokes the Claude Code Adapter when the
-  Host access policy and runtime evidence allow it
+- **WHEN** a Cursor Host names a Claude Code or Codex CLI target and its policy and evidence allow it
+- **THEN** the resolved target keeps that Provider and Model
 
-#### Scenario: Cursor invokes Codex Sol5.6
+#### Scenario: Denied Provider
 
-- **WHEN** the Cursor projection receives an explicit Codex CLI Sol5.6 target
-- **THEN** it preserves the Provider-scoped Model, normalized Effort, and
-  assigned scope through the Codex Adapter
+- **WHEN** the Host policy denies the named Provider
+- **THEN** resolution is `BLOCKED` without a probe
 
-#### Scenario: Cursor fallback is native and visible
+#### Scenario: Fallback is visible
 
-- **WHEN** an external target is unavailable before side effects and fallback is
-  allowed
-- **THEN** the projection selects Cursor native as fallback and records the
-  requested, failed, and selected targets
+- **WHEN** an explicit target is unavailable before side effects and fallback is allowed
+- **THEN** the decision names the selected target and records the failed one
 
 ### Requirement: Cursor runtime evidence distinguishes projection from execution
 
@@ -163,16 +104,7 @@ or Cursor native execution is available.
 
 ### Requirement: Cursor rule activation follows a fixed map
 
-The Cursor native rule projection SHALL take each rule's `alwaysApply` value and `description` from a fixed map, keyed by canonical rule path. It SHALL NOT derive these from the rule's first heading.
-
-The map SHALL classify the execution-policy kernel as `alwaysApply: true`, and each other mapped rule as `alwaysApply: false` with a description that states when to request it.
-
-For every rule present in both the Cursor map and the AGY rule trigger map, the two maps SHALL agree:
-- AGY `always_on` SHALL correspond to Cursor `alwaysApply: true`.
-- AGY `model_decision` SHALL correspond to Cursor `alwaysApply: false`.
-- Both maps SHALL use the same description text.
-
-A canonical rule that is absent from the map SHALL fail generation with its path.
+The Cursor rule rendering SHALL take each rule's `alwaysApply` and `description` from one fixed map keyed by canonical rule path, never from the rule's heading. The execution-policy kernel SHALL be `alwaysApply: true`, and each other mapped rule `false`. AGY SHALL use the same map: `always_on` is `true` and `model_decision` is `false`. A rule without a map entry SHALL fail generation with its path.
 
 #### Scenario: Kernel rule is always applied
 
@@ -188,19 +120,5 @@ A canonical rule that is absent from the map SHALL fail generation with its path
 
 #### Scenario: Unmapped rule fails generation
 
-- **WHEN** a canonical rule selected for Cursor has no map entry
+- **WHEN** a canonical rule has no map entry
 - **THEN** generation fails and names the rule path
-
-### Requirement: Cursor hooks manifest declares its schema version
-
-Every generated Cursor `hooks/hooks.json` SHALL declare a top-level `"version": 1` next to its `hooks` object, including when `hooks` is empty. The package verifier SHALL reject a hooks manifest without a positive-integer `version`.
-
-#### Scenario: Empty hooks manifest is versioned
-
-- **WHEN** the Cursor native package is generated with no selected hooks
-- **THEN** `hooks/hooks.json` is `{"version": 1, "hooks": {}}`
-
-#### Scenario: Unversioned hooks manifest is rejected
-
-- **WHEN** a Cursor package contains `hooks/hooks.json` without `version`
-- **THEN** package verification fails and names the file

@@ -2,32 +2,41 @@
 
 ## Purpose
 
-Give the Package Receipt — the `provenance.json` and `fingerprints.json` shipped inside each generated Host package — one owner, so its per-surface ordering, serialization, and file shape are decided in one place and every format-dependent reader reads and verifies it the same way (#1241).
+Give the Package Receipt, the source and ownership record that ships with a Host package, a checked shape: the build writes it for the committed packages, and the readers that decide ownership or a fingerprint recipe from it fail closed.
 
 ## Requirements
 
 ### Requirement: One owner for the Package Receipt format
 
-The Package Receipt format of every generated Host package (agent, Cursor, Codex, AGY) SHALL be defined in one module: the per-surface inventory-digest ordering, serialization, `fingerprints.json` shape, and schema. Package generators SHALL serialize their receipts through it. Every reader whose result depends on the format — byte comparison, digest ordering, `fingerprints.json` shape, the recipe marker, or ownership — SHALL read and verify receipts through it; a reader that only takes one recorded field (such as `sourceCommit` or `sourceVersion`) MAY parse `provenance.json` directly.
+`scripts/lib/platform-provenance.js` SHALL define the `provenance.json` requirements of each receipt surface (Agent Plugin, Cursor, AGY): the fingerprint recipe marker, the schema and the package root. The AGY installed-copy ownership check and the Agent Plugin validator SHALL read these receipts through it.
 
-#### Scenario: Round trip of a tracked package
+#### Scenario: Foreign owner or surface
 
-- **WHEN** the module reads the tracked `provenance.json` and `fingerprints.json` of any generated Host package and serializes them again for that surface
-- **THEN** both files are byte-identical to the tracked files
+- **WHEN** an AGY receipt names the owner or the surface of another package
+- **THEN** reading fails and names the mismatch
 
-#### Scenario: Recomputed digest follows the surface ordering
+### Requirement: The build writes a receipt for each committed package
 
-- **WHEN** a release gate recomputes a package's inventory digest
-- **THEN** it uses the ordering the module assigns to that package's surface
+The build SHALL write `provenance.json` into `dist/plugin/` and `dist/stacks/` with a schema and the path and SHA-256 of every other file; `dist/plugin/` also records `sourceVersion`. Verification of the `dist/plugin/` receipt SHALL fail on a missing, changed or unlisted file.
+
+#### Scenario: A packaged file changes
+
+- **WHEN** a file under `dist/plugin/` no longer matches its recorded digest
+- **THEN** verification fails and names the file
+
+#### Scenario: No receipt
+
+- **WHEN** a Portable Core package holds no regular `provenance.json`
+- **THEN** verification fails
 
 ### Requirement: Fail-closed reading
 
-Reading a Package Receipt SHALL fail when either file is missing or unparseable, when a required common or surface field is missing or malformed, or when the fingerprint recipe marker is missing or unknown; unknown fields SHALL be ignored.
+Reading a receipt through the owner module SHALL fail when `provenance.json` is missing or unparseable, when a required common or surface field is missing or malformed, or when a surface that requires the fingerprint recipe marker has a missing or unknown one. Unknown fields SHALL be ignored.
 
 #### Scenario: Tampered digest
 
-- **WHEN** a receipt's fingerprint for a file does not match the file's content
-- **THEN** verification reports that file and the receipt is not accepted
+- **WHEN** an installed AGY receipt's fingerprint for a file does not match the file's content
+- **THEN** the copy is classified as owned and changed, and the file is named
 
 #### Scenario: Ownership without metadata
 
@@ -39,11 +48,7 @@ Reading a Package Receipt SHALL fail when either file is missing or unparseable,
 - **WHEN** `provenance.json` has no `fingerprintAlgorithm` on a surface that requires it
 - **THEN** reading fails with the version-boundary diagnostic
 
-### Requirement: No byte change
+#### Scenario: Installed receipt bytes change
 
-Moving the format into one owner SHALL NOT change any byte of a generated package or of an installed AGY receipt.
-
-#### Scenario: Regeneration
-
-- **WHEN** every package is regenerated from the same clean commit
-- **THEN** the package verification reports no difference
+- **WHEN** an installed AGY copy's `provenance.json` or `fingerprints.json` differs in any byte from what its receipt implies
+- **THEN** the copy is classified as owned and changed
