@@ -389,7 +389,7 @@
   "run-all-markdownlint-preflight.test.js": 0.3,
   "run-all-scratch-sweep.test.js": 0.1,
   "run-bounded-node-test.test.js": 18.5,
-  "run-cli-transport.test.js": 27.2,
+  "run-cli-transport.test.js": 8,
   "run-codex.test.js": 3,
   "run-coverage.test.js": 0.1,
   "run-portable-bounded-command.test.js": 13.8,
