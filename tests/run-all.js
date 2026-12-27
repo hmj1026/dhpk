@@ -174,6 +174,11 @@ function parseOptions(argv = process.argv.slice(2), sourceEnv = process.env) {
       options.worker = true;
       continue;
     }
+    if (argument === '--claim-dir') {
+      options.claimDir = argv[++index];
+      if (!options.claimDir) throw new RangeError('missing value for --claim-dir');
+      continue;
+    }
 
     const match = argument.match(/^--(shard-index|shard-count|jobs)(?:=(.*))?$/);
     if (match) {
@@ -423,7 +428,27 @@ function endFileTmpdir(isolation) {
   return leaks;
 }
 
-async function runSequential(files, env, timeoutMs) {
+// Workers of one pool get the same ordered list. The worker that creates the claim
+// of a file runs it, so a free worker takes the next file and a slow file holds up
+// only its own worker.
+function claimFile(claimDir, index) {
+  try {
+    fs.writeFileSync(path.join(claimDir, String(index)), String(process.pid), { flag: 'wx' });
+    return true;
+  } catch (error) {
+    if (error.code === 'EEXIST') return false;
+    throw error;
+  }
+}
+
+function claimedFiles(claimDir, files, pid) {
+  return files.filter((_file, index) => {
+    const claim = path.join(claimDir, String(index));
+    return fs.existsSync(claim) && fs.readFileSync(claim, 'utf8') === String(pid);
+  });
+}
+
+async function runSequential(files, env, timeoutMs, claimDir = null) {
   let failed = 0;
   const failedFiles = [];
   const fileTimings = [];
@@ -431,7 +456,8 @@ async function runSequential(files, env, timeoutMs) {
   const progressEnabled = env.DHPK_TEST_PROGRESS === '1';
   const progress = { completed: 0, total: files.length };
   let tmpCounter = 0;
-  for (const file of files) {
+  for (const [index, file] of files.entries()) {
+    if (claimDir && !claimFile(claimDir, index)) continue;
     const relative = path.relative(TESTS_DIR, file);
     console.log(`\n# ${relative}`);
     if (progressEnabled) {
@@ -471,7 +497,7 @@ async function runSequential(files, env, timeoutMs) {
   return {
     failed,
     failedFiles,
-    total: files.length,
+    total: fileTimings.length,
     durationMs: elapsedMilliseconds(startedAt),
     fileTimings,
     jobTimings: [{ worker_index: 0, duration_ms: Math.round(elapsedMilliseconds(startedAt)), files: fileTimings }],
@@ -498,7 +524,7 @@ function parseTimingPayload(output) {
   }
 }
 
-function runWorker(files, workerIndex, workerCount, env, progress) {
+function runWorker(files, workerIndex, workerCount, env, progress, claimDir = null) {
   return new Promise((resolve) => {
     const timingRequested = Boolean(env.DHPK_TEST_TIMING_FILE);
     const progressEnabled = env.DHPK_TEST_PROGRESS === '1';
@@ -513,7 +539,7 @@ function runWorker(files, workerIndex, workerCount, env, progress) {
       ...(timingRequested ? { DHPK_TEST_TIMING_CHILD: '1' } : {}),
     };
     const startedAt = process.hrtime.bigint();
-    const child = spawn(process.execPath, [__filename, '--worker', ...files], {
+    const child = spawn(process.execPath, [__filename, '--worker', ...(claimDir ? ['--claim-dir', claimDir] : []), ...files], {
       cwd: process.cwd(),
       env: childEnv,
       stdio: progressEnabled ? ['ignore', 'pipe', 'pipe', 'ipc'] : ['ignore', 'pipe', 'pipe'],
@@ -528,7 +554,7 @@ function runWorker(files, workerIndex, workerCount, env, progress) {
       resolve({
         workerIndex,
         workerCount,
-        files,
+        files: claimDir ? claimedFiles(claimDir, files, child.pid) : files,
         stdout,
         stderr,
         durationMs: elapsedMilliseconds(startedAt),
@@ -589,13 +615,30 @@ function writeWorkerOutput(result) {
 function accumulateWorkerSummary(result, totals, failureLabel) {
   const summary = parseWorkerSummary(
     `${result.stdout}\n${result.stderr}`,
-    result.files.length
+    // A worker that stopped before its first claim still counts as a failure.
+    Math.max(1, result.files.length)
   );
   totals.failed += summary.failed;
   totals.total += summary.total;
   if (summary.failed > 0) {
     const names = parseFailedFileNames(`${result.stdout}\n${result.stderr}`);
     totals.failedFiles.push(...(names.length ? names : [failureLabel]));
+  }
+}
+
+// Returns the worker results and the files that no worker started, which happens
+// only when every worker stopped early.
+async function runPool(files, workerCount, env, progress) {
+  const [ordered] = placeFiles(files, 1);
+  fs.mkdirSync(env.DHPK_TEST_TMP_ROOT, { recursive: true });
+  const claimDir = fs.mkdtempSync(path.join(env.DHPK_TEST_TMP_ROOT, 'claims-'));
+  try {
+    const results = await Promise.all(Array.from({ length: workerCount }, (_, index) => (
+      runWorker(ordered, index, workerCount, env, progress, claimDir))));
+    const claimed = new Set(results.flatMap((result) => result.files));
+    return { results, unclaimed: ordered.filter((file) => !claimed.has(file)) };
+  } finally {
+    fs.rmSync(claimDir, { recursive: true, force: true });
   }
 }
 
@@ -612,10 +655,8 @@ async function runParallel(files, jobs, env) {
   if (lane.length > 0) {
     laneResult = await runWorker(lane, 0, 1, env, progress);
   }
-  const results = await Promise.all(
-    placeFiles(scheduleFiles, workerCount).map((bucket, index) => runWorker(bucket, index, workerCount, env, progress))
-  );
-  const totals = { failed: 0, total: 0, failedFiles: [] };
+  const { results, unclaimed } = await runPool(scheduleFiles, workerCount, env, progress);
+  const totals = { failed: unclaimed.length, total: unclaimed.length, failedFiles: unclaimed.map(relativeTestFile) };
   const fileTimings = [];
   const jobTimings = [];
   let laneWorkerFiles = [];
@@ -809,7 +850,7 @@ function readStartHeadLine(options, env) {
 async function runSelected(options, env, sourceEnv, timeoutMs, files) {
   const headLine = readStartHeadLine(options, env);
   const result = options.worker || options.jobs === 1
-    ? await runSequential(files, env, timeoutMs)
+    ? await runSequential(files, env, timeoutMs, options.claimDir)
     : await runParallel(files, options.jobs, env);
 
   const timingFile = sourceEnv.DHPK_TEST_TIMING_FILE;
