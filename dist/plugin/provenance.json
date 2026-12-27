@@ -708,7 +708,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-edit-guard.sh",
-      "sha256": "0e0465f1d94ddd8ec05cb09595ee9acc5bc650429fe082361dcd73c0a01a73c7"
+      "sha256": "dd8d0ab5b15582797fbdd500ba929a83eb998c4e5da1f1bf15fef3843b31a10b"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/precompact-archive.sh",
