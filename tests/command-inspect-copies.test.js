@@ -11,7 +11,7 @@
 
 const { test: directTest, run, assert } = require('./_lib/tinytest');
 const { batchTest: test } = require('./_lib/hookreplay');
-const { withRepos, bashHook, expectStatus, BLOCK, BLOCK_MODE, GUARD_AND_DISPATCH } = require('./_lib/hookbypass');
+const { withRepos, bashHook, expectStatus, ALLOW, BLOCK, BLOCK_MODE, GUARD_AND_DISPATCH } = require('./_lib/hookbypass');
 
 const C = 'git commit --no-verify -q -m x';
 const U = 'GİT COMMIT --NO-VERIFY -Q -M X';
@@ -125,8 +125,8 @@ for (const hook of GUARD_AND_DISPATCH) {
   for (const [label, command] of ALLOWED) {
     test(`${hook} allows ${label}`, () => {
       withRepos(({ featureRepo }) => {
-        const res = bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE });
-        assert.notStrictEqual(res.status, BLOCK, `${command}\n${res.stderr}`);
+        // A hook without an answer must fail the case, so the status must be ALLOW, not only "not BLOCK".
+        expectStatus(bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }), ALLOW, command);
       });
     });
   }
