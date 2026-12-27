@@ -176,4 +176,31 @@ test('every command gate launch under scripts/hooks uses python3 -I', () => {
   }
 });
 
+const GATE = path.join(path.dirname(hookPath('x')), '_lib', 'command_gate.py');
+const runGate = (args, command, pythonArgs = []) => spawnSync('python3', ['-I', '-S', ...pythonArgs, GATE, ...args], {
+  input: JSON.stringify({ tool_input: { command } }), encoding: 'utf8', env: { ...process.env, ...BLOCK_MODE },
+});
+
+// Each Bash call starts the gate, so the time to import these modules is paid on every command.
+test('a plain command does not load the slow Python modules', () => {
+  const res = runGate(['--mode', 'dispatch'], 'git status', ['-X', 'importtime']);
+  assert.strictEqual(res.status, 0, res.stderr);
+  const loaded = new Set([...res.stderr.matchAll(/^import time:.*\|\s*(\S+)$/gm)].map((m) => m[1]));
+  assert.ok(loaded.has('json'), 'the import list must be readable');
+  const slow = ['argparse', 'subprocess', 'hashlib', 'tempfile', 'pathlib'].filter((name) => loaded.has(name));
+  assert.deepStrictEqual(slow, []);
+});
+
+test('gate options accept both value forms and a missing value blocks', () => {
+  const command = BLOCKED['pre-bash-guard.sh'];
+  const spaced = runGate(['--mode', 'guard'], command);
+  const joined = runGate(['--mode=guard'], command);
+  assert.strictEqual(spaced.status, 2, spaced.stderr);
+  assert.deepStrictEqual([joined.status, joined.stdout, joined.stderr], [spaced.status, spaced.stdout, spaced.stderr]);
+  for (const args of [['--mode'], ['--mode', 'guard', '--marker'], ['--mode=unknown']]) {
+    const res = runGate(args, 'git status');
+    assert.strictEqual(res.status, 2, `${args.join(' ')}: ${res.stderr}`);
+  }
+});
+
 run('command-gate-isolated-python');
