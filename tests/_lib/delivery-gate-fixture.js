@@ -10,6 +10,7 @@ const { zipOf } = require('./zip-of');
 
 const ROOT = path.join(__dirname, '..', '..');
 const CLI = path.join(ROOT, 'scripts', 'maintainer', 'delivery-gate.js');
+const IN_PROCESS_BIN = path.join(__dirname, 'in-process-bin.js');
 const OWNER_REPO = 'hmj1026/dhpk';
 const PR = 41;
 const HEAD = 'a'.repeat(40);
@@ -272,6 +273,7 @@ function makeFixture({ scenario = 'valid', evidenceOverrides = {}, head = HEAD, 
   const env = {
     ...process.env,
     PATH: `${bin}${path.delimiter}${process.env.PATH || ''}`,
+    DHPK_TEST_IN_PROCESS_BIN: bin,
     GH_CALLS: callsPath,
     GH_MERGE_MARKER: mergeMarker,
     GH_SCENARIO: scenario,
@@ -289,8 +291,9 @@ function makeFixture({ scenario = 'valid', evidenceOverrides = {}, head = HEAD, 
   return { directory, evidencePath, localLog, callsPath, mergeMarker, env, args };
 }
 
-function runCli(fixture, args, env = {}) {
-  return spawnSync(process.execPath, args, {
+// The gh and git stubs answer inside the CLI process; realStubs starts them as programs from PATH.
+function runCli(fixture, args, env = {}, { realStubs = false } = {}) {
+  return spawnSync(process.execPath, realStubs ? args : ['--require', IN_PROCESS_BIN, ...args], {
     cwd: ROOT,
     encoding: 'utf8',
     env: { ...fixture.env, ...env },

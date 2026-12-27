@@ -64,6 +64,34 @@ test('--print-metadata returns the REST body digest and its output passes read-o
   assert.match(validated.stdout, /PASS/);
 }));
 
+test('the preload runs a stub, and a stub that this stub starts, without a new program', () => withFixture({}, (fixture) => {
+  const bin = fixture.env.DHPK_TEST_IN_PROCESS_BIN;
+  const write = (name, body) => fs.writeFileSync(`${bin}/${name}`, `#!/usr/bin/env node\n${body}`, { mode: 0o755 });
+  // Only a real process has a pid; the process object of a stub in the gate has none.
+  write('git', 'process.stdout.write("git:" + typeof process.pid);');
+  write('gh', `const nested = require('node:child_process').execFileSync('git', [], { encoding: 'utf8' });
+process.stdout.write('gh:' + typeof process.pid + ' ' + nested);
+throw new Error('stub broke');`);
+  const probe = `const r = require('node:child_process').spawnSync('gh', [], { encoding: 'utf8' });
+console.log(JSON.stringify([r.status, r.stdout, /stub broke/.test(r.stderr)]));`;
+  const answer = (realStubs) => JSON.parse(runCli(fixture, ['-e', probe], {}, { realStubs }).stdout);
+  assert.deepStrictEqual(answer(false), [1, 'gh:undefined git:undefined', true]);
+  assert.deepStrictEqual(answer(true), [1, 'gh:number git:number', true]);
+}));
+
+// The other cases answer gh and git inside the gate process; this one proves that real programs give the same result.
+test('the gate gives the same result with stubs in its process and with stub programs from PATH', () => {
+  for (const [scenario, status] of [['valid', 0], ['gh-error', 2], ['contents-fail', 2]]) {
+    const [inProcess, programs] = [false, true].map((realStubs) => withFixture({ scenario }, (fixture) => {
+      const result = runCli(fixture, fixture.args, {}, { realStubs });
+      const text = (value) => value.replaceAll(fixture.directory, '<fixture>');
+      return { status: result.status, stdout: text(result.stdout), stderr: text(result.stderr), calls: calls(fixture) };
+    }));
+    assert.strictEqual(programs.status, status, programs.stderr + programs.stdout);
+    assert.deepStrictEqual(inProcess, programs, scenario);
+  }
+});
+
 test('--print-metadata rejects execute, head, and evidence options', () => withFixture({}, (fixture) => {
   for (const extra of [
     ['--execute'],
