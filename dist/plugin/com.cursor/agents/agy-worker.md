@@ -58,7 +58,7 @@ is the dispatcher's decision in `${CURSOR_PLUGIN_ROOT}/com.cursor/rules/executio
    Then run the launcher:
 
    ```bash
-   CLAUDE_PROJECT_DIR="<session-project-root>" node "${CURSOR_PLUGIN_ROOT}/../dhpk-agent/scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js" \
+   CLAUDE_PROJECT_DIR="<session-project-root>" node "${CURSOR_PLUGIN_ROOT}/scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js" \
      --dispatching-agent claude-code --execution-provider agy \
      --requested-role agy-worker --mode workspace-write \
      --task-id "<task-id>" --attempt-id "<attempt-id>" --workdir "<workdir>" \
@@ -71,7 +71,7 @@ is the dispatcher's decision in `${CURSOR_PLUGIN_ROOT}/com.cursor/rules/executio
    ```bash
    export DHPK_CLI_TRANSPORT_CONTEXT="<attested-context-0600.json>"
    before="$(git status --porcelain)"
-   bash "${CURSOR_PLUGIN_ROOT}/../dhpk-agent/scripts/cli-dispatch/adapters/run-agy.sh" \
+   bash "${CURSOR_PLUGIN_ROOT}/scripts/cli-dispatch/adapters/run-agy.sh" \
      "<workdir>" "<prompt-file>" "<model>"
    after="$(git status --porcelain)"
    ```

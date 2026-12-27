@@ -8,7 +8,6 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { compareParity, main, readDirectory, formatReport } = require('../scripts/build/parity');
-const { KNOWN_GAPS } = require('../scripts/build/cursor-extension');
 
 function tempDir() {
   return fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'dhpk-parity-test-'));
@@ -140,13 +139,12 @@ test('parity: bytecode caches written by hooks are ignored', () => {
   }
 });
 
-test('parity: the report lists added, missing, and the Cursor known gaps', () => {
+test('parity: the report lists added and missing items', () => {
   const parent = tempDir();
   try {
     const report = formatReport(compare(fixture(parent, { dropSkill: true, extra: true })));
     assert.ok(report.includes('missing: beta'));
     assert.ok(report.includes('added: gamma'));
-    for (const gap of KNOWN_GAPS) assert.ok(report.includes(gap), `report names known gap ${gap}`);
   } finally {
     fs.rmSync(parent, { recursive: true, force: true });
   }

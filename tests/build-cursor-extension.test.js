@@ -11,7 +11,6 @@ const {
   buildCursorExtension,
   extractKernelSections,
   KERNEL_SECTIONS,
-  KNOWN_GAPS,
 } = require('../scripts/build/cursor-extension');
 
 const root = path.resolve(__dirname, '..');
@@ -88,11 +87,11 @@ test('Cursor documents carry the Cursor frontmatter', () => {
   assert.ok(frontmatter('com.cursor/rules/tool-routing.mdc').includes('alwaysApply: false'));
 });
 
-test('a Cursor document names no plugin path outside the extension except the known gap', () => {
+test('a Cursor document names only the extension and the dispatch files of the package', () => {
   for (const [relPath, { content }] of buildCursorExtension({ root, version })) {
     if (!relPath.startsWith('com.cursor/')) continue;
     assert.ok(!content.includes('${' + 'CLAUDE_PLUGIN_ROOT}'), relPath);
-    const stray = content.toString().match(/\$\{CURSOR_PLUGIN_ROOT\}\/(?!com\.cursor\/|\.\.\/dhpk-agent\/scripts\/cli-dispatch)/);
+    const stray = content.toString().match(/\$\{CURSOR_PLUGIN_ROOT\}\/(?!com\.cursor\/|scripts\/cli-dispatch\/)/);
     assert.equal(stray, null, relPath);
   }
 });
@@ -108,7 +107,6 @@ test('the Cursor manifest names the extension directories and no hooks or comman
   assert.equal(manifest.skills, './skills/');
   assert.equal(Object.hasOwn(manifest, 'hooks'), false);
   assert.equal(Object.hasOwn(manifest, 'commands'), false);
-  assert.deepEqual(KNOWN_GAPS, [rootReference + '../dhpk-agent/scripts/cli-dispatch']);
 });
 
 test('every com.cursor path that a Cursor document names is a file of the extension', () => {

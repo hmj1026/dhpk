@@ -15,7 +15,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { KNOWN_GAPS } = require('./cursor-extension');
 
 const ROOT = path.join(__dirname, '..', '..');
 const CLAUDE_EXTENSION = 'com.anthropic.claude-code/';
@@ -130,7 +129,7 @@ function compareParity({ oldPackage, oldStacks, newPlugin, newStacks }) {
   // would make every comparison pass vacuously.
   const unreadable = categories.filter((entry) => entry.empty).map((entry) => entry.name);
   const ok = unreadable.length === 0 && categories.every((entry) => entry.missing.length === 0);
-  return { ok, categories, unreadable, knownGaps: [...KNOWN_GAPS] };
+  return { ok, categories, unreadable };
 }
 
 function formatReport(result) {
@@ -141,8 +140,6 @@ function formatReport(result) {
     for (const item of entry.missing) lines.push(`  missing: ${item}`);
     for (const item of entry.added) lines.push(`  added: ${item}`);
   }
-  lines.push(`cursor known gaps (${result.knownGaps.length}):`);
-  for (const gap of result.knownGaps) lines.push(`  ${gap}`);
   if (result.unreadable.length > 0) lines.push(`FAIL [parity]: no old content was read for: ${result.unreadable.join(', ')}`);
   else lines.push(result.ok ? 'PASS [parity]: nothing the old packages carried is missing' : 'FAIL [parity]: the new packages miss content the old ones carried');
   return lines.join('\n');
