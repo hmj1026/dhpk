@@ -630,6 +630,7 @@ function accumulateWorkerSummary(result, totals, failureLabel) {
 // only when every worker stopped early.
 async function runPool(files, workerCount, env, progress) {
   const [ordered] = placeFiles(files, 1);
+  fs.mkdirSync(env.DHPK_TEST_TMP_ROOT, { recursive: true });
   const claimDir = fs.mkdtempSync(path.join(env.DHPK_TEST_TMP_ROOT, 'claims-'));
   try {
     const results = await Promise.all(Array.from({ length: workerCount }, (_, index) => (

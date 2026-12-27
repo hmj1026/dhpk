@@ -105,18 +105,16 @@ test('a free worker takes the next file while a slow file still runs', () => {
     const flag = path.join(root, 'timing.json');
     // The slow file ends well only when another worker runs both other files meanwhile.
     const slow = [
-      "const fs = require('node:fs');",
-      'const deadline = Date.now() + 10000;',
-      `const seen = () => fs.existsSync(${JSON.stringify(flag)});`,
-      'while (!seen() && Date.now() < deadline) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);',
-      "console.log(seen() ? 'a-slow: 1/1 passed' : 'a-slow: 0/1 passed');",
-      'if (!seen()) process.exitCode = 1;',
+      `const { pollUntil, hasContent } = require(${JSON.stringify(path.join(__dirname, '_lib', 'poll-until.js'))});`,
+      `const seen = pollUntil(() => hasContent(${JSON.stringify(flag)}));`,
+      "console.log(seen ? 'a-slow: 1/1 passed' : 'a-slow: 0/1 passed');",
+      'if (!seen) process.exitCode = 1;',
       '',
     ].join('\n');
     createRunAllFixture(root, {
       'a-slow.test.js': slow,
       'b-quick.test.js': "console.log('b-quick: 1/1 passed');\n",
-      'c-last.test.js': `require('node:fs').writeFileSync(${JSON.stringify(flag)}, '');\nconsole.log('c-last: 1/1 passed');\n`,
+      'c-last.test.js': `require('node:fs').writeFileSync(${JSON.stringify(flag)}, 'ran');\nconsole.log('c-last: 1/1 passed');\n`,
     });
 
     const result = runAll(root, [], 2);
@@ -135,6 +133,26 @@ test('files that no worker started fail the run by name', () => {
 
     assert.strictEqual(result.status, 1, `${result.stdout}\n${result.stderr}`);
     assert.match(result.stderr.trim().split('\n').pop(), /^FAIL: 3\/3 test file\(s\) failed: .*\bc\.test\.js\b/);
+  });
+});
+
+test('a worker that stops before its first file fails the run', () => {
+  withTmp('dhpk-run-all-early-stop-', (root) => {
+    const quick = "console.log('quick: 1/1 passed');\n";
+    createRunAllFixture(root, { 'a.test.js': quick, 'b.test.js': quick });
+    // The runner loads this module first, so one of the two workers stops there.
+    fs.appendFileSync(path.join(root, 'scripts', 'lib', 'test-schedule.js'), [
+      "if (process.argv.includes('--claim-dir')) {",
+      `  try { fs.mkdirSync(${JSON.stringify(path.join(root, 'timing.json'))}); process.kill(process.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'EEXIST') throw error; }`,
+      '}',
+      '',
+    ].join('\n'));
+
+    const result = runAll(root, [], 2);
+
+    assert.strictEqual(result.status, 1, `${result.stdout}\n${result.stderr}`);
+    assert.match(result.stdout, /PASS: 2\/2 test file\(s\) passed/);
+    assert.match(result.stderr.trim().split('\n').pop(), /^FAIL: 1\/3 test file\(s\) failed: worker [12] \(no file summary\)$/);
   });
 });
 
