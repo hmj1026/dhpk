@@ -76,7 +76,7 @@ function withRun(body, { plan = {}, shardOverrides = {}, skipShard = null, extra
 
 test('regenerate builds a sorted table of seconds from a complete passing run', () => {
   withRun(({ root, directory }) => {
-    const table = regenerate(directory, { root, runId: RUN_ID });
+    const table = regenerate([{ directory, runId: RUN_ID }], { root });
     assert.deepStrictEqual(Object.keys(table), ['a.test.js', 'b.test.js', 'nested/c.test.js']);
     assert.deepStrictEqual(table, { 'a.test.js': 12.3, 'b.test.js': 0.1, 'nested/c.test.js': 61.9 });
   });
@@ -86,43 +86,43 @@ test('regenerate accepts a run while the committed table is stale or missing', (
   withRun(({ root, directory }) => {
     fs.mkdirSync(path.join(root, 'tests', '_lib'), { recursive: true });
     fs.writeFileSync(path.join(root, 'tests', '_lib', 'test-durations.json'), '{"gone.test.js": 5}');
-    assert.ok(regenerate(directory, { root, runId: RUN_ID }));
+    assert.ok(regenerate([{ directory, runId: RUN_ID }], { root }));
   });
-  withRun(({ root, directory }) => assert.ok(regenerate(directory, { root, runId: RUN_ID })));
+  withRun(({ root, directory }) => assert.ok(regenerate([{ directory, runId: RUN_ID }], { root })));
 });
 
 test('regenerate accepts a file that is close to its timeout today', () => {
   withRun(({ root, directory }) => {
-    assert.strictEqual(regenerate(directory, { root, runId: RUN_ID })['a.test.js'], 160);
+    assert.strictEqual(regenerate([{ directory, runId: RUN_ID }], { root })['a.test.js'], 160);
   }, { shardOverrides: { 0: { 'a.test.js': { duration_ms: 160000 } } } });
 });
 
 test('regenerate rejects a run with a missing shard', () => {
   withRun(({ root, directory }) => {
-    assert.throws(() => regenerate(directory, { root, runId: RUN_ID }), /shard 1 timing artifact is missing/);
+    assert.throws(() => regenerate([{ directory, runId: RUN_ID }], { root }), /shard 1 timing artifact is missing/);
   }, { skipShard: 1 });
 });
 
 test('regenerate rejects a run in which a test file failed', () => {
   withRun(({ root, directory }) => {
-    assert.throws(() => regenerate(directory, { root, runId: RUN_ID }), /did not pass/);
+    assert.throws(() => regenerate([{ directory, runId: RUN_ID }], { root }), /did not pass/);
   }, { shardOverrides: { 0: { 'a.test.js': { status: 'FAIL' } } } });
 });
 
 test('regenerate rejects a name that is not a discovered test', () => {
   withRun(({ root, directory }) => {
     fs.rmSync(path.join(root, 'tests', 'nested', 'c.test.js'));
-    assert.throws(() => regenerate(directory, { root, runId: RUN_ID }), /not discovered: nested\/c\.test\.js/);
+    assert.throws(() => regenerate([{ directory, runId: RUN_ID }], { root }), /not discovered: nested\/c\.test\.js/);
   });
   withRun(({ root, directory }) => {
-    assert.throws(() => regenerate(directory, { root, runId: RUN_ID }), /unsafe test file path|not discovered/);
+    assert.throws(() => regenerate([{ directory, runId: RUN_ID }], { root }), /unsafe test file path|not discovered/);
   }, { plan: { testFiles: ['../outside.test.js', ...SHARDS.flat()] } });
 });
 
 test('regenerate rejects a run that lacks a test file discovered in the tree', () => {
   withRun(({ root, directory }) => {
     assert.throws(
-      () => regenerate(directory, { root, runId: RUN_ID }),
+      () => regenerate([{ directory, runId: RUN_ID }], { root }),
       /missing from the run: newer-1\.test\.js, newer-2\.test\.js/,
     );
   }, { extraTests: ['newer-1.test.js', 'newer-2.test.js'] });
@@ -132,7 +132,7 @@ test('regenerate bounds the list of files it names', () => {
   const extraTests = Array.from({ length: 14 }, (_, index) => `n${String(index).padStart(2, '0')}.test.js`);
   withRun(({ root, directory }) => {
     assert.throws(
-      () => regenerate(directory, { root, runId: RUN_ID }),
+      () => regenerate([{ directory, runId: RUN_ID }], { root }),
       (error) => /n09\.test\.js/.test(error.message) && !/n10\.test\.js/.test(error.message) && /\+4 more/.test(error.message),
     );
   }, { extraTests });
@@ -140,22 +140,22 @@ test('regenerate bounds the list of files it names', () => {
 
 test('regenerate rejects a plan that is not a full plan or has no identity', () => {
   withRun(({ root, directory }) => {
-    assert.throws(() => regenerate(directory, { root, runId: RUN_ID }), /full plan/);
+    assert.throws(() => regenerate([{ directory, runId: RUN_ID }], { root }), /full plan/);
   }, { plan: { mode: 'selected' } });
   withRun(({ root, directory }) => {
-    assert.throws(() => regenerate(directory, { root, runId: RUN_ID }), /identity/);
+    assert.throws(() => regenerate([{ directory, runId: RUN_ID }], { root }), /identity/);
   }, { plan: { identities: null } });
 });
 
 test('regenerate rejects artifacts of another run id', () => {
   withRun(({ root, directory }) => {
-    assert.throws(() => regenerate(directory, { root, runId: '999' }), /run 999/);
+    assert.throws(() => regenerate([{ directory, runId: '999' }], { root }), /run 999/);
   });
 });
 
 test('regenerate rejects a plan whose test files are not all reported', () => {
   withRun(({ root, directory }) => {
-    assert.throws(() => regenerate(directory, { root, runId: RUN_ID }), /no shard result: extra\.test\.js/);
+    assert.throws(() => regenerate([{ directory, runId: RUN_ID }], { root }), /no shard result: extra\.test\.js/);
   }, { plan: { testFiles: [...SHARDS.flat(), 'extra.test.js'] }, extraTests: ['extra.test.js'] });
 });
 
@@ -182,8 +182,22 @@ test('the command exits non-zero and leaves the table unchanged when artifacts c
   }
 });
 
-test('the command requires a numeric --run value', () => {
-  for (const args of [[], ['--run'], ['--run', 'abc'], ['--run', '1', '--extra']]) {
+test('regenerate gives each file its mean over several runs, and rejects them all when one is incomplete', () => {
+  const slower = { shardOverrides: { 0: { 'a.test.js': { duration_ms: 14300 } } } };
+  withRun(({ root, directory }) => {
+    const runs = [{ directory, runId: RUN_ID }];
+    withRun((other) => {
+      const table = regenerate([...runs, { directory: other.directory, runId: RUN_ID }], { root });
+      assert.deepStrictEqual(table, { 'a.test.js': 13.3, 'b.test.js': 0.1, 'nested/c.test.js': 61.9 });
+    }, slower);
+    withRun((other) => {
+      assert.throws(() => regenerate([...runs, { directory: other.directory, runId: RUN_ID }], { root }), /shard 1 timing artifact is missing/);
+    }, { skipShard: 1 });
+  });
+});
+
+test('the command requires numeric --run values of different runs', () => {
+  for (const args of [[], ['--run'], ['--run', 'abc'], ['--run', '1', '--extra'], ['--run', '1', '2', '3'], ['--run', '1', '--run', '1']]) {
     const result = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
     assert.strictEqual(result.status, 2, args.join(' '));
     assert.match(result.stderr, /usage/i);
