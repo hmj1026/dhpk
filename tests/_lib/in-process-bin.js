@@ -28,11 +28,12 @@ function runScript(script, args, options) {
   };
   // A program started by the script writes to the output of the script.
   const spawnSync = (command, childArgs, childOptions) => {
-    const result = real.spawnSync(command, childArgs, { ...childOptions, input: options.input, cwd: options.cwd, stdio: 'pipe', encoding: 'buffer' });
+    const result = real.spawnSync(command, childArgs, { maxBuffer: options.maxBuffer, ...childOptions, input: options.input, cwd: options.cwd, stdio: 'pipe', encoding: 'buffer' });
     for (const name of ['stdout', 'stderr']) if (result[name]) output[name].push(result[name]);
     return result;
   };
-  const load = (id) => (id === 'node:child_process' ? { ...real, spawnSync } : require(id));
+  // execFileSync is the one patched below, so a stub that a stub starts also stays in this process.
+  const load = (id) => (id === 'node:child_process' ? { spawnSync, execFileSync: childProcess.execFileSync } : require(id));
   try { vm.compileFunction(script, ['require', 'process'])(load, fake); }
   catch (error) { if (error !== EXIT) { fake.exitCode = 1; output.stderr.push(Buffer.from(String(error.stack))); } }
   const decode = (chunks) => {
