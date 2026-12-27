@@ -36,8 +36,8 @@ smoke check does not claim full behavior coverage.
 Daily CI plans `light` for prose-only changes and `full` for everything else.
 A full plan runs every shard with four workers, and shard evidence must match
 the discovered test files with no missing, extra, or duplicate files. The plan
-records the path that forced `full`. Hook, installer, and skill-resource
-changes also retain the macOS installer validation. This routing does not
+records the path that forced `full`. The macOS installer job runs only for a
+base other than `develop`, such as a release to `main`. This routing does not
 create a one-to-one script coverage map or a Markdown prose test obligation.
 
 Markdown body text is reviewed by people. Shared tools may parse machine-readable

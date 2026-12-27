@@ -108,7 +108,7 @@ test('canonical content, project policy and the glossary are full', () => {
   }
 });
 
-test('a path without an owner is full without macOS', () => {
+test('an unreferenced script or workflow is full', () => {
   assertFull(planFor(exists('scripts/lib/unowned.js'), edit('scripts/lib/unowned.js')), { macos: false, reason: /^non-prose-path: / });
   assertFull(planFor(exists('.github/workflows/other.yml'), edit('.github/workflows/other.yml')), { macos: false, reason: /^non-prose-path: / });
 });
