@@ -22,7 +22,7 @@ test('project-sync Cursor rewrite still targets the consumer .cursor tree', () =
   assert.ok(!rewritten.includes(CURSOR_ROOT));
 });
 
-test('Cursor native agents locate support files in the package and adapters in the co-installed Agent Plugin', () => {
+test('Cursor native agents locate support files and adapters in the package', () => {
   const rewritten = rewriteCursorNativeAgentBody([
     `Load ${CLAUDE_ROOT}/agent-traps/_common/prompt-defense.md`,
     `Policy ${CLAUDE_ROOT}/rules/execution-policy.md`,
@@ -33,7 +33,7 @@ test('Cursor native agents locate support files in the package and adapters in t
   assert.match(rewritten, /\$\{CURSOR_PLUGIN_ROOT\}\/agent-traps\/_common\/prompt-defense\.md/);
   assert.match(rewritten, /\$\{CURSOR_PLUGIN_ROOT\}\/rules\/execution-policy\.mdc/);
   assert.match(rewritten, /\$\{CURSOR_PLUGIN_ROOT\}\/rules\/tool-routing\.mdc/);
-  assert.match(rewritten, /\$\{CURSOR_PLUGIN_ROOT\}\/\.\.\/dhpk-agent\/scripts\/cli-dispatch\/adapters\/run-codex\.sh/);
+  assert.match(rewritten, /\$\{CURSOR_PLUGIN_ROOT\}\/scripts\/cli-dispatch\/adapters\/run-codex\.sh/);
   assert.ok(rewritten.includes('https://github.com/hmj1026/dhpk/blob/main/docs/contracts/artifact-contract.md'));
   assert.ok(!rewritten.includes('.cursor/dhpk/'));
   assert.ok(!rewritten.includes(`${CURSOR_ROOT}/skills/flow-drive/`));
@@ -66,7 +66,7 @@ test('the built package resolves representative native support without a source 
     assert.ok(has('com.cursor/agent-traps/_common/' + relative), relative);
   }
   assert.ok(has('com.cursor/rules/execution-policy.mdc'));
-  assert.ok(read('com.cursor/agents/codex-worker.md').includes(CURSOR_ROOT + '/../dhpk-agent/scripts/cli-dispatch/adapters/run-codex.sh'));
+  assert.ok(read('com.cursor/agents/codex-worker.md').includes(CURSOR_ROOT + '/scripts/cli-dispatch/adapters/run-codex.sh'));
   const agyPlanner = read('agents/planner.md');
   assert.match(agyPlanner, /agent-traps\/_common\/prompt-defense\.md/);
   assert.ok(!agyPlanner.includes(CLAUDE_ROOT));

@@ -996,7 +996,7 @@
     },
     {
       "path": "com.cursor/agents/agy-worker.md",
-      "sha256": "e4ddbbd8a24004efee70b265d37a1abd2091ab0c13a81c5841f457e0786f9679"
+      "sha256": "a13df8f06c371fb587c0b746624b3574f713b10f4d820d60a96fc8cef129661d"
     },
     {
       "path": "com.cursor/agents/architect.md",
@@ -1012,15 +1012,15 @@
     },
     {
       "path": "com.cursor/agents/codex-reasoner.md",
-      "sha256": "57b6b0345319dbe0614462c09eb7d163b8c2910846f3c3cdcfc52732107ec12d"
+      "sha256": "84e96da403e66e27ec1d0c29ffdbc8b9b6a90beff2f59de446ee40c84404f2a4"
     },
     {
       "path": "com.cursor/agents/codex-reviewer.md",
-      "sha256": "46858d69bea8383fdcdcc5a9abffae553d75c206120dedcca7c70fbbd414c65a"
+      "sha256": "be4b666ce44bfd0af3158c4e397f5e54f88293f2e9617359fe4b1819f2aaca2a"
     },
     {
       "path": "com.cursor/agents/codex-worker.md",
-      "sha256": "f10dcc6de4bbfda67d698724719cdd63a23ea8a41c43ba0606e18083902c7da5"
+      "sha256": "8d4343b70d0d87c596ef687789e4e8b40e267f8f794bd096e318c95156d44df8"
     },
     {
       "path": "com.cursor/agents/database-reviewer.md",

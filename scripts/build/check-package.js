@@ -218,6 +218,20 @@ function checkGrokAgents(entries) {
       `${entry.path} has frontmatter in the Grok agent directory but is not an agent of ${CLAUDE_MANIFEST}`));
 }
 
+const CURSOR_REFERENCE = /\$\{CURSOR_PLUGIN_ROOT\}\/([^\s`"'()]+)/g;
+
+// Cursor replaces the token with the package directory, so the path after it
+// must be a file of the package. A path with a <placeholder> is a pattern.
+function checkCursorReferences(entries) {
+  const present = new Set(entries.map((entry) => entry.path));
+  return entries.filter((entry) => entry.path.startsWith('com.cursor/') && !entry.symlink)
+    .flatMap((entry) => [...entry.read().toString('utf8').matchAll(CURSOR_REFERENCE)]
+      .map(([, reference]) => reference.replace(/[.,;:]+$/, ''))
+      .filter((reference) => !reference.includes('<') && !present.has(reference))
+      .map((reference) => violation(entry.path, 'cursor-reference-missing',
+        `${entry.path} names a file that is not in the package: ${reference}`)));
+}
+
 function checkEntries(entries, manifests) {
   return [
     ...checkSymlinks(entries),
@@ -233,6 +247,7 @@ function checkPackage(input) {
     ...checkForbiddenRoot(entries),
     ...checkSkillsTree(entries),
     ...checkNestedSkillEntries(entries),
+    ...checkCursorReferences(entries),
     ...checkEntries(entries, MANIFESTS),
   ];
   return { ok: violations.length === 0, violations };

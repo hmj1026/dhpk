@@ -59,11 +59,11 @@ const { test, run, assert } = require('./_lib/tinytest');
     assert.doesNotMatch(rewritten, /for Codex/);
   });
 
-  test('native Cursor agents use the co-installed shared dispatch support package', () => {
+  test('native Cursor agents use the dispatch files of their package', () => {
     const rewritten = rewriteCursorNativeAgentBody(
       'bash "' + PLUGIN_ROOT_TOKEN + '/scripts/cli-dispatch/adapters/run-codex.sh" read-only /work prompt.txt',
     );
-    assert.match(rewritten, /bash "\$\{CURSOR_PLUGIN_ROOT\}\/\.\.\/dhpk-agent\/scripts\/cli-dispatch\/adapters\/run-codex\.sh"/);
+    assert.match(rewritten, /bash "\$\{CURSOR_PLUGIN_ROOT\}\/scripts\/cli-dispatch\/adapters\/run-codex\.sh"/);
     assert.ok(!rewritten.includes(PLUGIN_ROOT_TOKEN));
   });
 

@@ -52,7 +52,7 @@ retry with a guessed model. Fallback is the dispatcher's decision in
    directory and `scope.json` as the shared contract says, then run the launcher:
 
    ```bash
-   CLAUDE_PROJECT_DIR="<session-project-root>" node "${CURSOR_PLUGIN_ROOT}/../dhpk-agent/scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js" \
+   CLAUDE_PROJECT_DIR="<session-project-root>" node "${CURSOR_PLUGIN_ROOT}/scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js" \
      --dispatching-agent claude-code --execution-provider codex \
      --requested-role codex-worker --mode workspace-write \
      --task-id "<task-id>" --attempt-id "<attempt-id>" --workdir "<workdir>" \
@@ -64,7 +64,7 @@ retry with a guessed model. Fallback is the dispatcher's decision in
    ```bash
    export DHPK_CLI_TRANSPORT_CONTEXT="<attested-context-0600.json>"
    before="$(git status --porcelain)"
-   bash "${CURSOR_PLUGIN_ROOT}/../dhpk-agent/scripts/cli-dispatch/adapters/run-codex.sh" \
+   bash "${CURSOR_PLUGIN_ROOT}/scripts/cli-dispatch/adapters/run-codex.sh" \
      workspace-write "<workdir>" "<prompt-file>" "<model>" "<effort>"
    after="$(git status --porcelain)"
    ```
