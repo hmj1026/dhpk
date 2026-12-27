@@ -570,6 +570,26 @@ test('testRoots_HomeThatDoesNotExist_FreesNoDirectory', () => {
   }
 });
 
+test('testRoots_DirectoryAboveOnlyOneOfTheTwoHomes_StaysAProject', () => {
+  const { base } = fixture();
+  const cases = {
+    'the home of the process does not exist': { root: 'a', processHome: 'a/gone', lookupHome: 'a/u' },
+    'the home of the process is a link': { root: 'c/home', processHome: 'c/home/u', lookupHome: 'c/data/u/sub' },
+  };
+  fs.mkdirSync(path.join(base, 'a', 'u'), { recursive: true });
+  fs.mkdirSync(path.join(base, 'c', 'data', 'u', 'sub'), { recursive: true });
+  link(path.join(base, 'c', 'data', 'u'), path.join(base, 'c', 'home', 'u'));
+  for (const [name, { root, processHome, lookupHome }] of Object.entries(cases)) {
+    const bin = path.join(base, root, 'bin');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+    assert.deepStrictEqual(lookupAfterStart({ home: path.join(base, processHome) }, {
+      cwd: path.join(base, root), entries: [bin],
+      options: `{ env: { PATH: ${JSON.stringify(bin)}, HOME: ${JSON.stringify(path.join(base, lookupHome))} } }`,
+    }), [null, 'CLI_INSIDE_PROJECT'], name);
+  }
+});
+
 test('testLookup_WindowsPathEntryWithoutDriveOrShare_NeverUsed', () => {
   const setup = fixture();
   // On Windows `\tools` is absolute, but on whichever drive is current. The

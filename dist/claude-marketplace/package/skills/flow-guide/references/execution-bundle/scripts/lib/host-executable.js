@@ -157,43 +157,44 @@ function holdsGitEntry(directory) {
   }
 }
 
-function isHomeOrAbove(directory, home) {
+function isHomeOrAbove(directory, homes) {
   if (path.dirname(directory) === directory) return true;
   try {
-    return isInsideByFileIdentity(directory, home);
+    return homes.every((home) => isInsideByFileIdentity(directory, home));
   } catch (_) {
     return false;
   }
 }
 
-// The outermost directory with `.git` at or above `start` and below `home`, so
-// that a submodule or a nested repository does not hide the one around it.
-function outermostRepository(start, home) {
+// The outermost directory with `.git` at or above `start` that is not at or above
+// all `homes`, so that a submodule or a nested repository does not hide the one
+// around it.
+function repositoryAround(start, homes) {
   let outermost = null;
   for (let current = start; ; current = path.dirname(current)) {
-    if (holdsGitEntry(current) && !isHomeOrAbove(current, home)) outermost = current;
+    if (holdsGitEntry(current) && !isHomeOrAbove(current, homes)) outermost = current;
     if (path.dirname(current) === current) return outermost;
   }
+}
+
+function outermostRepository(start, home) {
+  return repositoryAround(start, [home]);
 }
 
 function homeOf(env, platform) {
   return (platform === 'win32' ? env.USERPROFILE : env.HOME) || os.homedir();
 }
 
-// `env` can name another home than this process has, such as `--home <dir>`. The
-// nearest directory at or above both stands for them, or a repository around the
-// home of `env` would count as above home and be no project.
-function sharedHome(env, platform) {
-  const lookupHome = homeOf(env, platform);
-  let shared = path.resolve(homeOf(process.env, platform));
-  while (!isHomeOrAbove(shared, lookupHome)) shared = path.dirname(shared);
-  return shared;
+// The home of `env` and the home of this process: `env` can name another one,
+// such as `--home <dir>`, and a directory above only one of them stays a project.
+function homesOf(env, platform) {
+  return [...new Set([homeOf(env, platform), homeOf(process.env, platform)])];
 }
 
 // The project that a physical directory is in: the outermost repository around
 // it, or the directory itself. Null for the home directory and above it.
-function directoryProject(directory, home) {
-  return outermostRepository(directory, home) || (isHomeOrAbove(directory, home) ? null : directory);
+function directoryProject(directory, homes) {
+  return repositoryAround(directory, homes) || (isHomeOrAbove(directory, homes) ? null : directory);
 }
 
 // A root counts as named unless this process is known to have named none: an
@@ -206,8 +207,8 @@ function wasNamed(root, here) {
 // The projects of the working directory: of the physical directory, and the
 // repository around the directory as PWD spells it, which a link of that
 // spelling can leave. `.` and `..` are read as text, as the shell scripts do.
-function workingDirectoryProjects(here, env, home) {
-  return [directoryProject(here, home), outermostRepository(path.resolve(spelledWorkingDirectory(here, env)), home)];
+function workingDirectoryProjects(here, env, homes) {
+  return [directoryProject(here, homes), repositoryAround(path.resolve(spelledWorkingDirectory(here, env)), homes)];
 }
 
 // The directories that count as the project: the root, the repository around
@@ -226,9 +227,9 @@ function projectRoots(projectRoot, env, platform) {
   } catch (_) {
     return null;
   }
-  const home = sharedHome(env, platform);
-  const start = isHomeOrAbove(root, home) && !wasNamed(root, here) ? null : root;
-  const roots = [start, directoryProject(root, home), ...workingDirectoryProjects(here, env, home)];
+  const homes = homesOf(env, platform);
+  const start = isHomeOrAbove(root, homes) && !wasNamed(root, here) ? null : root;
+  const roots = [start, directoryProject(root, homes), ...workingDirectoryProjects(here, env, homes)];
   return { start, roots: [...new Set(roots.filter(Boolean))] };
 }
 
@@ -260,7 +261,7 @@ function spelledWorkingDirectory(here, env) {
 // leave.
 // `named` holds the physical named directories, or null when one has none.
 function processRoots(argv, env, platform) {
-  const home = homeOf(env, platform);
+  const homes = homesOf(env, platform);
   let here;
   try {
     here = fs.realpathSync(process.cwd());
@@ -268,10 +269,10 @@ function processRoots(argv, env, platform) {
     return { roots: null, named: null };
   }
   const directories = [];
-  const written = workingDirectoryProjects(here, env, home);
+  const written = workingDirectoryProjects(here, env, homes);
   let named = [];
   for (const name of namedRoots(argv)) {
-    written.push(outermostRepository(path.resolve(spelledWorkingDirectory(here, env), name), home));
+    written.push(repositoryAround(path.resolve(spelledWorkingDirectory(here, env), name), homes));
     try {
       const physical = fs.realpathSync(name);
       directories.push(physical);
@@ -281,7 +282,7 @@ function processRoots(argv, env, platform) {
       named = null;
     }
   }
-  const roots = [...new Set([...directories.map((directory) => directoryProject(directory, home)), ...written].filter(Boolean))];
+  const roots = [...new Set([...directories.map((directory) => directoryProject(directory, homes)), ...written].filter(Boolean))];
   return { roots, named };
 }
 
