@@ -77,17 +77,6 @@ function applyHostSelections(hostBindings, hostSelections) {
   return next;
 }
 
-function restorePreservedHostBindings(hostBindings, preserveHostBindings) {
-  if (!preserveHostBindings || typeof preserveHostBindings !== 'object' || Array.isArray(preserveHostBindings)) {
-    return hostBindings;
-  }
-  const next = clone(hostBindings);
-  for (const hostId of Object.keys(preserveHostBindings)) {
-    next[hostId] = clone(preserveHostBindings[hostId]);
-  }
-  return next;
-}
-
 function stampDiscoveryHost(hostBindings, bindingPaths, providers, {
   hostId,
   bindingShape = null,
@@ -615,7 +604,6 @@ function createProjectAgentProviderAdapters(hostBindings = {}, {
   claudeSourceRoot = CLAUDE_PROJECT_DISCOVERY_SOURCE_ROOT,
   portableSourceRoot = claudeSourceRoot,
   claudeDestinationRoot = CLAUDE_PROJECT_DISCOVERY_DESTINATION_ROOT,
-  cursorBindingShape = null,
   codexBindingShape = null,
 } = {}) {
   if (!isObject(hostBindings)) {
@@ -642,7 +630,7 @@ function createProjectAgentProviderAdapters(hostBindings = {}, {
   }
   if (normalized.cursor) {
     const shape = nativeLinkBindingShape(
-      cursorBindingShape,
+      null,
       hostBindings.cursor && hostBindings.cursor.bindingShape,
     );
     normalized.cursor.discovery = createCursorProjectDiscoveryAdapter({
@@ -795,7 +783,6 @@ module.exports = {
   planClaudePluginWithdrawals,
   validateClaudePluginProvision,
   applyHostSelections,
-  restorePreservedHostBindings,
   stampDiscoveryHost,
   validateReceiptBindingState,
   validateReceiptBindings,

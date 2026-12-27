@@ -59,7 +59,6 @@ const {
   DIRECT_SHAPE,
   NATIVE_LINK_SHAPE,
   applyHostSelections,
-  restorePreservedHostBindings,
   selectedAdapterEntries,
   planClaudePluginWithdrawals,
   validateClaudePluginProvision,
@@ -540,11 +539,8 @@ function buildArtifactInputs({
   inventory,
   plan,
   roots,
-  cursorBinding = null,
   codexBinding = null,
   hostSelections = null,
-  preserveHostBindings = null,
-  preserveBindingPaths = null,
   claudeWithdrawal = null,
 } = {}) {
   const byId = new Map(inventoryEntries(inventory).map((entry) => [entry.identityKey, entry]));
@@ -560,15 +556,12 @@ function buildArtifactInputs({
       ...(isWithdrawn(planEntry) ? { claudePluginProvided: true } : {}),
     };
   });
-  const cursorShape = nativeLinkShapeFrom(cursorBinding);
   const codexShape = nativeLinkShapeFrom(codexBinding);
   let hostBindings = applyHostSelections(clone(plan.hostBindings || {}), hostSelections);
-  hostBindings = restorePreservedHostBindings(hostBindings, preserveHostBindings);
   const providers = createProjectAgentProviderAdapters(hostBindings, {
     entries: adapterEntries,
     claudeSourceRoot: roots.claudeManagedRootRelative,
     portableSourceRoot: roots.config.managed_root,
-    cursorBindingShape: cursorShape,
     codexBindingShape: codexShape,
   });
   const records = [];
@@ -812,32 +805,21 @@ function buildArtifactInputs({
   if (!artifactPlanResult.ok) throw fail(artifactPlanResult.error.code, artifactPlanResult.error.message, artifactPlanResult.error.details || {});
 
   let bindingPaths = {};
-  if (preserveBindingPaths && typeof preserveBindingPaths === 'object' && !Array.isArray(preserveBindingPaths)) {
-    for (const hostId of Object.keys(preserveBindingPaths)) {
-      bindingPaths[hostId] = clone(preserveBindingPaths[hostId]);
-    }
-  }
-  const preservedHosts = new Set(Object.keys(preserveHostBindings || {}));
   // 舊 receipt 的 Claude discovery 仍指向 portable root；保留選取集合，
   // 但依目前 schema 重建 discovery，避免升級後留下無法驗證的舊連結。
   ({ hostBindings, bindingPaths } = stampDiscoveryHost(hostBindings, bindingPaths, providers, {
     hostId: 'claude',
   }));
   hostBindings = stampClaudePluginProvision(hostBindings, claudeWithdrawal && claudeWithdrawal.descriptor);
-  if (!preservedHosts.has('cursor')) {
-    ({ hostBindings, bindingPaths } = stampDiscoveryHost(hostBindings, bindingPaths, providers, {
-      hostId: 'cursor',
-      bindingShape: cursorShape,
-      bindingReason: cursorBinding && cursorBinding.reason ? cursorBinding.reason : null,
-    }));
-  }
-  if (!preservedHosts.has('codex')) {
-    ({ hostBindings, bindingPaths } = stampDiscoveryHost(hostBindings, bindingPaths, providers, {
-      hostId: 'codex',
-      bindingShape: codexShape,
-      bindingReason: codexBinding && codexBinding.reason ? codexBinding.reason : null,
-    }));
-  }
+  ({ hostBindings, bindingPaths } = stampDiscoveryHost(hostBindings, bindingPaths, providers, {
+    hostId: 'cursor',
+    bindingShape: NATIVE_LINK_SHAPE,
+  }));
+  ({ hostBindings, bindingPaths } = stampDiscoveryHost(hostBindings, bindingPaths, providers, {
+    hostId: 'codex',
+    bindingShape: codexShape,
+    bindingReason: codexBinding && codexBinding.reason ? codexBinding.reason : null,
+  }));
 
   return {
     plan: artifactPlanResult.value,
@@ -2258,11 +2240,8 @@ function stageArtifact({
   sourceRoot,
   inventory,
   plan,
-  cursorBinding = null,
   codexBinding = null,
   hostSelections = null,
-  preserveHostBindings = null,
-  preserveBindingPaths = null,
   claudeWithdrawal = null,
   afterStep = null,
   journal = null,
@@ -2276,11 +2255,8 @@ function stageArtifact({
       inventory,
       plan,
       roots,
-      cursorBinding,
       codexBinding,
       hostSelections,
-      preserveHostBindings,
-      preserveBindingPaths,
       claudeWithdrawal,
     });
     const store = new ProjectionArtifactStore({ root: artifactRoot, sourceRoot, publishRoot: publishedRoot });
@@ -2355,9 +2331,8 @@ function receiptForArtifact({ roots, plan, staged, declaredSelection = false }) 
 }
 
 // The Claude selection the next receipt will bind, as named skill entities.
-function claudeSelectionEntries({ inventory, plan, hostSelections, preserveHostBindings }) {
-  let hostBindings = applyHostSelections(clone(plan.hostBindings || {}), hostSelections);
-  hostBindings = restorePreservedHostBindings(hostBindings, preserveHostBindings);
+function claudeSelectionEntries({ inventory, plan, hostSelections }) {
+  const hostBindings = applyHostSelections(clone(plan.hostBindings || {}), hostSelections);
   if (!hostBindings.claude) return [];
   const byId = new Map(inventoryEntries(inventory).map((entry) => [entry.identityKey, entry]));
   const named = (plan.entries || []).map((planEntry) => {
@@ -2451,7 +2426,6 @@ function materializeRelocatableAgentsSkillsProjection(options = {}) {
       inventory: options.inventory,
       plan,
       hostSelections: options.hostSelections || null,
-      preserveHostBindings: options.preserveHostBindings || null,
     }),
   });
   const staged = stageArtifact({
@@ -2459,11 +2433,8 @@ function materializeRelocatableAgentsSkillsProjection(options = {}) {
     sourceRoot: roots.sourceRoot,
     inventory: options.inventory,
     plan,
-    cursorBinding: options.cursorBinding || null,
     codexBinding: options.codexBinding || null,
     hostSelections: options.hostSelections || null,
-    preserveHostBindings: options.preserveHostBindings || null,
-    preserveBindingPaths: options.preserveBindingPaths || null,
     claudeWithdrawal: claudePlan,
     afterStep: options.afterStep || null,
     journal: options.journal || null,
