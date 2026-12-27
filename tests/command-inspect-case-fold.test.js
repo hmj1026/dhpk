@@ -16,7 +16,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
-const { withRepos, bashHook, expectStatus, BLOCK, BLOCK_MODE } = require('./_lib/hookbypass');
+const { withRepos, bashHook, expectStatus, ALLOW, BLOCK, BLOCK_MODE } = require('./_lib/hookbypass');
 
 const LIB = path.join(__dirname, '..', 'scripts', 'hooks', '_lib', 'command-inspect.sh');
 
@@ -91,8 +91,9 @@ for (const [label, command] of PER_SITE) {
 
 test('a non-ASCII value that is never case-converted stays allowed', () => {
   withRepos(({ featureRepo }) => {
+    // A hook without an answer must fail the case, so the status must be ALLOW, not only "not BLOCK".
     const res = bashHook('pre-bash-guard.sh', "msg='café'; git commit -q --allow-empty -m \"$msg\"", { cwd: featureRepo, env: BLOCK_MODE });
-    assert.notStrictEqual(res.status, BLOCK, res.stderr);
+    expectStatus(res, ALLOW, 'non-ASCII value');
   });
 });
 
