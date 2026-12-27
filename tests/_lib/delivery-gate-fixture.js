@@ -62,7 +62,7 @@ const GH_FILE = 'scripts/lib/gh.js';
 const DELIVERY_EVIDENCE_FILE = 'scripts/lib/delivery-evidence.js';
 const SIMPLIFICATION_FILE = 'scripts/lib/simplification-pass.js';
 const JOURNEYS_FILE = 'scripts/maintainer/journeys.json';
-const SOURCE_FILES = [GATE_FILE, JOURNEYS_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_EVIDENCE_FILE, CI_RECOVERY_FILE, DELIVERY_EVIDENCE_FILE, GH_FILE, SIMPLIFICATION_FILE, 'tests/_lib/macos-installer-files.js'];
+const SOURCE_FILES = [GATE_FILE, JOURNEYS_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_EVIDENCE_FILE, CI_RECOVERY_FILE, DELIVERY_EVIDENCE_FILE, GH_FILE, SIMPLIFICATION_FILE];
 // Stands in for git in the PR checkout: answers the gate's commit check and numstat from a file, delegates the rest.
 const GIT_SHIM = `#!/usr/bin/env node
 'use strict';

@@ -428,7 +428,6 @@ const GATE_SOURCES = Object.freeze([
   'scripts/lib/delivery-evidence.js',
   'scripts/lib/gh.js',
   'scripts/lib/simplification-pass.js',
-  'tests/_lib/macos-installer-files.js',
 ]);
 
 function gitBlobSha(file) {
