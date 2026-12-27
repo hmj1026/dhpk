@@ -186,8 +186,8 @@ runtime consumer tier.
 
 #### Scenario: One surface fails
 
-- **WHEN** the Cursor-native package fails while Claude and project-local Codex
-  pass
+- **WHEN** the Cursor-native components fail while Claude and project-local
+  Codex pass
 - **THEN** the final matrix identifies only Cursor as failed/blocked and does
   not downgrade unrelated supported surfaces or hide the failure
 
@@ -203,7 +203,7 @@ stable-ID provenance linking it to the owner.
 
 - **WHEN** the Cursor matrix row declares `projection_mode: shared` with
   `shared_surface: agent-plugin`
-- **THEN** the Cursor native package contains no duplicate `skills/` directory
+- **THEN** the Cursor-native components hold no duplicate `skills/` directory
   and the release gate compares the shared IDs against the Agent Plugin store
 
 #### Scenario: A platform requires a custom skill variant

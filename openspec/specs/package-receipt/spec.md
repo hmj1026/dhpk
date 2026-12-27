@@ -15,6 +15,15 @@ Give the Package Receipt, the source and ownership record that ships with a Host
 - **WHEN** an AGY receipt names the owner or the surface of another package
 - **THEN** reading fails and names the mismatch
 
+### Requirement: A surface receipt names its inventory
+
+The surface receipt check SHALL require a SHA-256 `inventoryDigest`. When a receipt has an `installation` record, its `fingerprints.inventory` SHALL equal that digest.
+
+#### Scenario: Installation names another inventory
+
+- **WHEN** `installation.fingerprints.inventory` differs from `inventoryDigest`
+- **THEN** the check reports the mismatch
+
 ### Requirement: The build writes a receipt for each committed package
 
 The build SHALL write `provenance.json` into `dist/plugin/` and `dist/stacks/` with a schema and the path and SHA-256 of every other file; `dist/plugin/` also records `sourceVersion`. Verification of the `dist/plugin/` receipt SHALL fail on a missing, changed or unlisted file.

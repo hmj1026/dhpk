@@ -13,7 +13,7 @@ Parent: #1491. Consumer: #1512 (conformance checks). Research date: 2026-11-18.
 > by #1521. The rows are kept as the 2026-11-18 record.
 
 Scope: `dist/on-demand/dhpk-cursor` (Cursor Plugin) and `dist/on-demand/dhpk-agy` (AGY / Antigravity CLI plugin) at the
-head of `feature/1491-published-packages` (package version 0.78.0).
+head of `feature/1491-published-packages` (package version 0.78.0). Both packages are retired; the one package in `dist/plugin/` holds the Cursor and AGY forms.
 
 Method and limits. Primary sources only (vendor documentation). Pages were retrieved with WebFetch; text in
 quotation marks is the text returned for the page, and an item marked `(paraphrase)` was summarized by the
