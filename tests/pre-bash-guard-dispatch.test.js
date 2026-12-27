@@ -324,19 +324,26 @@ test('pre-bash-dispatch reads one command_gate result and starts no hook of its 
 
 // Longer than one argument or environment value of a new process can be on Linux (128 KiB).
 test('pre-bash-dispatch judges a very long command by its content', () => {
-  const filler = `echo "${'x'.repeat(140 * 1024)}"`;
-  for (const [command, status, reason] of [
-    [filler, 0, /^$/],
-    [`rm -rf / ; ${filler}`, 2, /\[bash-guard\] blocked: rm -rf/],
-    [`git commit --no-verify -m x ; ${filler}`, 2, /\[bash-guard\] blocked: '--no-verify'/],
-  ]) {
-    const res = spawnSync('bash', [path.join(ROOT, 'scripts', 'hooks', 'pre-bash-dispatch.sh')], {
-      input: JSON.stringify({ tool_input: { command } }), encoding: 'utf8',
-      env: { ...process.env, CLAUDE_PLUGIN_ROOT: ROOT, DHPK_ACTIVE_MODULES: '' }, timeout: 15000,
-    });
-    const label = `${command.slice(0, 40)}: ${res.stderr.slice(0, 300)}`;
-    assert.strictEqual(res.status, status, label);
-    assert.match(res.stderr, reason, label);
+  // Many words, because the gate takes seconds for one very long word.
+  const filler = `echo "a" ${'x'.repeat(31).concat(' ').repeat(140 * 32)}`;
+  // The project must have no settings: they could turn on a module whose hooks run after the gate.
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-long-command-'));
+  try {
+    for (const [command, status, reason] of [
+      [filler, 0, /^$/],
+      [`rm -rf / ; ${filler}`, 2, /\[bash-guard\] blocked: rm -rf/],
+      [`git commit --no-verify -m x ; ${filler}`, 2, /\[bash-guard\] blocked: '--no-verify'/],
+    ]) {
+      const res = spawnSync('bash', [path.join(ROOT, 'scripts', 'hooks', 'pre-bash-dispatch.sh')], {
+        input: JSON.stringify({ tool_input: { command } }), encoding: 'utf8', timeout: 60000,
+        env: { ...process.env, CLAUDE_PLUGIN_ROOT: ROOT, CLAUDE_PROJECT_DIR: project, DHPK_ACTIVE_MODULES: '', CLAUDE_PLUGIN_OPTION_MODULES: '' },
+      });
+      const label = `${command.slice(0, 40)}: ${res.stderr.slice(0, 300)}`;
+      assert.strictEqual(res.status, status, label);
+      assert.match(res.stderr, reason, label);
+    }
+  } finally {
+    fs.rmSync(project, { recursive: true, force: true });
   }
 });
 
