@@ -39,7 +39,6 @@ test('the module source defines none of the removed recipes', () => {
 
 test('the remaining tree exports are untouched', () => {
   assert.strictEqual(typeof fingerprint.treeFingerprint, 'function');
-  assert.strictEqual(typeof fingerprint.treeNodeFingerprints, 'function');
   assert.strictEqual(fingerprint.TREE_FINGERPRINT_ALGORITHM, 'tree-merkle-v1');
 });
 

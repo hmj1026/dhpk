@@ -49,7 +49,6 @@
   "on-demand/subagent-context-budget.test.js": ["agents", "codex/agents", "modules"],
   "openspec-gitignore.test.js": ["openspec", "tests"],
   "orca-worktree-config.test.js": [".claude", "CLAUDE.local.md", "openspec/config.yaml"],
-  "package-receipt.test.js": ["agents", "rules", "skills"],
   "physical-tree-publication.test.js": ["modules", "scripts", "skills"],
   "platform-installation-docs-parity.test.js": ["skills/harness-setup"],
   "platform-provenance.test.js": ["agents", "rules", "skills"],

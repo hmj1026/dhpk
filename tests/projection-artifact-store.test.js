@@ -127,16 +127,12 @@ test('store rejects a non-normalized link target at link() time', () => {
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test('current plans of cursor-plugin and claude profile stay valid under the shared predicates', () => {
+test('the current plan of the claude profile stays valid under the shared predicates', () => {
   const ROOT = path.join(__dirname, '..');
   const readJson = (relative) => JSON.parse(fs.readFileSync(path.join(ROOT, relative), 'utf8'));
   const inventory = readJson('manifests/distribution-inventory.json');
-  const outDir = path.join(os.tmpdir(), 'dhpk-enumeration-out');
-  const { compileCursorPackage } = require('../scripts/lib/cursor-plugin-package');
   const { compileClaudeCapabilityBundle } = require('../scripts/lib/claude-capability-bundle');
-  const sourceCommit = require('node:child_process').execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
   const plans = {
-    'cursor-plugin': compileCursorPackage({ inventory, root: ROOT, outDir, version: '0.0.0', sourceCommit }).plan,
     'claude-profile': (() => {
       const compiled = compileClaudeCapabilityBundle({
         root: ROOT,

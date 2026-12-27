@@ -3,11 +3,10 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
 const { test, run } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { RULE_ACTIVATION_MAP } = require('../scripts/lib/rule-activation-map');
-const { NATIVE_AGENT_TRAP_FILES } = require('../scripts/lib/standalone-package-assets');
+const { NATIVE_AGENT_TRAP_FILES, collectNativeAgentTrapAssets } =require('../scripts/lib/standalone-package-assets');
 const {
   buildCursorExtension,
   extractKernelSections,
@@ -123,12 +122,6 @@ test('every com.cursor path that a Cursor document names is a file of the extens
   assert.deepEqual(literal.filter(({ target }) => !output.has(target)), []);
 });
 
-test('Cursor extension loads no package compiler', () => {
-  const probe = 'require(process.argv[1]); process.exit(Object.keys(require.cache).some((file) => /(?:agy-plugin-package|cursor-plugin-package|cursor-package-validator|host-package-pipeline)\\.js$/.test(file)) ? 1 : 0);';
-  const result = spawnSync(process.execPath, ['-e', probe, path.join(root, 'scripts', 'build', 'cursor-extension.js')], { encoding: 'utf8' });
-  assert.equal(result.status, 0, result.stderr);
-});
-
 // A source root with a valid kernel rule; the test adds the document to refuse.
 function makeSourceRoot() {
   const fixture = makeTempDir('dhpk-cursor-extension-');
@@ -165,6 +158,23 @@ for (const [directory, name] of [['agents', 'sample.md'], ['rules', 'execution-p
     fs.writeFileSync(target, '---\nname: sample\ndescription: Sample\ntools: Read\n---\n\n# Document\n');
     fs.symlinkSync(target, path.join(fixture, directory, name));
     assert.throws(() => buildCursorExtension({ root: fixture, version }), /Cursor source must not be a symlink: /);
+  });
+}
+
+for (const [kind, linked] of [
+  ['file', 'agent-traps/_common/prompt-defense.md'],
+  ['ancestor directory', 'agent-traps/_common'],
+]) {
+  test(`a symlinked trap ${kind} below agent-traps/ is refused`, () => {
+    const fixture = makeTempDir('dhpk-trap-symlink-');
+    const trap = path.join(fixture, 'agent-traps', '_common', 'prompt-defense.md');
+    fs.mkdirSync(path.dirname(trap), { recursive: true });
+    fs.writeFileSync(trap, 'trap\n');
+    const link = path.join(fixture, ...linked.split('/'));
+    const target = path.join(fixture, 'target');
+    fs.renameSync(link, target);
+    fs.symlinkSync(target, link);
+    assert.throws(() => collectNativeAgentTrapAssets({ root: fixture }), /path contains a symlink/);
   });
 }
 

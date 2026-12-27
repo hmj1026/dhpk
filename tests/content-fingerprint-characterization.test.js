@@ -17,10 +17,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
-const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 const { loadPrivateFunction } = require('./_lib/private-function');
 const receipts = require('../scripts/lib/harness-receipt');
-const { fingerprintPath: cursorFingerprintPath } = require('../scripts/lib/content-fingerprint');
 const { fingerprintPath: gateFingerprintPath } = require('../scripts/lib/codex-discovery');
 const { packageFingerprints } = require('../scripts/lib/release-artifact-manifest');
 const marketplace = require('../scripts/ci/gen-claude-marketplace-package');
@@ -30,7 +28,6 @@ const {
   collectDirectoryEntries,
   directoryEntriesFingerprint,
   fingerprintPath,
-  requireTreeMerkle,
   treeFingerprint,
 } = require('../scripts/lib/content-fingerprint');
 
@@ -62,12 +59,6 @@ const GOLDEN = Object.freeze({
 
 function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
-}
-
-// Recipe named by the tracked package's provenance marker.
-function packageAlgorithm(packageName) {
-  const packageRoot = builtPackage({ 'dhpk-cursor': 'cursor-plugin', 'dhpk-agy': 'agy-plugin' }[packageName]);
-  return requireTreeMerkle(readJson(path.join(packageRoot, 'provenance.json')).fingerprintAlgorithm, 'fingerprintAlgorithm');
 }
 
 function tempDir(label) {
@@ -114,18 +105,6 @@ test('tree-merkle-v1 pins the adversarial tree: complete view keeps bytecode, so
     assert.strictEqual(treeFingerprint(files({ skipBytecode: true })), GOLDEN.treeSourceView);
     assert.notStrictEqual(GOLDEN.treeCompleteView, GOLDEN.treeSourceView);
   });
-});
-
-// ---------------------------------------------------------------------------
-// Rows 2-7 (MIGRATE) package verifiers against the checked-in fingerprints
-// ---------------------------------------------------------------------------
-
-test('rows 6-7: Cursor fingerprintPath reproduces every plugins/dhpk-cursor fingerprints.json entry', () => {
-  const recorded = readJson(path.join(builtPackage('cursor-plugin'), 'fingerprints.json'));
-  assert.ok(Object.keys(recorded).length > 0);
-  for (const [key, value] of Object.entries(recorded)) {
-    assert.strictEqual(cursorFingerprintPath(path.join(builtPackage('cursor-plugin'), key), { algorithm: 'tree-merkle-v1' }), value, key);
-  }
 });
 
 // ---------------------------------------------------------------------------

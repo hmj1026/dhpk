@@ -83,6 +83,5 @@ function validateInternalRuntimeSkills({ inventory, skillIds = new Set() } = {})
 
 module.exports = {
   INTERNAL_RUNTIME_SURFACES,
-  runtimeSupportSkillIds,
   validateInternalRuntimeSkills,
 };

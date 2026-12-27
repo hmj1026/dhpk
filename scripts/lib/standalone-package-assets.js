@@ -33,43 +33,6 @@ function readPhysicalFile(root, relativePath) {
   return { path: candidate, content: fs.readFileSync(candidate), mode: stat.mode & 0o7777 };
 }
 
-function collectStandalonePackageAssets({ root, inventory = {}, profileSelection = null } = {}) {
-  if (!profileSelection || profileSelection.selectionMode !== 'standalone') return [];
-  const closure = profileSelection.dependencyClosure || {};
-  const assetsById = new Map((Array.isArray(inventory.supporting_assets) ? inventory.supporting_assets : [])
-    .filter((entry) => entry && typeof entry.id === 'string')
-    .map((entry) => [entry.id, entry]));
-  const declarations = [];
-  for (const file of Array.isArray(closure.files) ? closure.files : []) {
-    declarations.push({
-      stableId: `standalone:dependency:${file.destination}`,
-      source: file.source,
-      destination: file.destination,
-    });
-  }
-  for (const assetId of Array.isArray(closure.supportingAssetIds) ? closure.supportingAssetIds : []) {
-    const asset = assetsById.get(assetId);
-    if (!asset) throw new Error(`standalone supporting asset is not present in inventory: ${assetId}`);
-    declarations.push({
-      stableId: `standalone:supporting-asset:${assetId}`,
-      source: asset.source,
-      destination: asset.destination,
-    });
-  }
-  const seenDestinations = new Set();
-  return declarations.sort((left, right) => left.destination.localeCompare(right.destination)).map((declaration) => {
-    if (!isSafeRelativePath(declaration.destination)) {
-      throw new Error(`standalone dependency destination is unsafe: ${declaration.destination}`);
-    }
-    if (seenDestinations.has(declaration.destination)) {
-      throw new Error(`standalone dependency destinations collide: ${declaration.destination}`);
-    }
-    seenDestinations.add(declaration.destination);
-    const file = readPhysicalFile(root, declaration.source);
-    return { ...declaration, path: file.path, content: file.content, mode: file.mode };
-  });
-}
-
 const NATIVE_AGENT_TRAP_FILES = Object.freeze([
   'agent-traps/_common/prompt-defense.md',
   'agent-traps/_common/trap-sheet-loader.md',
@@ -103,6 +66,5 @@ function collectNativeAgentTrapAssets({ root } = {}) {
 
 module.exports = {
   NATIVE_AGENT_TRAP_FILES,
-  collectStandalonePackageAssets,
   collectNativeAgentTrapAssets,
 };

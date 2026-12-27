@@ -82,7 +82,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/bounded-filesystem.js",
-      "sha256": "sha256:05d9ebbe19fef8c8de285bbf6a5bcf9de303f5929e3003f9680bdfa9a98d8751",
+      "sha256": "sha256:a76ec6536567e0605eff17dd033b0a8e589011085427e07ef80314393a88d06d",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-capability-evidence.js": {

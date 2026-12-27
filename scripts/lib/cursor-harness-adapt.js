@@ -113,15 +113,6 @@ function rewriteCursorNativeAgentBody(body) {
     .split('.cursor/rules/').join(`${CURSOR_PLUGIN_ROOT_TOKEN}/rules/`);
 }
 
-function cursorDocumentDestinationName(kind, basename) {
-  if (kind !== 'rules') return basename;
-  return basename.replace(/\.(?:md|markdown)$/i, '.mdc');
-}
-
-function retainsClaudePluginRoot(content) {
-  return String(content || '').includes(CLAUDE_PLUGIN_ROOT_TOKEN);
-}
-
 module.exports = {
   CLAUDE_PLUGIN_ROOT_TOKEN,
   CURSOR_PLUGIN_ROOT_TOKEN,
@@ -130,6 +121,4 @@ module.exports = {
   rewriteCursorNativeAgentBody,
   rewriteCursorSupportingAssetBody,
   cursorAgentModel,
-  cursorDocumentDestinationName,
-  retainsClaudePluginRoot,
 };

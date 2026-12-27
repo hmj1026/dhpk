@@ -764,7 +764,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/bounded-filesystem.js",
-      "sha256": "05d9ebbe19fef8c8de285bbf6a5bcf9de303f5929e3003f9680bdfa9a98d8751"
+      "sha256": "a76ec6536567e0605eff17dd033b0a8e589011085427e07ef80314393a88d06d"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/claude-projection-adapter.js",
@@ -776,7 +776,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/content-fingerprint.js",
-      "sha256": "ae23f32591b8220d2471ff4b1ce90bf6187560f5d281ec6f281650efe1b30eb2"
+      "sha256": "d0d019eb7e811e1f7c52b74864e735dbc07d93d5e1905e2fea46643c2294da5f"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dispatch-capability-evidence.js",
@@ -848,7 +848,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/internal-runtime-skills.js",
-      "sha256": "2ab1a017f2ae053fccc0ea002630adafa34d22c4d9bc39315b776a48bae58dfb"
+      "sha256": "411c7dac77b2a6a2a8deae8d66eb983e638352cbd33a56c55a3ba9eae2f51b66"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/package-root.js",
@@ -900,7 +900,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/secret-patterns.js",
-      "sha256": "9793bfaf62db8ed5f8c1d8a172a477b4e0de945cc620211ed9cdf7f0f1bad35f"
+      "sha256": "c2b0c1cfec9d8ca9cf25169338a64ffd42ea8c5e1c8fcc16a19655d3a54b89ab"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/shared-projection-bindings.js",
@@ -1208,7 +1208,7 @@
     },
     {
       "path": "scripts/lib/bounded-filesystem.js",
-      "sha256": "05d9ebbe19fef8c8de285bbf6a5bcf9de303f5929e3003f9680bdfa9a98d8751"
+      "sha256": "a76ec6536567e0605eff17dd033b0a8e589011085427e07ef80314393a88d06d"
     },
     {
       "path": "scripts/lib/dispatch-capability-evidence.js",
@@ -1676,7 +1676,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js",
-      "sha256": "05d9ebbe19fef8c8de285bbf6a5bcf9de303f5929e3003f9680bdfa9a98d8751"
+      "sha256": "a76ec6536567e0605eff17dd033b0a8e589011085427e07ef80314393a88d06d"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-capability-evidence.js",

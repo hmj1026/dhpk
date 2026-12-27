@@ -26,8 +26,6 @@ const UNLIMITED = Object.freeze({
   maxBytes: Number.MAX_SAFE_INTEGER,
 });
 
-const PROFILE_KEYS = Object.freeze(['profile_policy', 'standalone_dependencies', 'project_agent_projection']);
-
 function compareCodeUnit(left, right) {
   return left < right ? -1 : left > right ? 1 : 0;
 }
@@ -59,23 +57,6 @@ function canonicalJson(value) {
 // 'sha256:' + SHA-256 hex of canonicalJson(value).
 function canonicalJsonSha256Prefixed(value) {
   return `sha256:${sha256Hex(canonicalJson(value))}`;
-}
-
-function withoutProfileKeys(inventory) {
-  const rest = { ...(inventory || {}) };
-  for (const key of PROFILE_KEYS) delete rest[key];
-  return rest;
-}
-
-// Provenance inventoryDigest for Codex native, Cursor, and the consumer gate:
-// plain JSON.stringify, so it depends on the inventory's top-level key order.
-function inventoryDigestInsertionOrder(inventory) {
-  return sha256Hex(JSON.stringify(withoutProfileKeys(inventory)));
-}
-
-// Provenance inventoryDigest for the Agent and AGY plugins: key-sorted JSON.
-function inventoryDigestKeySorted(inventory) {
-  return sha256Hex(canonicalJson(withoutProfileKeys(inventory)));
 }
 
 const TREE_FINGERPRINT_ALGORITHM = 'tree-merkle-v1';
@@ -159,31 +140,6 @@ function treeNodeDigest(node) {
 // path segment, or a path used as both a file and a directory is refused.
 function treeFingerprint(entries) {
   return treeNodeDigest(buildTreeNodes(entries));
-}
-
-// Digest of the node at `prefix` inside the tree described by `entries` ('' is
-// the root), or '' when nothing exists there. A file at `prefix` hashes to its
-// bare `file\0` leaf (not wrapped in a directory), so a caller that fingerprints
-// one file or one subtree of a larger file list gets the same value as the
-// subtree hashed on its own. Entries follow treeFingerprint; nothing is read
-// from disk.
-// The node tree is built once for all prefixes. Returns a Map from each prefix
-// (as a string, first occurrence order) to its digest, '' when nothing exists
-// there.
-function treeNodeFingerprints(entries, prefixes) {
-  const root = buildTreeNodes(entries);
-  const digests = new Map();
-  for (const prefix of prefixes) {
-    const key = String(prefix);
-    if (digests.has(key)) continue;
-    let node = root;
-    for (const name of key.split('/').filter((part) => part !== '')) {
-      node = node.type === 'directory' ? node.children.get(name) : undefined;
-      if (!node) break;
-    }
-    digests.set(key, node ? treeNodeDigest(node) : '');
-  }
-  return digests;
 }
 
 // Observed-value rule shared with the installer's Python copy of the message
@@ -374,11 +330,8 @@ module.exports = {
   sha256Hex,
   canonicalJson,
   canonicalJsonSha256Prefixed,
-  inventoryDigestInsertionOrder,
-  inventoryDigestKeySorted,
   TREE_FINGERPRINT_ALGORITHM,
   treeFingerprint,
-  treeNodeFingerprints,
   versionBoundaryMessage,
   requireTreeMerkle,
   packageContentAndModeFingerprints,

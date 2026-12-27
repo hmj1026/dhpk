@@ -10,10 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 const fingerprint = require('../scripts/lib/content-fingerprint');
-
-const treeNodeFingerprint = (entries, prefix) => fingerprint.treeNodeFingerprints(entries, [prefix]).get(prefix);
 
 const ROOT = path.resolve(__dirname, '..');
 // 原 fixture 的 B.txt 與 b.txt 在大小寫不敏感檔案系統衝突，磁碟路徑改為獨立名稱。
@@ -88,73 +85,6 @@ test('canonicalJsonSha256Prefixed prefixes the digest of the canonical JSON', ()
 // Inventory digests
 // ---------------------------------------------------------------------------
 
-const INVENTORY = Object.freeze({
-  schema: 'x',
-  profile_policy: { p: 1 },
-  skills: [{ id: 'b', name: 'B' }, { id: 'a' }],
-  standalone_dependencies: [1],
-  zeta: 1,
-  alpha: { y: 2, x: 1 },
-  project_agent_projection: { q: 1 },
-});
-
-const INVENTORY_REORDERED = Object.freeze({
-  alpha: INVENTORY.alpha,
-  zeta: 1,
-  skills: INVENTORY.skills,
-  schema: 'x',
-  project_agent_projection: { q: 1 },
-  standalone_dependencies: [1],
-  profile_policy: { p: 1 },
-});
-
-const EMPTY_OBJECT_DIGEST = '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a';
-
-test('inventory digests keep their two distinct serializations', () => {
-  assert.strictEqual(fingerprint.inventoryDigestInsertionOrder(INVENTORY), 'eb922c878d9335862d66333c19a5692f0376fcf8891e11048babc22f49c9fa33');
-  assert.strictEqual(fingerprint.inventoryDigestKeySorted(INVENTORY), 'ec5d597b51016afbd4248374f4595c6ecd997bac6acffda9dda93c1bda71e89f');
-});
-
-test('reordering top-level inventory keys changes only the insertion-order digest (documented risk)', () => {
-  assert.strictEqual(fingerprint.inventoryDigestInsertionOrder(INVENTORY_REORDERED), '0d8e6685409c14e78e583a472706642400739f1cafb7b318ef0ab21e2927aeff');
-  assert.notStrictEqual(
-    fingerprint.inventoryDigestInsertionOrder(INVENTORY_REORDERED),
-    fingerprint.inventoryDigestInsertionOrder(INVENTORY),
-  );
-  assert.strictEqual(
-    fingerprint.inventoryDigestKeySorted(INVENTORY_REORDERED),
-    fingerprint.inventoryDigestKeySorted(INVENTORY),
-  );
-});
-
-test('both inventory digests exclude the three compiler-owned keys through one removal', () => {
-  const { profile_policy: _p, standalone_dependencies: _s, project_agent_projection: _a, ...rest } = INVENTORY;
-  assert.strictEqual(fingerprint.inventoryDigestInsertionOrder(INVENTORY), fingerprint.inventoryDigestInsertionOrder(rest));
-  assert.strictEqual(fingerprint.inventoryDigestKeySorted(INVENTORY), fingerprint.inventoryDigestKeySorted(rest));
-});
-
-test('inventory digests treat a missing inventory as an empty object', () => {
-  for (const missing of [null, undefined]) {
-    assert.strictEqual(fingerprint.inventoryDigestInsertionOrder(missing), EMPTY_OBJECT_DIGEST);
-    assert.strictEqual(fingerprint.inventoryDigestKeySorted(missing), EMPTY_OBJECT_DIGEST);
-  }
-});
-
-test('inventory digests do not mutate the inventory they receive', () => {
-  const copy = JSON.parse(JSON.stringify(INVENTORY));
-  fingerprint.inventoryDigestInsertionOrder(copy);
-  fingerprint.inventoryDigestKeySorted(copy);
-  assert.deepStrictEqual(copy, JSON.parse(JSON.stringify(INVENTORY)));
-});
-
-test('checked-in provenance inventoryDigest values are reproduced from the real inventory', () => {
-  const inventory = readJson('manifests/distribution-inventory.json');
-  const insertion = fingerprint.inventoryDigestInsertionOrder(inventory);
-  const sorted = fingerprint.inventoryDigestKeySorted(inventory);
-  assert.strictEqual(readJson(path.join(builtPackage('cursor-plugin'), 'provenance.json')).inventoryDigest, insertion);
-  assert.notStrictEqual(insertion, sorted);
-});
-
 test('supporting-asset canonical and projection digests are digests of the file bytes', () => {
   const inventory = readJson('manifests/distribution-inventory.json');
   const pairs = inventory.supporting_assets.filter((asset) => asset.canonical_digest);
@@ -169,20 +99,6 @@ test('supporting-asset canonical and projection digests are digests of the file 
     for (const bytes of [canonical, projection]) {
       assert.ok(Buffer.from(bytes.toString('utf8')).equals(bytes), `invalid UTF-8: ${asset.id}`);
     }
-  }
-});
-
-// ---------------------------------------------------------------------------
-// Real package fixtures: persisted fingerprints are the oracle
-// ---------------------------------------------------------------------------
-
-test('Cursor fingerprints.json entries are reproduced from the package on disk', () => {
-  const recorded = readJson(path.join(builtPackage('cursor-plugin'), 'fingerprints.json'));
-  const keys = Object.keys(recorded);
-  assert.ok(keys.length > 0);
-  const entries = fingerprint.collectDirectoryEntries(path.join(builtPackage('cursor-plugin')), { skipBytecode: true });
-  for (const key of keys) {
-    assert.strictEqual(treeNodeFingerprint(filesOnly(entries), key), recorded[key], `cursor entry ${key}`);
   }
 });
 
@@ -292,47 +208,11 @@ test('tree fingerprint reproduces the pinned writer values on the adversarial tr
   try {
     const files = filesOnly(fingerprint.collectDirectoryEntries(dir, { skipBytecode: true }));
     assert.strictEqual(fingerprint.treeFingerprint(files), ADVERSARIAL_WRITER.merkleFilesOnlyRoot);
-    assert.strictEqual(treeNodeFingerprint(files, 'sub'), ADVERSARIAL_WRITER.merkleSub);
-    assert.strictEqual(treeNodeFingerprint(files, 'empty'), '');
     const all = fingerprint.collectDirectoryEntries(dir, { skipBytecode: true });
     assert.strictEqual(fingerprint.treeFingerprint(all), ADVERSARIAL_WRITER.merkleFilesOnlyRoot);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('tree node fingerprint of an absent prefix is empty and of a single file hashes file bytes', () => {
-  const files = [{ path: 'rules/a.mdc', type: 'file', content: Buffer.from('hello') }];
-  assert.strictEqual(treeNodeFingerprint(files, 'missing'), '');
-  assert.strictEqual(
-    treeNodeFingerprint(files, 'rules/a.mdc'),
-    fingerprint.sha256Hex(Buffer.concat([Buffer.from('file\0'), Buffer.from('hello')])),
-  );
-});
-
-test('multi-prefix tree fingerprints equal one single-prefix call per prefix', () => {
-  const files = [
-    { path: 'skills/z/SKILL.md', type: 'file', content: Buffer.from('z') },
-    { path: 'skills/a/SKILL.md', type: 'file', content: Buffer.from('a') },
-    { path: 'rules/r.mdc', type: 'file', content: Buffer.from('r') },
-    { path: 'hooks/hooks.json', type: 'file', content: Buffer.from('{}') },
-  ];
-  const prefixes = ['skills', 'rules', 'hooks/hooks.json', 'missing', '', 'skills'];
-  const digests = fingerprint.treeNodeFingerprints(files, prefixes);
-  assert.ok(digests instanceof Map);
-  assert.deepStrictEqual([...digests.keys()], ['skills', 'rules', 'hooks/hooks.json', 'missing', '']);
-  for (const prefix of prefixes) {
-    assert.strictEqual(digests.get(prefix), treeNodeFingerprint(files, prefix), `prefix '${prefix}'`);
-  }
-  assert.strictEqual(digests.get('missing'), '');
-  assert.strictEqual(digests.get(''), fingerprint.treeFingerprint(files));
-});
-
-test('multi-prefix tree fingerprints keep the tree validation errors', () => {
-  assert.throws(
-    () => fingerprint.treeNodeFingerprints([{ path: 'a/../b', type: 'file', content: Buffer.alloc(0) }], ['a']),
-    /invalid tree path 'a\/\.\.\/b'/,
-  );
 });
 
 test('collector asks lstat only about the root and regular files, never directories or links', () => {

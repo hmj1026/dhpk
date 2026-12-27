@@ -8,8 +8,6 @@ const {
   AGENT_PLUGIN_SCHEMA,
   validateAgentPluginPackage,
 } = require('../scripts/lib/agent-plugin-package');
-const { validateCursorPackage } = require('../scripts/lib/cursor-package-validator');
-const { writeCursorPackage } = require('./_lib/on-demand-packages-fixture');
 const { compileOpenaiSubmissionPackage } = require('../scripts/lib/openai-submission-package');
 const {
   serializePortableSkillMetadata,
@@ -52,20 +50,6 @@ function writeSkill(root, name) {
   fs.writeFileSync(path.join(directory, 'SKILL.md'), skillMarkdown(name));
 }
 
-function surfaceInventory(surface, name = 'package-owner') {
-  return {
-    schema: 'dhpk.distribution-inventory.v2',
-    skills: [{
-      id: name,
-      name,
-      path: `skills/${name}`,
-      lifecycle: 'promoted',
-      surfaces: [surface],
-    }],
-    modules: [],
-  };
-}
-
 function decodeYamlString(raw, label) {
   if (raw.startsWith('"') && raw.endsWith('"')) return JSON.parse(raw);
   if (raw.startsWith("'") && raw.endsWith("'")) return raw.slice(1, -1).replace(/''/g, "'");
@@ -79,26 +63,6 @@ function metadataString(markdown, key, label) {
   const line = frontmatter[1].split(/\r?\n/).find((entry) => entry.startsWith(prefix));
   assert.ok(line, `${label} must retain metadata.${key}`);
   return decodeYamlString(line.slice(prefix.length).trim(), `${label} metadata.${key}`);
-}
-
-function assertPortableMetadata(markdown, name, label) {
-  assert.deepStrictEqual(
-    JSON.parse(metadataString(markdown, 'dhpk-next', label)),
-    { PASS: 'none', FAIL: 'none' },
-    `${label} must preserve the map as JSON text`,
-  );
-  assert.deepStrictEqual(
-    JSON.parse(metadataString(markdown, 'dhpk-modes', label)),
-    ['update', 'codemap'],
-    `${label} must preserve the list as JSON text`,
-  );
-  assert.strictEqual(metadataString(markdown, 'retained', label), 'keep this string');
-  assert.match(markdown, /^license:\s*(?:MIT|"MIT")$/m, `${label} must preserve unrelated license frontmatter`);
-  assert.match(markdown, /^compatibility:\s*(?:"Portable package source"|'Portable package source')$/m,
-    `${label} must preserve unrelated compatibility frontmatter`);
-  const block = markdown.match(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/);
-  assert.ok(block, `${label} must retain a complete frontmatter block`);
-  assert.strictEqual(markdown.slice(block[0].length), skillBody(name), `${label} must preserve the body`);
 }
 
 function openaiManifest() {
@@ -199,28 +163,6 @@ test('portable metadata fails closed when a scalar list item has an unsupported 
   assert.strictEqual(result.output, source, 'failed conversion must preserve the original bytes');
   assert.ok(result.errors.length > 0, 'failed conversion must explain the unsupported metadata');
   assert.strictEqual(validatePortableSkillMetadata(source).ok, false, 'raw metadata must also fail closed');
-});
-
-test('Cursor output serializes bundled child metadata', () => {
-  const root = temporaryRoot('dhpk-portable-metadata-cursor-child-');
-  const sourceRoot = path.join(root, 'source');
-  const output = path.join(root, 'cursor-plugin');
-  try {
-    writeSkill(sourceRoot, 'package-owner');
-    const childDirectory = path.join(sourceRoot, 'skills/package-owner/references/child-guide');
-    fs.mkdirSync(childDirectory, { recursive: true });
-    fs.writeFileSync(path.join(childDirectory, 'SKILL.md'), skillMarkdown('child-guide'));
-    const inventory = surfaceInventory('cursor-plugin');
-    writeCursorPackage({ inventory, root: sourceRoot, outDir: output, version: '1.2.3', sourceCommit: SOURCE_COMMIT });
-    const projected = fs.readFileSync(path.join(output, 'skills/package-owner/references/child-guide/SKILL.md'), 'utf8');
-    assertPortableMetadata(projected, 'child-guide', 'Cursor bundled child output');
-    fs.writeFileSync(path.join(output, 'skills/package-owner/references/child-guide/SKILL.md'), skillMarkdown('child-guide'));
-    const validation = validateCursorPackage({ packageRoot: output, inventory });
-    assert.strictEqual(validation.ok, false, 'raw nested map/list metadata must fail Cursor package validation');
-    assert.ok(validation.errors.some((error) => /child-guide.*metadata|metadata.*child-guide/i.test(error)), validation.errors.join('\n'));
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
 });
 
 // Public Plugin (#1497): internal dhpk-* metadata is not shipped; unrelated
