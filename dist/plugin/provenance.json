@@ -1,26 +1,26 @@
 {
   "schema": "dhpk.portable-core-package.v1",
-  "sourceVersion": "0.109.0",
+  "sourceVersion": "0.109.1",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "fcf0a3b248bd810b147347b1f7a55c20673776fe3fee08a971b86d1d8217c57a"
+      "sha256": "22009d8ad836b07bf6fbfb69f839819b8bc66bc0d63aabbeb157d7f7c9756d66"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "06a20bb0d06ded562176a5fdb0b33cad1101489a35085cd155e4a9fc929b740a"
+      "sha256": "90bc10048a2fc9a0e6a1d81dec77b4a2eb7dd79ca3a6bf4b9432b82ea927eb3c"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "53221d9a065d3303f0d02d344e0ba20f00a2df73acd4376cec06868bf7e17f3d"
+      "sha256": "6346169c23f9845ce45ae4edecc64728662e7233ffaa3c1df752078a6ded6c1e"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "4744b013e3a9cc0335214760e6dcc6afa7849a6ff4d03f6b37acd903fb13c027"
+      "sha256": "10a791e84a7ab78b3c473a4849d2d6a63a57d8ffdfcd10c29b4e610c6605c25e"
     },
     {
       "path": ".grok-plugin/plugin.json",
-      "sha256": "447fac85b623c5a6c8eb52e8e8ffb955322a35c981e6ff8e63fc6bc100dafa75"
+      "sha256": "ca85c5e620e1c9a3355a8daea70a16e944e4a3ff9885ae9723831bb8ea1dc5b2"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -1456,7 +1456,7 @@
     },
     {
       "path": "skills/dhpk-setup/data/codex-agents.json",
-      "sha256": "a975814a24914bfe1ea4de0cdfc6366fa4b8cc7c3029a55d1e67f4f00484bfad"
+      "sha256": "3e9d42b6ae7aafd490cf318e3d359540ced3e04bf4e7d54727a12bd8f87ed0e0"
     },
     {
       "path": "skills/dhpk-setup/scripts/codex-agents.js",
