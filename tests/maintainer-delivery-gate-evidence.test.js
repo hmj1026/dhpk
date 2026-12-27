@@ -64,6 +64,19 @@ test('--print-metadata returns the REST body digest and its output passes read-o
   assert.match(validated.stdout, /PASS/);
 }));
 
+// The other cases answer gh and git inside the gate process; this one proves that real programs give the same result.
+test('the gate gives the same result with stubs in its process and with stub programs from PATH', () => {
+  for (const [scenario, status] of [['valid', 0], ['gh-error', 2], ['contents-fail', 2]]) {
+    const [inProcess, programs] = [false, true].map((realStubs) => withFixture({ scenario }, (fixture) => {
+      const result = runCli(fixture, fixture.args, {}, { realStubs });
+      const text = (value) => value.replaceAll(fixture.directory, '<fixture>');
+      return { status: result.status, stdout: text(result.stdout), stderr: text(result.stderr), calls: calls(fixture) };
+    }));
+    assert.strictEqual(programs.status, status, programs.stderr + programs.stdout);
+    assert.deepStrictEqual(inProcess, programs, scenario);
+  }
+});
+
 test('--print-metadata rejects execute, head, and evidence options', () => withFixture({}, (fixture) => {
   for (const extra of [
     ['--execute'],
