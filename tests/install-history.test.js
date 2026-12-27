@@ -396,4 +396,9 @@ test('dhpk-install records a run that records on success when it throws', () => 
   );
 });
 
+test('testHistoryFile_EnvironmentOfATest_IsBelowTheTempRoot', () => {
+  const file = require('../scripts/lib/install-history').resolveHistoryFile(process.env);
+  assert.ok(file.startsWith(fs.realpathSync(os.tmpdir()) + path.sep), file);
+});
+
 run('install-history');

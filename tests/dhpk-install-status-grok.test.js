@@ -440,6 +440,13 @@ test('update --all changes nothing for Grok and prints the step', () => {
   assert.deepStrictEqual(calls(fx).filter((call) => !allowed.has(call)), []);
 });
 
+test('testInspectGrok_CliIsVersionManagerShim_ReasonCodeShown', () => {
+  const fx = fixture('shim');
+  fs.rmSync(path.join(fx.bin, 'grok'));
+  fs.writeFileSync(path.join(fx.bin, 'grok'), '#!/bin/sh\n# asdf-plugin: grok 1\nexit 0\n', { mode: 0o755 });
+  assertUnavailable(inspect(fx), /\(host-cli-version-manager-shim\): grok on PATH is a shim of a version manager/);
+});
+
 test('a reset of an unavailable Grok does not call it absent and does not fail', () => {
   const fx = fixture('cli-reset-unavailable');
   fs.rmSync(path.join(fx.bin, 'grok'));

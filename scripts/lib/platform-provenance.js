@@ -65,87 +65,6 @@ function createInstallationReceiptIdentity({
   };
 }
 
-function createSurfaceReceipt({
-  surface,
-  sourceVersion,
-  sourceCommit,
-  generatedFromCommit = sourceCommit,
-  generatedFromTree = null,
-  inventoryDigest,
-  fingerprints = {},
-  route = null,
-  evidence = {},
-  generatorVersion = null,
-  profileId = null,
-  selectionMode = null,
-  requestedStableIds = null,
-  selectedStableIds = null,
-  emittedStableIds = null,
-  dependencyClosure = null,
-  unavailableCapabilities = null,
-  compatibilityMode = null,
-  selectionPolicyVersion = null,
-  selectionFingerprint = null,
-  surfaceSelectionFingerprint = null,
-  migration = null,
-  activation = null,
-  inventoryRevision = null,
-  usageSchema = null,
-  usageFingerprints = null,
-  usage = null,
-  skillProvenance = null,
-  skillPackageClosure = null,
-  installation = null,
-  publicationMode = 'formal',
-  releaseEligible = true,
-  origin = null,
-} = {}) {
-  if (!Object.prototype.hasOwnProperty.call(SURFACE_OWNERS, surface)) {
-    throw new Error(`unknown provenance surface: ${surface}`);
-  }
-  const normalizedFingerprints = Object.fromEntries(
-    Object.keys(fingerprints || {}).sort().map((key) => [key, fingerprints[key]])
-  );
-  return {
-    schema: RECEIPT_SCHEMA,
-    surface,
-    owner: SURFACE_OWNERS[surface],
-    sourceVersion,
-    sourceCommit,
-    generatedFromCommit,
-    ...(generatedFromTree ? { generatedFromTree } : {}),
-    inventoryDigest,
-    fingerprints: normalizedFingerprints,
-    ...(route ? { route } : {}),
-    ...(generatorVersion ? { generatorVersion } : {}),
-    ...(profileId ? { profileId } : {}),
-    ...(selectionMode ? { selectionMode } : {}),
-    ...(Array.isArray(requestedStableIds) ? { requestedStableIds: [...requestedStableIds] } : {}),
-    ...(Array.isArray(selectedStableIds) ? { selectedStableIds: [...selectedStableIds] } : {}),
-    ...(Array.isArray(emittedStableIds) ? { emittedStableIds: [...emittedStableIds] } : {}),
-    ...(dependencyClosure ? { dependencyClosure } : {}),
-    ...(Array.isArray(unavailableCapabilities) ? { unavailableCapabilities } : {}),
-    ...(compatibilityMode ? { compatibilityMode } : {}),
-    ...(selectionPolicyVersion ? { selectionPolicyVersion } : {}),
-    ...(selectionFingerprint ? { selectionFingerprint } : {}),
-    ...(surfaceSelectionFingerprint ? { surfaceSelectionFingerprint } : {}),
-    ...(migration ? { migration } : {}),
-    ...(activation ? { activation } : {}),
-    ...(inventoryRevision ? { inventoryRevision } : {}),
-    ...(usageSchema ? { usageSchema } : {}),
-    ...(usageFingerprints ? { usageFingerprints } : {}),
-    ...(usage ? { usage } : {}),
-    ...(skillProvenance ? { skillProvenance } : {}),
-    ...(Array.isArray(skillPackageClosure) ? { skillPackageClosure: skillPackageClosure.map((entry) => ({ ...entry })) } : {}),
-    ...(installation ? { installation: JSON.parse(JSON.stringify(installation)) } : {}),
-    ...(publicationMode !== 'formal' || releaseEligible !== true || origin
-      ? { publicationMode, releaseEligible }
-      : {}),
-    ...(origin ? { origin: JSON.parse(JSON.stringify(origin)) } : {}),
-    evidence,
-  };
-}
-
 function parsePorcelainV1Z(raw) {
   if (!raw) return [];
   const tokens = String(raw).split('\0');
@@ -503,13 +422,6 @@ function serializePackageReceipt(surface, { provenance, fingerprints, generatorV
   };
 }
 
-function fingerprintMapErrors(map, label) {
-  if (!map || typeof map !== 'object' || Array.isArray(map)) return [`${label} must be an object`];
-  return Object.entries(map)
-    .filter(([name, value]) => !name || typeof value !== 'string' || !SHA256.test(value))
-    .map(([name]) => `${label} entry '${name}' is not a SHA-256 digest`);
-}
-
 function readReceiptFile(packageRoot, name, errors) {
   let text;
   try {
@@ -524,10 +436,6 @@ function readReceiptFile(packageRoot, name, errors) {
     errors.push(`${name} is not valid JSON: ${error.message}`);
     return null;
   }
-}
-
-function sameFingerprintMap(left, right) {
-  return canonicalJson(left || {}) === canonicalJson(right || {});
 }
 
 function checkPackageProvenance(surface, provenance, { allowPreview = false, requirePackageRoot = true } = {}) {
@@ -560,66 +468,6 @@ function readPackageProvenance(packageRoot, { surface, allowPreview = false, req
   const provenance = readReceiptFile(packageRoot, PACKAGE_RECEIPT_FILES.provenance, errors);
   if (provenance !== null) errors.push(...checkPackageProvenance(surface, provenance, { allowPreview, requirePackageRoot }).errors);
   return { ok: errors.length === 0, surface, provenance, errors };
-}
-
-// Reads and validates both receipt files for one surface. Required fields fail
-// closed; unknown fields are ignored. `fingerprints` is the normalized
-// path -> digest map whatever the surface's file shape.
-function readPackageReceipt(packageRoot, { surface, allowPreview = false } = {}) {
-  const config = packageReceiptSurface(surface);
-  const errors = [];
-  const provenance = readReceiptFile(packageRoot, PACKAGE_RECEIPT_FILES.provenance, errors);
-  const document = readReceiptFile(packageRoot, PACKAGE_RECEIPT_FILES.fingerprints, errors);
-  let fingerprints = null;
-  if (document !== null) {
-    if (!document || typeof document !== 'object' || Array.isArray(document)) {
-      errors.push('fingerprints.json must be an object');
-    } else if (config.fingerprintsShape === 'skills') {
-      if (document.surface !== surface) errors.push(`fingerprints.json surface must be ${surface}`);
-      if (typeof document.generatorVersion !== 'string' || !document.generatorVersion) errors.push('fingerprints.json generatorVersion must be a non-empty string');
-      fingerprints = document.skills;
-    } else if (config.fingerprintsShape === 'files') {
-      if (document.schema !== config.schema) errors.push(`fingerprints.json must use ${config.schema}`);
-      fingerprints = document.files;
-    } else {
-      fingerprints = document;
-    }
-    if (document && typeof document === 'object') errors.push(...fingerprintMapErrors(fingerprints, 'fingerprints.json'));
-  }
-  let fingerprintAlgorithm = null;
-  if (provenance !== null) {
-    const checked = checkPackageProvenance(surface, provenance, { allowPreview });
-    errors.push(...checked.errors);
-    fingerprintAlgorithm = checked.fingerprintAlgorithm;
-    if (checked.objectShaped && fingerprints && !sameFingerprintMap(provenance.fingerprints, fingerprints)) {
-      errors.push('provenance fingerprints do not match fingerprints.json');
-    }
-  }
-  return {
-    ok: errors.length === 0,
-    surface,
-    provenance,
-    fingerprints: fingerprints && typeof fingerprints === 'object' && !Array.isArray(fingerprints) ? fingerprints : null,
-    fingerprintsDocument: document,
-    fingerprintAlgorithm,
-    errors,
-  };
-}
-
-// Compares the receipt's recorded fingerprints with fingerprints the caller
-// observed in the package; both directions are checked.
-function verifyPackageReceipt(receipt, observedFingerprints) {
-  const recorded = (receipt && receipt.fingerprints) || {};
-  const observed = observedFingerprints || {};
-  const errors = [];
-  for (const name of Object.keys(recorded).sort()) {
-    if (!Object.prototype.hasOwnProperty.call(observed, name)) errors.push(`receipt-owned entry is missing from the package: ${name}`);
-    else if (observed[name] !== recorded[name]) errors.push(`receipt fingerprint does not match package content: ${name}`);
-  }
-  for (const name of Object.keys(observed).sort()) {
-    if (!Object.prototype.hasOwnProperty.call(recorded, name)) errors.push(`package entry is not in the receipt: ${name}`);
-  }
-  return errors;
 }
 
 // Reads <packageRoot>/provenance.json for a validator. Returns null when the
@@ -655,16 +503,13 @@ module.exports = {
   PACKAGE_RECEIPT_SURFACES,
   packageInventoryDigest,
   serializePackageReceipt,
-  readPackageReceipt,
   readPackageProvenance,
-  verifyPackageReceipt,
   packageFingerprintAlgorithm,
   readProvenanceForValidation,
   RECEIPT_SCHEMA,
   SURFACE_OWNERS,
   createInstallationReceiptIdentity,
   resolveGeneratedFromTree,
-  createSurfaceReceipt,
   parsePorcelainV1Z,
   listDirtyCheckoutPaths,
   assertCleanSourceCheckout,

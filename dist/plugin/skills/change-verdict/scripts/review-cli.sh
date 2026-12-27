@@ -104,6 +104,48 @@ dhpk_path_outside_project() {
   printf '%s' "$kept"
 }
 
+# dhpk_written_project <path>: prints the outermost repository around the path
+# as written: made absolute, `.` and `..` removed as text, no link resolved.
+dhpk_written_project() {
+  local written="$1" home="" probe="" part outermost="" old_ifs="$IFS" noglob=0
+  case "$written" in /*) ;; *) written="$PWD/$written" ;; esac
+  if [ -n "${HOME:-}" ]; then home="$(CDPATH= cd -P "$HOME" 2>/dev/null && pwd -P)" || home=""; fi
+  case "$-" in *f*) noglob=1 ;; esac
+  set -f
+  IFS=/
+  for part in $written; do
+    case "$part" in
+      ''|.) ;;
+      ..) probe="${probe%/*}" ;;
+      *) probe="$probe/$part" ;;
+    esac
+  done
+  IFS="$old_ifs"
+  [ "$noglob" -eq 1 ] || set +f
+  while [ -n "$probe" ]; do
+    if { [ -e "$probe/.git" ] || [ -L "$probe/.git" ]; } \
+      && ! { [ -n "$home" ] && dhpk_inside_project "$home" "$probe"; }; then
+      outermost="$probe"
+    fi
+    probe="${probe%/*}"
+  done
+  printf '%s' "$outermost"
+}
+
+# dhpk_path_outside_working_directory <project-root>: prints PATH without the
+# entries inside the project root and inside the repository around the working
+# directory as the shell spells it, which a link of that spelling can leave.
+# A PWD that does not name the working directory adds nothing.
+dhpk_path_outside_working_directory() {
+  local kept written=""
+  kept="$(dhpk_path_outside_project "$1")" || return 1
+  case "${PWD:-}" in
+    /*) if [ "$PWD" -ef . ]; then written="$(dhpk_written_project "$PWD")" || return 1; fi ;;
+  esac
+  if [ -n "$written" ]; then kept="$(PATH="$kept"; dhpk_path_outside_project "$written")" || return 1; fi
+  printf '%s' "$kept"
+}
+
 # dhpk_physical_outside_project <absolute-path> <physical-root>: walks the path
 # one name at a time, follows each link itself and prints the physical path.
 # Returns 3 when a link on the way or the result is inside the root, and 4 when
@@ -139,10 +181,45 @@ dhpk_found_inside_project() {
   dhpk_inside_project "$holder" "$root"
 }
 
+# dhpk_version_manager_shim <candidate> <physical-file>: true when the program
+# is a shim of a version manager (Volta, mise, asdf): a link to their one
+# program, or a script of theirs, read with builtins up to 64 lines after `#!`
+# and at most 16 KiB. The rule is the one of scripts/lib/host-executable.js.
+dhpk_version_manager_shim() {
+  local current="$1" physical="$2" target links=0
+  while [ -L "$current" ] && [ "$links" -lt 40 ]; do
+    links=$((links + 1))
+    target="$(readlink "$current")" || break
+    case "$target" in /*) current="$target" ;; *) current="${current%/*}/$target" ;; esac
+    case "${current##*/}" in volta-shim|mise|mise-*|mise.*) return 0 ;; esac
+  done
+  case "${physical##*/}" in volta-shim|mise|mise-*|mise.*) return 0 ;; esac
+  [ -f "$physical" ] || return 1
+  (
+    LC_ALL=C
+    line="" left=16384 count=0
+    IFS= read -r -n "$left" line || [ -n "$line" ] || exit 1
+    case "$line" in '#!'*) ;; *) exit 1 ;; esac
+    left=$((left - ${#line} - 1))
+    while [ "$count" -lt 64 ] && [ "$left" -gt 0 ]; do
+      line=""
+      IFS= read -r -n "$left" line || [ -n "$line" ] || exit 1
+      count=$((count + 1)) left=$((left - ${#line} - 1))
+      line="${line%$'\r'}"
+      case "$line" in
+        '# asdf-plugin: '*|'# mise generated shim'|'exec mise x -- '*|'volta run '*) exit 0 ;;
+        'exec '*) case "$line" in *[\ /\"\']'asdf exec '*) exit 0 ;; esac ;;
+      esac
+    done
+    exit 1
+  ) < "$physical" 2>/dev/null
+}
+
 # dhpk_host_cli <name> <project-root>: prints the PATH spelling of the program.
-# Returns 1 when PATH has none, 3 when its path leads into the project, and 4
-# when a link of it cannot be followed. Call it after PATH was replaced with
-# dhpk_path_outside_project.
+# Returns 1 when PATH has none, 3 when its path leads into the project, 4 when
+# a link of it cannot be followed, and 5 when a Host CLI (claude, codex, grok,
+# agy) is a shim of a version manager; `node` through such a shim is accepted.
+# Call it after PATH was replaced with dhpk_path_outside_project.
 dhpk_host_cli() {
   local name="$1" root="" candidate physical
   if [ -n "$2" ]; then root="$(CDPATH= cd -P "$2" 2>/dev/null && pwd -P)" || return 1; fi
@@ -150,13 +227,16 @@ dhpk_host_cli() {
   case "$candidate" in /*) ;; *) return 1 ;; esac
   physical="$(dhpk_physical_outside_project "$candidate" "$root")" || return $?
   [ -f "$physical" ] && [ -x "$physical" ] || return 1
+  case "$name" in
+    claude|codex|grok|agy) if dhpk_version_manager_shim "$candidate" "$physical"; then return 5; fi ;;
+  esac
   printf '%s\n' "$candidate"
 }
 # <<< host-cli-path
 
 CALLER_CODEX="$(type -P codex || true)"
 if ! PROJECT_ROOT="$(dhpk_project_root)" \
-  || ! FILTERED_PATH="$(dhpk_path_outside_project "$PROJECT_ROOT")"; then
+  || ! FILTERED_PATH="$(dhpk_path_outside_working_directory "$PROJECT_ROOT")"; then
   echo "[ERROR] cannot resolve the project root; nothing was run." >&2
   exit 1
 fi
@@ -169,6 +249,10 @@ if [[ $CODEX_STATUS -eq 1 && -z "$CALLER_CODEX" ]]; then
   echo "[ERROR] codex CLI not found. Install: npm install -g @openai/codex" >&2
   exit 127
 fi
+if [[ $CODEX_STATUS -eq 5 ]]; then
+  echo "[ERROR] codex on PATH is a shim of a version manager (Volta, mise or asdf); it was not run. Put the directory of the real codex on PATH before the shims." >&2
+  exit 126
+fi
 # The message names the project only when the place of the codex is known.
 if [[ $CODEX_STATUS -eq 3 ]] \
   || { [[ $CODEX_STATUS -ne 0 ]] && dhpk_found_inside_project "$CALLER_CODEX" "$PROJECT_ROOT"; }; then
@@ -176,7 +260,7 @@ if [[ $CODEX_STATUS -eq 3 ]] \
   exit 126
 fi
 if [[ $CODEX_STATUS -ne 0 ]]; then
-  echo "[ERROR] codex was not run: relative or empty PATH entries are not used, and no other codex on PATH could be used." >&2
+  echo "[ERROR] codex was not run: relative or empty PATH entries are not used, and no other codex on PATH outside the project could be used." >&2
   exit 126
 fi
 if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then

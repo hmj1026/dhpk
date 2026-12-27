@@ -1,6 +1,5 @@
 'use strict';
 
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -9,9 +8,8 @@ const {
   AGENT_PLUGIN_SCHEMA,
   validateAgentPluginPackage,
 } = require('../scripts/lib/agent-plugin-package');
-const { validateAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const { validateCursorPackage } = require('../scripts/lib/cursor-package-validator');
-const { writeAgyPackage, writeCursorPackage } = require('./_lib/on-demand-packages-fixture');
+const { writeCursorPackage } = require('./_lib/on-demand-packages-fixture');
 const { compileOpenaiSubmissionPackage } = require('../scripts/lib/openai-submission-package');
 const {
   serializePortableSkillMetadata,
@@ -154,19 +152,6 @@ function openaiFile(result, filePath) {
   return file.bytes.toString('utf8');
 }
 
-function refreshAgySkillFingerprint(packageRoot, relative) {
-  const file = path.join(packageRoot, relative);
-  const digest = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-  const fingerprintsPath = path.join(packageRoot, 'fingerprints.json');
-  const fingerprints = JSON.parse(fs.readFileSync(fingerprintsPath, 'utf8'));
-  fingerprints.files[relative] = digest;
-  fs.writeFileSync(fingerprintsPath, `${JSON.stringify(fingerprints, null, 2)}\n`);
-  const provenancePath = path.join(packageRoot, 'provenance.json');
-  const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'));
-  provenance.fingerprints[relative] = digest;
-  fs.writeFileSync(provenancePath, `${JSON.stringify(provenance, null, 2)}\n`);
-}
-
 test('portable metadata preserves list-of-map values without dropping nested fields', () => {
   const source = [
     '---',
@@ -214,34 +199,6 @@ test('portable metadata fails closed when a scalar list item has an unsupported 
   assert.strictEqual(result.output, source, 'failed conversion must preserve the original bytes');
   assert.ok(result.errors.length > 0, 'failed conversion must explain the unsupported metadata');
   assert.strictEqual(validatePortableSkillMetadata(source).ok, false, 'raw metadata must also fail closed');
-});
-
-test('AGY output serializes non-string metadata', () => {
-  const root = temporaryRoot('dhpk-portable-metadata-agy-');
-  try {
-    writeSkill(root, 'package-owner');
-    fs.mkdirSync(path.join(root, 'agents'), { recursive: true });
-    fs.mkdirSync(path.join(root, 'rules'), { recursive: true });
-    fs.writeFileSync(path.join(root, 'agents/sample.md'), [
-      '---', 'name: sample', 'description: Sample', 'tools: ["view_file"]', 'model: inherit', '---', '# Agent', '',
-    ].join('\n'));
-    const inventory = {
-      ...surfaceInventory('agy-plugin'),
-      surface_membership: { 'agy-plugin': ['package-owner'] },
-      agy_plugin: { agents: ['sample.md'], rules: [] },
-    };
-    const result = writeAgyPackage({
-      root,
-      inventory,
-      outDir: path.join(root, 'agy-plugin'),
-      version: '1.2.3',
-      sourceCommit: SOURCE_COMMIT,
-    });
-    const projected = fs.readFileSync(path.join(result.packageRoot, 'skills/package-owner/SKILL.md'), 'utf8');
-    assertPortableMetadata(projected, 'package-owner', 'AGY output');
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
 });
 
 test('Cursor output serializes bundled child metadata', () => {
@@ -339,34 +296,6 @@ test('Agent Plugin validation rejects raw metadata in nested bundled SKILL.md', 
     const result = validateAgentPluginPackage(root);
     assert.strictEqual(result.ok, false, 'raw structured metadata in a nested skill must be rejected');
     assert.ok(result.errors.some((error) => error.includes(nestedPath) && /metadata/i.test(error)), result.errors.join('\n'));
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('AGY validation rejects structured metadata in raw package output', () => {
-  const root = temporaryRoot('dhpk-portable-metadata-agy-validator-');
-  try {
-    writeSkill(root, 'package-owner');
-    fs.mkdirSync(path.join(root, 'agents'), { recursive: true });
-    fs.mkdirSync(path.join(root, 'rules'), { recursive: true });
-    fs.writeFileSync(path.join(root, 'agents/sample.md'), [
-      '---', 'name: sample', 'description: Sample', 'tools: ["view_file"]', 'model: inherit', '---', '# Agent', '',
-    ].join('\n'));
-    const inventory = {
-      ...surfaceInventory('agy-plugin'),
-      surface_membership: { 'agy-plugin': ['package-owner'] },
-      agy_plugin: { agents: ['sample.md'], rules: [] },
-    };
-    const output = path.join(root, 'agy-plugin');
-    writeAgyPackage({ root, inventory, outDir: output, version: '1.2.3', sourceCommit: SOURCE_COMMIT });
-    const relative = 'skills/package-owner/SKILL.md';
-    fs.writeFileSync(path.join(output, relative), skillMarkdown('package-owner'));
-    refreshAgySkillFingerprint(output, relative);
-
-    const result = validateAgyPluginPackage(output, { inventory });
-    assert.strictEqual(result.ok, false, 'raw map/list metadata must be rejected by the package validator');
-    assert.ok(result.errors.some((error) => /metadata/i.test(error)), result.errors.join('\n'));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

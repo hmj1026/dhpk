@@ -225,6 +225,9 @@ function liveLayer(host, { offline, probes, baselineEntries = [], inventoryNames
   if (!probe) return liveResult('UNAVAILABLE', 'host-cli-missing', null);
   const view = probeView({ ...probe, host });
   if (probe.errorCode === 'ENOENT') return liveResult('UNAVAILABLE', 'host-cli-missing', view);
+  if (probe.errorCode === 'CLI_VERSION_MANAGER_SHIM') {
+    return liveResult('UNAVAILABLE', 'host-cli-version-manager-shim', view);
+  }
   if (probe.timedOut) return liveResult('UNAVAILABLE', 'host-cli-timeout', view);
   if (probe.outputLimited || probe.errorCode || probe.exitCode !== 0) {
     return liveResult('UNAVAILABLE', 'host-cli-failed', view);

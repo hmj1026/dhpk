@@ -82,7 +82,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/bounded-filesystem.js",
-      "sha256": "sha256:9d4e5312dbb347699a99f1a1f773dd17c9df32c8fd0ee4c5ef4f83e5c4b1f060",
+      "sha256": "sha256:05d9ebbe19fef8c8de285bbf6a5bcf9de303f5929e3003f9680bdfa9a98d8751",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-capability-evidence.js": {
@@ -118,7 +118,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/lib/host-executable.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/host-executable.js",
-      "sha256": "sha256:7eb6542dbee915d5a9cec8bdce549c1dbefcdb0c19cbfa6567ba83d26b40e4b7",
+      "sha256": "sha256:4266a2b852af2c836eca25e5bb8a6cb1b2bafd4ab26fb1d40029f1120f5fb38e",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/partial-writer-handoff.js": {
@@ -190,7 +190,7 @@
     "skills/harness-setup/scripts/lib/install-assets-writer.sh": {
       "skill_id": "harness-setup",
       "source": "scripts/setup/install-assets.sh",
-      "sha256": "sha256:1d8d58434f67db11f4378e9f8cf30f1390a8f490b5d0106db074d2e382699ccc",
+      "sha256": "sha256:674f1076160ec1c7677913017ee4cae09f30c415aaa6275a14185d8d3034339b",
       "mode": "0755"
     },
     "skills/harness-setup/templates/settings.local.example.json": {

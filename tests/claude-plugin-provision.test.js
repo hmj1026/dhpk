@@ -623,6 +623,22 @@ function plantClaude(directory, marker) {
   return file;
 }
 
+test('testProbe_claudeIsVersionManagerShim_notExecutedAndReasonNamesTheShim', () => {
+  const projectRoot = tempDir('shim-project');
+  const shims = tempDir('shim-bin');
+  const marker = path.join(tempDir('shim-marker'), 'ran');
+  try {
+    fs.writeFileSync(path.join(shims, 'volta-shim'), `#!/bin/sh\necho ran > '${marker}'\necho '[]'\n`, { mode: 0o755 });
+    fs.symlinkSync('volta-shim', path.join(shims, 'claude'));
+    const result = provision.probeClaudePluginProvision({ projectRoot, env: { PATH: shims } });
+    assert.strictEqual(fs.existsSync(marker), false, 'a shim of a version manager must never run');
+    assert.strictEqual(result.status, 'UNKNOWN');
+    assert.strictEqual(result.reason, 'CLAUDE_CLI_VERSION_MANAGER_SHIM');
+  } finally {
+    for (const directory of [projectRoot, shims, path.dirname(marker)]) fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('testProbe_plantedClaudeInProjectRootWithTrailingColonPath_notExecuted', () => {
   const projectRoot = tempDir('planted-project');
   const emptyBin = tempDir('planted-emptybin');

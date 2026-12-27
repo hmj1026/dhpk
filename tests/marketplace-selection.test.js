@@ -9,8 +9,6 @@ const {
 } = require('../scripts/lib/marketplace-selection');
 const { compileDispositionLedger } = require('./_lib/disposition-ledger');
 
-const { builtPackage } = require('./_lib/on-demand-packages-fixture');
-
 const ROOT = path.join(__dirname, '..');
 const readJson = (relative) => JSON.parse(fs.readFileSync(path.resolve(ROOT, relative), 'utf8'));
 const INVENTORY = readJson('manifests/distribution-inventory.json');
@@ -18,11 +16,8 @@ const SELECTION = readJson('manifests/marketplace-selection.json');
 const DISCOVERY_BUDGETS = readJson('manifests/discovery-budgets.json');
 const ALIASES = Object.keys(readJson('skills/flow-guide/references/codex-usage-catalog.json').runtimeIndex.aliases);
 const PACKAGE_SKILL_CATALOGS = [
-  { root: 'dist/plugin/skills', surface: 'portable-core', includeCommon: true },
-  { root: path.join(builtPackage('agy-plugin'), 'skills'), surface: 'agy-plugin', includeCommon: true },
-  // Cursor owns its Host-only overlay; its common entries are shared from Agent.
-  { root: path.join(builtPackage('cursor-plugin'), 'skills'), surface: 'cursor-plugin', includeCommon: false },
-  { root: 'dist/claude-marketplace/package/skills', surface: 'claude-core', includeCommon: true },
+  { root: 'dist/plugin/skills', surface: 'portable-core' },
+  { root: 'dist/claude-marketplace/package/skills', surface: 'claude-core' },
 ];
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -226,22 +221,12 @@ test('no selected name is a runtime alias', () => {
 test('every generated package lists skills under their inventory name, never an alias', () => {
   const inventoryNames = new Set(INVENTORY.skills.map((skill) => skill.name));
   const aliasSet = new Set(ALIASES);
-  for (const { root: relative, surface, includeCommon } of PACKAGE_SKILL_CATALOGS) {
+  for (const { root: relative, surface } of PACKAGE_SKILL_CATALOGS) {
     const root = path.resolve(ROOT, relative);
     const publication = compilePublication(surface === 'portable-core' ? {} : { hostSurface: surface });
     assert.deepStrictEqual(publication.errors, [], `${surface} publication must compile`);
-    const expectedEntries = includeCommon
-      ? [...publication.publicEntries, ...publication.hostOnly]
-      : publication.hostOnly;
+    const expectedEntries = [...publication.publicEntries, ...publication.hostOnly];
     const expectedNames = expectedEntries.map((entry) => entry.name).sort();
-    if (!includeCommon && expectedNames.length === 0) {
-      const provenance = readJson(path.join(builtPackage('cursor-plugin'), 'provenance.json'));
-      assert.strictEqual(provenance.sharedSkillSurface, 'agent-plugin');
-      assert.strictEqual(provenance.sharedSkillSource, 'plugins/dhpk-agent/skills/');
-      assert.deepStrictEqual(provenance.sharedSkillIds, publication.publicEntries.map((entry) => entry.id).sort());
-      assert.ok(!fs.existsSync(root), 'shared-only Cursor must not duplicate the Skill tree');
-      continue;
-    }
     assert.ok(fs.existsSync(root), `${relative} must be generated`);
     const actualNames = [];
     for (const directory of fs.readdirSync(root)) {

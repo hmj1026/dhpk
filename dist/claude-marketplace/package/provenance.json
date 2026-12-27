@@ -257,7 +257,7 @@
       "sourcePath": "skills/change-verdict/scripts/review-cli.sh",
       "destination": "skills/change-verdict/scripts/review-cli.sh",
       "kind": "entry",
-      "sha256": "702eb37e0cbbbb37df4ab0d7f8c2a6920a972575e0e5535fcedef8f900c371be"
+      "sha256": "458f4f6add021a049b1a5035096e5d7d6f354c9654ce8dccaca11fae8f379dc0"
     },
     {
       "skillId": "change-verdict",
@@ -593,7 +593,7 @@
       "sourcePath": "skills/dhpk-setup/data/codex-agents.json",
       "destination": "skills/dhpk-setup/data/codex-agents.json",
       "kind": "entry",
-      "sha256": "a969631302b04f2a5e7accd98e0e9b10dfb572972c2ec1b74fcf9826694ff619"
+      "sha256": "a975814a24914bfe1ea4de0cdfc6366fa4b8cc7c3029a55d1e67f4f00484bfad"
     },
     {
       "skillId": "dhpk-setup",
@@ -2065,7 +2065,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js",
       "destination": "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js",
       "kind": "entry",
-      "sha256": "9d4e5312dbb347699a99f1a1f773dd17c9df32c8fd0ee4c5ef4f83e5c4b1f060"
+      "sha256": "05d9ebbe19fef8c8de285bbf6a5bcf9de303f5929e3003f9680bdfa9a98d8751"
     },
     {
       "skillId": "flow-guide",
@@ -2113,7 +2113,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/lib/host-executable.js",
       "destination": "skills/flow-guide/references/execution-bundle/scripts/lib/host-executable.js",
       "kind": "entry",
-      "sha256": "7eb6542dbee915d5a9cec8bdce549c1dbefcdb0c19cbfa6567ba83d26b40e4b7"
+      "sha256": "4266a2b852af2c836eca25e5bb8a6cb1b2bafd4ab26fb1d40029f1120f5fb38e"
     },
     {
       "skillId": "flow-guide",
@@ -2625,7 +2625,7 @@
       "sourcePath": "skills/harness-setup/scripts/install-assets.sh",
       "destination": "skills/harness-setup/scripts/install-assets.sh",
       "kind": "entry",
-      "sha256": "b5def27997034e3453b3009361f6ce6622335c0f4119d7237980f4fc0d946725"
+      "sha256": "ce5c473adb89162b6347c3c385db42886f17ae6cd42674eb4f1ce2b041aa9575"
     },
     {
       "skillId": "harness-setup",
@@ -2633,7 +2633,7 @@
       "sourcePath": "skills/harness-setup/scripts/lib/install-assets-writer.sh",
       "destination": "skills/harness-setup/scripts/lib/install-assets-writer.sh",
       "kind": "entry",
-      "sha256": "1d8d58434f67db11f4378e9f8cf30f1390a8f490b5d0106db074d2e382699ccc"
+      "sha256": "674f1076160ec1c7677913017ee4cae09f30c415aaa6275a14185d8d3034339b"
     },
     {
       "skillId": "harness-setup",

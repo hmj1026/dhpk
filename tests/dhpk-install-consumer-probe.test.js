@@ -435,7 +435,20 @@ test('testConsumerCanaries_DocumentedArgv_MatchesCodeAndLocalizedFlag', () => {
     assert.match(doc, /`NO_CLI_PROBE`/);
     assert.match(doc, /`DIRECTORY_NOT_TRUSTED`/);
     assert.match(doc, /`CLI_INSIDE_PROJECT`/);
+    assert.match(doc, /`CLI_VERSION_MANAGER_SHIM`/);
   }
+});
+
+test('testConsumerProbes_VersionManagerShim_BlocksBeforeRunner', () => {
+  const setup = fixture();
+  writeFile(path.join(setup.bin, 'mise'), '#!/bin/sh\n', 0o700);
+  fs.symlinkSync('mise', path.join(setup.bin, 'claude'));
+  writeFile(path.join(setup.bin, 'codex'), '#!/usr/bin/env bash\n# asdf-plugin: codex 1\nexec asdf exec "codex" "$@"\n', 0o700);
+  const { consumerProbe, consumerProbeSurfaces } = probes(setup, ['claude', 'codex-native'], { run: () => assert.fail('must not spawn') });
+  assert.strictEqual(consumerProbe, 'BLOCKED');
+  assert.deepStrictEqual(consumerProbeSurfaces.map(({ status, reasonCode }) => [status, reasonCode]), [
+    ['BLOCKED', 'CLI_VERSION_MANAGER_SHIM'], ['BLOCKED', 'CLI_VERSION_MANAGER_SHIM'],
+  ]);
 });
 
 test('testConsumerProbes_NonExecutableFileOrDirectory_BlocksBeforeRunner', () => {

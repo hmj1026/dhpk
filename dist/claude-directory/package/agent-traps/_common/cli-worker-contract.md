@@ -28,7 +28,8 @@ it, and runs the adapter itself, so do not call the adapter as well.
    - `assigned_files`: the repository-relative files of the task; `[]` for a read-only role.
    - `report_only`: `true`.
    - `runtime_path`: `/usr/bin`; `/bin` when `/usr/bin/bash` does not exist (macOS); then
-     the directory of `command -v <codex|agy>` when it differs. Join with `:`, at most
+     the directory of `command -v <codex|agy>` when it differs (the one of the real CLI, not of
+     a version-manager shim). Join with `:`, at most
      three entries, each a real directory, not a symlink. An npm install of Codex is a
      Node script and also needs `node` in an attested directory (in practice `/usr/bin`);
      without that, use the standalone Codex binary.

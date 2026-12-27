@@ -6,7 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { isDeepStrictEqual } = require('node:util');
 const { compareStableVersions } = require('./dhpk-install-status');
-const { environmentOutsideProject, resolveHostExecutable } = require('./host-executable');
+const { environmentOutsideProject, resolveHostExecutable, shimRefusalText } = require('./host-executable');
 const {
   readClaudePluginSettingsChain, recordAppliesToProject, resolveApplicableClaudePluginRecords,
 } = require('./host-registry-state');
@@ -34,6 +34,7 @@ function commandFailureReason(result) {
 const CLI_REFUSALS = Object.freeze({
   CLI_NOT_FOUND: 'claude CLI is not installed on PATH',
   CLI_INSIDE_PROJECT: 'claude on PATH is inside the project, so it was not run',
+  CLI_VERSION_MANAGER_SHIM: shimRefusalText('claude'),
   CLI_NOT_EXECUTABLE: 'claude on PATH cannot be executed',
 });
 

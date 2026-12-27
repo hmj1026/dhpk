@@ -161,7 +161,7 @@ bash scripts/install.sh
 專案，以及 `--project-root` 或 `--workspace` 指名目錄（資產安裝器為 `--target`）的專案。目錄的
 專案是指其本身或上層中最外層含 `.git` 項目的目錄（位於家目錄或其上層的 `.git` 不計）；沒有這種
 目錄時就是該目錄本身。家目錄、其上層與 `/` 在此不算專案，因此家目錄下的項目仍可使用。Host CLI
-（`claude`、`codex`、`grok`、`agy`）的查找較嚴格：指名或預設的專案根目錄即使是家目錄或其上層也
+（`claude`、`codex`、`grok`、`agy`）的查找較嚴格：以 `--project-root` 或 `--workspace` 指名的目錄即使是家目錄或其上層也
 算入。只在專案內找到的 `claude` 會讓安裝腳本停止。
 
 指名的目錄會計算兩次：依它實際指向的目錄，以及依包住你所寫路徑的儲存庫（路徑中的連結可能離開
@@ -566,9 +566,11 @@ Claude 會更新套用於此專案根目錄的每一個過期 `dhpk` 與 `dhpk-s
 會略過；缺少 host CLI 則標記為 `UNAVAILABLE` 並繼續其餘項目。`claude` 的 `PATH` 項目、
 途中的任一連結或其目標位於專案根目錄內時不會執行，空白或相對的 `PATH` 項目一律不使用；
 `claude` 只存在於專案內時，Claude 列為 `BLOCKED` 與 `CLAUDE_TEXT_PROBE_FAILED`。因其他原因沒有可用的
-`claude` 時，該列為 `UNAVAILABLE`，原因碼是 `CLI_NOT_FOUND` 或 `CLI_NOT_EXECUTABLE`。此規則的專案根目錄包含 `--project-root`（或工作目錄）、包住它的儲存庫，
-以及工作目錄與包住它的儲存庫；儲存庫指最外層含 `.git` 項目的目錄，家目錄或其上層只有在它就是
-指定或預設的專案根目錄時才算入。此規則有兩個限制：沒有 `.git` 的目錄樹只能從它的最上層目錄
+`claude` 時，該列為 `UNAVAILABLE`，原因碼是 `CLI_NOT_FOUND` 或 `CLI_NOT_EXECUTABLE`。Host CLI 若是版本管理工具（Volta、mise 或 asdf）的 shim 也不會執行，
+因為這類 shim 會依工作目錄內的檔案選擇要執行的程式：status 各列的原因為 `host-cli-version-manager-shim`，
+解法是把真正 CLI 所在的目錄放在 `PATH` 中 shim 之前。此規則的專案根目錄包含 `--project-root`（或工作目錄）、包住它的儲存庫，
+以及工作目錄與包住它的儲存庫；儲存庫指最外層含 `.git` 項目的目錄，家目錄或其上層只有在
+`--project-root` 指名它時才算入。此規則有兩個限制：沒有 `.git` 的目錄樹只能從它的最上層目錄
 辨識；agent 執行的 Skill 輔助腳本使用 agent shell 的 `PATH`。啟動的 Host CLI 取得的 `PATH` 不含空白、相對與專案根目錄內的項目，
 使它自身的查找（例如 `env node`）也遵守同一規則；指令啟動的其他程式亦同。此指令絕不強行接管外來目標，
 也不會傳入 `--force`。自訂的 AGY 安裝與 `dhpk-agent`、`dhpk-cursor` 套件的列為
@@ -601,7 +603,7 @@ Plugins/Marketplace UI 更新或解除安裝 `dhpk` plugin，再重新載入或�
 併用。`--offline` 適用於結構檢查。
 Host CLI 會在專案根目錄執行並套用該儲存庫的 hooks 與 MCP 設定，請只在信任的 checkout 使用此旗標。
 
-退出碼為 0 且 stdout 包含 `Available Codex skills (read-only usage catalog):` 時回報 `PASS`；退出碼為 0 且 stdout 以完整 token 列出 usage catalog 的每個公開 skill 名稱時也回報 `PASS`，用以接受 reply-language 指示翻譯過標題的 catalog。缺少可執行檔時回報 `BLOCKED`。可執行檔的 `PATH` 項目、途中的任一連結或其目標位於專案根目錄內時不會執行，空白或相對的 `PATH` 項目一律不使用：該 surface 回報 `BLOCKED` 與 `CLI_INSIDE_PROJECT`；`PATH` 中位於專案外的後續絕對路徑項目仍會使用。
+退出碼為 0 且 stdout 包含 `Available Codex skills (read-only usage catalog):` 時回報 `PASS`；退出碼為 0 且 stdout 以完整 token 列出 usage catalog 的每個公開 skill 名稱時也回報 `PASS`，用以接受 reply-language 指示翻譯過標題的 catalog。缺少可執行檔時回報 `BLOCKED`。可執行檔的 `PATH` 項目、途中的任一連結或其目標位於專案根目錄內時不會執行，空白或相對的 `PATH` 項目一律不使用：該 surface 回報 `BLOCKED` 與 `CLI_INSIDE_PROJECT`；`PATH` 中位於專案外的後續絕對路徑項目仍會使用。可執行檔若是版本管理工具（Volta、mise 或 asdf）的 shim 也不會執行：除非後續的 `PATH` 項目有真正的 CLI，否則該 surface 回報 `BLOCKED` 與 `CLI_VERSION_MANAGER_SHIM`。
 `BLOCKED` 與 `DIRECTORY_NOT_TRUSTED` 表示專案根目錄不在 Git 儲存庫內，因此 Codex 拒絕啟動。請在 Git 儲存庫內執行檢查；Codex 設定中的 `trust_level` 無法解除此限制。
 每個 Host 的 canary 上限為 120 秒。逾時、退出碼非 0 或缺少標記時回報 `FAIL`。`FAIL` 或 `BLOCKED` 會將 verify 退出碼提高至至少 1。
 未設定的 surface 或結構檢查被阻擋時回報 `NOT_RUN`。`cursor` 與 `agent-plugin` surface 沒有可測試的 CLI，
@@ -1063,8 +1065,8 @@ node "$DHPK_ROOT/scripts/ci/validate-agents-skills.js" \
 `$PROJECT_ROOT/.agents/.dhpk-installed.json` 管理兩棵 tree 與所有 Host binding。
 Claude discovery 使用 receipt-owned `.claude/skills/<name>` symlink 指向結構化的
 Claude sibling；Codex 依 [ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md)
-直接從 `.agents/skills/` 探索實體 portable tree（不再預設建立逐一 `.codex/skills/<name>`
-link，除非為相容測試明確傳入非 PASS 的 `DHPK_CODEX_CONSUMER_EVIDENCE` 覆寫），而
+直接從 `.agents/skills/` 探索實體 portable tree（不再建立逐一 `.codex/skills/<name>`
+link），而
 Cursor 保留 [ADR-0023](adr/0023-native-installers-delegate-skills-to-the-shared-projection.md)
 的 Consumer Evidence 閘門並使用指向實體 portable tree 的 symlink。Portable tree
 將 metadata value 保持為字串；Claude sibling 保留
@@ -1134,7 +1136,8 @@ plugin 的名稱與某個已選取 skill 相同、stable ID 卻不同時，照�
 項目解析，且絕不使用專案根目錄內的檔案；找不到合格者時狀態為 `CLI_NOT_INSTALLED`。若 `claude` 只存在於專案根目錄內，狀態為
 `UNKNOWN`（原因 `CLAUDE_CLI_INSIDE_PROJECT`；plugin 在該專案確定未啟用時改用
 `--claude-plugin-state inactive`）。專案內指向全域 `claude` 的連結同樣會被拒絕；
-解法是使用位於專案外的 `PATH` 項目。plugin 各根目錄的版本或 identity 不一致時為
+解法是使用位於專案外的 `PATH` 項目。`claude` 若是版本管理工具的 shim，狀態為 `UNKNOWN`（原因
+`CLAUDE_CLI_VERSION_MANAGER_SHIM`）；解法是把真正 `claude` 所在的目錄放在 `PATH` 中 shim 之前。plugin 各根目錄的版本或 identity 不一致時為
 `UNKNOWN`（`PLUGIN_ROOTS_DISAGREE`）；只有 catalog 雜湊不同不算不一致，記錄的雜湊取自
 Host 實際讀取的根目錄（`readFromFolder`，否則 `installPath`）。Host
 回報的 `enabled` 已實測（Claude Code 2.1.326）是以工作目錄計算的有效值，但 Host 並未

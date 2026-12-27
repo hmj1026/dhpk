@@ -185,6 +185,49 @@ test('public launcher keeps Codex dispatcher identity separate while AGY binds r
   }
 });
 
+test('testLauncher_CodexOnRuntimePathIsVersionManagerShim_BlockedBeforeAnyStart', () => {
+  const projected = projectedPackage();
+  const shims = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-dispatch-shim-')));
+  try {
+    const workdir = path.join(projected.root, 'work');
+    const artifactRoot = path.join(workdir, '.dhpk', 'cli-receipts');
+    const prompt = path.join(workdir, 'prompt.txt');
+    const receiptPath = path.join(artifactRoot, 'receipt.json');
+    fs.mkdirSync(artifactRoot, { recursive: true });
+    fs.writeFileSync(prompt, 'must not execute');
+    const marker = path.join(projected.root, 'shim-started');
+    fs.writeFileSync(path.join(shims, 'codex'),
+      `#!/bin/sh\n# asdf-plugin: codex 1\nprintf started > ${JSON.stringify(marker)}\n`, { mode: 0o755 });
+    const scopePath = path.join(projected.root, 'scope.json');
+    writeJson(scopePath, {
+      artifact_root: artifactRoot,
+      receipt_path: receiptPath,
+      context_path: path.join(artifactRoot, 'context.json'),
+      assigned_files: ['src/worker.js'],
+      report_only: true,
+      runtime_path: `${shims}:/usr/bin`,
+    });
+    const result = spawnSync(process.execPath, [projected.launcher,
+      '--dispatching-agent', 'claude-code',
+      '--execution-provider', 'codex',
+      '--requested-role', 'codex-worker',
+      '--mode', 'workspace-write',
+      '--task-id', 'task-123',
+      '--attempt-id', 'attempt-1',
+      '--workdir', workdir,
+      '--prompt', prompt,
+      '--scope', scopePath,
+    ], { encoding: 'utf8' });
+    assert.strictEqual(result.status, 65, result.stdout + result.stderr);
+    assert.match(result.stderr, /codex on PATH is a shim of a version manager/);
+    assert.strictEqual(fs.existsSync(marker), false, 'the shim ran');
+    assert.strictEqual(fs.existsSync(receiptPath), false);
+  } finally {
+    fs.rmSync(shims, { recursive: true, force: true });
+    fs.rmSync(projected.root, { recursive: true, force: true });
+  }
+});
+
 test('contradictory authority is BLOCKED before context creation or adapter execution', () => {
   const projected = projectedPackage();
   try {

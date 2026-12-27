@@ -102,7 +102,6 @@
   "scripts/lib/agents-skills-package.js planUnmanagedSkillEntries",
   "scripts/lib/agents-skills-package.js reservedNamePredicate",
   "scripts/lib/agy-path-contract.js DEFAULT_PATH_CONTRACT",
-  "scripts/lib/agy-plugin-package.js validateAgyPluginPackage",
   "scripts/lib/changelog-fragments.js renderSection",
   "scripts/lib/ci-runner-recovery.js projectJobEvidence",
   "scripts/lib/claude-capability-bundle.js createClaudeCapabilityBundleAdapter",

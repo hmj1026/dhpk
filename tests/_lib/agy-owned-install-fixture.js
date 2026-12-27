@@ -18,7 +18,9 @@ const PLAN_ID = '251da4e7e5918ce0bf266e76af4d3d75a40fefab85579f49e1cbd95215f8584
 
 // Keys are in the sorted order that the installer wrote.
 // `planId`, `fingerprints.plan` and `rollbackIdentity` of `installation` keep the
-// values of version 0.0.1 for every version; the live code does not read them.
+// values of version 0.0.1 for every version. The live code checks only that they
+// are digests and that `fingerprints.plan` equals `planId`; it does not derive
+// them from the version.
 function receipt(version, fingerprints) {
   return {
     evidence: {},

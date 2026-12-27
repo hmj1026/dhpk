@@ -172,6 +172,57 @@ test('testCommands_RepositoryOutsideHome_GlobalCliUsed', () => {
   statusUsesClaude(setup, makeDir(repository, 'a'), [setup.globalBin, setup.nodeBin, setup.tools]);
 });
 
+// The three commands of a start that names no root, with a Host CLI below the
+// home directory. Returns what each start reported and whether it used the CLI.
+const HOME_COMMANDS = [['update', '--all', '--dry-run'], ['claude', 'update', '--reset', '--dry-run'], ['status', '--all']];
+
+function fromHomeOrAbove(setup, cwd, extra, check) {
+  const entries = [path.join(setup.home, '.local', 'bin'), setup.nodeBin, setup.tools];
+  const options = { cwd, env: environment(setup, entries), encoding: 'utf8', input: '', timeout: 120000 };
+  for (const command of HOME_COMMANDS) {
+    for (const [file, first] of [[process.execPath, [CLI]], ['/bin/bash', [path.join(BIN, 'dhpk-install')]]]) {
+      fs.rmSync(setup.globalLog, { force: true });
+      const res = spawnSync(file, [...first, ...command, '--json', ...extra], options);
+      check(diagnosis(res), `${path.basename(first[0])} ${command.join(' ')} ${extra.join(' ')} from ${cwd}`);
+    }
+  }
+}
+
+test('testCommands_FromHomeOrAboveWithoutNamedRoot_CliBelowHomeUsed', () => {
+  const setup = fixture();
+  seedClaudeInstall(setup);
+  writeGlobal(path.join(setup.home, '.local', 'bin', 'claude'), setup.globalLog, 'claude');
+  const used = ({ status, found }, label) => {
+    assert.match(logged(setup.globalLog), /^claude plugin list/m, `${label}: claude not used`);
+    assert.ok(!found.includes('reasonCode=CLAUDE_TEXT_PROBE_FAILED'), `${label}: ${found.join(' ')}`);
+    assert.strictEqual(status, 0, label);
+  };
+  const homeLink = link(setup.home, path.join(setup.base, 'home-link'));
+  for (const cwd of [setup.home, homeLink, setup.base]) fromHomeOrAbove(setup, cwd, [], used);
+  // A dotfiles repository in the home directory changes nothing.
+  makeDir(setup.home, '.git');
+  fromHomeOrAbove(setup, setup.home, [], used);
+});
+
+test('testCommands_HomeNamedAsProjectRoot_CliBelowHomeRefused', () => {
+  const setup = fixture();
+  seedClaudeInstall(setup);
+  writeGlobal(path.join(setup.home, '.local', 'bin', 'claude'), setup.globalLog, 'claude');
+  const refused = ({ status, found }, label) => {
+    assert.strictEqual(logged(setup.globalLog), '', `${label}: claude was used`);
+    assert.ok(found.includes('verdict=BLOCKED'), `${label}: ${found.join(' ')}`);
+    if (label.includes('--reset')) {
+      assert.strictEqual(status, 2, label);
+      assert.ok(found.includes('reasonCode=CLAUDE_TEXT_PROBE_FAILED'), `${label}: ${found.join(' ')}`);
+    }
+  };
+  for (const extra of [['--project-root', '.'], ['--project-root', setup.home]]) {
+    fromHomeOrAbove(setup, setup.home, extra, refused);
+  }
+  // From an ordinary directory the named home directory is strict too.
+  fromHomeOrAbove(setup, makeDir(setup.base, 'elsewhere'), ['--project-root', setup.home], refused);
+});
+
 // --- launchers ---------------------------------------------------------------
 
 function launch(setup, argv, { cwd, entries }) {
@@ -480,6 +531,69 @@ test('testLaunchers_ProjectRootIsHome_NodeBelowHomeStillUsed', () => {
     const res = launch(setup, [path.join(BIN, 'dhpk-install'), 'status', '--all', '--project-root', setup.home], { cwd, entries });
     assert.strictEqual(res.status, 0, res.stderr);
   }
+});
+
+// A shell that went into a link of the project has that spelling in PWD; the
+// physical directory is outside the project.
+test('testStarts_WorkingDirectorySpelledThroughLinkOfProject_ProjectProgramsNotStarted', () => {
+  const setup = fixture();
+  seedClaudeInstall(setup);
+  const inside = path.join(setup.project, 'bin');
+  plant(inside, setup.marker, ['node', 'readlink', 'git', ...HOST_NAMES]);
+  const linked = link(makeDir(setup.base, 'linked-target'), path.join(setup.project, 'linked'));
+  const cwd = fs.realpathSync(linked);
+  const env = { ...environment(setup, [inside, setup.globalBin, setup.nodeBin, setup.tools]), PWD: linked };
+  const options = { cwd, env, encoding: 'utf8', input: '', timeout: 120000 };
+  const starts = [
+    ...[['dhpk', ['--version']], ['dhpk', ['install', 'status', '--all']], ['dhpk-install', ['status', '--all']],
+      ['dhpk-install', ['claude', 'update', '--reset', '--dry-run']], ['dhpk-distribution', ['--help']]]
+      .map(([name, args]) => ['/bin/bash', [path.join(BIN, name), ...args]]),
+    // A direct start filters in Node.
+    [process.execPath, [CLI, 'status', '--all']],
+    [process.execPath, [CLI, 'verify', '--consumer-probe']],
+  ];
+  for (const [file, args] of starts) {
+    fs.rmSync(setup.globalLog, { force: true });
+    const res = spawnSync(file, args, options);
+    const label = args.map((arg) => path.basename(arg)).join(' ');
+    assert.ok(res.status !== null, String(res.error));
+    assert.strictEqual(logged(setup.marker), '', `${label} ran a project program`);
+    assert.notStrictEqual(res.status, 127, `${label}: ${res.stderr}`);
+    if (args.includes('status')) assert.match(logged(setup.globalLog), /^claude plugin list/m, `${label}: the CLI outside is not used`);
+  }
+});
+
+// Every Host CLI on PATH is a link to the one program of a version manager.
+test('testCommands_HostCliIsVersionManagerShim_NotStartedAndReasonShown', () => {
+  const setup = fixture();
+  seedClaudeInstall(setup);
+  const shims = makeDir(setup.base, 'volta', 'bin');
+  writeExecutable(path.join(shims, 'volta-shim'), `#!/bin/sh\nprintf '%s\\n' "$0 $*" >> '${setup.marker}'\nexit 0\n`);
+  for (const name of HOST_NAMES) link('volta-shim', path.join(shims, name));
+  const start = (args, entries) => spawnSync(process.execPath, [CLI, ...args], {
+    cwd: setup.sub, env: environment(setup, entries), encoding: 'utf8', input: '', timeout: 120000,
+  });
+  const only = [shims, setup.nodeBin, setup.tools];
+  const sentence = (name) => `${name} on PATH is a shim of a version manager (Volta, mise or asdf), so it was not run; `
+    + `put the directory of the real ${name} on PATH before the shims`;
+  for (const args of [['status', '--all'], ['update', '--all', '--dry-run'], ['verify', '--consumer-probe']]) {
+    const res = start(args, only);
+    const label = args.join(' ');
+    assert.ok(res.status !== null, String(res.error));
+    assert.strictEqual(logged(setup.marker), '', `${label} ran a shim`);
+    for (const name of ['claude', 'codex', 'grok']) assert.ok(res.stdout.includes(sentence(name)), `${label}: no reason for ${name}\n${res.stdout}`);
+    assert.match(res.stdout, /claude plugin list probe failed \(host-cli-version-manager-shim\)/, label);
+    assert.doesNotMatch(res.stdout, /not installed|was not found on PATH/, label);
+  }
+  const reset = start(['claude', 'update', '--reset', '--dry-run'], only);
+  assert.strictEqual(reset.status, 2, reset.stderr);
+  assert.ok(reset.stderr.includes(sentence('claude')), reset.stderr);
+  assert.strictEqual(logged(setup.marker), '', 'update --reset ran a shim');
+  // A later PATH entry with the real CLI is used.
+  const res = start(['status', '--all'], [shims, setup.globalBin, setup.nodeBin, setup.tools]);
+  assert.strictEqual(logged(setup.marker), '', 'status ran a shim before the real CLI');
+  assert.match(logged(setup.globalLog), /^claude plugin list/m, res.stdout);
+  assert.doesNotMatch(res.stdout, /version-manager-shim/);
 });
 
 // The module check is the one command that uses the tools of the project.

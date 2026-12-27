@@ -20,7 +20,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 const { loadPrivateFunction } = require('./_lib/private-function');
 const receipts = require('../scripts/lib/harness-receipt');
-const { fingerprintPath: cursorFingerprintPath } = require('../scripts/lib/cursor-plugin-package');
+const { fingerprintPath: cursorFingerprintPath } = require('../scripts/lib/content-fingerprint');
 const { fingerprintPath: gateFingerprintPath } = require('../scripts/lib/codex-discovery');
 const { packageFingerprints } = require('../scripts/lib/release-artifact-manifest');
 const marketplace = require('../scripts/ci/gen-claude-marketplace-package');
@@ -125,13 +125,6 @@ test('rows 6-7: Cursor fingerprintPath reproduces every plugins/dhpk-cursor fing
   assert.ok(Object.keys(recorded).length > 0);
   for (const [key, value] of Object.entries(recorded)) {
     assert.strictEqual(cursorFingerprintPath(path.join(builtPackage('cursor-plugin'), key), { algorithm: 'tree-merkle-v1' }), value, key);
-  }
-});
-
-test('row 17: the AGY provenance fingerprints hold no directory-level entry', () => {
-  const recorded = readJson(path.join(builtPackage('agy-plugin'), 'fingerprints.json')).files;
-  for (const relative of Object.keys(recorded)) {
-    assert.ok(fs.statSync(path.join(builtPackage('agy-plugin'), relative)).isFile(), relative);
   }
 });
 

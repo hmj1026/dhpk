@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { builtPackage, writeCursorPackage } = require('./_lib/on-demand-packages-fixture');
+const { writeCursorPackage } = require('./_lib/on-demand-packages-fixture');
 const {
   TREE_FINGERPRINT_ALGORITHM,
   treeFingerprint,
@@ -130,14 +130,6 @@ test('Agent Plugin: unparseable provenance.json fails closed as unreadable, not 
   assert.ok(errors.some((error) => error.includes('provenance.json is unreadable')), errors.join('; '));
   assert.ok(!errors.some((error) => error.includes(ABSENT_MARKER)), 'a parse error is not reported as an absent marker');
 }));
-
-test('AGY: the package carries no directory-level tree value and no tree marker (row 17)', () => {
-  const provenance = readJson(path.join(builtPackage('agy-plugin'), 'provenance.json'));
-  const files = Object.keys(readJson(path.join(builtPackage('agy-plugin'), 'fingerprints.json')).files);
-  assert.ok(files.length > 0);
-  assert.ok(files.every((relative) => fs.statSync(path.join(builtPackage('agy-plugin'), relative)).isFile()));
-  assert.ok(!Object.hasOwn(provenance, 'fingerprintAlgorithm'));
-});
 
 // ---------------------------------------------------------------------------
 // Cursor: values must not change

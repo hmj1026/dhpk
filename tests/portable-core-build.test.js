@@ -10,7 +10,8 @@ const { test, run, assert } = require('./_lib/tinytest');
 const { buildCoreSkills } = require('../scripts/build/core-skills');
 const { buildManifests } = require('../scripts/build/manifests');
 const { buildAgyForm } = require('../scripts/build/agy-form');
-const { builtPackage } = require('./_lib/on-demand-packages-fixture');
+const { NATIVE_AGENT_SUPPORT_FILES } = require('../scripts/lib/native-agent-support');
+const { NATIVE_AGENT_TRAP_FILES } = require('../scripts/lib/standalone-package-assets');
 const { makeTempDir } = require('./_lib/temp-dir');
 
 const ROOT = path.join(__dirname, '..');
@@ -151,32 +152,43 @@ function listFiles(directory) {
   return found.sort();
 }
 
-const NOT_EMITTED_BY_AGY_FORM = ['plugin.json', 'provenance.json', 'fingerprints.json'];
-
-test('agy form: agents/ and rules/ equal the on-demand AGY build for the same input', () => {
+test('agy form: emits the selected agents and rules, the trap sheets and the dispatch support files, and nothing else', () => {
   const form = buildAgyForm({ root: ROOT });
-  const reference = builtPackage('agy-plugin');
-  for (const group of ['agents', 'rules']) {
-    const expected = listFiles(path.join(reference, group)).map((name) => `${group}/${name}`);
-    const actual = [...form.keys()].filter((relative) => relative.startsWith(`${group}/`));
-    assert.ok(expected.length > 0, `${group}/ reference is empty`);
-    assert.deepStrictEqual(actual, expected);
-    for (const relative of expected) {
-      assert.ok(fs.readFileSync(path.join(reference, relative)).equals(form.get(relative).content), `${relative} differs`);
-    }
+  const selected = readJson('manifests', 'distribution-inventory.json').agy_plugin;
+  const expected = [
+    ...selected.agents.map((name) => `agents/${name}`),
+    ...selected.rules,
+    ...NATIVE_AGENT_TRAP_FILES,
+    ...NATIVE_AGENT_SUPPORT_FILES,
+  ].sort();
+  assert.ok(selected.agents.length > 0 && selected.rules.length > 0);
+  assert.deepStrictEqual([...form.keys()], expected);
+  for (const [relative, file] of form) {
+    assert.ok(Buffer.isBuffer(file.content), `${relative} content must be a Buffer`);
+    assert.ok(fs.readFileSync(path.join(ROOT, 'dist', 'plugin', relative)).equals(file.content), `${relative} differs from dist/plugin`);
   }
 });
 
-test('agy form: carries the support dirs and drops manifest, skills, and receipts', () => {
+test('agy form: every rule starts with trigger frontmatter and the execution policy is a pointer to the bundle', () => {
   const form = buildAgyForm({ root: ROOT });
-  const reference = builtPackage('agy-plugin');
-  for (const relative of form.keys()) {
-    assert.ok(!relative.startsWith('skills/'), `${relative} must not be emitted`);
-    assert.ok(!NOT_EMITTED_BY_AGY_FORM.includes(relative), `${relative} must not be emitted`);
+  const rules = [...form].filter(([relative]) => relative.startsWith('rules/'));
+  for (const [relative, file] of rules) {
+    assert.match(file.content.toString(), /^---\ntrigger: (?:always_on|model_decision)\ndescription: \S.*\n---\n/, relative);
   }
-  const expectedSupport = listFiles(reference).filter((relative) => !relative.startsWith('skills/')
-    && !NOT_EMITTED_BY_AGY_FORM.includes(relative));
-  assert.deepStrictEqual([...form.keys()], expectedSupport);
+  const policy = form.get('rules/execution-policy.md').content.toString();
+  const link = /\[full execution policy\]\(([^)]+)\)/.exec(policy);
+  assert.ok(link, 'the pointer names the full policy');
+  assert.ok(buildCoreSkills({ root: ROOT }).has(path.posix.join('rules', link[1]).replace(/^\.\.\//, '').replace(/^rules\/\.\.\//, '')), link[1]);
+  assert.ok(policy.length < 1000, 'the pointer does not copy the policy');
+});
+
+test('agy form: agents name package paths and no Claude plugin root', () => {
+  const form = buildAgyForm({ root: ROOT });
+  const planner = form.get('agents/planner.md').content.toString();
+  assert.match(planner, /agent-traps\/_common\/prompt-defense\.md/);
+  for (const [relative, file] of form) {
+    if (relative.endsWith('.md')) assert.ok(!file.content.includes('${' + 'CLAUDE_PLUGIN_ROOT}'), relative);
+  }
 });
 
 test('agy form: loads no package compiler', () => {
@@ -245,6 +257,22 @@ test('agy form: a rule entry that is not a POSIX path string fails with the path
 
 test('agy form: an agent selection that is not an array fails the build', () => {
   assert.throws(() => buildAgyForm({ root: makeAgyRoot({ agents: 'sample.md' }) }), /inventory\.agy_plugin\.agents must be an array/);
+});
+
+test('agy form: a rule that already has trigger frontmatter is not wrapped again', () => {
+  const root = makeAgyRoot({ rules: ['rules/tool-routing.md', 'rules/model-economics.md'] });
+  const triggered = '---\ntrigger: manual\ndescription: Own\n---\n# Routing\n';
+  fs.writeFileSync(path.join(root, 'rules', 'tool-routing.md'), triggered);
+  fs.writeFileSync(path.join(root, 'rules', 'model-economics.md'), '# Economics\n');
+  const form = buildAgyForm({ root });
+  assert.strictEqual(form.get('rules/tool-routing.md').content.toString(), triggered);
+  assert.match(form.get('rules/model-economics.md').content.toString(), /^---\ntrigger: model_decision\ndescription: .+\n---\n# Economics\n$/);
+});
+
+test('agy form: the dispatch support files ship only when an agent names a dispatch script', () => {
+  const root = makeAgyRoot({ agents: ['sample.md'] });
+  fs.writeFileSync(path.join(root, 'agents', 'sample.md'), AGY_AGENT);
+  assert.deepStrictEqual([...buildAgyForm({ root }).keys()], ['agents/sample.md']);
 });
 
 run('portable-core-build');

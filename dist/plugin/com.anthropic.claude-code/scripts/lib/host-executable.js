@@ -15,14 +15,33 @@ const { isInsideByFileIdentity } = require('./bounded-filesystem');
 
 const HOST_CLI_NAMES = Object.freeze(['claude', 'codex', 'grok', 'agy']);
 // Reason codes, strongest first: the lookup reports the strongest one it saw.
-const REFUSALS = Object.freeze(['CLI_INSIDE_PROJECT', 'CLI_NOT_EXECUTABLE']);
+const REFUSALS = Object.freeze(['CLI_INSIDE_PROJECT', 'CLI_VERSION_MANAGER_SHIM', 'CLI_NOT_EXECUTABLE']);
+// A shim of a version manager selects the program that it runs from files in
+// the working directory, so it is never started. One program serves every tool
+// under these names (Volta; mise, also as `mise-shim` or `mise-<version>`); on
+// Windows they are compared without case and `.exe`.
+const SHIM_PROGRAM = /^(?:volta-shim|mise(?:[-.].*)?)$/s;
+// A script shim holds one of these lines after its `#!` line (asdf, mise, Volta
+// in Git Bash). `asdf` is a whole word: the start of a path part.
+const SHIM_SCRIPT_LINES = Object.freeze([
+  /^# asdf-plugin: /, /^# mise generated shim$/, /^exec(?= ).*[ /"']asdf exec /, /^exec mise x -- /, /^volta run /,
+]);
+// How much of a script is read: this many lines after `#!`, within these bytes.
+// The shell lookup (host-cli-path.sh) holds the same limits.
+const SHIM_SCRIPT_LINE_COUNT = 64;
+const SHIM_SCRIPT_BYTES = 16 * 1024;
+// The copy of `mise-shim.exe` that mise makes for each tool on Windows.
+const NATIVE_SHIM_MARKER = 'mise generated native shim v1';
+const NATIVE_SHIM_BYTES = 8 * 1024 * 1024;
 // The limit of the kernel for one path lookup.
 const MAX_LINKS = 40;
 const ROOT_OPTIONS = Object.freeze(['--project-root', '--workspace']);
 // The launchers in bin/ hand the PATH of their caller to Node in this variable.
 const CALLER_PATH = 'DHPK_CALLER_PATH';
-// Set by normalizeProcessPath: the PATH of the caller and the one that replaced it.
-/** @type {{ before: string, after: string } | null} */
+// Set by normalizeProcessPath: the PATH of the caller, the one that replaced it,
+// and the physical directories that the start named with one of ROOT_OPTIONS
+// (null when one of them cannot be resolved).
+/** @type {{ before: string, after: string, named: string[] | null } | null} */
 let caller = null;
 const SEPARATORS = path.sep === '\\' ? /[\\/]+/ : /\/+/;
 const WINDOWS_SEPARATORS = /[\\/]+/;
@@ -42,6 +61,79 @@ function isExecutableFile(candidate, platform) {
   } catch (_) {
     return false;
   }
+}
+
+function programName(file, platform) {
+  const name = (platform === 'win32' ? path.win32 : path).basename(file);
+  return platform === 'win32' ? name.toLowerCase().replace(/\.(?:exe|com)$/, '') : name;
+}
+
+// The names on the way from a PATH spelling to its file: each link of the last
+// name, and the physical file. A relative target is appended as written, so that
+// the system resolves `..` behind a linked directory, as the shell lookup does.
+function namesOnTheWay(candidate, physical, platform) {
+  const names = [programName(physical, platform)];
+  let current = candidate;
+  for (let links = 0; links < MAX_LINKS; links += 1) {
+    let target;
+    try {
+      target = fs.readlinkSync(current);
+    } catch (_) {
+      break;
+    }
+    current = path.isAbsolute(target) ? target : `${path.dirname(current)}${path.sep}${target}`;
+    names.push(programName(current, platform));
+  }
+  return names;
+}
+
+function fileText(file, limit) {
+  try {
+    return fs.statSync(file).size <= limit ? fs.readFileSync(file, 'latin1') : '';
+  } catch (_) {
+    return '';
+  }
+}
+
+// The start of a regular file, or nothing.
+function fileHead(file, limit) {
+  let descriptor = null;
+  try {
+    if (!fs.statSync(file).isFile()) return '';
+    descriptor = fs.openSync(file, 'r');
+    const buffer = Buffer.alloc(limit);
+    let length = 0;
+    let read = -1;
+    while (read !== 0 && length < limit) {
+      read = fs.readSync(descriptor, buffer, length, limit - length, null);
+      length += read;
+    }
+    return buffer.toString('latin1', 0, length);
+  } catch (_) {
+    return '';
+  } finally {
+    if (descriptor !== null) fs.closeSync(descriptor);
+  }
+}
+
+function isShimScript(file) {
+  const [first, ...lines] = fileHead(file, SHIM_SCRIPT_BYTES).split('\n');
+  return first.startsWith('#!') && lines.slice(0, SHIM_SCRIPT_LINE_COUNT)
+    .some((line) => SHIM_SCRIPT_LINES.some((pattern) => pattern.test(line.replace(/\r$/, ''))));
+}
+
+// True for a shim of Volta, mise or asdf: a link to their one program, a script
+// that they write, or, on Windows, the launcher that mise copies for each tool.
+function isVersionManagerShim(candidate, physical, platform) {
+  if (namesOnTheWay(candidate, physical, platform).some((name) => SHIM_PROGRAM.test(name))) return true;
+  if (isShimScript(physical)) return true;
+  return platform === 'win32' && fileText(physical, NATIVE_SHIM_BYTES).includes(NATIVE_SHIM_MARKER);
+}
+
+// What a caller tells the user when the lookup refused a shim.
+function shimRefusalText(binaryName) {
+  return `${binaryName} on PATH is a shim of a version manager (Volta, mise or asdf), so it was not run; `
+    + `put the directory of the real ${binaryName} on PATH before the shims`;
 }
 
 // An unreadable identity counts as inside the project.
@@ -94,22 +186,43 @@ function directoryProject(directory, home) {
   return outermostRepository(directory, home) || (isHomeOrAbove(directory, home) ? null : directory);
 }
 
-// The directories that count as the project: the named (or default) root, the
-// repository around it, and the working directory with the repository around
-// that. Only the named root may be the home directory or above it, so that a
-// dotfiles repository there does not refuse the programs of the user. Null when
-// a directory cannot be resolved; then nothing can be judged outside them.
+// A root counts as named unless this process is known to have named none: an
+// entry script recorded the start, the root is the working directory, which is
+// the default of every command, and no option of the start names it.
+function wasNamed(root, here) {
+  return caller === null || caller.named === null || root !== here || caller.named.includes(root);
+}
+
+// The projects of the working directory: of the physical directory, and the
+// repository around the directory as PWD spells it, which a link of that
+// spelling can leave. `.` and `..` are read as text, as the shell scripts do.
+function workingDirectoryProjects(here, env, home) {
+  return [directoryProject(here, home), outermostRepository(path.resolve(spelledWorkingDirectory(here, env)), home)];
+}
+
+// The directories that count as the project: the root, the repository around
+// it, and the working directory with the repository around that. Only a root
+// that was named may be the home directory or above it, so that a dotfiles
+// repository there, or a start from there, does not refuse the programs of the
+// user. `start` is the root when it counts, for the relative PATH entries, and
+// null when it does not. The result is null when a directory cannot be
+// resolved; then nothing can be judged outside them.
 function projectRoots(projectRoot, env, platform) {
-  let named;
+  let root;
   let here;
   try {
-    named = fs.realpathSync(projectRoot);
+    root = fs.realpathSync(projectRoot);
     here = fs.realpathSync(process.cwd());
   } catch (_) {
     return null;
   }
   const home = homeOf(env, platform);
-  return [...new Set([named, directoryProject(named, home), directoryProject(here, home)].filter(Boolean))];
+  // `env` can name another home than this process has, such as `--home <dir>`; the
+  // directory must be at or above both, or a repository above that home gets free.
+  const atHome = isHomeOrAbove(root, home) && isHomeOrAbove(root, homeOf(process.env, platform));
+  const start = atHome && !wasNamed(root, here) ? null : root;
+  const roots = [start, directoryProject(root, home), ...workingDirectoryProjects(here, env, home)];
+  return { start, roots: [...new Set(roots.filter(Boolean))] };
 }
 
 // The directories that a start names with one of ROOT_OPTIONS before a lone "--".
@@ -134,28 +247,35 @@ function spelledWorkingDirectory(here, env) {
   return here;
 }
 
-// The projects of a whole process: of the working directory, of each named
-// directory (none for one that does not exist), and the repository around each
-// named path as written, which a link of the path can leave.
+// The projects of a whole process: of the working directory, also as PWD spells
+// it, of each named directory (none for one that does not exist), and the
+// repository around each named path as written, which a link of the path can
+// leave.
+// `named` holds the physical named directories, or null when one has none.
 function processRoots(argv, env, platform) {
   const home = homeOf(env, platform);
   let here;
   try {
     here = fs.realpathSync(process.cwd());
   } catch (_) {
-    return null;
+    return { roots: null, named: null };
   }
-  const directories = [here];
-  const written = [];
+  const directories = [];
+  const written = workingDirectoryProjects(here, env, home);
+  let named = [];
   for (const name of namedRoots(argv)) {
     written.push(outermostRepository(path.resolve(spelledWorkingDirectory(here, env), name), home));
     try {
-      directories.push(fs.realpathSync(name));
+      const physical = fs.realpathSync(name);
+      directories.push(physical);
+      if (named !== null) named.push(physical);
     } catch (_) {
-      // No physical directory to leave out.
+      // No physical directory to leave out, and no proof of what was named.
+      named = null;
     }
   }
-  return [...new Set([...directories.map((directory) => directoryProject(directory, home)), ...written].filter(Boolean))];
+  const roots = [...new Set([...directories.map((directory) => directoryProject(directory, home)), ...written].filter(Boolean))];
+  return { roots, named };
 }
 
 // `\tools` is absolute on Windows, but on whichever drive is current.
@@ -211,27 +331,30 @@ function physicalPathOutsideProject(start, roots, platform) {
 function resolveHostExecutable(binaryName, { env = process.env, projectRoot = process.cwd(), platform = process.platform } = {}) {
   const refused = (reasonCode) => ({ executable: null, candidate: null, reasonCode });
   if (!HOST_CLI_NAMES.includes(binaryName)) return refused('CLI_NOT_FOUND');
-  const roots = projectRoots(projectRoot, env, platform);
-  if (roots === null) return refused('CLI_NOT_FOUND');
+  const project = projectRoots(projectRoot, env, platform);
+  if (project === null) return refused('CLI_NOT_FOUND');
   const names = platform === 'win32' ? windowsExecutableNames(binaryName, env) : [binaryName];
   const current = searchPath(env);
-  const found = lookUp(names, current, roots, platform);
+  const found = lookUp(names, current, project, platform);
   if (found.executable) return { executable: found.executable, candidate: found.candidate, reasonCode: null };
   // The entry script took the project out of PATH; the reason still comes from
   // what the caller had. Nothing is started from that PATH.
-  const { seen } = caller !== null && current === caller.after ? lookUp(names, caller.before, roots, platform) : found;
+  const { seen } = caller !== null && current === caller.after ? lookUp(names, caller.before, project, platform) : found;
   return refused(REFUSALS.find((reasonCode) => seen.has(reasonCode)) || 'CLI_NOT_FOUND');
 }
 
 // The first entry of `searched` that qualifies, or what refused the others.
-function lookUp(names, searched, roots, platform) {
+function lookUp(names, searched, { start, roots }, platform) {
   const seen = new Set();
   for (const directory of searched.split(path.delimiter)) {
     for (const name of names) {
       if (!directory || !path.isAbsolute(directory)) {
         // Never used, but a CLI that a bare-name start would find relative to
-        // the project root is "inside the project", not "not installed".
-        if (isExecutableFile(path.resolve(roots[0], directory || '.', name), platform)) seen.add('CLI_INSIDE_PROJECT');
+        // the project root is "inside the project", not "not installed". A root
+        // that does not count is no project, so the entry says nothing.
+        if (start !== null && isExecutableFile(path.resolve(start, directory || '.', name), platform)) {
+          seen.add('CLI_INSIDE_PROJECT');
+        }
         continue;
       }
       if (!isAbsoluteEntry(directory, platform)) continue;
@@ -247,6 +370,8 @@ function lookUp(names, searched, roots, platform) {
         if (fs.existsSync(candidate)) seen.add('CLI_INSIDE_PROJECT');
       } else if (!isExecutableFile(physical, platform)) {
         seen.add('CLI_NOT_EXECUTABLE');
+      } else if (isVersionManagerShim(candidate, physical, platform)) {
+        seen.add('CLI_VERSION_MANAGER_SHIM');
       } else {
         return { executable: physical, candidate, seen };
       }
@@ -280,15 +405,17 @@ function normalizeProcessPath({ argv = process.argv.slice(2), platform = process
   const handed = process.env[CALLER_PATH];
   delete process.env[CALLER_PATH];
   const current = searchPath(process.env);
-  const after = pathOutside(current, processRoots(argv, process.env, platform), platform);
+  const { roots, named } = processRoots(argv, process.env, platform);
+  const after = pathOutside(current, roots, platform);
   process.env.PATH = after;
-  caller = { before: handed === undefined ? current : handed, after };
+  caller = { before: handed === undefined ? current : handed, after, named };
 }
 
 // A new environment for a started Host CLI: PATH keeps only the entries that
 // are outside the project.
 function environmentOutsideProject(env = process.env, { projectRoot = process.cwd(), platform = process.platform } = {}) {
-  const value = pathOutside(searchPath(env), projectRoots(projectRoot, env, platform), platform);
+  const project = projectRoots(projectRoot, env, platform);
+  const value = pathOutside(searchPath(env), project && project.roots, platform);
   /** @type {NodeJS.ProcessEnv} */
   const childEnv = { ...env, PATH: value };
   // Windows names are case-insensitive, so the other spelling must not differ.
@@ -296,4 +423,6 @@ function environmentOutsideProject(env = process.env, { projectRoot = process.cw
   return childEnv;
 }
 
-module.exports = { environmentOutsideProject, normalizeProcessPath, outermostRepository, resolveHostExecutable };
+module.exports = {
+  environmentOutsideProject, normalizeProcessPath, outermostRepository, resolveHostExecutable, shimRefusalText,
+};

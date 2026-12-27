@@ -149,101 +149,6 @@ function cursorCases() {
   ];
 }
 
-function agyCases() {
-  return [
-    {
-      agent: 'agents/build-resolver.md',
-      required: [
-        'agent-traps/build-resolver/python.md',
-        'agent-traps/build-resolver/rust.md',
-        'agent-traps/build-resolver/swift.md',
-      ],
-      files: [
-        'agent-traps/build-resolver/python.md',
-        'agent-traps/build-resolver/rust.md',
-        'agent-traps/build-resolver/swift.md',
-      ],
-      forbidden: [CLAUDE_PLUGIN_ROOT_TOKEN, '.cursor/dhpk/'],
-    },
-    {
-      agent: 'agents/planner.md',
-      required: ['agent-traps/_common/prompt-defense.md', 'rules/execution-policy.md'],
-      files: ['agent-traps/_common/prompt-defense.md', 'rules/execution-policy.md'],
-      forbidden: [CLAUDE_PLUGIN_ROOT_TOKEN, '.cursor/dhpk/'],
-    },
-    {
-      agent: 'agents/code-reviewer.md',
-      required: ['agent-traps/_common/prompt-defense.md', 'agent-traps/_common/trap-sheet-loader.md'],
-      files: ['agent-traps/_common/prompt-defense.md', 'agent-traps/_common/trap-sheet-loader.md'],
-      forbidden: [`${CLAUDE_PLUGIN_ROOT_TOKEN}/agent-traps`, '.cursor/dhpk/'],
-    },
-    {
-      agent: 'agents/e2e-runner.md',
-      required: ['agent-traps/e2e-runner/playwright.md', 'rules/tool-routing.md'],
-      files: ['agent-traps/e2e-runner/playwright.md', 'rules/tool-routing.md'],
-      forbidden: [`${CLAUDE_PLUGIN_ROOT_TOKEN}/agent-traps`, '.cursor/rules/'],
-    },
-    {
-      agent: 'agents/codex-worker.md',
-      required: [
-        'agent-traps/_common/cli-prompt-composition.md',
-        'agent-traps/_common/cli-worker-contract.md',
-        'agent-traps/_common/build-resolver-skeleton.md',
-        'scripts/cli-dispatch/adapters/run-codex.sh',
-      ],
-      files: [
-        'agent-traps/_common/cli-prompt-composition.md',
-        'agent-traps/_common/cli-worker-contract.md',
-        'agent-traps/_common/build-resolver-skeleton.md',
-        ...NATIVE_AGENT_SUPPORT_FILES,
-      ],
-      forbidden: [`${CLAUDE_PLUGIN_ROOT_TOKEN}/skills`],
-    },
-    {
-      agent: 'agents/codex-reasoner.md',
-      required: [
-        'agent-traps/_common/cli-prompt-composition.md',
-        'agent-traps/_common/cli-worker-contract.md',
-        'scripts/cli-dispatch/adapters/run-codex.sh',
-      ],
-      files: [
-        'agent-traps/_common/cli-prompt-composition.md',
-        'agent-traps/_common/cli-worker-contract.md',
-        ...NATIVE_AGENT_SUPPORT_FILES,
-      ],
-      forbidden: [`${CLAUDE_PLUGIN_ROOT_TOKEN}/skills`],
-    },
-    {
-      agent: 'agents/agy-worker.md',
-      required: [
-        'agent-traps/_common/cli-prompt-composition.md',
-        'agent-traps/_common/cli-worker-contract.md',
-        'agent-traps/_common/build-resolver-skeleton.md',
-        'scripts/cli-dispatch/adapters/run-agy.sh',
-      ],
-      files: [
-        'agent-traps/_common/cli-prompt-composition.md',
-        'agent-traps/_common/cli-worker-contract.md',
-        'agent-traps/_common/build-resolver-skeleton.md',
-        ...NATIVE_AGENT_SUPPORT_FILES,
-      ],
-      forbidden: [`${CLAUDE_PLUGIN_ROOT_TOKEN}/skills`],
-    },
-    {
-      agent: 'agents/fast-worker.md',
-      required: [
-        'agent-traps/_common/build-resolver-skeleton.md',
-        'scripts/fast-worker-selector.js',
-      ],
-      files: [
-        'agent-traps/_common/build-resolver-skeleton.md',
-        ...NATIVE_AGENT_SUPPORT_FILES,
-      ],
-      forbidden: [`${CLAUDE_PLUGIN_ROOT_TOKEN}/skills`],
-    },
-  ];
-}
-
 function mentionsNativeSupport(text) {
   return text.includes('prompt-defense')
     || text.includes('trap-sheet-loader')
@@ -306,15 +211,10 @@ function cursorNativeAgentClosureErrors(packageRoot) {
   return closureErrors(packageRoot, cursorCases());
 }
 
-function agyNativeAgentClosureErrors(packageRoot) {
-  return closureErrors(packageRoot, agyCases());
-}
-
 module.exports = {
   NATIVE_AGENT_SUPPORT_FILES,
   rewriteAgyNativeAgentBody,
   rewriteAgyNativeSupportBody,
   rewriteCursorNativeSupportBody,
   cursorNativeAgentClosureErrors,
-  agyNativeAgentClosureErrors,
 };

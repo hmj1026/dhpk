@@ -35,13 +35,14 @@ function writeMarkerProgram(file, marker) {
   return writeExecutable(file, `#!/bin/sh\nprintf 'ran %s\\n' "$*" >> '${marker}'\nexit 0\n`);
 }
 
-function bash(args, { cwd, PATH, HOME }) {
+// `PWD` is the spelling of the working directory that a shell hands on.
+function bash(args, { cwd, PATH, HOME, PWD }) {
   return spawnSync('/bin/bash', args, {
     cwd,
     encoding: 'utf8',
     input: '',
     timeout: 30000,
-    env: { PATH, HOME, TMPDIR: process.env.TMPDIR, DHPK_TEST_LIB: LIB },
+    env: { PATH, HOME, TMPDIR: process.env.TMPDIR, DHPK_TEST_LIB: LIB, ...(PWD === undefined ? {} : { PWD }) },
   });
 }
 
@@ -558,14 +559,192 @@ test('testLaunchers_PathBlock_Identical', () => {
   });
   assert.strictEqual(blocks[1], blocks[0], 'bin/dhpk-install');
   assert.strictEqual(blocks[2], blocks[0], 'bin/dhpk-distribution');
-  // The asset installers carry the same function for the path as written.
-  const written = /^dhpk_written_project\(\) \{\n[\s\S]*?^\}$/m;
-  const canonical = written.exec(blocks[0]);
-  assert.ok(canonical, 'the launchers have no dhpk_written_project');
-  for (const file of ASSET_INSTALLERS) {
-    const copy = written.exec(fs.readFileSync(file, 'utf8'));
-    assert.strictEqual(copy && copy[0], canonical[0], file);
+});
+
+// --- shims of version managers --------------------------------------------------
+
+// A directory for each shape of shim, each with the names claude, codex and node.
+function makeShimDirectories(base, marker) {
+  const at = (...parts) => path.join(base, 'managers', ...parts);
+  const body = `#!/bin/sh\nprintf 'ran %s\\n' "$0" >> '${marker}'\nexit 0\n`;
+  const names = ['claude', 'codex', 'node'];
+  writeExecutable(path.join(makeDir(at('volta', 'bin')), 'volta-shim'), body);
+  writeExecutable(path.join(makeDir(at('mise', 'bin')), 'mise'), body);
+  makeDir(at('mise', 'shims'));
+  for (const name of names) {
+    fs.symlinkSync('volta-shim', at('volta', 'bin', name));
+    fs.symlinkSync('../bin/mise', at('mise', 'shims', name));
+    writeExecutable(path.join(makeDir(at('asdf', 'shims')), name),
+      `#!/usr/bin/env bash\n# asdf-plugin: ${name} 1\n${body.split('\n')[1]}\nexec asdf exec "${name}" "$@"\n`);
+    writeExecutable(path.join(makeDir(at('mise-file', 'shims')), name),
+      `#!/bin/bash\n# mise generated shim\n${body.split('\n')[1]}\nexec mise x -- ${name} "$@"\n`);
   }
+  return [at('volta', 'bin'), at('mise', 'shims'), at('asdf', 'shims'), at('mise-file', 'shims')];
+}
+
+test('testShellLookup_HostCliIsVersionManagerShim_ReturnsFiveAndNodeStaysAccepted', () => {
+  const base = makeBase();
+  const home = makeDir(base, 'home');
+  const cwd = makeDir(base, 'work');
+  const marker = path.join(base, 'ran.log');
+  const real = makeDir(base, 'real');
+  writeExecutable(path.join(real, 'claude'));
+  writeExecutable(path.join(real, 'wrapper'), '#!/bin/sh\nexec /opt/claude/bin/claude "$@"\n');
+  const found = (name, PATH) => lib('dhpk_host_cli "$1" "$(dhpk_project_root)"', { cwd, PATH, HOME: home }, [name]);
+  for (const directory of makeShimDirectories(base, marker)) {
+    for (const name of ['claude', 'codex']) {
+      const res = found(name, `${directory}:${SYSTEM_PATH}`);
+      assert.strictEqual(res.status, 5, `${name} in ${directory}: ${res.stdout}${res.stderr}`);
+      assert.strictEqual(res.stdout, '');
+    }
+    // The launchers find `node` through the same shim.
+    const node = found('node', `${directory}:${SYSTEM_PATH}`);
+    assert.strictEqual(node.status, 0, node.stderr);
+    assert.strictEqual(node.stdout, `${path.join(directory, 'node')}\n`);
+  }
+  // A real CLI and a wrapper script of the user are accepted.
+  assert.strictEqual(found('claude', `${real}:${SYSTEM_PATH}`).stdout, `${path.join(real, 'claude')}\n`);
+  fs.renameSync(path.join(real, 'wrapper'), path.join(real, 'codex'));
+  assert.strictEqual(found('codex', `${real}:${SYSTEM_PATH}`).stdout, `${path.join(real, 'codex')}\n`);
+  assert.strictEqual(ran(marker), '');
+});
+
+test('testShellLookup_ShimNamesAndScriptLines_OneRuleWithNode', () => {
+  const base = makeBase();
+  const home = makeDir(base, 'home');
+  const cwd = makeDir(base, 'work');
+  const at = (...parts) => path.join(base, 'rule', ...parts);
+  const status = (directory) => lib('dhpk_host_cli claude "$(dhpk_project_root)"',
+    { cwd, PATH: `${directory}:${SYSTEM_PATH}`, HOME: home }).status;
+  const script = (name, body) => {
+    writeExecutable(path.join(makeDir(at(name)), 'claude'), body);
+    return at(name);
+  };
+  writeExecutable(path.join(makeDir(at('versioned', 'bin')), 'mise-2026.12.19'));
+  fs.symlinkSync('../bin/mise-2026.12.19', path.join(makeDir(at('versioned', 'shims')), 'claude'));
+  makeDir(at('tree', 'inner'));
+  writeExecutable(at('tree', 'other'));
+  fs.symlinkSync('other', at('tree', 'mise'));
+  fs.symlinkSync('mise', at('tree', 'stage'));
+  fs.symlinkSync('../stage', at('tree', 'inner', 'claude'));
+  fs.symlinkSync(at('tree', 'inner'), at('linked-directory'));
+  const refused = [
+    at('versioned', 'shims'),
+    at('linked-directory'),
+    script('large', '#!/bin/sh\n# asdf-plugin: claude 1\n' + 'x'.repeat(20000) + '\n'),
+    script('quoted', '#!/bin/sh\nexec "asdf exec claude"\n'),
+    script('bare', '#!/bin/sh\nexec asdf exec claude\n'),
+    script('crlf', '#!/bin/sh\r\n# mise generated shim\r\n'),
+    script('line-65', '#!/bin/sh\n' + '\n'.repeat(63) + 'volta run x\n'),
+  ];
+  for (const directory of refused) assert.strictEqual(status(directory), 5, directory);
+  const accepted = [
+    script('myasdf', '#!/bin/sh\nexec myasdf exec claude\n'),
+    script('shim-like', '#!/bin/sh\n# mise generated shim-like wrapper\n'),
+    script('line-66', '#!/bin/sh\n' + '\n'.repeat(64) + 'volta run x\n'),
+    script('past-16k', '#!/bin/sh\n' + 'x'.repeat(16384) + '\n# asdf-plugin: claude 1\n'),
+    script('first-line', 'volta run x\n'),
+  ];
+  for (const directory of accepted) assert.strictEqual(status(directory), 0, directory);
+});
+
+test('testScripts_HostCliIsVersionManagerShim_NotStartedAndReasonShown', () => {
+  const base = makeBase();
+  const { project, home } = makeGitProject(base);
+  const marker = path.join(base, 'ran.log');
+  const tools = makeToolBinOnce(base);
+  for (const directory of makeShimDirectories(base, marker)) {
+    const PATH = `${directory}:${tools}`;
+    const installer = bash([INSTALLER, '--dry-run', '--non-interactive'], { cwd: project, PATH, HOME: home });
+    assert.strictEqual(installer.status, 1, `${directory}: ${installer.stdout}\n${installer.stderr}`);
+    assert.match(installer.stdout, /claude +— on PATH it is a shim of a version manager .*Put the directory of the real claude on PATH before the shims/);
+    const review = bash([REVIEW_CLI, '--title', 'a title'], { cwd: project, PATH, HOME: home });
+    assert.strictEqual(review.status, 126, `${directory}: ${review.stdout}\n${review.stderr}`);
+    assert.match(review.stderr, /codex on PATH is a shim of a version manager .*Put the directory of the real codex on PATH before the shims/);
+    assert.doesNotMatch(`${installer.stdout}${review.stderr}`, /inside the project|not found/);
+    assert.strictEqual(ran(marker), '', directory);
+  }
+});
+
+// --- the working directory as the shell spells it ------------------------------
+
+// <project>/linked is a link that leaves the project; a shell that went there
+// by that name has it in PWD, and the physical directory is in no repository.
+function makeLinkedProject() {
+  const base = makeBase();
+  const { project, home } = makeGitProject(base);
+  const elsewhere = makeDir(base, 'elsewhere');
+  const linked = path.join(project, 'linked');
+  fs.symlinkSync(elsewhere, linked);
+  return { base, project, home, elsewhere, linked, marker: path.join(base, 'ran.log'), inside: path.join(project, 'bin') };
+}
+
+test('testShellLookup_WorkingDirectorySpelledThroughLinkOfProject_ProjectEntriesDropped', () => {
+  const { base, project, home, elsewhere, linked, inside } = makeLinkedProject();
+  const PATH = `${inside}:${SYSTEM_PATH}`;
+  const kept = (options) => {
+    const res = lib('dhpk_path_outside_working_directory "$(dhpk_project_root)"', { PATH, HOME: home, ...options });
+    assert.strictEqual(res.status, 0, res.stderr);
+    return res.stdout;
+  };
+  assert.strictEqual(kept({ cwd: elsewhere, PWD: linked }), SYSTEM_PATH);
+  assert.strictEqual(kept({ cwd: elsewhere, PWD: path.join(project, 'bin', '..', 'linked') }), SYSTEM_PATH);
+  const deeper = makeDir(elsewhere, 'deeper');
+  assert.strictEqual(kept({ cwd: deeper, PWD: path.join(linked, 'deeper') }), SYSTEM_PATH);
+  // The physical spelling, no PWD, and a PWD that names another directory add nothing.
+  assert.strictEqual(kept({ cwd: elsewhere, PWD: elsewhere }), PATH);
+  assert.strictEqual(kept({ cwd: elsewhere }), PATH);
+  assert.strictEqual(kept({ cwd: elsewhere, PWD: project }), PATH);
+  assert.strictEqual(kept({ cwd: elsewhere, PWD: 'project/linked' }), PATH);
+  // The project of the physical directory still counts with a spelled PWD.
+  assert.strictEqual(kept({ cwd: project, PWD: project }), SYSTEM_PATH);
+  // A repository in the home directory or above it is no project as written either.
+  const userHome = makeDir(base, 'user');
+  makeDir(userHome, '.git');
+  const localBin = makeDir(userHome, '.local', 'bin');
+  fs.symlinkSync(elsewhere, path.join(userHome, 'linked'));
+  const res = lib('dhpk_path_outside_working_directory "$(dhpk_project_root)"',
+    { cwd: elsewhere, PWD: path.join(userHome, 'linked'), PATH: `${localBin}:${SYSTEM_PATH}`, HOME: userHome });
+  assert.strictEqual(res.stdout, `${localBin}:${SYSTEM_PATH}`, res.stderr);
+});
+
+test('testScripts_WorkingDirectorySpelledThroughLinkOfProject_ProjectProgramsNotStarted', () => {
+  const { base, home, elsewhere, linked, marker, inside } = makeLinkedProject();
+  for (const name of ['claude', 'codex', 'jq', 'git', 'python3', 'dirname', 'sed', 'cat', 'readlink', 'basename', 'mktemp']) {
+    writeMarkerProgram(path.join(inside, name), marker);
+  }
+  const outside = makeDir(base, 'outside');
+  writeExecutable(path.join(outside, 'claude'));
+  writeExecutable(path.join(outside, 'codex'), '#!/bin/sh\nwhile read -r line; do :; done\nexit 0\n');
+  const options = { cwd: elsewhere, PWD: linked, PATH: [inside, outside, addAssetTools(makeToolBinOnce(base))].join(':'), HOME: home };
+  const runs = [
+    [INSTALLER, '--dry-run', '--non-interactive'],
+    [REVIEW_CLI, '--title', 'a title'],
+    ...ASSET_INSTALLERS.map((script) => [script, ...(script === ASSET_ADAPTER ? ['--source-artifact', ROOT] : []),
+      '--install', 'rules', '--target', path.join(base, 'target', 'dhpk'), '--dry-run']),
+  ];
+  for (const [script, ...args] of runs) {
+    const res = bash([script, ...args], options);
+    assert.ok(res.status !== null, String(res.error));
+    assert.strictEqual(ran(marker), '', `${path.relative(ROOT, script)} ran a project program\n${res.stderr}`);
+  }
+});
+
+// A filter of the working directory that leaves its spelling out is not used.
+test('testShellScripts_WorkingDirectoryFilter_IncludesTheSpelledDirectory', () => {
+  const listed = spawnSync('git', ['grep', '-l', '-z', '-F', '-e', '$(dhpk_project_root)', '--', '.', ':(exclude)tests', ':(exclude)dist'],
+    { cwd: ROOT, encoding: 'utf8' });
+  assert.strictEqual(listed.status, 0, listed.stderr);
+  const files = listed.stdout.split('\0').filter(Boolean);
+  assert.ok(files.length >= 8, files.join(', '));
+  const failing = files.filter((file) => {
+    const code = fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n').filter((line) => !/^\s*#/.test(line));
+    // The project of the working directory is asked for outside a `cd` to a named directory.
+    const asks = code.some((line) => line.includes('$(dhpk_project_root)') && !/\bcd -P -- /.test(line));
+    return asks && (!code.some((line) => /"\$\(dhpk_path_outside_working_directory "\$\w+"\)"/.test(line))
+      || code.some((line) => line.includes('dhpk_path_outside_project "$PROJECT_ROOT"')));
+  });
+  assert.deepStrictEqual(failing, [], `filter the working directory without its spelling: ${failing.join(', ')}`);
 });
 
 // Words that run the command after them.
@@ -591,7 +770,7 @@ test('testShellScripts_HostCliStart_RequiresPathBlock', () => {
       const code = fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n')
         .filter((line) => !/^\s*#/.test(line));
       return code.some((line) => !CASE_PATTERN.test(line) && HOST_CLI_START.test(line))
-        && !code.some((line) => line.includes('dhpk_path_outside_project'));
+        && !code.some((line) => line.includes('dhpk_path_outside_working_directory'));
     });
   assert.deepStrictEqual(failing, [],
     `shell scripts that start a Host CLI without the PATH block: ${failing.join(', ')}`);

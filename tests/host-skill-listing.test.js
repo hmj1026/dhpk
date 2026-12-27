@@ -2,7 +2,7 @@
 
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { parseCodexSkillListing, codexLiveDuplicates } = require('../scripts/lib/host-skill-listing');
+const { parseCodexSkillListing, codexLiveDuplicates, liveLayer } = require('../scripts/lib/host-skill-listing');
 const hostObservation = require('../scripts/lib/host-observation');
 
 const PROJECT_ROOT = '/work/proj/.agents/skills';
@@ -94,6 +94,13 @@ test('testHostObservation_reExportsTheLiveLayerParsers_sameFunctions', () => {
   assert.strictEqual(hostObservation.parseCodexSkillListing, parseCodexSkillListing);
   assert.strictEqual(hostObservation.codexLiveDuplicates, codexLiveDuplicates);
   assert.strictEqual(typeof hostObservation.parseClaudePluginListing, 'function');
+});
+
+test('testLiveLayer_refusedShim_givesShimReason', () => {
+  const live = liveLayer('claude', {
+    offline: false, probes: { claude: { errorCode: 'CLI_VERSION_MANAGER_SHIM', exitCode: null } },
+  });
+  assert.deepStrictEqual([live.verdict, live.reason], ['UNAVAILABLE', 'host-cli-version-manager-shim']);
 });
 
 run('host-skill-listing');
