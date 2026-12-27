@@ -81,3 +81,8 @@ codex-cli 0.180.0 (`codex debug prompt-input`): a skill is listed once when
 a physical copy. So only a physical copy is Duplicate Discovery, and removing the
 links would change files in consumer projects without a visible effect. No update
 removes them.
+
+This replaces, for the project route, the first Decision item (links only under a
+non-PASS evidence override, which no longer exists), the removal of links in the
+second item, and the first Consequence. The rules for physical copies and for
+entries that dhpk does not own stay.

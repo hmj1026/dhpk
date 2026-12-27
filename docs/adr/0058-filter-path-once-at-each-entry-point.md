@@ -44,8 +44,8 @@ structural check can only see the call forms that it knows.
   `mise-*` or `mise.*`; a `#!` script with a line that asdf, mise or Volta
   writes among the 64 lines after the first, within the first 16 KiB; and on
   Windows the launcher that mise copies for each tool. Not recognized: a hard link to `mise.exe`, a copy of
-  the shim program of Volta under the name of the tool, the script shim of older
-  mise releases (`mise x -- <tool>` without `exec`), and the shim of any
+  the shim program of Volta under the name of the tool, a script that
+  calls `mise x -- <tool>` without `exec` and without a header of mise, and the shim of any
   other version manager, such as nodenv or proto. A user of such a manager puts
   the directory of the real CLI first on `PATH`.
 - **The PATH of the caller** goes from a launcher to Node in one variable, which
