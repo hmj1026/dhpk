@@ -108,15 +108,18 @@ test('canonical content, project policy and the glossary are full', () => {
   }
 });
 
-test('a path without an owner is full without macOS', () => {
+test('an unreferenced script or workflow is full', () => {
   assertFull(planFor(exists('scripts/lib/unowned.js'), edit('scripts/lib/unowned.js')), { macos: false, reason: /^non-prose-path: / });
   assertFull(planFor(exists('.github/workflows/other.yml'), edit('.github/workflows/other.yml')), { macos: false, reason: /^non-prose-path: / });
 });
 
-test('the files the macOS job runs, the harness-setup skill and the CI workflow require macOS', () => {
-  const files = [...MACOS_INSTALLER_FILES.map((entry) => entry.file), 'skills/harness-setup/SKILL.md', '.github/workflows/ci.yml'];
-  assert.ok(files.length > 3);
-  for (const file of files) assertFull(planFor(exists(file), edit(file)), { macos: true, reason: /^non-prose-path: / });
+test('no changed path makes a develop pull request wait for macOS', () => {
+  const files = [
+    ...MACOS_INSTALLER_FILES.map((entry) => entry.file), 'skills/harness-setup/SKILL.md', '.github/workflows/ci.yml',
+    'scripts/hooks/pre-bash-guard.sh', 'scripts/install/macos.sh', 'scripts/lib/skill-resource-sync.js', 'modules/demo/scripts/run.sh',
+  ];
+  assertFull(planFor(exists(...files), edit(...files)), { macos: false, reason: /^non-prose-path: / });
+  assertFull(planFor(exists(...files), edit(...files), 'main'), { macos: true, reason: /^release-base$/ });
 });
 
 test('a base other than develop is full with macOS', () => {
@@ -146,38 +149,34 @@ test('a reference inside a binary file under tests is found', () => {
   assert.match(plan.reason, /^referenced-path: docs\/guide\.md is named in tests\/fixture\.bin$/);
 });
 
-test('hooks, installer and resource paths are full with macOS', () => {
-  for (const file of ['scripts/hooks/pre-bash-guard.sh', 'scripts/install/macos.sh', 'scripts/lib/skill-resource-sync.js', 'modules/demo/scripts/run.sh']) {
-    assertFull(planFor(exists(file), edit(file)), { macos: true, reason: /^non-prose-path: / });
-  }
-});
-
 test('a main base is always full with macOS and the release rehearsal', () => {
   const plan = planFor(exists('docs/guide.md'), edit('docs/guide.md'), 'main');
   assertFull(plan, { macos: true, reason: /^release-base$/ });
   assert.ok(plan.requiredJobs.includes('release-rehearsal'));
 });
 
-test('an unavailable diff is full with macOS', () => {
+test('an unavailable diff is full, with macOS only on a release base', () => {
   withRepo({ base: exists('docs/guide.md'), change: edit('docs/guide.md') }, ({ inputs }) => {
-    const plan = createCiPlan({ ...inputs, baseSha: 'f'.repeat(40) });
-    assertFull(plan, { macos: true, reason: /^diff-unavailable$/ });
-    assert.ok(plan.diffError.length > 0);
+    for (const [baseRef, macos] of [['develop', false], ['main', true]]) {
+      const plan = createCiPlan({ ...inputs, baseSha: 'f'.repeat(40), baseRef });
+      assertFull(plan, { macos, reason: /^diff-unavailable$/ });
+      assert.ok(plan.diffError.length > 0);
+    }
   });
 });
 
-test('an empty diff is full with macOS', () => {
-  assertFull(planFor(exists('docs/guide.md'), () => {}), { macos: true, reason: /^empty-diff$/ });
+test('an empty diff is full', () => {
+  assertFull(planFor(exists('docs/guide.md'), () => {}), { macos: false, reason: /^empty-diff$/ });
 });
 
-test('a deleted file and a type change cannot be judged and are full with macOS', () => {
+test('a deleted file and a type change cannot be judged and are full', () => {
   const deleted = planFor(exists('docs/guide.md'), ({ remove }) => remove('docs/guide.md'));
-  assertFull(deleted, { macos: true, reason: /^unexpressible-change: D docs\/guide\.md$/ });
+  assertFull(deleted, { macos: false, reason: /^unexpressible-change: D docs\/guide\.md$/ });
   const typeChange = planFor(exists('docs/guide.md'), ({ root, remove }) => {
     remove('docs/guide.md');
     fs.symlinkSync('elsewhere', path.join(root, 'docs/guide.md'));
   });
-  assertFull(typeChange, { macos: true, reason: /^unexpressible-change: T docs\/guide\.md$/ });
+  assertFull(typeChange, { macos: false, reason: /^unexpressible-change: T docs\/guide\.md$/ });
 });
 
 test('a docs file whose path appears under tests, scripts or .github is full and the reason names both', () => {
@@ -294,7 +293,7 @@ test('plan CLI writes the plan to a file, bounded routing outputs and a summary 
       assert.strictEqual(JSON.parse(fs.readFileSync(out, 'utf8')).mode, 'full');
       assert.strictEqual(
         fs.readFileSync(output, 'utf8'),
-        `mode=full\nshards=${JSON.stringify(Array.from({ length: FULL_SHARD_COUNT }, (_, index) => index))}\nmacos=true\n`,
+        `mode=full\nshards=${JSON.stringify(Array.from({ length: FULL_SHARD_COUNT }, (_, index) => index))}\nmacos=false\n`,
       );
       assert.match(fs.readFileSync(summary, 'utf8'), /Reason: non-prose-path: scripts\/hooks\/guard\.sh/);
     } finally {
@@ -334,7 +333,7 @@ test('text in the pull request body has no effect on the plan', () => {
       const result = cli(root, ['plan', ...planArgs(inputs)], { GITHUB_EVENT_PATH: event });
       assert.strictEqual(result.status, 0, result.stderr);
       const plan = JSON.parse(result.stdout);
-      assertFull(plan, { macos: true, reason: /^non-prose-path: scripts\/install\/macos\.sh$/ });
+      assertFull(plan, { macos: false, reason: /^non-prose-path: scripts\/install\/macos\.sh$/ });
     } finally {
       fs.rmSync(event, { force: true });
     }

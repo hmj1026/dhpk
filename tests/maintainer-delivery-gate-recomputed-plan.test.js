@@ -12,7 +12,7 @@ const {
 } = require('./_lib/delivery-gate-fixture');
 
 const GATE_TREE_FILES = [GATE_FILE, 'scripts/maintainer/check-agent-brief.js', FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE,
-  'scripts/lib/ci-plan.js', CI_EVIDENCE_FILE, 'scripts/lib/ci-runner-recovery.js', 'scripts/lib/gh.js', 'tests/_lib/macos-installer-files.js'];
+  'scripts/lib/ci-plan.js', CI_EVIDENCE_FILE, 'scripts/lib/ci-runner-recovery.js', 'scripts/lib/gh.js'];
 const VALIDATE_LOG = (head) => `HEAD: ${head}\nVERDICT: PASS | npm run validate\n`;
 
 // A copy of the gate and its sources inside its own repository, so the gate reads real base and head commits
@@ -104,7 +104,7 @@ test('the gate follows a rule changed in a copy of the plan module and holds no 
     assert.strictEqual(result.status, 0, result.stderr + result.stdout);
   }));
   const source = fs.readFileSync(CLI, 'utf8');
-  assert.ok(!/docs\\\/|changelog\\\.d|PROSE_PATH|MACOS_OWNED/.test(source), 'the gate must not carry path rules');
+  assert.ok(!/docs\\\/|changelog\\\.d|PROSE_PATH/.test(source), 'the gate must not carry path rules');
 });
 
 test('validators scope blocks when the head objects are missing from the gate checkout', () => withFixture({

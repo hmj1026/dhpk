@@ -99,11 +99,10 @@ lint, the generated-drift checks and the aggregate job, and SHALL skip the
 tests and the macOS installer job. A `full` plan SHALL run every shard. A path
 that would be `light` SHALL be `full` when a file under `tests/`, `scripts/` or
 `.github/` at the head names it. Anything the diff cannot express, including an
-empty or unavailable diff, a deleted file and a release base, SHALL be `full`
-with the macOS installer job. A `full` plan SHALL record a reason that names the
-first path that forced the mode. The macOS installer job SHALL be required on a
-develop base only for hooks, installer and skill-resource paths or an
-unavailable diff. The delivery gate SHALL compute the mode again with its own
+empty or unavailable diff, a deleted file and a release base, SHALL be `full`.
+A `full` plan SHALL record a reason that names the first path that forced the
+mode. The macOS installer job SHALL be required on every base other than
+`develop`, and SHALL be skipped on a develop base. The delivery gate SHALL compute the mode again with its own
 checkout and the planner module of that checkout.
 
 #### Scenario: Prose-only change is light
@@ -120,9 +119,14 @@ checkout and the planner module of that checkout.
 
 #### Scenario: The diff cannot be judged
 
-- **WHEN** the diff is empty, unavailable, unparsable, deletes a file, or the
-  base is `main`
+- **WHEN** the diff is empty, unavailable, unparsable, or deletes a file
+- **THEN** the plan is `full`
+
+#### Scenario: Only a release waits for macOS
+
+- **WHEN** the base is `main` or any other branch than `develop`
 - **THEN** the plan is `full` and requires the macOS installer job
+- **AND** no changed path makes a plan for a develop base require it
 
 #### Scenario: Pull request text cannot lower the mode
 

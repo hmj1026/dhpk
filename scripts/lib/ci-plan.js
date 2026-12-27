@@ -4,7 +4,6 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const { MINIMUM_RUNNER_WAIT_MS, classifyJobOutcome } = require('./ci-runner-recovery');
-const { MACOS_INSTALLER_FILES } = require('../../tests/_lib/macos-installer-files');
 
 // The one place that says how many shards a full plan runs; the workflow reads it from the plan.
 const FULL_SHARD_COUNT = 12;
@@ -18,24 +17,6 @@ const GENERIC_NAME = /^(?:README|RELEASE|CHANGELOG|index)(?:\.[A-Za-z-]+)?\.md$/
 const REFERENCE_ROOTS = Object.freeze(['tests', 'scripts', '.github']);
 // A status the plan can read as "this path changed"; deletions, type changes and unmerged paths cannot be judged.
 const EXPRESSIBLE_STATUS = Object.freeze(['A', 'M', 'R', 'C']);
-// Files the macOS job runs, its workflow, and the skill its harness installs.
-const MACOS_OWNED_FILES = Object.freeze([
-  'tests/_lib/macos-installer-files.js', 'skills/harness-setup/SKILL.md', '.github/workflows/ci.yml',
-  ...MACOS_INSTALLER_FILES.map((entry) => entry.file),
-]);
-// Paths whose behavior the macOS installer harness exercises: hooks, installer and skill resources.
-const MACOS_OWNED_PATHS = Object.freeze([
-  /^scripts\/hooks\//,
-  /^scripts\/install\//,
-  /^scripts\/install\.sh$/,
-  /^scripts\/dhpk-install\.js$/,
-  /^scripts\/lib\/dhpk-install-lifecycle\.js$/,
-  /^scripts\/lib\/skill-resource-sync\.js$/,
-  /^scripts\/ci\/sync-skill-resources\.js$/,
-  /^scripts\/cli-dispatch\/(?:adapters|transport|dispatch-runtime)\//,
-  /^scripts\/cli-dispatch\/verify-handoff\.js$/,
-  /^modules\/[^/]+\/scripts\//,
-]);
 
 function git(root, args, options = {}) {
   return execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], ...options });
@@ -92,20 +73,19 @@ function firstIrregularFile(root, headSha, files) {
 
 function decide(root, { headSha, baseRef }, changes) {
   const files = [...new Set(changes.flatMap((change) => change.files))].sort();
-  const owned = files.some((file) => MACOS_OWNED_FILES.includes(file) || MACOS_OWNED_PATHS.some((pattern) => pattern.test(file)));
-  const full = (reason, macos) => ({ mode: 'full', reason, files, macos });
-  if (baseRef === 'main') return full('release-base', true);
-  if (baseRef !== 'develop') return full(`non-develop-base: ${baseRef}`, true);
-  if (changes.length === 0) return full('empty-diff', true);
+  const full = (reason) => ({ mode: 'full', reason, files });
+  if (baseRef === 'main') return full('release-base');
+  if (baseRef !== 'develop') return full(`non-develop-base: ${baseRef}`);
+  if (changes.length === 0) return full('empty-diff');
   const unreadable = changes.find((change) => !EXPRESSIBLE_STATUS.includes(change.status));
-  if (unreadable) return full(`unexpressible-change: ${unreadable.status} ${unreadable.files[0]}`, true);
+  if (unreadable) return full(`unexpressible-change: ${unreadable.status} ${unreadable.files[0]}`);
   const notProse = files.find((file) => !PROSE_PATH.test(file));
-  if (notProse) return full(`non-prose-path: ${notProse}`, owned);
+  if (notProse) return full(`non-prose-path: ${notProse}`);
   const irregular = firstIrregularFile(root, headSha, files);
-  if (irregular) return full(`non-regular-file: ${irregular}`, owned);
+  if (irregular) return full(`non-regular-file: ${irregular}`);
   const reference = firstReference(root, headSha, files);
-  if (reference) return full(`referenced-path: ${reference.path} is named in ${reference.in}`, owned);
-  return { mode: 'light', reason: 'prose-only', files, macos: false };
+  if (reference) return full(`referenced-path: ${reference.path} is named in ${reference.in}`);
+  return { mode: 'light', reason: 'prose-only', files };
 }
 
 function testFilesIn(root) {
@@ -133,12 +113,13 @@ function createCiPlan({ root = process.cwd(), baseSha, headSha, checkoutSha = he
   try {
     verdict = decide(resolved, identities, gitChanges(resolved, baseSha, headSha));
   } catch (error) {
-    verdict = { mode: 'full', reason: 'diff-unavailable', files: [], macos: true };
+    verdict = { mode: 'full', reason: 'diff-unavailable', files: [] };
     diffError = error.message;
   }
   const light = verdict.mode === 'light';
   const requiredJobs = light ? [...LIGHT_REQUIRED] : [
-    ...FULL_REQUIRED.filter((job) => job !== 'macos-installer' || verdict.macos),
+    // macOS runners often queue for minutes, so a develop pull request does not wait for one.
+    ...FULL_REQUIRED.filter((job) => job !== 'macos-installer' || baseRef !== 'develop'),
     ...(baseRef === 'main' ? ['release-rehearsal'] : []),
   ];
   return {
