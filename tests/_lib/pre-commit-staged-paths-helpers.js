@@ -183,10 +183,10 @@ function sharedModuleFixture(module, toolsIn) {
   delete env.ARGV_LOG;
   // Each hook call has its own log, because the calls of a batch run at the same time.
   const logs = new Map();
-  const logPath = (call) => {
+  const logPath = (call, command) => {
     const name = `${call.replace(/[^\w]+/g, '-')}.log`;
-    if (logs.has(name) && logs.get(name) !== call) throw new Error(`two calls share the log ${name}: ${logs.get(name)} | ${call}`);
-    logs.set(name, call);
+    if (logs.has(name) && logs.get(name) !== command) throw new Error(`two commands share the log ${name}: ${logs.get(name)} | ${command}`);
+    logs.set(name, command);
     return path.join(root, name);
   };
   return { ...repos, env, logPath };

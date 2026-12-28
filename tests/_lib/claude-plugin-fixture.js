@@ -134,9 +134,17 @@ function duplicateDiagnostics(claude) {
   return claude.diagnostics.filter((diagnostic) => diagnostic.code === 'DUPLICATE_DISCOVERY');
 }
 
+// The generator writes the same files into each empty project (a receipt names no project path), so
+// it runs once for each test process and each fixture gets a copy.
+let syncedProject = null;
 function syncedWhileInactive(label) {
   const fixture = pluginFixture(label);
-  generate(fixture, ['--claude-plugin-state', 'inactive']);
+  if (!syncedProject) {
+    const template = newTree('synced-template');
+    generate({ ...fixture, project: template.project }, ['--claude-plugin-state', 'inactive']);
+    syncedProject = template.project;
+  }
+  fs.cpSync(syncedProject, fixture.project, { recursive: true, verbatimSymlinks: true });
   return fixture;
 }
 

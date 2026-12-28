@@ -17,7 +17,7 @@ function checkWithoutToolCall(label, commandOf, checkResult) {
     const fixture = FIXTURES[module];
     const command = commandOf(fixture);
     for (const [route, runCommit, entry] of [['direct', runModule, hook], ['dispatcher', runDispatcher, module]]) {
-      const logPath = fixture.logPath(`${label} ${route}`);
+      const logPath = fixture.logPath(`${label} ${route}`, command);
       const context = `${module} ${route}: ${command}`;
       checkResult(runCommit(entry, fixture.repo, logPath, fixture.env, command), context);
       assert.deepStrictEqual(readLog(logPath), [], `${context}: tool calls`);
