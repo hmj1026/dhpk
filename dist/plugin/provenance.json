@@ -28,7 +28,7 @@
     },
     {
       "path": "agent-traps/_common/cli-worker-contract.md",
-      "sha256": "953bb17d6ca4b5c826ee77362760610b91a781a76b5bf433ac352888cfa4372f"
+      "sha256": "37affb1bb35165aad23fc1835893fe05543195d52b7b1d8407aafe20e1a10e19"
     },
     {
       "path": "agent-traps/_common/prompt-defense.md",
@@ -188,7 +188,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/cli-worker-contract.md",
-      "sha256": "953bb17d6ca4b5c826ee77362760610b91a781a76b5bf433ac352888cfa4372f"
+      "sha256": "37affb1bb35165aad23fc1835893fe05543195d52b7b1d8407aafe20e1a10e19"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/prompt-defense.md",
@@ -516,7 +516,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/transport/run-cli-transport.py",
-      "sha256": "3e50283197d267e527ee00d44a3a02988dd131122a0ccd8f91f831a9ca73c514"
+      "sha256": "76177f194c3d50e4063f2f6ce3603110f9172ba2ee25fc1dfeb255fe850ab2cb"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/verify-handoff.js",
@@ -1016,7 +1016,7 @@
     },
     {
       "path": "scripts/cli-dispatch/transport/run-cli-transport.py",
-      "sha256": "3e50283197d267e527ee00d44a3a02988dd131122a0ccd8f91f831a9ca73c514"
+      "sha256": "76177f194c3d50e4063f2f6ce3603110f9172ba2ee25fc1dfeb255fe850ab2cb"
     },
     {
       "path": "scripts/cli-dispatch/verify-handoff.js",
@@ -1276,7 +1276,7 @@
     },
     {
       "path": "skills/dhpk-setup/data/codex-agents.json",
-      "sha256": "5dcd6f5aa19fe8e3dd0f2585609770554889a85162cc4ea243a94677b559d8e1"
+      "sha256": "1347e755168ac58bed92e2fe5f2a693155ff3ebff547ba2563e2fe072ed3a162"
     },
     {
       "path": "skills/dhpk-setup/scripts/codex-agents.js",

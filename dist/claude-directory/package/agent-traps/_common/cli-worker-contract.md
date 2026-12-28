@@ -62,13 +62,14 @@ AGY has no time-out setting: its role file passes `agy_worker_timeout_secs` in `
 
 `BLOCKED` from the launcher is final for the attempt: quote it. A symlink or a hard link
 that the work directory already holds is allowed; a link that the run adds or changes
-fails the run. The transport refuses an assigned file that is a symlink, has a second hard
+fails a writer run. The transport refuses an assigned file that is a symlink, has a second hard
 link, or is below a symlinked directory. The scope check does not see a write through an
 existing link to a place outside the work directory.
 
 A read-only run does not fail for a changed file. A writer run fails for each change outside
 `assigned_files` (`out_of_scope_paths`), except a change below `.claude/artifacts/sessions/`
-that is not a link. The receipt names the changes that did not fail the run in
+that is not a link. A writer run also fails when that directory itself is first created during
+the run, so it must exist before the run in a new worktree. The receipt names the changes that did not fail the run in
 `unattributed_paths` (the first 50) and `unattributed_count`. Their author is unknown: report
 them as observations, not as edits of the CLI.
 

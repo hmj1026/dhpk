@@ -165,7 +165,7 @@ dhpk: dhpk:codex-worker (<id>) ended with no CLI receipt of its own (…); do no
 - **原生唯讀角色**可以同時執行。同一個變更的所有 reviewer 請一起派發。
 - **原生寫入角色**只有在沒有任何檔案同屬兩者時，才能同時執行。
 - **唯讀的 CLI 執行**可以共用工作目錄。執行期間有檔案變動不會讓它失敗，receipt 會在 `unattributed_paths` 列出。
-- **CLI 寫入執行**需要獨占工作目錄。transport 會比較整個目錄在執行前後的差異，因此同一目錄中的另一個 CLI 寫入執行、其他 agent 或你自己的修改，看起來都像範圍外寫入，該次執行會以 `FAILED` 結束。只有 `.claude/artifacts/sessions/`（hook 寫紀錄的位置）底下的變動只會列出，不會讓執行失敗。同時有其他工作時，請給每個 CLI 寫入執行各自的 Git worktree，並在它結束前不要在裡面改檔。
+- **CLI 寫入執行**需要獨占工作目錄。transport 會比較整個目錄在執行前後的差異，因此同一目錄中的另一個 CLI 寫入執行、其他 agent 或你自己的修改，看起來都像範圍外寫入，該次執行會以 `FAILED` 結束。只有 `.claude/artifacts/sessions/`（hook 寫紀錄的位置）底下的變動只會列出，不會讓執行失敗。若該目錄本身是在執行期間才第一次建立，寫入執行仍會失敗，所以在新的 worktree 中要先建好它。同時有其他工作時，請給每個 CLI 寫入執行各自的 Git worktree，並在它結束前不要在裡面改檔。
 
 ## 運作原理
 

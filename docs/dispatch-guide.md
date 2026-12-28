@@ -165,7 +165,7 @@ The work can still be correct. Treat it as work of unknown origin: read the diff
 - **Native read-only roles** can run at the same time. Send all reviewers of one change together.
 - **Native writers** can run at the same time only when no file belongs to two of them.
 - **A read-only CLI run** can share its work directory. A file that changes during the run does not fail it; the receipt lists it in `unattributed_paths`.
-- **A CLI writer run** needs a work directory for itself. The transport compares the whole directory before and after the run. Another CLI writer, another agent or your own edit in that directory looks like a write outside the scope, and the run ends as `FAILED`. Only a change below `.claude/artifacts/sessions/`, where hooks write logs, is listed without failing the run. Give each CLI writer its own Git worktree when other work goes on, and do not edit there until it ends.
+- **A CLI writer run** needs a work directory for itself. The transport compares the whole directory before and after the run. Another CLI writer, another agent or your own edit in that directory looks like a write outside the scope, and the run ends as `FAILED`. Only a change below `.claude/artifacts/sessions/`, where hooks write logs, is listed without failing the run. The run still fails when that directory itself is first created during it, so create it before the run in a new worktree. Give each CLI writer its own Git worktree when other work goes on, and do not edit there until it ends.
 
 ## How it works
 

@@ -1073,6 +1073,61 @@ test('a value whose label left the bounded buffer is not shown', () => {
   assert.ok(!result.stderr.includes('ZZZZ'), 'a cut value must not show');
 });
 
+test('the error text hides a secret in any of these shapes', () => {
+  // Short values, so that only the rule for their name or quoting can hide them.
+  const cases = [
+    ['Authorization: token val01aa', 'val01aa'],
+    ["{'api_key': 'val02bb'}", 'val02bb'],
+    ['{"x-api-key": "val03cc"}', 'val03cc'],
+    ['{\\"client_secret\\": \\"val04dd\\"}', 'val04dd'],
+    ['Cookie: a=1; session=val05ee', 'val05ee'],
+    ["api key 'val06ff' rejected", 'val06ff'],
+    ['token="abc val07gg', 'val07gg'],
+    ['OPENAI_API_KEY=val08hh', 'val08hh'],
+    ['DB_PASSWD = val09ii', 'val09ii'],
+    ['sending Bearer val10jj now', 'val10jj'],
+    ['bad key AIzaSyD4canaryCanaryCanary0123456789abc', 'AIzaSyD4canary'],
+    ['got ya29.a0AfHcanaryCanary0123456789', 'a0AfHcanary'],
+    ['id abcd-0123456789abcdefGH', '0123456789abcdef'],
+    ['-----BEGIN PRIVATE KEY-----\nQUJDREVGcanarybody', 'canarybody'],
+  ];
+  const { result, text } = runFailing(`${cases.map(([line]) => line).join('\n')}\n`);
+  assert.ok(text !== null, result.stderr);
+  for (const [line, secret] of cases) assert.ok(!text.includes(secret), `${line}\n${text}`);
+});
+
+test('the error text keeps plain messages', () => {
+  const plain = [
+    'not signed in',
+    'model gpt-x is not supported',
+    'quota exceeded, retry in 3 hours',
+    'token limit exceeded',
+    'models: gemini-3.8-flash-high gpt-6-astra claude-haiku-4-5-20251001',
+    '',
+  ].join('\n');
+  const { result, text } = runFailing(plain);
+  assert.strictEqual(text, plain, result.stderr);
+});
+
+test('a key block whose start left the bounded buffer is not shown', () => {
+  // Letters only, so that no other rule hides a line of the body.
+  const body = `${'canaryBody'.repeat(6)}\n`.repeat(1200);
+  const { result } = runFailing(`-----BEGIN PRIVATE KEY-----\n${body}-----END PRIVATE KEY-----\nlast words\n`);
+  assert.ok(result.stderr.includes('last words'), result.stderr.slice(0, 300));
+  assert.ok(!result.stderr.includes('canaryBody'), result.stderr.slice(0, 300));
+});
+
+test('the error text of one long line is redacted in bounded time', () => {
+  // The bound is the generous spawn limit of invoke: a run that passes it has no exit status.
+  const lines = ['key', 'token ', 'basic', '"\' ', 'a1-', 'cookie \''].map((unit) => unit.repeat(Math.floor(60000 / unit.length)));
+  // An open quote before many backslashes made the shared pattern exponential.
+  lines.push(`token="${'\\'.repeat(60000)}`);
+  for (const line of lines) {
+    const { result } = runFailing(line);
+    assert.strictEqual(result.status, 3, `${line.slice(0, 20)}: ${result.stderr.slice(0, 300)}`);
+  }
+});
+
 test('a CLI that fails without error text gets a line that says so', () => {
   const { result } = runFailing('');
   assert.strictEqual(result.status, 3, result.stderr);

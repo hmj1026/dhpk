@@ -53,7 +53,7 @@ PROVIDER_ROLES = {
     "codex": frozenset(("codex-worker", "codex-reasoner", "codex-reviewer")),
     "agy": frozenset(("agy-worker",)),
 }
-REDACTION = re.compile(r"(?i)(bearer\s+|basic\s+|api[_-]?key[=:]\s*|token[=:]\s*|access_token[=:]\s*|refresh_token[=:]\s*|oauth_token[=:]\s*|password[=:]\s*|secret[=:]\s*|client_secret[=:]\s*|credential[=:]\s*|authorization[=:]\s*(?:(?:bearer|basic)\s+)?|aws_secret_access_key[=:]\s*|cookie[=:]\s*)(?:([\"'])(?:\\.|(?!\2).)*\2|([^\s]+))")
+REDACTION = re.compile(r"(?i)(bearer\s+|basic\s+|api[_-]?key[=:]\s*|token[=:]\s*|access_token[=:]\s*|refresh_token[=:]\s*|oauth_token[=:]\s*|password[=:]\s*|secret[=:]\s*|client_secret[=:]\s*|credential[=:]\s*|authorization[=:]\s*(?:(?:bearer|basic)\s+)?|aws_secret_access_key[=:]\s*|cookie[=:]\s*)(?:([\"'])(?:\\.|(?!\2)[^\\\n])*\2|([^\s]+))")
 JSON_REDACTION = re.compile(r'(?i)("(?:api[_-]?key|token|access_token|refresh_token|oauth_token|password|secret|client_secret|credential|authorization|aws_secret_access_key|cookie)"\s*:\s*)"(?:\\.|[^"\\])*"')
 TOKEN_REDACTION = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b")
 PEM_REDACTION = re.compile(r"-----BEGIN [^-]+-----.*?-----END [^-]+-----", re.DOTALL)
@@ -62,6 +62,15 @@ CAPTURE_LIMIT = 4096
 # The end of stderr is kept in a larger buffer, so it can be redacted before the cut.
 ERROR_TAIL_LIMIT = 64 * 1024
 PEM_REMAINDER = re.compile(r"\A(?:(?!-----BEGIN ).)*?-----END [^-]+-----", re.DOTALL)
+# Stricter rules for the error text of a CLI only. Each pattern is matched once per
+# name or from a fixed start, which keeps a long line fast.
+UNENDED_PEM = re.compile(r"-----BEGIN .*", re.DOTALL)
+NAME_RUN = re.compile(r"[A-Za-z0-9_-]+")
+SECRET_WORD = re.compile(r"(?i)key|token|secret|password|passwd|credential|authorization|cookie|bearer|basic")
+ASSIGNMENT = re.compile(r"[\\\"'\]]*[ \t]*[:=]")
+SCHEME_GAP = re.compile(r"[ \t]+(?=\S)")
+QUOTE_GAP = re.compile(r"[\\\"']?[ \t]+(?=[\"'])")
+QUOTED_VALUE = re.compile(r"([\"'])(?:\\.|(?!\1)[^\\])*\1?")
 SESSIONS_PREFIX = os.path.join(".claude", "artifacts", "sessions", "")
 UNATTRIBUTED_LIMIT = 50
 PROMPT_LIMIT = 1024 * 1024
@@ -354,6 +363,38 @@ def redacted_capture(raw, private_roots=()):
     return redact_text(raw, private_roots)[:CAPTURE_LIMIT]
 
 
+def hide_named_values(line):
+    """Hide what follows a name of a secret on one line."""
+    kept, done = [], 0
+    for name in NAME_RUN.finditer(line):
+        if name.start() < done or not SECRET_WORD.search(name.group()):
+            continue
+        rest = ASSIGNMENT.match(line, name.end())
+        if not rest and name.group().lower().endswith(("bearer", "basic")):
+            rest = SCHEME_GAP.match(line, name.end())
+        if rest and line[rest.end():].strip():
+            return "".join(kept) + line[done:rest.end()] + " [REDACTED]"
+        gap = QUOTE_GAP.match(line, name.end())
+        if gap:
+            kept.append(line[done:gap.end()] + "[REDACTED]")
+            done = QUOTED_VALUE.match(line, gap.end()).end()
+    return "".join(kept) + line[done:]
+
+
+def hide_opaque_run(match):
+    """A long run of letters and digits can be a key of an unknown shape."""
+    run = match.group()
+    opaque = (len(run) >= 20 and re.search(r"[A-Za-z]", run) and re.search(r"[0-9]", run)
+              and any(len(part) >= 16 for part in run.split("-")))
+    return "[REDACTED]" if opaque else run
+
+
+def redact_error_text(text):
+    text = UNENDED_PEM.sub("[REDACTED_PEM]", text)
+    text = "\n".join(hide_named_values(line) for line in text.split("\n"))
+    return NAME_RUN.sub(hide_opaque_run, text)
+
+
 def error_report(tail, private_roots=()):
     """The stderr lines that show how a failed CLI's stderr ended."""
     cut = len(tail) > ERROR_TAIL_LIMIT
@@ -364,7 +405,7 @@ def error_report(tail, private_roots=()):
     text = raw.decode("utf-8", "replace")
     if cut:
         text = PEM_REMAINDER.sub("[REDACTED_PEM]", text)
-    text = redact_text(text.encode("utf-8"), private_roots)[-CAPTURE_LIMIT:]
+    text = redact_error_text(redact_text(text.encode("utf-8"), private_roots))[-CAPTURE_LIMIT:]
     if not text.strip():
         if cut:
             return "dhpk-cli-transport: the last stderr line of the CLI is too long to show\n"
