@@ -1,6 +1,7 @@
 'use strict';
 
-const { test, run, assert } = require('./_lib/tinytest');
+const { run, assert } = require('./_lib/tinytest');
+const { batchTest: test } = require('./_lib/hookreplay');
 const { runHook: runHookRaw } = require('./_lib/hookharness');
 const { runHook, statusChecker } = require('./_lib/pre-bash-guard-helpers');
 

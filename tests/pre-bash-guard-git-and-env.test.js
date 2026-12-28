@@ -7,7 +7,8 @@
 //   - D6 (harvest-advice-20260711): .env write-symmetry via Bash redirection
 //     / tee, mirroring the pre-edit-guard.sh Write/Edit block and allowlist.
 
-const { test, run, assert } = require('./_lib/tinytest');
+const { run, assert } = require('./_lib/tinytest');
+const { batchTest: test } = require('./_lib/hookreplay');
 const { runHook: runHookRaw } = require('./_lib/hookharness');
 const { runHook, statusChecker } = require('./_lib/pre-bash-guard-helpers');
 
