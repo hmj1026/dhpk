@@ -26,6 +26,7 @@ test('a snippet does not see the state that an earlier one left', () => {
 test('a failed, exiting or killed snippet throws and the next one still runs', () => {
   assert.throws(() => runCase('raise ValueError("planted")'), /ValueError: planted/);
   assert.throws(() => runCase('sys.exit(0)'), /SystemExit/);
+  assert.throws(() => runCase('import os; sys.stdout.write("1"); os.close(1)'), /status 256/);
   assert.throws(() => runCase('import os, signal; os.kill(os.getpid(), signal.SIGKILL)'), /status 9/);
   assert.strictEqual(runCase('print("ok")'), 'ok\n');
 });

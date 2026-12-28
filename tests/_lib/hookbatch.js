@@ -110,12 +110,12 @@ function startGateServer(dir, count, gate = GATE) {
   return { pid, stop: () => process.kill(-pid), path: `${shimDir}${path.delimiter}${process.env.PATH}` };
 }
 
-function executeBatch(calls, jobs) {
+function executeBatch(calls, jobs, gate) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-hookbatch-')));
   let server = null;
   try {
     calls.forEach((call, index) => caseScript(dir, index, call));
-    server = startGateServer(dir, calls.length);
+    server = startGateServer(dir, calls.length, gate);
     const driver = [
       'dir=$1; jobs=$2',
       'if command -v timeout >/dev/null 2>&1; then export DHPK_BATCH_TIMEOUT=timeout; fi',
@@ -138,7 +138,7 @@ function executeBatch(calls, jobs) {
   }
 }
 
-function createHookBatch({ jobs = defaultJobs() } = {}) {
+function createHookBatch({ jobs = defaultJobs(), gate } = {}) {
   const calls = [];
   let results = null;
   return {
@@ -151,7 +151,7 @@ function createHookBatch({ jobs = defaultJobs() } = {}) {
       return calls.length;
     },
     async result(handle) {
-      if (!results) results = timeBatch(() => executeBatch(calls, jobs));
+      if (!results) results = timeBatch(() => executeBatch(calls, jobs, gate));
       return results[handle];
     },
   };
