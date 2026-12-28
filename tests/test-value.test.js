@@ -276,10 +276,10 @@ test('SIGTERM cleans up worktree, temp directory, and running child', async () =
       await closed;
     }
     if (hangPid && isPidAlive(hangPid)) {
-      try { process.kill(hangPid, 'SIGKILL'); } catch {}
+      try { process.kill(hangPid, 'SIGKILL'); } catch { /* already gone */ }
     }
     if (tempWorktree && fs.existsSync(path.dirname(tempWorktree))) {
-      try { git(repo, ['worktree', 'remove', '--force', tempWorktree]); } catch {}
+      try { git(repo, ['worktree', 'remove', '--force', tempWorktree]); } catch { /* the next line removes the directory */ }
       fs.rmSync(path.dirname(tempWorktree), { recursive: true, force: true });
     }
     fs.rmSync(markerDir, { recursive: true, force: true });

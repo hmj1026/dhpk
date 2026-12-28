@@ -77,7 +77,7 @@ function delegateStub(realPath, options = {}) {
       `const child=spawnSync(${JSON.stringify(realPath)},argv,${childOptions});`,
       "if(child.stdout)process.stdout.write(child.stdout);",
       "if(child.stderr)process.stderr.write(child.stderr);",
-      options.materializeFds ? "for(const file of temps){try{fs.rmSync(file,{force:true});}catch(_error){}}" : '',
+      options.materializeFds ? "for(const file of temps){try{fs.rmSync(file,{force:true});}catch(_error){/* a temporary file that stays does not change the result */}}" : '',
       "process.exitCode=child.status===null?1:child.status;",
     ].join(''),
   };

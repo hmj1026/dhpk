@@ -58,8 +58,9 @@ subagents (openai/codex#18988, #36855 open).
   `inherit` with a warning, and a release check fails on IDs the Host no longer
   lists.
 - **Hooks ship for Claude only in 1.0**; Cursor hooks are a later change.
-  Amended 2026-12-28: the Grok Build manifest names the Claude hooks file, so
-  the hooks are declared for Grok Build too. No hook hands work to a fresh
+  Amended 2026-12-28: the Grok Build manifest names the Claude hooks file, and
+  Grok Build runs these hooks, the guards included (seen with 2.0.25). They
+  stay, because they protect there too. No hook hands work to a fresh
   context on Codex, AGY, or Grok Build; the user pastes the resume prompt that
   `scripts/batch-ledger.js check` prints. A Codex plugin hook needs a new trust
   review after each plugin update, AGY reads plugin hooks only from the package

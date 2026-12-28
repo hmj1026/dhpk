@@ -1380,7 +1380,7 @@
     },
     {
       "path": "skills/code-trace/references/repo-intake/scripts/intake_cached.js",
-      "sha256": "22756262a400c62d959dcf00e29c95fce2053b5ebdd9440e6c2a536af29e9a9f"
+      "sha256": "7234f7eda51a6cfab1cddeaf7d255bd268ab2461edb8088e109899b1b7616b32"
     },
     {
       "path": "skills/code-trace/references/repo-intake/scripts/lib/runner-utils.js",
