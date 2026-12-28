@@ -520,7 +520,7 @@ node scripts/ci/validate-changelog-fragments.js                                 
 
 ### Benchmarks
 
-- [Reachability benchmark](./benchmarks/reachability/README.md) — 跨 Host 可達性基準測試與 section coverage anchors（`section-coverage.json`，由 `tests/reachability-sections.test.js` 驗證）。
+- [Reachability benchmark](./benchmarks/reachability/README.md) — 跨 Host 可達性基準測試與 section coverage anchors（`section-coverage.json`，由 `tests/reachability-arms.test.js` 驗證）。
 - [Worker context benchmark](./docs/worker-context-benchmark.md) — context budget 與效率量測（`npm run test:research-budgets`）。
 
 ## 安全

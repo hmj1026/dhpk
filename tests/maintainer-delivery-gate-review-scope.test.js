@@ -60,7 +60,7 @@ Round 1 of 2 · #1942 · feature/1942-brief-lint-failure-modes · 985a3c9162bdca
 - \`gh api --paginate repos/hmj1026/dhpk/issues/1942/comments --jq '.[].body'\` and \`gh api repos/hmj1026/dhpk --jq .default_branch\` — 0 each.
 - \`node tests/maintainer-check-agent-brief.test.js\` — 0 (57/57).
 - \`node tests/maintainer-delivery-gate.test.js\` — 0 (68/68).
-- \`node tests/agent-brief-label-check.test.js\` — 0 (21/21).
+- \`node tests/agent-brief-rules.test.js\` — 0 (21/21).
 - \`node scripts/maintainer/check-agent-brief.js --repo hmj1026/dhpk --issue <n>\` — 1939 → 2, 1940 → 2, 1942 → 0.
 - Node stdin probes — 0 each. Lint subprocesses with \`--file -\` returned 2, 0, 0 in finding 1 order. Finding 2 records validate returns and throws with mocked lookups.
 - \`npm run check:generated\` and \`npm run validate\` — prior receipt 0 each, NOT_RUN independently in this read-only review.

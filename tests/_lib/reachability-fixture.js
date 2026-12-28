@@ -74,7 +74,7 @@ function makeRepo({ missingSectionCopy = false } = {}) {
   put(root, `tests/${IMPLEMENTATION_DISPATCH_PATH}`, IMPLEMENTATION_DISPATCH_MD);
   put(root, 'tests/note.md', `${KERNEL_LINES[0]}\n`);
   put(root, 'benchmarks/reachability/answers.txt', 'leak\n');
-  put(root, 'tests/reachability-graders.test.js', 'leak\n');
+  put(root, 'tests/reachability-scoring.test.js', 'leak\n');
   put(root, 'tests/_lib/reachability-fixture.js', 'leak\n');
   put(root, 'changelog.d/feat.reachability-eval.md', 'leak\n');
   git(root, 'init', '-q', '-b', 'develop');

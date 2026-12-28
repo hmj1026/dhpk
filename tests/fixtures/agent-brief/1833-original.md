@@ -20,7 +20,7 @@
 **Key interfaces:**
 - `.github/actions/setup-dhpk-test-env/action.yml`: the `Install ripgrep` step calls the script; the other steps are unchanged.
 - `scripts/ci/install-ripgrep.sh`: new. `scripts/ci/install-agy-cli.sh` is the nearest example of a CI install script.
-- `tests/install-ripgrep.test.js`: new. It drives the script with stub `sudo`, `apt-get`, and `rg` commands on a private `PATH`; it never calls the real apt.
+- `tests/install-prompts.test.js`: new. It drives the script with stub `sudo`, `apt-get`, and `rg` commands on a private `PATH`; it never calls the real apt.
 - New test files must follow `docs/maintainer/ci-test-selection.md`.
 
 **Acceptance criteria:**
