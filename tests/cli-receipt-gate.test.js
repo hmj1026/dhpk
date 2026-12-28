@@ -219,6 +219,34 @@ eachForm('a receipt from before the agent continued stays valid, also for a late
   assert.strictEqual(stop(world, 'The change is in add.js.'), null);
 });
 
+eachForm('an agent that ended with BLOCKED and continues may answer without a RESULT line', (world) => {
+  assert.strictEqual(stop(world, 'RESULT: BLOCKED\ncodex is missing'), null);
+  start(world);
+  assert.strictEqual(stop(world, 'The CLI is not installed.'), null);
+});
+
+eachForm('an agent that ended with PARTIAL and a failed receipt may answer without a RESULT line', (world) => {
+  writeReceipt(world, { status: 'TIMEOUT', exit_code: 124 });
+  assert.strictEqual(stop(world, 'RESULT: PARTIAL'), null);
+  start(world);
+  assert.strictEqual(stop(world, 'Only add.js is done.'), null);
+});
+
+eachForm('a new RESULT line wins over the status of the earlier end', (world) => {
+  assert.strictEqual(stop(world, 'RESULT: BLOCKED'), null);
+  start(world);
+  assert.ok(isBlock(stop(world, 'RESULT: DONE')));
+  // The refused DONE ends the earlier status: dropping the line does not help.
+  assert.ok(isNotice(stop(world, 'The change is done.')));
+});
+
+eachForm('a kept status that is not BLOCKED or PARTIAL is ignored', (world) => {
+  const file = path.join(sessionsDir(world.repo), 'cli-receipt-gate', `${world.id}.json`);
+  const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, JSON.stringify({ ...state, accepted: 'OTHER' }));
+  assert.ok(isBlock(stop(world, 'An answer.')));
+});
+
 eachForm('a handback from before the agent continued is not read', (world) => {
   startedAnHourAgo(world);
   writeHandback(world, 'RESULT: BLOCKED', new Date(Date.now() - 1800000).toISOString());
@@ -306,7 +334,7 @@ eachForm('the block tells how to report a CLI run that the gate did not find', (
   const { reason } = stop(world, 'RESULT: DONE');
   assert.match(reason, /already ran, do not run it again/);
   assert.match(reason, /absolute path of its receipt\.json/);
-  assert.match(reason, /RESULT: PARTIAL/);
+  assert.match(reason, /role file gives, "RESULT: PARTIAL" or "RESULT: BLOCKED"/);
 });
 
 const NAMED_FORMS = {

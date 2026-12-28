@@ -42,7 +42,7 @@ it, and runs the adapter itself, so do not call the adapter as well.
    come from the settings, and a foreground call can end before it. Do not use `&` or
    `nohup`: some Hosts kill such a process shortly after the call returns, and no receipt
    is written. `<run-dir>/context.json` shows `timeout_secs`.
-5. Name the absolute path of `receipt.json` in the report, also with a dispatcher context.
+5. Name the receipt in the report as `receipt=<absolute path>`, also with a dispatcher context.
    Do not run the CLI again only because a check did not find the receipt.
 
 `CLAUDE_PROJECT_DIR="<session-project-root>"` in the command names the project whose

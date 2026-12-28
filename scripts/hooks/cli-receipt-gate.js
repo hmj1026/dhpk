@@ -25,6 +25,8 @@ const MAX_LINK_DEPTH = 40;
 const CLOCK_SKEW_MS = 100;
 // A RESULT line. The template "DONE | PARTIAL | BLOCKED" is not a status.
 const STATUS_LINE = /^[ \t>*_`#-]*RESULT:[ \t*_`]*(BLOCKED|PARTIAL|DONE)\b(?![ \t*_`]*\|)/m;
+// The statuses that a later answer of the same agent may rely on.
+const KEPT_STATUSES = Object.freeze(['BLOCKED', 'PARTIAL']);
 // A receipt path in a report: a plain word, between quotes, or after "receipt=".
 const NAMED_RECEIPTS = Object.freeze([
   /(?:^|[\s=`'"([<])(?<file>\/[^\s`'"<>()[\];,]*receipt\.json)/g,
@@ -215,7 +217,8 @@ function blockReason(verdict, id) {
     return `[cli-receipt-gate] The CLI still runs for task id ${id}. Wait for the launcher to end, then report from its result.`;
   }
   return '[cli-receipt-gate] There is no valid receipt of your CLI run. If the CLI already ran, do not run it again: '
-    + 'name the absolute path of its receipt.json in the report, and use "RESULT: PARTIAL" when the run did not succeed. '
+    + 'name the absolute path of its receipt.json in the report as receipt=<path>. When the run did not succeed, '
+    + 'report the status that your role file gives, "RESULT: PARTIAL" or "RESULT: BLOCKED". '
     + `If it did not run, run the launcher of your role with --task-id ${id}, `
     + 'or return "RESULT: BLOCKED" with the reason. Do not do the task yourself.';
 }
@@ -234,20 +237,40 @@ function endWithoutReceipt(agent, receipt, why) {
   };
 }
 
+// The status of an accepted end that needs no successful receipt. It also holds
+// for a later answer without a RESULT line. A failed write changes nothing.
+function keepStatus(agent, state, status) {
+  if (!state || !KEPT_STATUSES.includes(status) || state.accepted === status) return;
+  try {
+    writeState(agent.file, { ...state, accepted: status });
+  } catch (_) {
+    // The later answer is then checked like the first one.
+  }
+}
+
 function onStop(input, agent) {
   const entries = assistantEntries(input);
   const state = agent.id ? readState(agent.file) : null;
   const last = text(input.last_assistant_message);
   const reports = [handback(entries, state ? state.continued_at : 0), last].filter(Boolean);
-  const status = reports.map((report) => STATUS_LINE.exec(report)).find(Boolean)?.[1];
-  if (isInterruption(last) || syntheticInterruption(entries) || status === 'BLOCKED') return null;
+  const reported = reports.map((report) => STATUS_LINE.exec(report)).find(Boolean)?.[1];
+  const status = reported || KEPT_STATUSES.find((kept) => state && state.accepted === kept);
+  if (isInterruption(last) || syntheticInterruption(entries)) return null;
+  if (status === 'BLOCKED') {
+    keepStatus(agent, state, status);
+    return null;
+  }
   if (!state) return endWithoutReceipt(agent, 'none', 'no start record');
   const verdict = judge(input, agent, state, reports, status);
-  if (verdict === 'valid') return null;
+  if (verdict === 'valid') {
+    keepStatus(agent, state, status);
+    return null;
+  }
   if (verdict === 'unbound') return endWithoutReceipt(agent, 'unbound', 'the named receipt has another task id');
   if (state.blocked.includes(verdict)) return endWithoutReceipt(agent, 'none', 'still none after a block');
-  // Record the reason first: if the write fails, the agent is not blocked.
-  writeState(agent.file, { ...state, blocked: [...state.blocked, verdict] });
+  // Record the reason first: if the write fails, the agent is not blocked. A
+  // refused end also drops the status of an earlier one.
+  writeState(agent.file, { ...state, accepted: undefined, blocked: [...state.blocked, verdict] });
   return { decision: 'block', reason: blockReason(verdict, agent.id) };
 }
 
