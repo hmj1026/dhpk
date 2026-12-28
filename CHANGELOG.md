@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## 0.110.1 — 2026-12-29 — AGY dispatch names models that the current AGY client accepts, and Codex gets its effort through the supported option
+
+- **fix(dispatch)** — The AGY routes of Claude Code, Codex and AGY now name models that agy 1.6.4 accepts (`gemini-4-neon-high` and `claude-opus-5-5-high`), and the AGY native route probe fails when `agy models` does not list a catalog model.
+- **fix(cli-dispatch)** — The Codex effort is passed with `--effort` when `codex exec --help` of the installed CLI has that option, which avoids the deprecation warning of newer versions, and with `model_reasoning_effort` when it does not.
+
 ## 0.110.0 — 2026-12-28 — CLI dispatch proves its run with a receipt and shows the CLI error, a Batch Ledger survives /clear, and the Cursor app package is removed
 
 - **BREAKING(distribution)** — The package no longer holds the Cursor desktop app form (`com.cursor/`, `.cursor-plugin/`); remove `~/.cursor/plugins/local/dhpk` by hand and install with Grok Build (see docs/platform-installation.md#grok-build).
