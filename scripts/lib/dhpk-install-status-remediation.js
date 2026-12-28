@@ -17,13 +17,10 @@
 //   says dhpk cannot refresh or remove that cache and names the
 //   Plugins/Marketplace UI action. It is not the `VERSION_DRIFT` update route.
 // - Status never offers a command that deletes user-owned content.
-// - Cursor has no supported native route: a drifted local `dhpk` package gets
-//   the guide section, never a command (#2542).
+// - The package for the Cursor app is retired (ADR-0059).
 
 const planBoundary = require('./plan-boundary-envelope');
-const {
-  RETIRED_PACKAGES, nativeUpdateRemediation, packageRemediation,
-} = require('./retired-install-routes');
+const { nativeUpdateRemediation, packageRemediation } = require('./retired-install-routes');
 const { ownedAgyRemovals, agyNativeSteps } = require('./agy-plugin-install');
 const { CODEX_PLUGIN_LIST_COMMAND } = require('./host-observation');
 
@@ -33,7 +30,6 @@ const BASIC_OPS_DOC = 'docs/basic-operations.md';
 // Documentation sections the entries point to. The dedicated test checks that
 // each one exists, so a renamed heading cannot leave a dead pointer.
 const DOC_SECTIONS = Object.freeze({
-  nativeCursor: { file: PLATFORM_DOC, anchor: 'native-cursor' },
   status: { file: PLATFORM_DOC, anchor: 'dhpk-install-status' },
   map: { file: PLATFORM_DOC, anchor: 'dhpk-install-status-remediation' },
   duplicates: { file: PLATFORM_DOC, anchor: 'duplicate-discovery-diagnostics' },
@@ -63,26 +59,16 @@ const WARNING_ONLY_CODES = Object.freeze([
 const CLAUDE_HOST_UPDATE = 'In Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`. '
   + 'If the drift stays, run `claude plugin update <plugin>@dhpk` for each plugin that the diagnostic names, then restart Claude Code.';
 
-// The user-level Cursor packages that status reads at
-// `~/.cursor/plugins/local/<name>`. `dhpk` is the current package, a copy of
-// `dist/plugin`, and status compares its version; the others are retired.
+// The retired user-level Cursor packages that status reads at
+// `~/.cursor/plugins/local/<name>`, with the manifest of each.
 const CURSOR_LOCAL_PACKAGES = Object.freeze([
   Object.freeze({ name: 'dhpk', manifest: Object.freeze(['.cursor-plugin', 'plugin.json']) }),
   Object.freeze({ name: 'dhpk-cursor', manifest: Object.freeze(['.cursor-plugin', 'plugin.json']) }),
   Object.freeze({ name: 'dhpk-agent', manifest: Object.freeze(['plugin.json']) }),
-].map((item) => Object.freeze({ ...item, retired: Object.hasOwn(RETIRED_PACKAGES, item.name) })));
+]);
 
 function docRef(section) {
   return `${section.file}#${section.anchor}`;
-}
-
-// The replacement of the local Cursor `dhpk` package.
-function cursorPackageStep() {
-  return pointToDoc('Replace the local `dhpk` package by hand; no release gate verifies its commands.', DOC_SECTIONS.nativeCursor);
-}
-
-function cursorPackageAction() {
-  return cursorPackageStep().summary;
 }
 
 function inspect(summary, command = null) {
@@ -154,9 +140,6 @@ function cacheDrift(diag, ctx) {
 }
 
 function versionDrift(diag, ctx) {
-  if (ctx.surfaceName === 'cursor' && diag.packageName === 'dhpk') {
-    return [cursorPackageStep(), verifyAgain(ctx)];
-  }
   if (ctx.surfaceName === 'agy-plugin') return [nativeUpdateRemediation('agy-plugin'), verifyAgain(ctx)];
   if (ctx.surfaceName === 'grok' && ctx.surface.nextStep) return grokFinding(diag, ctx);
   return surfaceUpdateOrDoc(diag, ctx);
@@ -275,8 +258,9 @@ function generatedFor(diag, ctx) {
 
 function needsRemediation(diag) {
   if (diag.severity === 'drift' || diag.severity === 'blocked') return true;
-  // Only `cursor` reports this notice; its step is in the Cursor UI.
-  return diag.severity === 'notice' && diag.code === 'CACHE_DRIFT';
+  // Only `cursor` reports these notices: a step in the Cursor UI, and the
+  // retired `dhpk` package.
+  return diag.severity === 'notice' && ['CACHE_DRIFT', 'RETIRED_ROUTE'].includes(diag.code);
 }
 
 /**
@@ -302,7 +286,6 @@ function completeSurfaceRemediation(report, { projectRoot, root }) {
 module.exports = {
   AGY_BLOCKED_CLASSIFICATIONS,
   CURSOR_LOCAL_PACKAGES,
-  cursorPackageAction,
   DOC_SECTIONS,
   REMEDIATION_BY_CODE,
   WARNING_ONLY_CODES,

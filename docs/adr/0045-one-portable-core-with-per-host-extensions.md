@@ -1,6 +1,6 @@
 # One Portable Core with per-Host Extensions
 
-Status: accepted (2026-12-02); the fourth native Host amended by [ADR-0057](0057-grok-build-replaces-the-cursor-cli.md)
+Status: accepted (2026-12-02); the fourth native Host amended by [ADR-0057](0057-grok-build-replaces-the-cursor-cli.md); amended by [ADR-0059](0059-retire-the-cursor-app-form.md)
 
 Supersedes the package-topology and install-route parts of
 [ADR-0023](0023-native-installers-delegate-skills-to-the-shared-projection.md),

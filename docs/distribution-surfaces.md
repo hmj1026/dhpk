@@ -172,8 +172,8 @@ not change. An installed copy keeps working at its version. It gets no update.
 The local installs are retired (ADR-0045): only status and removal remain. Use
 the native route of your Host:
 [Codex](platform-installation.md#native-codex) or
-[AGY](platform-installation.md#native-agy). Cursor has no supported native route:
-see [the unverified local package](platform-installation.md#native-cursor).
+[AGY](platform-installation.md#native-agy). The Cursor app has no route; use
+[Grok Build](platform-installation.md#grok-build).
 
 ### Portable Core package (maintainers)
 

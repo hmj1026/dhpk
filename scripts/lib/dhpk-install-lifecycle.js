@@ -20,9 +20,7 @@ const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status
 const { ALL_SURFACES, PROJECT_SURFACES } = require('./dhpk-install-surfaces');
 const { consumerVerifyReport } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
-const {
-  AGY_BLOCKED_CLASSIFICATIONS, cursorPackageAction,
-} = require('./dhpk-install-status-remediation');
+const { AGY_BLOCKED_CLASSIFICATIONS } = require('./dhpk-install-status-remediation');
 const { updateClaudeSurface, staleCopyBlocker } = require('./dhpk-install-claude-update');
 const { GROK_REFUSAL } = require('./dhpk-install-status-grok');
 
@@ -809,17 +807,6 @@ function nativeAgyOutcome(surfaceReport) {
 }
 
 function hostOwnedOutcome(surface, surfaceReport, hostActions) {
-  if (surface === 'cursor') {
-    const actions = (surfaceReport.diagnostics || [])
-      .filter((item) => item && item.packageName)
-      .map(() => cursorPackageAction());
-    hostActions.push(...actions.map((action) => ({ surface: 'cursor', action })));
-    return retiredPackageOutcome(surfaceReport) || {
-      result: 'HOST_OWNED',
-      reasonCode: actions.length > 0 ? 'VERSION_DRIFT' : null,
-      reason: actions.join(' ') || 'Cursor user-scope packages are host-owned',
-    };
-  }
   if (HOST_OWNED_SURFACES.includes(surface)) {
     const action = surface === 'codex-native'
       ? 'Update dhpk@dhpk with the Codex client marketplace commands.'

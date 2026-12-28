@@ -55,7 +55,6 @@ dhpk deliberately exposes several surfaces with different support tiers:
 | `claude --plugin-dir` | Development-only | Working-tree iteration; not a release channel. |
 | `scripts/install.sh` | Convenience wrapper | Runs the Claude install contract; it is not a separate distribution. |
 | Codex native plugin | Supported native route | First choice for Codex, with `$dhpk-setup` for the subagents ([commands](#native-routes)). |
-| Cursor local package | Not verified | No supported native route for Cursor in this release ([details](./platform-installation.md#native-cursor)). |
 | AGY `agy plugin install` | Supported native route | First choice for AGY ([commands](#native-routes)). |
 | Grok Build `grok plugin install` | Supported native route | First choice for Grok Build ([commands](#native-routes)). |
 | OpenAI Public Plugin Directory | Submission candidate (`NOT_PUBLISHED`) | Intended daily-use route for Codex and ChatGPT Work after platform approval and publication; local/repository marketplaces are development/testing sources. |
@@ -71,10 +70,9 @@ OpenAI listing. See the [submission preparation SSOT](./openai-submission.md).
 
 Plugin management commands (`claude plugin …`, `codex plugin …`) are separate
 from skill invocation. The native route of a Host is the only supported install
-route; Cursor has none in this release.
+route; the Cursor app has none, and Grok Build replaces it.
 Claude workflows enter through `/dhpk:flow-guide`,
-`/dhpk:flow-drive`, or an explicit family skill; Cursor uses the skills of the
-local package; Codex enters through `$flow-guide` /
+`/dhpk:flow-drive`, or an explicit family skill; Codex enters through `$flow-guide` /
 `$flow-drive` (Codex has no `/dhpk:*` command).
 
 ## Install
@@ -98,8 +96,8 @@ codex plugin remove dhpk@dhpk && codex plugin marketplace remove dhpk   # remove
 Run `$dhpk-setup` again after an update, and `$dhpk-setup uninstall` before a
 removal.
 
-Cursor has no supported native route in this release. The unverified local
-package is described in [platform installation](./platform-installation.md#native-cursor).
+The Cursor app has no route: its package is retired. Use
+[Grok Build](./platform-installation.md#grok-build).
 
 AGY, the **Supported native route**:
 

@@ -100,13 +100,11 @@ is removed (ADR-0045) and point to the last release that can uninstall it.
 - **WHEN** package validation passes but no named-role probe ran
 - **THEN** the guide labels runtime `NOT_RUN` rather than claiming PASS
 
-### Requirement: Cursor installation is documented as unverified
+### Requirement: The Cursor app package is documented as retired
 
-The canonical guide SHALL state that this release has no supported native route
-for Cursor. It SHALL describe the local package copied from `dist/plugin/` to
-`~/.cursor/plugins/local` as not verified by a release gate, with its
-reload, update, and removal steps, and SHALL say how to remove the retired
-`dhpk-agent` and `dhpk-cursor` directories by hand.
+The canonical guide SHALL state that the Cursor app has no route and that Grok
+Build replaces it. It SHALL say how to remove the retired `dhpk`, `dhpk-agent`
+and `dhpk-cursor` directories by hand.
 
 The canonical status taxonomy SHALL be shared by all installation sections:
 `PASS`, `FAIL`, `NOT_RUN`, `NOT_CONFIGURED`, `SKIP_INCOMPATIBLE`, `BLOCKED`,
@@ -114,14 +112,14 @@ and `UNAVAILABLE`. Definitions SHALL distinguish a failed applicable check,
 an unexecuted check, an absent configuration, a policy-backed incompatibility,
 and unavailable tooling.
 
-#### Scenario: Cursor local package is documented
+#### Scenario: A user looks for the Cursor app route
 
-- **WHEN** a user follows the Cursor link in the guide
-- **THEN** the guide gives the copy, reload, update, and removal steps and states that the route is not verified
+- **WHEN** a user reads the guide for the Cursor app
+- **THEN** the guide gives no install command and names the Grok Build route
 
 #### Scenario: A retired Cursor package is installed
 
-- **WHEN** a `dhpk-agent` or `dhpk-cursor` directory is still installed
+- **WHEN** a `dhpk`, `dhpk-agent` or `dhpk-cursor` directory is still installed
 - **THEN** the guide tells the user to remove it by hand
 
 ### Requirement: AGY installation and evidence boundaries are documented

@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync, spawn } = require('node:child_process');
 const { makeTempDir } = require('./_lib/temp-dir');
+const { packageRemediation } = require('../scripts/lib/retired-install-routes');
 const { snapshotTree } = require('./_lib/snapshot-tree');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const {
@@ -137,7 +138,8 @@ test('testConsumerVerify_AllCurrent_PassesWithNotRunProbe', () => {
   assert.match(humanRes.stdout, /CURRENT/);
 });
 
-// The user-level install that stays current: the local Cursor package.
+// A user-level install that status accepts: the retired local `dhpk` package of
+// the Cursor app is a notice (ADR-0059).
 function writeNativeCursor(home) {
   writeJson(path.join(home, '.cursor', 'plugins', 'local', 'dhpk', '.cursor-plugin', 'plugin.json'), {
     name: 'dhpk',
@@ -413,14 +415,17 @@ test('testUpgradePlan_BlockedAndStaleSurfaces_ListsBlockerAndKeepsStaleSteps', (
   assert.strictEqual(snapshotTree(fixture.root), before, 'the project and home trees must be byte-identical');
 });
 
-test('testUpgradePlan_CurrentInstallation_ReturnsReadyAndExitsZero', () => {
+test('testUpgradePlan_RetiredDhpkPackage_PlansRemovalByHandAndExitsZero', () => {
   const fixture = setupCleanEnv('plan-current');
   writeNativeCursor(fixture.home);
   const result = runUpgradePlan(fixture, '--json');
   assert.strictEqual(result.status, 0, result.stderr);
   const report = parseJson(result, 'current upgrade plan');
   assert.strictEqual(report.structural.verdict, 'CURRENT');
-  assert.deepStrictEqual(report.upgradePlan, { verdict: 'READY', steps: [], blockers: [] });
+  assert.strictEqual(report.upgradePlan.verdict, 'CHANGES_PENDING');
+  assert.deepStrictEqual(report.upgradePlan.steps.map(({ surface, command }) => [surface, Boolean(command)]),
+    [['cursor', false], ['cursor', false], [null, true]]);
+  assert.match(report.upgradePlan.steps[1].summary, NO_CURSOR_ROUTE);
 });
 
 function statusDiagnostic(surface, code, entries, severity = 'drift') {
@@ -550,6 +555,7 @@ test('testUpgradePlan_ReadOnly_PreservesFixtureBytesAndLegacyJson', () => {
   assert.strictEqual(git.status, 0, git.stderr);
   const absent = { state: 'ABSENT', installed: false, projectInstalled: false };
   const installed = { state: 'CURRENT', installed: true, projectInstalled: false };
+  const localPackage = path.join(current.home, '.cursor', 'plugins', 'local', 'dhpk');
   const expected = {
     schema: 'dhpk.consumer-verify.v1',
     projectRoot: current.project,
@@ -571,7 +577,16 @@ test('testUpgradePlan_ReadOnly_PreservesFixtureBytesAndLegacyJson', () => {
       driftReasons: [],
     },
     classified: {
-      upgradeRequired: [],
+      upgradeRequired: [{
+        surface: 'cursor',
+        scope: 'user',
+        code: 'RETIRED_ROUTE',
+        severity: 'notice',
+        message: `Retired Cursor packages are installed (ADR-0059): ${localPackage}. `
+          + 'This release has no supported native route for Cursor.',
+        remediation: packageRemediation([localPackage]),
+        affectedPaths: [localPackage],
+      }],
       policyViolations: [],
       optionalSurfacesAbsent: ['claude', 'codex-native', 'agent-plugin', 'agy-plugin'].map((surface) => ({ surface, state: 'ABSENT' })),
       expectedNotices: [{

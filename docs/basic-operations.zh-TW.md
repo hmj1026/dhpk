@@ -52,7 +52,6 @@ dhpk 刻意提供多個不同支援等級的 surface：
 | `claude --plugin-dir` | Development-only | Working-tree 迭代，不是 release channel。 |
 | `scripts/install.sh` | Convenience wrapper | 執行 Claude 安裝契約，不是另一個分發管道。 |
 | Codex native plugin | 支援的原生途徑 | Codex 的首選，subagents 以 `$dhpk-setup` 安裝（[指令](#native-routes)）。 |
-| Cursor 本機套件 | 未驗證 | 本版 Cursor 沒有受支援的 native 途徑（[說明](./platform-installation.zh-TW.md#native-cursor)）。 |
 | AGY `agy plugin install` | 支援的原生途徑 | AGY 的首選（[指令](#native-routes)）。 |
 | Grok Build `grok plugin install` | 支援的原生途徑 | Grok Build 的首選（[指令](#native-routes)）。 |
 | OpenAI Public Plugin Directory | Submission candidate（`NOT_PUBLISHED`） | 平台核准並發布後，才是 Codex 與 ChatGPT Work 的預定日常路徑；local/repository marketplace 只供開發與測試。 |
@@ -65,9 +64,9 @@ package；local repository marketplace 不會發布 OpenAI listing。詳見
 [提交準備 SSOT](./openai-submission.zh-TW.md)。
 
 Plugin 管理指令（`claude plugin …`、`codex plugin …`）與 skill invocation 分開。
-Host 的 native 途徑是唯一受支援的安裝途徑；本版 Cursor 沒有。
+Host 的 native 途徑是唯一受支援的安裝途徑；Cursor app 沒有，由 Grok Build 取代。
 Claude workflow 從 `/dhpk:flow-guide`、`/dhpk:flow-drive` 或明確 family skill
-進入；Cursor 使用本機套件的 skill；Codex 從 `$flow-guide`／`$flow-drive` 進入（Codex 沒有
+進入；Codex 從 `$flow-guide`／`$flow-drive` 進入（Codex 沒有
 `/dhpk:*` command）。
 
 ## 安裝
@@ -90,8 +89,8 @@ codex plugin remove dhpk@dhpk && codex plugin marketplace remove dhpk   # 移除
 
 更新後再執行一次 `$dhpk-setup`；移除前先執行 `$dhpk-setup uninstall`。
 
-本版 Cursor 沒有受支援的 native 途徑。未經驗證的本機套件見
-[平台安裝](./platform-installation.zh-TW.md#native-cursor)。
+Cursor app 沒有途徑：它的套件已退役。請用
+[Grok Build](./platform-installation.zh-TW.md#grok-build)。
 
 AGY，**支援的原生途徑**：
 

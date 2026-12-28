@@ -27,7 +27,6 @@ If you are not sure which skill or command to start with, use the **[Skill & Sla
 | `jq` | Optional (python3 fallback exists) | Faster JSON payload extraction |
 | `docker` | Optional | Used only by an explicitly registered consumer Docker workflow (see `docs/docker-setup.md`) |
 | Codex CLI binary | Optional | Required only for CLI-backed roles/reviews, `codex exec` second opinions, or the native Codex plugin |
-| Cursor | Optional | Required ONLY if you want Cursor to load the native dhpk package |
 | `cx` CLI | Optional | Semantic code navigation. Primary tool in `rules/tool-routing.md` for `cx overview` / `cx definition` / `cx references`. Referenced by the reviewer agents and the `code-trace` family. Missing → falls back to `Grep` / `Read`. |
 | `gitnexus` MCP server | Optional | Use MCP or `.gitnexus/run.cjs` directly for impact, query, context, and detect-changes. The six wrapper skills are retired. Missing or unresolved graph evidence stays unresolved and needs source confirmation under project rules. |
 | `claude-mem` | Optional | Cross-session memory search (`mem-search`). Referenced by `rules/tool-routing.md` for past-decision lookups. Missing → skip. |
@@ -47,7 +46,7 @@ install default in [`manifests/install-profiles.json`](./manifests/install-profi
 |---|---|---|---|
 | Claude Code | `/plugin marketplace add hmj1026/dhpk`, then `/plugin install dhpk@dhpk`; add `/plugin install dhpk-stacks@dhpk` for stack modules | Start a new session and run `/dhpk:flow-guide help` | The selected default is maintained in the install-profile SSOT; detailed routes and receipt behavior are in the [platform installation guide](./docs/platform-installation.md) |
 | Codex CLI | `codex plugin marketplace add hmj1026/dhpk`, `codex plugin add dhpk@dhpk`, then `$dhpk-setup` ([commands](#native-routes-for-codex-agy-and-grok-build)) | `$flow-guide help` | Supported native route for Codex; recorded in `manifests/native-route-evidence.json` |
-| Cursor | No supported native route in this release ([unverified local package](./docs/platform-installation.md#native-cursor)) | None | Not verified by a release gate |
+| Cursor app | No route: its package is retired. Use Grok Build ([steps](./docs/platform-installation.md#grok-build)) | None | Retired ([ADR-0059](./docs/adr/0059-retire-the-cursor-app-form.md)) |
 | AGY | `agy plugin install dist/plugin` ([commands](#native-routes-for-codex-agy-and-grok-build)) | Ask a new session for the dhpk agents | Supported native route for AGY; recorded in `manifests/native-route-evidence.json` |
 | Grok Build | `grok plugin marketplace add hmj1026/dhpk`, then `grok plugin install dhpk --trust` ([commands](#native-routes-for-codex-agy-and-grok-build)) | `grok inspect` | Supported native route for Grok Build; recorded in `manifests/native-route-evidence.json` |
 
@@ -87,8 +86,8 @@ The Grok Build subagents need a release after 0.107.0. For the stack modules,
 `dhpk-stacks`, and the plugin of Claude Code that Grok Build also finds, see
 [Grok Build](./docs/platform-installation.md#grok-build).
 
-These are the only supported install routes for Codex, AGY and Grok Build; Cursor has none in
-this release. The project sync and
+These are the only supported install routes for Codex, AGY and Grok Build; the Cursor app has none,
+and Grok Build replaces it. The project sync and
 the custom AGY installer are removed
 ([ADR-0045](./docs/adr/0045-one-portable-core-with-per-host-extensions.md)). If
 you still have one of their installs, see
@@ -135,8 +134,8 @@ committed directory is now `dist/`. Run `/plugin marketplace update dhpk`, then
 
 The local installs of `dhpk-agent`, `dhpk-cursor`, and `dhpk-agy` are retired
 (ADR-0045). Use the native route of [AGY](./docs/platform-installation.md#native-agy)
-instead; Cursor has none, see
-[the unverified local package](./docs/platform-installation.md#native-cursor). No release after
+instead. The Cursor app has no route; use
+[Grok Build](./docs/platform-installation.md#grok-build). No release after
 0.105.0 attaches their archives. An installed copy keeps working at its version
 and gets no update. See
 [the last release with the archives](./docs/platform-installation.md#last-release-with-archives).
