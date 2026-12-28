@@ -8,7 +8,7 @@ Defines the single multi-Host dhpk package: one shared set of skills that every 
 
 ### Requirement: One package serves every Host
 
-The repository SHALL commit exactly one core package directory, `dist/plugin/`, and one stack package directory, `dist/stacks/`. `dist/plugin/` SHALL contain one `skills/` directory that every supported Host (Claude Code, Codex, Cursor, AGY) discovers, plus one manifest per Host: `.codex-plugin/plugin.json` in Codex's native form, `.claude-plugin/plugin.json`, `.cursor-plugin/plugin.json`, and `.antigravity-plugin/plugin.json`. The package root SHALL NOT contain a `plugin.json`, because AGY strict validation rejects one beside `.antigravity-plugin/plugin.json`. The skill set SHALL be identical for every Host.
+The repository SHALL commit exactly one core package directory, `dist/plugin/`, and one stack package directory, `dist/stacks/`. `dist/plugin/` SHALL contain one `skills/` directory that every supported Host (Claude Code, Codex, AGY) discovers, plus one manifest per Host: `.codex-plugin/plugin.json` in Codex's native form, `.claude-plugin/plugin.json`, and `.antigravity-plugin/plugin.json`. The package root SHALL NOT contain a `plugin.json`, because AGY strict validation rejects one beside `.antigravity-plugin/plugin.json`. The skill set SHALL be identical for every Host.
 
 #### Scenario: Same skills on every Host
 
@@ -22,21 +22,21 @@ The repository SHALL commit exactly one core package directory, `dist/plugin/`, 
 
 ### Requirement: Host Extensions load only on their own Host
 
-Subagents, hooks, and rules that only one Host understands SHALL be placed so that only that Host loads them. The package root `agents/` and `rules/` SHALL hold the AGY form. Claude Code agents and hooks SHALL live under `com.anthropic.claude-code/` and be referenced only from `.claude-plugin/plugin.json`, which SHALL list each agent file individually. Cursor agents and rules SHALL live under `com.cursor/` and be referenced only from `.cursor-plugin/plugin.json`.
+Subagents, hooks, and rules that only one Host understands SHALL be placed so that only that Host loads them. The package root `agents/` and `rules/` SHALL hold the AGY form. Claude Code agents and hooks SHALL live under `com.anthropic.claude-code/` and be referenced only from `.claude-plugin/plugin.json`, which SHALL list each agent file individually.
 
 #### Scenario: Claude hooks are invisible to other Hosts
 
-- **WHEN** the package is installed on Codex, Cursor, or AGY
+- **WHEN** the package is installed on Codex or AGY
 - **THEN** that Host loads no hook defined under `com.anthropic.claude-code/`
 
 #### Scenario: Each Host loads its own agents only
 
-- **WHEN** the package is installed on Claude Code or Cursor
+- **WHEN** the package is installed on Claude Code
 - **THEN** that Host lists the agents from its own extension directory and none of the AGY-form agents at the package root
 
 ### Requirement: Package root excludes default-loaded entries
 
-The `dist/plugin/` root SHALL NOT contain `plugin.json`, `hooks/`, `hooks.json`, `commands/`, `bin/`, `.mcp.json`, `mcp.json`, or `mcp_config.json`, because at least one Host loads or rejects each by default. The `skills/` tree SHALL contain only skill directories. All manifest component paths SHALL start with `./`, resolve inside the package root, and contain no `..` segment. The package SHALL contain no symlinks.
+The `dist/plugin/` root SHALL NOT contain `plugin.json`, `hooks/`, `hooks.json`, `commands/`, `bin/`, `.mcp.json`, `mcp.json`, or `mcp_config.json`, because at least one Host loads or rejects each by default. It SHALL NOT contain `.cursor-plugin/` or `com.cursor/`, the retired Cursor app form (ADR-0059). The `skills/` tree SHALL contain only skill directories. All manifest component paths SHALL start with `./`, resolve inside the package root, and contain no `..` segment. The package SHALL contain no symlinks.
 
 #### Scenario: Forbidden root entry fails the build check
 
@@ -68,7 +68,7 @@ CI SHALL run `claude plugin validate --strict` and `agy plugin validate --strict
 
 ### Requirement: Marketplaces source the shared package
 
-The repository root SHALL provide a Claude marketplace (`.claude-plugin/marketplace.json`), a Codex marketplace (`.agents/plugins/marketplace.json`), and a Cursor marketplace (`.cursor-plugin/marketplace.json`) whose `dhpk` entries source `./dist/plugin` and whose `dhpk-stacks` entries, where the Host supports stacks, source `./dist/stacks`. Plugin names SHALL stay `dhpk` and `dhpk-stacks`. The Claude and Codex entries SHALL move to the shared package only after the parity gate shows the shared package carries every skill, agent, and hook the entry's previous package carried.
+The repository root SHALL provide a Claude marketplace (`.claude-plugin/marketplace.json`) and a Codex marketplace (`.agents/plugins/marketplace.json`) whose `dhpk` entries source `./dist/plugin` and whose `dhpk-stacks` entries, where the Host supports stacks, source `./dist/stacks`. Plugin names SHALL stay `dhpk` and `dhpk-stacks`. The Claude and Codex entries SHALL move to the shared package only after the parity gate shows the shared package carries every skill, agent, and hook the entry's previous package carried.
 
 #### Scenario: In-place update for existing users
 
@@ -82,7 +82,7 @@ The repository root SHALL provide a Claude marketplace (`.claude-plugin/marketpl
 
 ### Requirement: Host behaviour probes gate the layout
 
-Before the marketplace move, the change SHALL record Consumer Evidence from disposable isolated environments for: that Cursor reads `.cursor-plugin/plugin.json` in the shipped layout; whether Cursor loads plugin `agents`; whether Cursor shows duplicate agents when `.claude/agents/` holds the same names; whether `agy plugin install` accepts a GitHub subdirectory URL; and that no Host loads another Host's extension directory. Each probe SHALL record the client version and a result of `PASS`, `FAIL`, `UNAVAILABLE`, or `BLOCKED`.
+Before the marketplace move, the change SHALL record Consumer Evidence from disposable isolated environments for: whether `agy plugin install` accepts a GitHub subdirectory URL; and that no Host loads another Host's extension directory. Each probe SHALL record the client version and a result of `PASS`, `FAIL`, `UNAVAILABLE`, or `BLOCKED`.
 
 #### Scenario: Probe cannot run
 

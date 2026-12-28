@@ -11,7 +11,9 @@ Amends [ADR-0045](0045-one-portable-core-with-per-host-extensions.md) and
 The maintainer retired the Cursor desktop app on 2026-12-28. Grok Build is a
 native Host with its own route. It reads the Claude form of the package and
 nothing of `com.cursor/`: a check of 2026-12-28 with `grok inspect --json` lists
-no path of it.
+no path of it. The dhpk guards of the Claude hooks file run in Grok Build (proved
+2026-12-28 with Grok Build 2.0.25: a read of a `.pem` file was refused by
+`bash-guard`).
 
 ## Decision
 
@@ -21,7 +23,8 @@ no path of it.
   gets no new failure of `status --strict` or `update --all`. The
   surface `agent-plugin` does not report this directory. `dhpk-agent` and
   `dhpk-cursor` stay drift, which fails both.
-- The package files and the build code of the app form go in a second change.
+- The package files, the build code and the root marketplace file of the app form
+  are removed. The package check refuses them as root entries.
 - The dispatch Host id `cursor` stays.
 
 ## Considered options

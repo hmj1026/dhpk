@@ -150,19 +150,17 @@ runtime support，也不能讓 experimental surface 自動畢業。Evidence verd
 ### Portable Core 套件（維護者）
 
 [ADR-0045](adr/0045-one-portable-core-with-per-host-extensions.md) 新增 `dist/plugin/`
-（單一份共用 `skills/` 搭配各 Host manifest 以及 `com.anthropic.claude-code/` 與 `com.cursor/`
+（單一份共用 `skills/` 搭配各 Host manifest 以及 `com.anthropic.claude-code/`
 擴充目錄）與 `dist/stacks/`。兩者皆會提交進 repo，且只由 `npm run build` 單次寫入；
 `npm run build -- --check` 可檢查漂移，`npm run build:parity` 會與上方舊套件比對。
-Cursor root marketplace（`.cursor-plugin/marketplace.json`）、Claude marketplace
-（`dhpk`、`dhpk-stacks`）與 Codex marketplace（`.agents/plugins/marketplace.json`）
-皆已指向 `./dist/plugin`（與 `./dist/stacks`）。Cursor probe 為
-`scripts/release/portable-core-cursor-probe.js`。舊目錄在退役變更前暫時保留。
+Claude marketplace（`dhpk`、`dhpk-stacks`）與 Codex marketplace
+（`.agents/plugins/marketplace.json`）皆已指向 `./dist/plugin`（與 `./dist/stacks`）。
+舊目錄在退役變更前暫時保留。
 
-## 共用 skill 與 Cursor native ownership
+## 共用 skill ownership
 
 相同的 portable skill 只有一個 physical publication owner：`dist/plugin/skills/`。
-Cursor-native files 位於 `dist/plugin/com.cursor/`。build 不為 Cursor 建立第二份
-`skills/`。請編輯 canonical source，不要編輯建置出的檔案。
+請編輯 canonical source，不要編輯建置出的檔案。
 
 project-local `.agents/skills` 相容投影是同一份 canonical selection 的 generated
 adapter。不帶參數的 wrapper 保留 checkout 內的 compatibility tree；external project

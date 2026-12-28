@@ -1135,6 +1135,16 @@ test('a retired dhpk directory without a manifest is no package beside a project
     [['RETIRED_ROUTE', 'notice'], ['PROJECTION_PRESENT', 'notice']]);
 });
 
+test('a retired dhpk directory without a manifest has no projection finding beside unreadable bindings', () => {
+  const env = setupCleanEnv('projection-retired-empty-invalid');
+  fs.mkdirSync(localPackage(env, 'dhpk'), { recursive: true });
+  writeFile(projectionReceiptPath(env.project), '{not-json');
+  const { exit, report } = projectionStatus(env);
+  assert.strictEqual(exit, 0, JSON.stringify(report.diagnostics));
+  assert.deepStrictEqual(report.surfaces.cursor.diagnostics.map((d) => [d.code, d.severity]),
+    [['RETIRED_ROUTE', 'notice']]);
+});
+
 test('no receipt, or no binding for the Host, gives no projection diagnostic', () => {
   for (const hosts of [null, ['claude']]) {
     const env = setupCleanEnv('projection-none');

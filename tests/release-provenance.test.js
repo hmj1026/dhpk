@@ -263,18 +263,12 @@ test('receipt validation rejects an owner or surface swap', () => {
       assert,
     });
 
-    test('four platforms retain their projected manifest format contracts', () => {
-      assert.deepStrictEqual(PLATFORM_CONFORMANCE.map((entry) => entry.platform), ['claude', 'codex', 'agy', 'cursor']);
+    test('three platforms retain their projected manifest format contracts', () => {
+      assert.deepStrictEqual(PLATFORM_CONFORMANCE.map((entry) => entry.platform), ['claude', 'codex', 'agy']);
       for (const entry of PLATFORM_CONFORMANCE) {
         const value = manifest(entry.manifest);
         entry.assertFormat(value);
       }
-    });
-
-    test('a Cursor skills field that names a missing directory is refused', () => {
-      const cursor = PLATFORM_CONFORMANCE.find((entry) => entry.platform === 'cursor');
-      const value = manifest(cursor.manifest);
-      assert.throws(() => cursor.assertFormat({ ...value, skills: './missing-skills/' }), /missing|skills/i);
     });
   }
 

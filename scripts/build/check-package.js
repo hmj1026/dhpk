@@ -10,7 +10,8 @@ const crypto = require('node:crypto');
 const { isNestedSkillMarkdown } = require('../lib/claude-directory-reduction');
 const { collectDirectoryEntries } = require('../lib/content-fingerprint');
 
-// Entries at the package root that at least one Host loads or rejects by default.
+// Entries at the package root that at least one Host loads or rejects by default,
+// and the two entries of the retired Cursor app form (ADR-0059).
 const FORBIDDEN_ROOT_ENTRIES = Object.freeze([
   'plugin.json',
   'hooks',
@@ -20,6 +21,8 @@ const FORBIDDEN_ROOT_ENTRIES = Object.freeze([
   '.mcp.json',
   'mcp.json',
   'mcp_config.json',
+  '.cursor-plugin',
+  'com.cursor',
 ]);
 
 const CLAUDE_MANIFEST = '.claude-plugin/plugin.json';
@@ -27,7 +30,6 @@ const GROK_MANIFEST = '.grok-plugin/plugin.json';
 const MANIFESTS = Object.freeze([
   CLAUDE_MANIFEST,
   '.codex-plugin/plugin.json',
-  '.cursor-plugin/plugin.json',
   '.antigravity-plugin/plugin.json',
   GROK_MANIFEST,
 ]);
@@ -218,20 +220,6 @@ function checkGrokAgents(entries) {
       `${entry.path} has frontmatter in the Grok agent directory but is not an agent of ${CLAUDE_MANIFEST}`));
 }
 
-const CURSOR_REFERENCE = /\$\{CURSOR_PLUGIN_ROOT\}\/([^\s`"'()]+)/g;
-
-// Cursor replaces the token with the package directory, so the path after it
-// must be a file of the package. A path with a <placeholder> is a pattern.
-function checkCursorReferences(entries) {
-  const present = new Set(entries.map((entry) => entry.path));
-  return entries.filter((entry) => entry.path.startsWith('com.cursor/') && !entry.symlink)
-    .flatMap((entry) => [...entry.read().toString('utf8').matchAll(CURSOR_REFERENCE)]
-      .map(([, reference]) => reference.replace(/[.,;:]+$/, ''))
-      .filter((reference) => !reference.includes('<') && !present.has(reference))
-      .map((reference) => violation(entry.path, 'cursor-reference-missing',
-        `${entry.path} names a file that is not in the package: ${reference}`)));
-}
-
 function checkEntries(entries, manifests) {
   return [
     ...checkSymlinks(entries),
@@ -247,7 +235,6 @@ function checkPackage(input) {
     ...checkForbiddenRoot(entries),
     ...checkSkillsTree(entries),
     ...checkNestedSkillEntries(entries),
-    ...checkCursorReferences(entries),
     ...checkEntries(entries, MANIFESTS),
   ];
   return { ok: violations.length === 0, violations };

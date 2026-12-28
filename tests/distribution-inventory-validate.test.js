@@ -755,8 +755,8 @@ test('checked-in inventory owns the two canonical required surfaces and projecti
   assert.deepStrictEqual(result.requiredRuntimeSurfaces, REQUIRED_RUNTIME);
 });
 
-test('Markdown links of the AGY form and of the Cursor extension resolve within the built package', () => {
-  for (const packageRoot of ['agents', 'rules', 'agent-traps', 'com.cursor'].map((directory) => path.join(ROOT, 'dist', 'plugin', directory))) {
+test('Markdown links of the AGY form resolve within the built package', () => {
+  for (const packageRoot of ['agents', 'rules', 'agent-traps'].map((directory) => path.join(ROOT, 'dist', 'plugin', directory))) {
     const broken = [];
     const walk = (directory) => {
       for (const entry of fs.readdirSync(path.resolve(ROOT, directory), { withFileTypes: true })) {

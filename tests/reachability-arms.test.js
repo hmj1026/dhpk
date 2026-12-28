@@ -138,7 +138,6 @@ test('kernel line removal covers the canonical rule and its generated copies, no
     const arm = buildLeaveOneOutArm({ root, ref: 'HEAD', dest, line: target });
     assert.deepStrictEqual(arm.changedFiles.sort(), [
       'dist/claude-marketplace/package/rules/execution-policy-kernel.md',
-      'dist/plugin/com.cursor/rules/execution-policy-kernel.mdc',
       'rules/execution-policy-kernel.md',
     ]);
     for (const f of arm.changedFiles) assert.ok(!fs.readFileSync(path.join(dest, f), 'utf8').includes(target.text), f);
@@ -278,20 +277,19 @@ test('a repeated first cell is an error that names the file and the cell', () =>
   });
 });
 
-test('row removal deletes one line from the canonical file, path-suffix copies and the generated mdc copy', () => {
-  const mdc = `---\ndescription: x\n---\n\n${RULE_MD}`;
+test('row removal deletes one line from the canonical file and its path-suffix copies', () => {
+  const other = 'dist/plugin/rules/other.md';
   const files = {
     [RULE_FILE]: RULE_MD,
     [`dist/plugin/${RULE_FILE}`]: RULE_MD,
-    'dist/plugin/com.cursor/rules/anti-rationalization.mdc': mdc,
-    'dist/plugin/com.cursor/rules/other.mdc': mdc,
+    [other]: RULE_MD,
   };
   withRowTree(files, (tree) => {
     const changed = removeSection(tree, { file: RULE_FILE, heading: '"First"', row: true });
-    const expected = Object.keys(files).filter((rel) => rel !== 'dist/plugin/com.cursor/rules/other.mdc').sort();
+    const expected = Object.keys(files).filter((rel) => rel !== other).sort();
     assert.deepStrictEqual(changed, expected);
     for (const rel of expected) assert.strictEqual(read(tree, rel), files[rel].replace('| "First" | one \\| still one |\n', ''), rel);
-    assert.strictEqual(read(tree, 'dist/plugin/com.cursor/rules/other.mdc'), mdc);
+    assert.strictEqual(read(tree, other), RULE_MD);
   });
 });
 
@@ -412,14 +410,14 @@ function deliveredTexts(tree, rel = '') {
   });
 }
 
-test('no delivered file, mdc copy or payload entry keeps a removed unit of the row files', () => {
+test('no delivered file or payload entry keeps a removed unit of the row files', () => {
   const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'reach-row-arm-'));
   try {
     exportArm({ root, ref: 'HEAD', dest: tree });
     const units = listSections(tree).filter((s) => ROW_FILE_KEYS.includes(s.fileKey));
     assert.strictEqual(units.length, 18);
     const changed = units.flatMap((unit) => removeSection(tree, unit));
-    for (const rel of ['dist/plugin/com.cursor/rules/anti-rationalization.mdc','skills/dhpk-setup/data/codex-agents.json']) {
+    for (const rel of ['dist/plugin/rules/anti-rationalization.md','skills/dhpk-setup/data/codex-agents.json']) {
       assert.ok(changed.includes(rel), rel);
     }
     const kept = deliveredTexts(tree).flatMap(({ name, text }) => {

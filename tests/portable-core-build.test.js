@@ -226,6 +226,21 @@ test('agy form: a symlinked source fails the build', () => {
   assert.throws(() => buildAgyForm({ root }), /symlink is not allowed for source agent/);
 });
 
+test('agy form: a symlinked trap sheet fails the build', () => {
+  const relative = NATIVE_AGENT_TRAP_FILES[0];
+  for (const link of ['file', 'directory']) {
+    const root = makeAgyRoot();
+    const outside = makeTempDir('dhpk-agy-trap-');
+    const target = path.join(outside, path.basename(relative));
+    const sheet = path.join(root, ...relative.split('/'));
+    fs.writeFileSync(target, 'trap\n');
+    fs.mkdirSync(path.dirname(link === 'file' ? sheet : path.dirname(sheet)), { recursive: true });
+    if (link === 'file') fs.symlinkSync(target, sheet);
+    else fs.symlinkSync(outside, path.dirname(sheet));
+    assert.throws(() => buildAgyForm({ root }), /symlink/, link);
+  }
+});
+
 test('agy form: a missing source fails the build', () => {
   assert.throws(() => buildAgyForm({ root: makeAgyRoot({ agents: ['sample.md'] }) }), /source agent is missing/);
 });

@@ -54,17 +54,6 @@ function createHostProjectionConformance({ root, assert }) {
         assert.deepStrictEqual(value.skills, ['./skills/']);
       },
     },
-    {
-      platform: 'cursor',
-      manifest: 'dist/plugin/.cursor-plugin/plugin.json',
-      assertFormat(value) {
-        for (const field of ['rules', 'agents', 'skills']) {
-          assert.ok(typeof value[field] === 'string', `Cursor manifest must expose ${field}`);
-          assert.ok(fs.existsSync(inPackage(value[field])) && fs.statSync(inPackage(value[field])).isDirectory(), `missing Cursor ${field} directory`);
-        }
-        assert.ok(!Object.prototype.hasOwnProperty.call(value, 'hooks'), 'Cursor hooks are not shipped');
-      },
-    },
   ];
 }
 

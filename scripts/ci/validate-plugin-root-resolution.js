@@ -21,7 +21,6 @@ const VAR = 'CLAUDE_PLUGIN_ROOT';
 // Explicit per-file allow-list. Never exempt a directory, and never exempt the
 // shared resolvers: they must not read the variable at all.
 const EXEMPTIONS = {
-  'scripts/lib/cursor-harness-adapt.js': 'generator text transform: rewrites the variable name in emitted content, never reads it',
   'scripts/lib/marketplace-skill-content.js': 'generator text transform: rewrites the variable name in emitted skill content, never reads it',
   'scripts/lib/native-agent-support.js': 'generator text transform: rewrites the variable name in emitted agent content, never reads it',
   'scripts/validate/test-hooks.sh': 'test harness: exports the variable only to simulate the host environment for hooks under test',

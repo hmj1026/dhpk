@@ -19,7 +19,6 @@ const { buildCoreSkills } = require('./core-skills');
 const { buildManifests } = require('./manifests');
 const { buildAgyForm } = require('./agy-form');
 const { buildClaudeExtension } = require('./claude-extension');
-const { buildCursorExtension } = require('./cursor-extension');
 const { buildStacks } = require('./stacks');
 const { checkPackage, checkStacksPackage } = require('./check-package');
 
@@ -78,7 +77,6 @@ function buildPackageFiles({ root = ROOT, version = readJson(root, 'package.json
     buildManifests({ root, skills, version }),
     buildAgyForm({ root }),
     buildClaudeExtension({ root, version }),
-    buildCursorExtension({ root, version }),
   );
   assertPackage(checkPackage(files));
   files.set(PROVENANCE_PATH, provenanceFile(files, PLUGIN_TREE.schema, version));

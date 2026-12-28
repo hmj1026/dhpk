@@ -339,7 +339,7 @@ Formatting, lint, Docker probes, prompt hints, session snapshots, and other
 advisory work are explicit consumer extensions rather than default hooks.
 See [Hook extension model](./hook-extension.md).
 
-Skills remain namespaced `/dhpk:<name>` on Claude. Cursor uses the synced
+Skills remain namespaced `/dhpk:<name>` on Claude. Grok Build uses its plugin
 skill. Codex uses `$flow-guide` for discovery and advice, `$flow-drive` for
 confirmed implementation, and has no `/dhpk:do` command. Overlapping workflows
 use these primary entry points:

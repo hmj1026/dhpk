@@ -29,6 +29,21 @@ The AGY form SHALL be `.antigravity-plugin/plugin.json` named `dhpk`, with `agen
 - **WHEN** a selected agent or rule path leaves the source root or passes through a symlink
 - **THEN** the build fails
 
+### Requirement: AGY rule activation follows a fixed map
+
+The AGY rule rendering SHALL take each rule's `trigger` and `description` from one fixed map keyed by canonical rule path, never from the rule's heading. The execution-policy kernel SHALL be `always_on`, and each other mapped rule `model_decision`. A rule without a map entry SHALL fail generation with its path.
+
+#### Scenario: Kernel rule is always on
+
+- **WHEN** the AGY form is generated
+- **THEN** the execution-policy kernel rule declares `always_on` and the fixed
+  kernel description
+
+#### Scenario: Unmapped rule fails generation
+
+- **WHEN** a selected rule has no map entry
+- **THEN** generation fails and names the rule path
+
 ### Requirement: Agent frontmatter is adapted without changing canonical sources
 
 The AGY adapter SHALL accept `tools:` as either a YAML/JSON array or a comma-separated scalar, and SHALL emit one deterministic array.

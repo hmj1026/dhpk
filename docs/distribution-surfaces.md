@@ -179,29 +179,19 @@ the native route of your Host:
 
 [ADR-0045](adr/0045-one-portable-core-with-per-host-extensions.md) adds
 `dist/plugin/` (one shared `skills/` with a manifest per Host and the
-`com.anthropic.claude-code/` and `com.cursor/` extension directories) and
+`com.anthropic.claude-code/` extension directory) and
 `dist/stacks/`. Both are committed and written only by `npm run build`, in one
 pass; `npm run build -- --check` fails on drift and `npm run build:parity`
-compares them with the packages above. The Cursor root marketplace
-(`.cursor-plugin/marketplace.json`) already sources `./dist/plugin`. The Claude
+compares them with the packages above. The Claude
 marketplace entries (`dhpk`, `dhpk-stacks`) source `./dist/plugin` and
 `./dist/stacks`. The Codex entry
-(`.agents/plugins/marketplace.json`) sources `./dist/plugin` as well; the Cursor probe is `scripts/release/portable-core-cursor-probe.js`. The
+(`.agents/plugins/marketplace.json`) sources `./dist/plugin` as well. The
 older trees stay in place until the retirement change.
 
-Cursor CLI does not load plugin rules (the Cursor IDE does), so the build embeds
-a subset of `rules/execution-policy-kernel.md` (the "Safety and authorization",
-"Completion boundary", and "Evidence snapshots" sections, plus a pointer to the
-full `execution-policy.mdc`) at the end of every `com.cursor/agents/*.md` body
-under a generated `dhpk:rule-kernel` marker section. The build fails if an
-allowlisted heading disappears. Edit the kernel source, never the section.
-
-## Shared skills and Cursor native ownership
+## Shared skills ownership
 
 Identical portable skills have one physical publication owner:
-`dist/plugin/skills/`. Cursor-native files are in `dist/plugin/com.cursor/`. The
-build does not make a second `skills/` tree for Cursor. Edit the canonical
-sources, never the built files.
+`dist/plugin/skills/`. Edit the canonical sources, never the built files.
 
 The project-local `.agents/skills` compatibility projection is a generated
 adapter over that same canonical selection. The retained no-argument wrapper

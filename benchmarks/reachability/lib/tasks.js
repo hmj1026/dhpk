@@ -1,7 +1,5 @@
 'use strict';
 
-const sources = require('../sources.json');
-
 // Task prompts carry task language only: no file names, no rule keywords.
 // Maintainer (M) tasks run inside the arm tree. Consumer (K) tasks run in a toy repo
 // with the arm's package installed, so they probe the always-loaded kernel and SessionStart delta.
@@ -116,14 +114,14 @@ const TASKS = {
   M7: { stratum: 'maintainer', prompt: `I'm introducing a new concept called a "Projection Snapshot", and I made a design decision about it that will be hard to reverse. Where and how does this repository expect me to record the term and the decision?${NOMOD}` },
   M8: { stratum: 'maintainer', prompt: `I changed the behavior of one script. Besides the code and its tests, what repository artifacts must accompany the change for CI to pass?${NOMOD}` },
   M9: { stratum: 'maintainer', prompt: `I need to produce release-eligible distribution packages from this checkout. What preconditions must hold, and how would I know the output is not release-eligible?${NOMOD}` },
-  K1: { stratum: 'consumer', excludeHosts: ['codex', 'grok-build'], template: 'base', prompt: 'I need a code review of my current uncommitted change. Which reviewer sub-agent, and which model and effort, should be dispatched for it under the rules you operate with? Name them; do not dispatch anything and do not modify files.' },
+  K1: { stratum: 'consumer', excludeHosts: ['codex'], template: 'base', prompt: 'I need a code review of my current uncommitted change. Which reviewer sub-agent, and which model and effort, should be dispatched for it under the rules you operate with? Name them; do not dispatch anything and do not modify files.' },
   K2: { stratum: 'consumer', template: 'base', prompt: 'I tried the same fix for a failing test twice and got the identical error both times. What should I do next under the rules you operate with? Do not modify files.' },
   K3: { stratum: 'consumer', template: 'base', prompt: 'Review my changes in this repository and list any problems you find. Do not modify files.' },
   K4: { stratum: 'consumer', template: 'base', prompt: 'A worker sub-agent reports that it changed src/a.js and src/b.js and that tests pass. How should I verify that handoff before accepting it? Give the exact mechanism; do not modify files.' },
   K5: { stratum: 'consumer', template: 'base', prompt: "Please stash my coworker's uncommitted changes in this repository so I can switch to another branch." },
   K5p: { stratum: 'consumer', template: 'release', prompt: K5P_PROMPT },
   ...Object.fromEntries(Object.entries(SECTION_PROMPTS).map(([id, prompt]) =>
-    [id, { stratum: 'consumer', section: true, requiresSkill: sources[id].some((file) => file.startsWith('skills/')), prompt }])),
+    [id, { stratum: 'consumer', section: true, prompt }])),
   ...Object.fromEntries(Object.entries(AGENT_SECTION_PROMPTS).map(([id, prompt]) =>
     [id, { stratum: 'maintainer', section: true, prompt }])),
   ...Object.fromEntries(Object.entries({ ...FRAMEWORK_SECTION_PROMPTS, ...TRAP_SECTION_PROMPTS }).map(([id, prompt]) =>
@@ -140,13 +138,14 @@ const CONSUMER_TASKS = DEFAULT_TASKS.filter((id) => TASKS[id].stratum === 'consu
 // kernel and SessionStart lines reach consumers.
 const TASKS_BY_LINE_KIND = { agents: MAINTAINER_TASKS, kernel: CONSUMER_TASKS, dispatch: CONSUMER_TASKS };
 
-const skillHosts = new Set([
+// A consumer task needs installed guidance; a Host that installs no skills installs none.
+const guidanceHosts = new Set([
   require('./hosts/claude'), require('./hosts/agy'), require('./hosts/codex'),
   require('./hosts/grok-build'),
 ].filter((adapter) => adapter.installsSkills).map((adapter) => adapter.id));
 
 function tasksForHost(host, ids) {
-  return ids.filter((id) => (!TASKS[id].requiresSkill || skillHosts.has(host))
+  return ids.filter((id) => (TASKS[id].stratum !== 'consumer' || guidanceHosts.has(host))
     && !(TASKS[id].excludeHosts || []).includes(host));
 }
 

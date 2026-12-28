@@ -11,9 +11,13 @@ Parent: #1491. Consumer: #1512 (conformance checks). Research date: 2026-11-18.
 > Host Extensions. The leftover `commands/`
 > `source_paths` entries in `manifests/distribution-inventory.json` are removed
 > by #1521. The rows are kept as the 2026-11-18 record.
+>
+> Update 2026-12-28: the Cursor app form is removed from the build and the
+> package ([ADR-0059](adr/0059-retire-the-cursor-app-form.md)). Every Cursor row,
+> gap and build fix below is history.
 
 Scope: `dist/on-demand/dhpk-cursor` (Cursor Plugin) and `dist/on-demand/dhpk-agy` (AGY / Antigravity CLI plugin) at the
-head of `feature/1491-published-packages` (package version 0.78.0). Both packages are retired; the one package in `dist/plugin/` holds the Cursor and AGY forms.
+head of `feature/1491-published-packages` (package version 0.78.0). Both packages are retired; the one package in `dist/plugin/` holds the AGY form.
 
 Method and limits. Primary sources only (vendor documentation). Pages were retrieved with WebFetch; text in
 quotation marks is the text returned for the page, and an item marked `(paraphrase)` was summarized by the
@@ -102,9 +106,8 @@ Unverifiable: A-08, A-09, A-12, A-13, A-19, A-20.
 ## Conformance coverage (#1512)
 
 No production path ran the research checkers `checkCursorPlugin` and `checkAgyPlugin`, so they were removed. The Cursor and AGY
-package builders and their validators are deleted (ADR-0045); `scripts/build/cursor-extension.js` and `scripts/build/agy-form.js`
-render the Host Extensions of the Portable Core. No check covers the full rule list above.
+package builders and their validators are deleted (ADR-0045); `scripts/build/agy-form.js`
+renders the AGY form of the Portable Core. No check covers the full rule list above.
 
-Build fixes made for these rules: the Cursor and AGY `agent-traps/_common/*` support files no longer contain
-`${CLAUDE_PLUGIN_ROOT}` (C-14, A-18). Cursor rewrites it to `${CURSOR_PLUGIN_ROOT}` (and `rules/execution-policy.md` to `.mdc`);
-AGY rewrites it to the documented `${PLUGIN_ROOT}` and relative paths.
+Build fixes made for these rules: the AGY `agent-traps/_common/*` support files no longer contain
+`${CLAUDE_PLUGIN_ROOT}` (A-18). AGY rewrites it to the documented `${PLUGIN_ROOT}` and relative paths.

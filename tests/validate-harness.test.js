@@ -433,7 +433,6 @@ test('does not scan markdown, tests, generated, or out-of-scope paths', () => {
 
 test('exempts only explicit files, each with a reason', () => {
   const expected = [
-    'scripts/lib/cursor-harness-adapt.js',
     'scripts/lib/marketplace-skill-content.js',
     'scripts/lib/native-agent-support.js',
     'scripts/validate/test-hooks.sh',

@@ -374,7 +374,6 @@ test('MANIFEST_PATHS lists retained version-bearing manifests', () => {
     'dist/claude-directory/package/.claude-plugin/plugin.json',
     'dist/plugin/.claude-plugin/plugin.json',
     'dist/plugin/.codex-plugin/plugin.json',
-    'dist/plugin/.cursor-plugin/plugin.json',
     'dist/plugin/.antigravity-plugin/plugin.json',
     'dist/plugin/provenance.json',
     'dist/stacks/.claude-plugin/plugin.json',

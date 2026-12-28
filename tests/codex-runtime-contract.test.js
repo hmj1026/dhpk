@@ -58,12 +58,10 @@ const CODEX_BRIDGE_SURFACES = [
   'agents/INDEX.md',
   'agent-traps/_common/cli-prompt-composition.md',
   'rules/execution-policy.md',
-  'dist/plugin/com.cursor/rules/execution-policy.mdc',
 ];
 // Checked with the built package as their own surface root.
 const PACKAGE_BRIDGE_SURFACES = [
   'dist/plugin/rules/execution-policy.md',
-  'dist/plugin/com.cursor/rules/execution-policy.mdc',
 ];
 
 function tmpRoot(prefix) {
