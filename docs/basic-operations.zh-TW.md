@@ -504,7 +504,7 @@ Host 語法見 [README — 你會得到什麼](../README.zh-TW.md#你會得到�
 程式碼變更依四階段管線進行：先寫測試（`tdd-workflow`；seam／RED 需要獨立 owner 時派
 `tdd-guide`，再交 `fast-worker`）、簡化（`code-simplify`）、審查（`diff-review`），
 最後修正並重跑測試；只改文件或只改設定的 task 略過前兩階段。dispatch 是自動的，不是
-使用者可見的 selector。
+使用者可見的 selector。若要自己派發角色或使用其他 CLI，見[派發指南](./dispatch-guide.zh-TW.md)。
 
 已確認的規格若拆成兩張以上工單（GitHub issue、本地 Markdown 工單，或 OpenSpec
 `tasks.md` 的編號章節），一次呼叫會依相依順序完成全部工單；在 task 文字中指定部分

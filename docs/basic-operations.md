@@ -539,7 +539,8 @@ implementation from a settled spec to `fast-worker`, final-diff review to
 (`tdd-workflow`; `tdd-guide` when seam/RED needs a separate owner, then
 `fast-worker`), simplify (`code-simplify`), review (`diff-review`), then fix
 and rerun the tests; docs-only and configuration-only tasks skip the first two
-stages. Dispatch is automatic and is not a user-facing selector.
+stages. Dispatch is automatic and is not a user-facing selector. To dispatch a
+role yourself, or to use another CLI, see the [dispatch guide](./dispatch-guide.md).
 
 When a confirmed specification is split into two or more tickets (GitHub issues,
 local Markdown tickets, or the numbered sections of an OpenSpec `tasks.md`), one

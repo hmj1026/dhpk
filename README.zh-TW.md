@@ -261,7 +261,7 @@ CLI、current-model 或 isolated-review 行為。
 `CODEX=on` 與 `/dhpk:do --codex` 是已移除的 legacy MCP-peer interface，不是
 `codex exec`、Flow Drive option 或外部 app-server plugin 的 alias。請使用明確的
 `/dhpk:flow-drive` 以目前 Host 執行 task。共用 Codex CLI role 僅能透過其支援的
-delegated-dispatch caller 使用。若支援的 migrated skill 需要第二意見，則明確指定
+delegated-dispatch caller 使用；見[派發指南](./docs/dispatch-guide.zh-TW.md)。若支援的 migrated skill 需要第二意見，則明確指定
 `codex exec`。legacy flag 只會產生 deprecation diagnostic，
 不會選到 hidden backend。
 
@@ -464,6 +464,7 @@ dhpk/
 │   ├── basic-operations.md、basic-operations.zh-TW.md # 安裝與工作流生命週期
 │   ├── distribution-surfaces.md、distribution-surfaces.zh-TW.md
 │   ├── skill-platform-migration.md、skill-platform-migration.zh-TW.md
+│   ├── dispatch-guide.md、dispatch-guide.zh-TW.md    # 如何把工作派發給 agent 與其他 CLI，以及原理
 │   ├── hook-extension.md、hook-extension.zh-TW.md
 │   ├── recommended-permissions.md
 │   ├── docker-setup.md、docker-setup.zh-TW.md、subagent-prompt-template.md
