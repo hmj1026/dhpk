@@ -250,10 +250,15 @@ capability evidence, and render the engine's result.
 
 #### Scenario: Mixed-vendor Host defaults resolve per Role
 
-- **WHEN** the `cursor` Host resolves `planner`, `worker`, and `reviewer`
+- **WHEN** the `agy` Host resolves `planner`, `worker`, and `reviewer`
   without overrides
 - **THEN** each result is that Role's declared Host Role Default, with the
-  Provider taken from the Target Agent's vendor mapping
+  Provider that the default declares
+
+#### Scenario: The Cursor Host defaults to its own model
+
+- **WHEN** the `cursor` Host resolves any Role without overrides
+- **THEN** the result is Target Agent `cursor` with Model `composer-2.5`
 
 ### Requirement: Target Agent aliases and vendor mapping are defined once
 

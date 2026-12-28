@@ -1,7 +1,7 @@
 ---
 name: agy-worker
 description: "Opt-in agy CLI variant of `fast-worker` for mechanical edits from an exact spec (target files, change intent, verification command). Use only when the agy CLI is available and selected; plain `fast-worker` stays the default. Runs verification itself; BLOCKED, never simulated, when the CLI, auth, or model fails."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: false
 ---
 # Agy Worker

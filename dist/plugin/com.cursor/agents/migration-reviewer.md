@@ -1,7 +1,7 @@
 ---
 name: migration-reviewer
 description: "Reviews schema-migration files for reversibility, idempotency, multi-deploy name collisions, and online DDL safety. Recommended for migration paths; complements, does not replace, `database-reviewer`, which covers SQL correctness."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: true
 ---
 # Migration Reviewer

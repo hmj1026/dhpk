@@ -1,7 +1,7 @@
 ---
 name: deep-reasoner
 description: "Read-only deep-reasoning worker. Use for root-cause analysis, algorithm design, complex multi-file debugging, and design synthesis during the implement phase — dispatched per the Implementation dispatch table when the work is reasoning-heavy rather than mechanical. Returns a conclusion contract (conclusion + file:line evidence + fast-worker-ready next actions). Defers DDD / cross-module architecture decisions to `architect`. Not a reviewer."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: true
 ---
 # Deep Reasoner

@@ -1,7 +1,7 @@
 ---
 name: e2e-runner
 description: "Authors, maintains, and runs critical Playwright user-journey tests and stabilizes flaky ones; use proactively when critical journey tests or stabilization are requested. ui-ux-verifier audits one page against OpenSpec; smoke-tester is a read-only live probe; dhpk-feature-verify runs P0-P5 in the main context and is not dispatchable; tdd-guide owns PHPUnit, business-logic, and live-DB test-first work."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: false
 ---
 # E2E Runner

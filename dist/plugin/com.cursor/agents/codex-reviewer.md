@@ -1,7 +1,7 @@
 ---
 name: codex-reviewer
 description: "Internal shared-runner Codex review role; capability-gated and not a native Codex dispatch target."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: true
 ---
 # Codex Reviewer

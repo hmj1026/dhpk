@@ -424,7 +424,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
-      "sha256": "8d04ef5e6cd0d32735a63d0b7200c93202a2a127565ce0ecc5b82f9ea05437dc"
+      "sha256": "8b917759c529d22219798e752bcd3dd20aa52449517611e1a1cb44b8e7ca9c18"
     },
     {
       "path": "com.anthropic.claude-code/manifests/install-profiles.json",
@@ -440,7 +440,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/provider-model-catalog.json",
-      "sha256": "52f37bae59143262a3f2829cec78f53982c05b824a8e30187577f75ba2d8269c"
+      "sha256": "ec4774303743a10a45db7f7df5421bd3c30b712dc41933ea818f64e74283b248"
     },
     {
       "path": "com.anthropic.claude-code/manifests/retired-routes.json",
@@ -992,39 +992,39 @@
     },
     {
       "path": "com.cursor/agents/agy-worker.md",
-      "sha256": "a13df8f06c371fb587c0b746624b3574f713b10f4d820d60a96fc8cef129661d"
+      "sha256": "482f1af59f43ae4f42d13de01d07b63fc8684edb877e1e5b7b3761b736de1252"
     },
     {
       "path": "com.cursor/agents/architect.md",
-      "sha256": "bc8a1300b70b49eeef03e93d1aa62e231954c801d30d7a7493995cfcb8838e1e"
+      "sha256": "b8224bfd2aba54e7538df87819ccf617145b7afd946add20f475f0ebb197eed9"
     },
     {
       "path": "com.cursor/agents/build-resolver.md",
-      "sha256": "1cb3568338b53a1786043533f9519ba031c5937c564ca9cc2f69ec7dcb33b3c5"
+      "sha256": "fcb8890cce9b98b20479cffb8e4e9f83871f8f32ddb0d099cc6a4d7f5df082ea"
     },
     {
       "path": "com.cursor/agents/code-reviewer.md",
-      "sha256": "117a91e68e64c1b9da2bf4567e97eb131fde0eab4a6fbed9f50b7fdbf453ffae"
+      "sha256": "aed7aec7c75725db4297c9318dd2e199d414a2c9c444e40584b28b9ecf8daae1"
     },
     {
       "path": "com.cursor/agents/codex-reasoner.md",
-      "sha256": "84e96da403e66e27ec1d0c29ffdbc8b9b6a90beff2f59de446ee40c84404f2a4"
+      "sha256": "db7b2fb841fa8825f8c9f9c7da83893aecf1d382bcc99040ee1298199af4afcf"
     },
     {
       "path": "com.cursor/agents/codex-reviewer.md",
-      "sha256": "be4b666ce44bfd0af3158c4e397f5e54f88293f2e9617359fe4b1819f2aaca2a"
+      "sha256": "60316ec2da813cb23098fc343eedb04f9c7a2c901b6dad5ed0b9f4f879c2016c"
     },
     {
       "path": "com.cursor/agents/codex-worker.md",
-      "sha256": "8d4343b70d0d87c596ef687789e4e8b40e267f8f794bd096e318c95156d44df8"
+      "sha256": "60b4c7f0f53e5f43adb69046e87a0896313473e463e516b51e20258b0e136906"
     },
     {
       "path": "com.cursor/agents/database-reviewer.md",
-      "sha256": "f5797a5f1ea0961eb6423c98d1de28b44a209750ebd20e7633120fb417318a8d"
+      "sha256": "fd9fa13467c3ae5d25e2302651a2364622f075bd2729628379cd1087e7f9a5a6"
     },
     {
       "path": "com.cursor/agents/deep-reasoner.md",
-      "sha256": "b616c27f8b11bff3a05a5f3f4729aa178fbdfc04a3ac40a413118724003f50e1"
+      "sha256": "833068e6958593a63849678d709e8500198984411dcc085c0a82f575a6be3d04"
     },
     {
       "path": "com.cursor/agents/doc-reviewer.md",
@@ -1040,39 +1040,39 @@
     },
     {
       "path": "com.cursor/agents/docs-writer.md",
-      "sha256": "30aa51f46bd8dc5310d39deacacc6022a64b161ab5e961872fb2c9b3e20143de"
+      "sha256": "3dda952f27f96483eb0091ec6f1682a622419da9041d48ce3b597c2ad0432ab0"
     },
     {
       "path": "com.cursor/agents/e2e-runner.md",
-      "sha256": "0b16e9278444e2a9276b34b1b73075b3641b7e37a71393c51fcbfc433b17f397"
+      "sha256": "0bd960cb1e83a784b11723adcf89b664dbe8d0bd5fe7fe4a4c0ec0d2cb413a5f"
     },
     {
       "path": "com.cursor/agents/fast-worker.md",
-      "sha256": "461d3673037a401829901a36d4ccc83f4a73b8e76de8b47af19faeb5ecd75e45"
+      "sha256": "9a0f2c53a861f119b9d46872365a3099020046bc413f85bd577f610216b79b9c"
     },
     {
       "path": "com.cursor/agents/frontend-reviewer.md",
-      "sha256": "3257a121334945fd97e9ad242bb8609ea72b7e67ca951c9df99988b2a6051994"
+      "sha256": "d3a685832e75f18c3c46c83e0c53c241d68f04642e9bf33178a7f61bcd14976a"
     },
     {
       "path": "com.cursor/agents/harness-reviser.md",
-      "sha256": "e3248830789ada52e362f04eb10ec6f38ef31bdd2e0737c96067a6b7dcc48620"
+      "sha256": "d0bd64858898bd357fb20ce1190ed152cb4e52b77ade7229caac8c17579c4122"
     },
     {
       "path": "com.cursor/agents/migration-reviewer.md",
-      "sha256": "7577de434aed03d916e77e43fae848a7e50183cf2726fdb6babeca384bafada6"
+      "sha256": "c922ae19a9ab89a98929ad043b05fa923ceb0bcd62913ff83ba4709ead1da06f"
     },
     {
       "path": "com.cursor/agents/performance-analyzer.md",
-      "sha256": "b74064cc9ee6ae57fbe44d41c31caf598253a89114aaa310c7bd17252fb33ce8"
+      "sha256": "a43f60a3ab0e8416e4a8dc6a786199434d2ad3e3e2db06594f50e1898084688e"
     },
     {
       "path": "com.cursor/agents/planner.md",
-      "sha256": "9a21e74cfdf4aa6b122c21579c3ca7749b969ff1a9a9ac63e4adb0075543a7bd"
+      "sha256": "29de128e87b1d6ca1628828fa5cf2de2f6bd072412a5f1411c0ffd879b056f6f"
     },
     {
       "path": "com.cursor/agents/qa-executor.md",
-      "sha256": "523cb22752569c238fcc6640f7dc51206eb2691ccad482ee56c5a671c0cde97e"
+      "sha256": "cd4b9f825e763dce3c6dd63bcbc4bdc146aad02b0d9c3cce5f881a3a3f4c7595"
     },
     {
       "path": "com.cursor/agents/quick-worker.md",
@@ -1080,35 +1080,35 @@
     },
     {
       "path": "com.cursor/agents/refactor-cleaner.md",
-      "sha256": "12d76a21c6820f31f9d092d238c38cb82dc08a3986883cdc3e7d56e73ceef090"
+      "sha256": "e5a3335e5dfc266df1a04e5149ecf068e14b652a9d7eeaa5fba284e8ddcd298d"
     },
     {
       "path": "com.cursor/agents/security-reviewer.md",
-      "sha256": "c4d28c6d2fa064b2200d5f3a89ba28533791e909a23d1aba9c8ada30d89801af"
+      "sha256": "98175139eb4ce502fe0b1ea9fb1411023dc7ba15a4a34ed7732282f6d87ecbd0"
     },
     {
       "path": "com.cursor/agents/silent-failure-hunter.md",
-      "sha256": "649eb4d09cfbb3e08b55dc16e836be70eed52d54fb54da52e44ff57034122e8b"
+      "sha256": "3cfe727a57e791c4060e19a2982ffab55f1ee0a1e56318f21bfd8392ffaa3772"
     },
     {
       "path": "com.cursor/agents/smoke-tester.md",
-      "sha256": "6a294f04c93e370033407753eacbb4cd9df3fb6ae3ac61b50c0df30afa8daf3d"
+      "sha256": "99bb2f5d3e0d2068e514f5a55138af17dbb96ac6fb7a451f689dbb6dd0d4e891"
     },
     {
       "path": "com.cursor/agents/tdd-guide.md",
-      "sha256": "038543b28a98a56b3db26bc00436c82999ceac561ca83d8a8efc0952c577c049"
+      "sha256": "0358e1e37001623291fcd01231848edf8735e01a3b8b68483f0ec68980ca1b58"
     },
     {
       "path": "com.cursor/agents/type-design-analyzer.md",
-      "sha256": "42ab4328b021954796aff77e1e090e33dc6f595891bbb36c578b1b374d528b8f"
+      "sha256": "e77b0f996d2c544ff8698aea471de16e0efd59388ed053c0874a27233fd4e4d9"
     },
     {
       "path": "com.cursor/agents/ui-ux-verifier.md",
-      "sha256": "cd835f9bd75a954b2d3781c6e539e93baf2ac998223b03456f98c2cafb67c160"
+      "sha256": "40154023295525e824db092b063651aee162aa450d42f3fe0ca6819f34640b02"
     },
     {
       "path": "com.cursor/agents/version-matrix-impact-reviewer.md",
-      "sha256": "45069831a3a18a33ede488486fa07c95ad2af9a942fe5b26ad54eaa9fdc6a979"
+      "sha256": "231bc34ea10bf6a7bf573b44f04cb821b17c6d698ed55dab23947ddfb57131bc"
     },
     {
       "path": "com.cursor/rules/anti-rationalization.mdc",
@@ -1132,11 +1132,11 @@
     },
     {
       "path": "manifests/host-profiles.json",
-      "sha256": "8d04ef5e6cd0d32735a63d0b7200c93202a2a127565ce0ecc5b82f9ea05437dc"
+      "sha256": "8b917759c529d22219798e752bcd3dd20aa52449517611e1a1cb44b8e7ca9c18"
     },
     {
       "path": "manifests/provider-model-catalog.json",
-      "sha256": "52f37bae59143262a3f2829cec78f53982c05b824a8e30187577f75ba2d8269c"
+      "sha256": "ec4774303743a10a45db7f7df5421bd3c30b712dc41933ea818f64e74283b248"
     },
     {
       "path": "rules/anti-rationalization.md",
@@ -1636,11 +1636,11 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json",
-      "sha256": "8d04ef5e6cd0d32735a63d0b7200c93202a2a127565ce0ecc5b82f9ea05437dc"
+      "sha256": "8b917759c529d22219798e752bcd3dd20aa52449517611e1a1cb44b8e7ca9c18"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/manifests/provider-model-catalog.json",
-      "sha256": "52f37bae59143262a3f2829cec78f53982c05b824a8e30187577f75ba2d8269c"
+      "sha256": "ec4774303743a10a45db7f7df5421bd3c30b712dc41933ea818f64e74283b248"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/anti-rationalization.md",

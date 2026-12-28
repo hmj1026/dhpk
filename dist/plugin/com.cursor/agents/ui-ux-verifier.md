@@ -1,7 +1,7 @@
 ---
 name: ui-ux-verifier
 description: "UI/UX verification specialist. Drives playwright-cli to capture live A11y snapshots, compares with OpenSpec specs, produces ranked findings, and (with explicit user consent) invokes openspec-new-change to create a fix change. Requires the external OpenSpec plugin to be installed for the spec-lookup and fix-plan flow. Use PROACTIVELY when the user asks verify UI, check page matches spec, audit a controller/action, or review the front-end view. Audits only — does not modify business code directly."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: false
 ---
 # UI/UX Verifier

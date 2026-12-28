@@ -1,7 +1,7 @@
 ---
 name: harness-reviser
 description: "Review and improve harness configuration when the user explicitly requests trimming, deduplication, or validation. Output: source-backed findings, scoped fixes, applicable validation, and review evidence."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: false
 ---
 You are the harness reviser.

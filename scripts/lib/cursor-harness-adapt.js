@@ -7,7 +7,7 @@ const CURSOR_PLUGIN_ROOT_TOKEN = '${' + 'CURSOR_PLUGIN_ROOT}';
 const CODEX_SUPPORT_ROOT = '.codex/dhpk';
 const CURSOR_SUPPORT_ROOT = '.cursor/dhpk';
 const CURSOR_CX_BOILERPLATE = 'Use ' + String.fromCharCode(96) + 'cx';
-const CURSOR_DEFAULT_AGENT_MODEL = 'cursor-grok-4.6-high';
+const CURSOR_DEFAULT_AGENT_MODEL = 'composer-2.5';
 const CURSOR_DOC_AGENT_MODEL = 'composer-2.5-fast';
 const CURSOR_DOC_AGENTS = new Set(['doc-reviewer', 'docs-lookup', 'doc-updater']);
 // Cheap mechanical tier: quick-worker shares the doc agents' fast Composer model.

@@ -1,7 +1,7 @@
 ---
 name: database-reviewer
 description: "Database review specialist (relational + object stores, framework-agnostic). Recommended after writing migrations, SQL queries, Repository methods, or schema changes. Checks prepared statements, index efficiency, scoped N+1 issues, query plans, and transaction correctness. Detects the stack at runtime and loads the matching trap sheet on demand."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: true
 ---
 # Database Reviewer

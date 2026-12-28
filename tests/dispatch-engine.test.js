@@ -259,12 +259,11 @@ test('unavailable explicit target may use contextual native fallback before side
   const unavailable = withAccess(cursorProfile, {
     cursor: avail('native runtime ready'),
     openai: { status: 'UNAVAILABLE', evidence: 'missing executable: codex' },
-    anthropic: avail('native Claude route ready'),
   });
   const initial = resolve(unavailable, { target: CODEX_TARGET, fallback: { allow: true, retry_budget: 1, cross_provider: true } });
   const result = decide({ request: initial.request, resolution: initial, failureClass: CLI_UNAVAILABLE });
   assert.strictEqual(result.status, 'FALLBACK');
-  assert.strictEqual(result.target.identity, 'claude-code/claude-opus-5-5-high');
+  assert.strictEqual(result.target.identity, 'cursor/composer-2.5');
   assert.strictEqual(result.fallback_history[0].provider, 'openai');
   assert.strictEqual(result.fallback_history[0].model_id, 'gpt-5.6-sol-high');
   assert.strictEqual(result.retry_budget_remaining, 0);
@@ -1856,16 +1855,16 @@ test('T7 explicit null Model cannot fall back to a static default without curren
   });
 
   const pin = (target_agent, provider, model_id, effort) => ({ target_agent, provider, model_id, effort });
-  const OPUS_PIN = pin('claude-code', 'anthropic', 'claude-opus-5-5-high', 'high');
+  const COMPOSER_PIN = pin('cursor', 'cursor', 'composer-2.5', 'medium');
   const AGY_OPUS_PIN = pin('agy', 'anthropic', 'claude-opus-4-6-thinking', 'high');
   const ROLE_DEFAULT_PINS = {
-    cursor: { planner: OPUS_PIN, reasoner: OPUS_PIN, worker: pin('cursor', 'cursor', 'composer-2.5', 'medium'), reviewer: pin('codex-cli', 'openai', 'gpt-5.6-sol-high', 'high') },
+    cursor: { planner: COMPOSER_PIN, reasoner: COMPOSER_PIN, worker: COMPOSER_PIN, reviewer: COMPOSER_PIN },
     agy: { planner: pin('agy', 'google', 'gemini-3.1-pro-high', 'high'), reasoner: AGY_OPUS_PIN, worker: pin('agy', 'google', 'gemini-3.8-flash-high', 'high'), reviewer: AGY_OPUS_PIN },
   };
 
   // A mixed default names its target but stays NOT_RUN until session-bound capability evidence exists.
   const ROLE_DEFAULT_STATUS = {
-    cursor: { planner: 'NOT_RUN', reasoner: 'NOT_RUN', worker: 'RESOLVED', reviewer: 'NOT_RUN' },
+    cursor: { planner: 'RESOLVED', reasoner: 'RESOLVED', worker: 'RESOLVED', reviewer: 'RESOLVED' },
     agy: { planner: 'RESOLVED', reasoner: 'NOT_RUN', worker: 'RESOLVED', reviewer: 'NOT_RUN' },
   };
 

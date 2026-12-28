@@ -1,7 +1,7 @@
 ---
 name: codex-reasoner
 description: "Read-only Codex CLI variant of `deep-reasoner` for root-cause analysis, algorithm design, and multi-file debugging. Use when `reasoner_target` or an explicit request selects a `codex-cli` target; plain `deep-reasoner` stays the default. Returns the deep-reasoner conclusion contract. Not a reviewer; defers architecture to `architect`. BLOCKED, never simulated, when the CLI, auth, or model fails."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: true
 ---
 # Codex Reasoner
