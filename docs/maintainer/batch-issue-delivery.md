@@ -121,6 +121,6 @@ Exit condition: every issue is merged or dropped, every merged issue is closed, 
 
 For PRs that touch any Pre-Exec Guard (`scripts/hooks/...` or `modules/*/hooks/...`), replace adversarial `security-reviewer` bypass hunting with **Guard Review** ([ADR-0037](../adr/0037-pre-exec-guards-judge-command-text-only.md)):
 
-- Run cross-guard regression checks against `develop` (`node tests/guard-cross-regression.test.js` and the targeted hook suites).
+- Run cross-guard regression checks against `develop` (`node tests/guard-messages.test.js` and the targeted hook suites).
 - Run `node scripts/maintainer/guard-session-diff.js --base <develop-checkout> --head <pr-checkout> --input <commands>` to measure newly blocked and newly allowed real-session commands and verify no unintended false blocks were introduced.
 - Do not dispatch `security-reviewer` to hunt Constructed Bypasses on Pre-Exec Guard paths; `.claude/hooks/block-guard-security-reviewer.js` enforces this locally.

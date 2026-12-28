@@ -1,16 +1,19 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync, spawnSync } = require('node:child_process');
+const { mkRepo, rmRepo, sessionsDir, runHook, mkRepo: mkRepoRaw, runHook: runHookRaw } = require('./_lib/hookharness');
+
+// --- subagent stop verify ---
+
 // Coverage for subagent-stop-verify.sh (SubagentStop hook).
 //
 // The Review Sentinel auto-clear/reviewer-verification machinery this hook
 // used to run was retired with the rest of Sentinel (#376/#377). What
 // remains: the dispatch log and the advisory for an interrupted subagent.
-
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
-const { mkRepo, rmRepo, sessionsDir, runHook } = require('./_lib/hookharness');
 
 const HOOK = 'subagent-stop-verify.sh';
 
@@ -372,6 +375,281 @@ test('interrupt advisory: without jq stays silent with exit 0', () => {
   } finally {
     rmRepo(repo);
     fs.rmSync(bin, { recursive: true, force: true });
+  }
+});
+
+// --- stop advisory dispatch config once ---
+
+// stop-advisory-dispatch.sh parses the project config once in the parent; the
+// three advisory blocks inherit the overlay instead of each forking python3
+// through load-project-config.sh. Also checks that the overlay still reaches
+// the blocks (profile set only in settings.json).
+
+const CONFIG_ONCE_HOOK = 'stop-advisory-dispatch.sh';
+
+function writeSettings(repo, options) {
+  fs.mkdirSync(path.join(repo, '.claude'), { recursive: true });
+  fs.writeFileSync(
+    path.join(repo, '.claude', 'settings.json'),
+    JSON.stringify({ pluginConfigs: { 'dhpk@dhpk': { options } } })
+  );
+}
+
+// A python3 shim that counts invocations, then runs the real interpreter.
+function mkPythonCounter() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-pycount-'));
+  const log = path.join(dir, 'calls.log');
+  const real = execFileSync('bash', ['-c', 'command -v python3'], { encoding: 'utf8' }).trim();
+  fs.writeFileSync(path.join(dir, 'python3'), `#!/bin/sh\necho x >> "${log}"\nexec "${real}" "$@"\n`, { mode: 0o755 });
+  return { dir, calls: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').length : 0) };
+}
+
+const noProfileEnv = { profile: null, deleteEnv: ['CLAUDE_PLUGIN_OPTION_HOOK_PROFILE', 'DHPK_HOOK_PROFILE'] };
+
+test('project config is parsed by exactly one python3 call per Stop dispatch', () => {
+  const repo = mkRepo();
+  const py = mkPythonCounter();
+  try {
+    writeSettings(repo, { modules: 'js', hook_profile: 'standard' });
+    const res = runHook(CONFIG_ONCE_HOOK, {
+      payload: { session_id: 's1' },
+      projectDir: repo,
+      ...noProfileEnv,
+      env: { PATH: `${py.dir}${path.delimiter}${process.env.PATH}` },
+    });
+    assert.strictEqual(res.status, 0, res.stderr);
+    assert.strictEqual(py.calls(), 1);
+  } finally {
+    rmRepo(repo);
+    fs.rmSync(py.dir, { recursive: true, force: true });
+  }
+});
+
+test('settings.json profile=standard still surfaces module findings and clears the file', () => {
+  const repo = mkRepo();
+  try {
+    writeSettings(repo, { hook_profile: 'standard' });
+    const sess = sessionsDir(repo);
+    fs.mkdirSync(sess, { recursive: true });
+    fs.writeFileSync(path.join(sess, '.module-findings'), 'finding-from-lint\n');
+    const res = runHook(CONFIG_ONCE_HOOK, { payload: {}, projectDir: repo, ...noProfileEnv });
+    assert.strictEqual(res.status, 0, res.stderr);
+    assert.ok(res.stdout.includes('finding-from-lint'), res.stdout);
+    assert.ok(!fs.existsSync(path.join(sess, '.module-findings')));
+  } finally {
+    rmRepo(repo);
+  }
+});
+
+test('settings.json hook_profile=minimal suppresses the surfaced findings but clears the file', () => {
+  const repo = mkRepo();
+  try {
+    writeSettings(repo, { hook_profile: 'minimal' });
+    const sess = sessionsDir(repo);
+    fs.mkdirSync(sess, { recursive: true });
+    fs.writeFileSync(path.join(sess, '.module-findings'), 'finding-from-lint\n');
+    const res = runHook(CONFIG_ONCE_HOOK, { payload: {}, projectDir: repo, ...noProfileEnv });
+    assert.strictEqual(res.status, 0, res.stderr);
+    assert.strictEqual(res.stdout, '');
+    assert.ok(!fs.existsSync(path.join(sess, '.module-findings')));
+  } finally {
+    rmRepo(repo);
+  }
+});
+
+// --- post edit advisory ---
+
+// Coverage for post-edit-advisory.sh (PostToolUse Edit|Write|MultiEdit, async):
+//   - CRLF normalization: a .sh file containing \r\n line endings gets its \r
+//     stripped in place, with a plain stdout echo (not systemMessage JSON).
+//   - Root-manifest lockfile-sync reminder: editing a ROOT-LEVEL package
+//     manifest (e.g. package.json) emits a systemMessage naming the lock file.
+//   - Negative: a nested manifest (contains a slash) does NOT trigger the
+//     lockfile reminder.
+//   - Always exits 0.
+
+const EDIT_ADVISORY_HOOK = 'post-edit-advisory.sh';
+
+function mkRepoEditAdvisory() {
+  return mkRepoRaw({ prefix: 'dhpk-pea-' });
+}
+
+function runHookEditAdvisory(repo, filePath) {
+  return runHookRaw(EDIT_ADVISORY_HOOK, {
+    payload: { tool_input: { file_path: filePath } },
+    cwd: repo,
+  });
+}
+
+test('CRLF line endings in a .sh file are normalised to LF', () => {
+  const repo = mkRepoEditAdvisory();
+  try {
+    const shFile = path.join(repo, 'script.sh');
+    fs.writeFileSync(shFile, '#!/usr/bin/env bash\r\necho hi\r\n');
+    const res = runHookEditAdvisory(repo, shFile);
+    assert.strictEqual(res.status, 0, `expected exit 0: ${res.stderr}`);
+    assert.ok(res.stdout.includes('[crlf-fix] normalised line endings'),
+      `expected crlf-fix message, got: ${res.stdout}`);
+    const content = fs.readFileSync(shFile, 'utf8');
+    assert.ok(!content.includes('\r'), 'expected \\r stripped from file');
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('a .sh file with no CRLF is left untouched (no crlf-fix message)', () => {
+  const repo = mkRepoEditAdvisory();
+  try {
+    const shFile = path.join(repo, 'clean.sh');
+    fs.writeFileSync(shFile, '#!/usr/bin/env bash\necho hi\n');
+    const res = runHookEditAdvisory(repo, shFile);
+    assert.strictEqual(res.status, 0, `expected exit 0: ${res.stderr}`);
+    assert.ok(!res.stdout.includes('crlf-fix'), `expected no crlf-fix message, got: ${res.stdout}`);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('editing root-level package.json emits lockfile-sync systemMessage', () => {
+  const repo = mkRepoEditAdvisory();
+  try {
+    const manifest = path.join(repo, 'package.json');
+    fs.writeFileSync(manifest, '{}');
+    const res = runHookEditAdvisory(repo, manifest);
+    assert.strictEqual(res.status, 0, `expected exit 0: ${res.stderr}`);
+    assert.ok(res.stdout.includes('"systemMessage"'), `expected systemMessage JSON, got: ${res.stdout}`);
+    assert.ok(res.stdout.includes('package-lock.json'),
+      `expected package-lock.json mention, got: ${res.stdout}`);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('editing a NESTED package.json (contains slash) does not trigger lockfile reminder', () => {
+  const repo = mkRepoEditAdvisory();
+  try {
+    const nestedDir = path.join(repo, 'vendor', 'lib');
+    fs.mkdirSync(nestedDir, { recursive: true });
+    const manifest = path.join(nestedDir, 'package.json');
+    fs.writeFileSync(manifest, '{}');
+    const res = runHookEditAdvisory(repo, manifest);
+    assert.strictEqual(res.status, 0, `expected exit 0: ${res.stderr}`);
+    assert.ok(!res.stdout.includes('systemMessage'), `expected no reminder, got: ${res.stdout}`);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('editing composer.json at root names composer.lock', () => {
+  const repo = mkRepoEditAdvisory();
+  try {
+    const manifest = path.join(repo, 'composer.json');
+    fs.writeFileSync(manifest, '{}');
+    const res = runHookEditAdvisory(repo, manifest);
+    assert.strictEqual(res.status, 0, `expected exit 0: ${res.stderr}`);
+    assert.ok(res.stdout.includes('composer.lock'), `expected composer.lock mention, got: ${res.stdout}`);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+function pythonProbe(repo) {
+  fs.writeFileSync(path.join(repo, 'python3'), '#!/bin/sh\necho hit >> "$LOG"\nexit 1\n', { mode: 0o755 });
+  return { PATH: repo + path.delimiter + process.env.PATH, LOG: path.join(repo, 'calls') };
+}
+
+test('successful empty jq results skip Python and parser failures tolerate strict mode', () => {
+  const repo = mkRepoEditAdvisory();
+  try {
+    const probe = pythonProbe(repo);
+    const extract = (payload, searchPath = probe.PATH) => {
+      const result = spawnSync('bash', ['-c', [
+        'set -euo pipefail', '. "$1"', 'PATH="$2"',
+        'extract_tool_input value "$3"', 'extract_top_field value "$3"', 'printf done',
+      ].join('\n'), 'test', path.resolve(__dirname, '../scripts/hooks/_lib/payload.sh'), searchPath, payload],
+      { encoding: 'utf8', env: { ...process.env, ...probe } });
+      assert.strictEqual(result.status, 0, result.stderr);
+      assert.strictEqual(result.stdout, 'done');
+    };
+    extract('{');
+    extract('{}', repo);
+    assert.strictEqual(fs.readFileSync(probe.LOG, 'utf8'), 'hit\n'.repeat(4));
+    for (const value of [undefined, null, false]) {
+      extract(JSON.stringify({ value, tool_input: { value } }));
+    }
+    assert.strictEqual(fs.readFileSync(probe.LOG, 'utf8'), 'hit\n'.repeat(4));
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('ordinary edits skip Python even with local project settings', () => {
+  const repo = mkRepoEditAdvisory();
+  try {
+    const env = pythonProbe(repo);
+    fs.mkdirSync(path.join(repo, '.claude'), { recursive: true });
+    fs.writeFileSync(path.join(repo, '.claude/settings.local.json'), '{}');
+    const res = runHookRaw(EDIT_ADVISORY_HOOK, {
+      cwd: repo, env, payload: { tool_input: { file_path: path.join(repo, 'app.js') } },
+    });
+    assert.strictEqual(res.status, 0, res.stderr);
+    assert.ok(!fs.existsSync(env.LOG));
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+// --- parallel dispatch scope ---
+
+// Exercise git's path-scoped status/diff behavior in a throwaway repository.
+// The repository has no executable worker dispatcher or shared-state
+// reconciler; the related prompt and policy contracts are covered by
+// parallel-dispatch-contract.test.js and opsx-orchestration-decision-policy.test.js.
+
+function git(repo, args) {
+  const res = spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
+  if (res.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${res.stderr}`);
+  return res.stdout;
+}
+
+function writeFile(repo, rel, content) {
+  const fp = path.join(repo, rel);
+  fs.mkdirSync(path.dirname(fp), { recursive: true });
+  fs.writeFileSync(fp, content);
+}
+
+// This repo has no executable worker/orchestrator implementation to drive.
+// Preserve the concrete git pathspec contract and avoid asserting hand-written
+// state as evidence of orchestration behavior.
+test('a path-scoped git diff excludes sibling edits and leaves sibling content intact', () => {
+  const repo = mkRepo({ gitConfig: true });
+  try {
+    writeFile(repo, 'a.txt', 'a\n');
+    writeFile(repo, 'b.txt', 'b\n');
+    git(repo, ['add', '-A']);
+    git(repo, ['commit', '-q', '-m', 'seed']);
+
+    // The assigned worker changes a.txt while a sibling changes b.txt in the
+    // same checkout; the actual git pathspec is the observable contract.
+    writeFile(repo, 'a.txt', 'a-edited\n');
+    writeFile(repo, 'b.txt', 'b-edited\n');
+
+    const unscoped = git(repo, ['status', '--porcelain']);
+    assert.ok(unscoped.includes('a.txt') && unscoped.includes('b.txt'),
+      'sanity check: the unfiltered working tree shows both workers\' edits');
+
+    const workerAScoped = git(repo, ['status', '--porcelain', '--', 'a.txt']);
+    assert.ok(workerAScoped.includes('a.txt'), 'worker A\'s scoped status must show its own assigned file');
+    assert.ok(!workerAScoped.includes('b.txt'),
+      'worker A\'s scoped status must NOT show the sibling\'s out-of-scope edit');
+
+    const workerADiffNames = git(repo, ['diff', '--name-only', '--', 'a.txt']).trim().split('\n').filter(Boolean);
+    assert.deepStrictEqual(workerADiffNames, ['a.txt'],
+      'worker A\'s path-scoped diff --name-only must list assigned files only');
+    assert.strictEqual(fs.readFileSync(path.join(repo, 'b.txt'), 'utf8'), 'b-edited\n',
+      'reading the assigned diff must leave the sibling edit intact');
+  } finally {
+    rmRepo(repo);
   }
 });
 

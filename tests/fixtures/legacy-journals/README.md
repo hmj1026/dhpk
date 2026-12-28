@@ -5,10 +5,10 @@ producers were removed in js-projection-journal stage 5 and their recovery in
 0.75.0 (#1321): this release fails closed on these trees, changes no file, and
 names dhpk 0.74.x as the release line that recovers them. The recordings are
 the inputs of those fail-closed tests: the held v3 recordings in
-`tests/legacy-journal-fixtures.test.js`, the Python Host recordings in
+`tests/provider-adapters.test.js`, the Python Host recordings in
 `tests/install-{codex,cursor}-adapter-journal.test.js`,
 `tests/install-codex-sync-shared.test.js` and
-`tests/legacy-journal-fixtures.test.js` (the `--recover` report, code
+`tests/provider-adapters.test.js` (the `--recover` report, code
 `LEGACY_HOST_JOURNAL`, no replay command). Each file is JSON; a tree maps a
 relative path to `{ dir, mode }`, `{ mode, text }` or `{ link }`.
 `@@PROJECT@@`, `@@PLUGIN@@` and `@@SOURCE@@` stand for the directories of the

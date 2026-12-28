@@ -141,7 +141,7 @@
     },
     "short-time-limit": { "count": 7, "reason": "expects a kill: 4; data: 3" }
   },
-  "pretool-agent-model-floor.test.js": {
+  "pretool-hooks.test.js": {
     "live-markdown-read": {
       "count": 1,
       "reason": "reads shipped rules/model-economics.md to assert its wording; to be replaced by a structural check; #2107"

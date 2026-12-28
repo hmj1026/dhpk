@@ -92,7 +92,7 @@ The four scripts superseded by this consolidation — `pretool-sentinel-gate.sh`
 
 #### Scenario: Tests are retargeted, not left pointing at deleted scripts
 
-- **WHEN** a test previously exercised one of the four superseded scripts (e.g. `tests/pretool-branch-safety-dedup.test.js`)
+- **WHEN** a test previously exercised one of the four superseded scripts (e.g. `tests/pretool-hooks.test.js`)
 - **THEN** the test is retargeted to the merged replacement script (`pretool-git-gate.sh` or `post-edit-advisory.sh`) rather than left failing or silently removed without a replacement assertion
 
 #### Scenario: Documentation is synced to the merged script names
