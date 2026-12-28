@@ -4,7 +4,7 @@
 
 dhpk 刻意只註冊精簡的預設 lifecycle。完整 mapping 以
 [`hooks/hooks.json`](../hooks/hooks.json) 為準。機器可讀的預設事件清單是
-[`hooks/default-events.json`](../hooks/default-events.json)：其中列出的五個事件群組
+[`hooks/default-events.json`](../hooks/default-events.json)：其中列出的六個事件群組
 預設即已接線。列在 `optionalEvents` 的事件仍只是 source assets，直到消費端明確註冊；
 optional events 預設不註冊，也不會悄悄啟用。唯一的例外是 `SessionEnd`：清單將它列為
 optional，dhpk 只為了移除 Context Reset advisory 的 state 而接線。
@@ -14,6 +14,7 @@ optional，dhpk 只為了移除 Context Reset advisory 的 state 而接線。
 | `PreToolUse(Agent\|Task)` | `pretool-agent-model-floor.sh` | 拒絕 `fast-worker`、`qa-executor`、`smoke-tester` 以非 `sonnet`、`opus`、`fable` 的明確 `model` 派發，並指出修正方式；未指定 `model` 則放行；standard/strict 啟用，minimal 停用；沒有 PreToolUse Agent 比對的 host 回報為 UNAVAILABLE，僅保留 `rules/model-economics.md` 的文字下限 |
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `pre-edit-guard.sh` | 受保護路徑與 secret safety |
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `validation-diagnostics.js` | 專案選用 `block` 時，連續驗證失敗後暫停原生編輯 |
+| `PreToolUse(Edit\|Write\|MultiEdit)` | `cli-receipt-gate.js` | 僅限四個 CLI 角色：拒絕檔案寫入工具寫進 Git work tree（其 `.claude/artifacts/` 以下除外），以解析後的實際目標判斷；這些角色只透過 CLI launcher 修改檔案；不涵蓋 shell 寫入，hook 本身出錯永不阻擋 |
 | `PreToolUse(Bash)` | `pre-bash-dispatch.sh` | shell safety 加 Git branch-safety gate |
 | `PostToolUse`（所有工具） | `context-reset-advisory.js` | 主 session 的 prompt 大小超過 `context_reset_advisory_tokens` 時建議 Context Reset（`0` 為關閉）；subagent 忽略；minimal 停用 |
 | `PostToolUse(Bash)` | `validation-diagnostics.js` | 記錄驗證通過與相符的唯讀恢復證據 |
@@ -22,6 +23,8 @@ optional，dhpk 只為了移除 Context Reset advisory 的 state 而接線。
 | `SessionEnd` | `context-reset-advisory.js` | 移除即將結束 session 的 Context Reset advisory state |
 | `SubagentStop` | `validation-diagnostics.js` | 清理已停止 subagent 的 validation-diagnostics state；主 session 會被忽略 |
 | `SubagentStop` | `subagent-stop-verify.sh` | 將每個 subagent 的 model（transcript 最後一則 assistant 的 model）與 effort（hook 輸入值，可能是 session 層級）附加寫入 `.claude/artifacts/sessions/subagent-dispatch.jsonl`，不產生任何輸出 |
+| `SubagentStart` | `cli-receipt-gate.js` | 僅限 `codex-worker`、`codex-reasoner`、`codex-reviewer`、`agy-worker`：記錄該 agent，並要求它以自己的 agent id 作為 `--task-id` |
+| `SubagentStop` | `cli-receipt-gate.js` | 同樣四個角色：沒有該 task id 的有效 receipt 時阻擋結束，每個 agent id 對「缺 receipt」與「CLI 仍在執行」各最多一次，agent 之後繼續執行也不重算；之後放行，並顯示 system message、在 dispatch log 寫入 `cli_receipt` 紀錄；`RESULT: BLOCKED` 與 host 中斷不檢查，hook 本身出錯永不阻擋 |
 
 `session-start.sh` 輸出一段固定的核心 dispatch delta：最多 6 行靜態文字，
 只寫與預設不同的規則並連結 `rules/model-economics.md`，不重述其中的 tier 表。

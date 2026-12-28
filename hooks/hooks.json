@@ -29,6 +29,12 @@
             "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/validation-diagnostics.js"],
             "timeout": 5,
             "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/cli-receipt-gate.js"],
+            "timeout": 5
           }
         ]
       },
@@ -115,6 +121,30 @@
             "type": "command",
             "command": "node",
             "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/validation-diagnostics.js"]
+          }
+        ]
+      },
+      {
+        "matcher": "^(dhpk:)?(codex-(worker|reasoner|reviewer)|agy-worker)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/cli-receipt-gate.js"],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "matcher": "^(dhpk:)?(codex-(worker|reasoner|reviewer)|agy-worker)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/cli-receipt-gate.js"],
+            "timeout": 10
           }
         ]
       }
