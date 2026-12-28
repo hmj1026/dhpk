@@ -18,7 +18,7 @@ function findExecutable(name) {
     try {
       fs.accessSync(candidate, fs.constants.X_OK);
       return candidate;
-    } catch {}
+    } catch { /* not in this directory */ }
   }
   return null;
 }

@@ -21,6 +21,7 @@
 // Code under scripts/ names no retired client command (RETIRED_CLIENTS of
 // scripts/lib/native-hosts.js); full-line comments may, a trailing comment is
 // treated as code.
+// An empty catch block holds a comment that says why the error does not matter.
 // No file outside tests/ starts a Host CLI by its bare name: on a consumer's
 // machine PATH can name a directory of the project. scripts/lib/host-executable.js
 // is the one lookup; MAINTAINER_HOST_STARTS lists the release and CI tools that
@@ -59,6 +60,8 @@ const GH_MODULE = 'scripts/lib/gh.js';
 const DIRECT_GH_SPAWN = /\b(?:spawn|spawnSync|execFile|execFileSync)\s*\(\s*['"`]gh['"`]\s*(?:,|\))/;
 const RUNNER_GH_CALL = /(?:^|[^\w$.])(?!if\b|for\b|while\b|switch\b|catch\b|return\b|throw\b|typeof\b|void\b|delete\b|new\b)[A-Za-z_$][\w$]*\s*\(\s*['"`]gh['"`]\s*,/;
 const DOTTED_RUNNER_GH_CALL = /\.\s*(?:run|runner|exec|spawn|spawnSync|execFile|execFileSync)\s*\(\s*['"`]gh['"`]\s*,/;
+
+const BARE_EMPTY_CATCH = /\bcatch\s*(?:\([^()]*\)\s*)?\{\s*\}/g;
 
 const REGISTRY_MODULE = 'scripts/lib/native-hosts.js';
 const HOST_LOOKUP_MODULE = 'scripts/lib/host-executable.js';
@@ -234,6 +237,11 @@ function bareHostStartErrors(relativePath, source) {
   return [`${relativePath}: starts a Host CLI by its bare name; resolve it with ${HOST_LOOKUP_MODULE}`];
 }
 
+function emptyCatchErrors(relativePath, source) {
+  return [...source.matchAll(BARE_EMPTY_CATCH)].map(({ index }) => `${relativePath}:${source.slice(0, index).split('\n').length}: `
+    + 'empty catch block hides the error; handle it, or write a comment in the block that says why it does not matter');
+}
+
 function matchAt(pattern, source, index) {
   pattern.lastIndex = index;
   const match = pattern.exec(source);
@@ -339,6 +347,7 @@ function checkFiles(root, files, stats = { plannerFiles: [] }) {
     errors.push(...retiredClientErrors(relativePath, source));
     errors.push(...bareHostStartErrors(relativePath, source));
     errors.push(...rawDereferenceErrors(relativePath, source));
+    errors.push(...emptyCatchErrors(relativePath, source));
     if (!PLANNER_MARKER_LINE.test(source)) continue;
     stats.plannerFiles.push(relativePath);
     errors.push(...plannerErrors(relativePath, source));

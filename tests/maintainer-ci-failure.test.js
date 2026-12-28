@@ -155,7 +155,7 @@ test('a run that only missed a runner is passed over', () => withGh({
 }));
 
 test('two shards that were stopped are no repeat, and the end of the log goes into the packet', () => {
-  const stopped = jobLog(['# hanging.test.js', '##[error]The operation was canceled.']);
+  const stopped = jobLog(['# hanging.test.js', ...Array.from({ length: 8 }, (_, index) => `  ok   - case ${index}`), '##[error]The operation was canceled.']);
   withGh({
     runs: [makeRun(1, HEAD_A, 'failure', { shard: 'cancelled' }), makeRun(2, HEAD_B, 'failure', { shard: 'cancelled' })], logs: { 1: stopped, 2: stopped },
   }, ({ call, text }) => {
