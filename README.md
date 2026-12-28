@@ -276,7 +276,8 @@ isolated-review behavior for every migrated capability.
 are not aliases for `codex exec`, a Flow Drive option, or the external
 app-server plugin. Use the explicit `/dhpk:flow-drive` path for native
 current-Host task execution. Shared Codex CLI roles remain available only
-through their supported delegated-dispatch callers. Use an explicitly named
+through their supported delegated-dispatch callers; see the
+[dispatch guide](./docs/dispatch-guide.md). Use an explicitly named
 `codex exec` second opinion where a migrated skill supports it. A deprecated
 legacy flag produces a deprecation diagnostic rather than selecting a hidden
 backend.
@@ -487,6 +488,7 @@ dhpk/
 │   ├── basic-operations.md, basic-operations.zh-TW.md # install + workflow lifecycle
 │   ├── distribution-surfaces.md, distribution-surfaces.zh-TW.md
 │   ├── skill-platform-migration.md, skill-platform-migration.zh-TW.md
+│   ├── dispatch-guide.md, dispatch-guide.zh-TW.md    # how to dispatch work to agents and other CLIs, and why
 │   ├── hook-extension.md, hook-extension.zh-TW.md
 │   ├── recommended-permissions.md
 │   ├── docker-setup.md, docker-setup.zh-TW.md, subagent-prompt-template.md

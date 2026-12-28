@@ -59,6 +59,8 @@ read-only `--help`, with no worker, reasoner, planner, or provider selectors.
 
 ### Provider-neutral dispatch settings
 
+For how to use dispatch and why it works as it does, see the [dispatch guide](./dispatch-guide.md). This section is the reference of the settings.
+
 The canonical dispatch settings use separate Current Host, Target Agent,
 Provider, Model, Role, Effort, logical Route, and physical Transport concepts.
 The public target format is `agent/model[:effort]`; a bare model name is not

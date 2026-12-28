@@ -55,6 +55,8 @@ Profile 該 Role 的 `role_defaults`。共用 delegated-dispatch 設定只適用
 
 ### Provider-neutral 派發設定
 
+如何使用派發以及其原理，見[派發指南](./dispatch-guide.zh-TW.md)。本節是設定的參考。
+
 canonical 派發設定分開表示 Current Host、Target Agent、Provider、Model、Role、Effort、
 邏輯 Route 與實體 Transport 等概念。公開 target 格式為 `agent/model[:effort]`；
 不可只給裸 Model 名稱。migration 期間，較舊的 `provider/model[:effort]` 寫法只在輸入
