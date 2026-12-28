@@ -95,6 +95,11 @@ test('a runner timeout kills the process group and keeps bounded partial output'
   assert.ok(groupGone(result.pid), 'the timed-out sleep grandchild must be reaped with its process group');
 }));
 
+test('output a little shorter than the tail limit is kept whole', () => {
+  const result = runHostCliProbe(process.execPath, ['-e', 'process.stdout.write("A".repeat(40) + "END")'], { timeoutMs: 10000, tailBytes: 64 });
+  assert.strictEqual(result.stdoutTail, `${'A'.repeat(40)}END`);
+});
+
 test('stdout and stderr tails are byte-bounded, keep the newest bytes, and never split UTF-8', () => {
   const script = 'process.stdout.write("A".repeat(5000) + "OUT_END"); process.stderr.write("中".repeat(400) + "ERR_END");';
   const result = runHostCliProbe(process.execPath, ['-e', script], { timeoutMs: 10000, tailBytes: 64 });

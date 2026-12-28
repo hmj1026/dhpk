@@ -99,6 +99,7 @@ test('role-scoped Bash write guard closes bypasses across redirects, wrappers, s
     ['find . -exec rm', 'find . -name tracked.php -exec rm {} +'],
     ['mv out of worktree', `mv tracked.php ${path.join(BYPASS_SCRATCH, 'moved.php')}`],
     ['mv -t out of worktree', `mv -t ${BYPASS_SCRATCH} tracked.php`],
+    ['cp with an attached -t directory', `cp -t${path.join(BYPASS_REPO, 'sub')} ${path.join(BYPASS_SCRATCH, 'a')}`],
     ['chmod -x', 'chmod -x tracked.php'],
     ['chmod -w', 'chmod -w tracked.php'],
     ['chmod -R -x', 'chmod -R -x tracked.php'],

@@ -393,6 +393,10 @@ function runCheckWithSourceRoot(argv, sourceRoot, env = process.env) {
   return { status, report: JSON.parse(stdout) };
 }
 
+test('testDuplicateDiscovery_unknownHost_isRefused', () => {
+  assert.throws(() => runDuplicateCheck(['--host', 'windsurf', '--offline']), /unknown host 'windsurf'/);
+});
+
 test('testDuplicateDiscovery_canonicalCheckoutOverlap_skipsSharedProjectionPair', () => {
   const root = makeTempDir('dup-canonical-overlap-');
   const sourceRoot = path.join(root, 'dhpk-source');

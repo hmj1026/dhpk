@@ -317,6 +317,19 @@ test('resolveFeature: explicit --feature key scans docs dir and reports canonica
   }
 });
 
+test('resolveFeature: the default file name wins over a shorter name of the same role', () => {
+  const tmp = mkTmp();
+  try {
+    const featDir = path.join(tmp, 'docs', 'features', 'my-feat');
+    fs.mkdirSync(featDir, { recursive: true });
+    for (const name of ['2-techspec.md', '2-tech-spec.md']) fs.writeFileSync(path.join(featDir, name), '# spec');
+    const result = resolveFeature({ feature: 'my-feat', cwd: tmp });
+    assert.strictEqual(result.canonical_docs.tech_spec.file, '2-tech-spec.md');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('resolveFeature: invalid explicit slug + no other signal falls through to empty Gate:Need-Human result', () => {
   const tmp = mkTmp();
   try {

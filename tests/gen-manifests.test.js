@@ -161,6 +161,8 @@ test('MCP paths fail closed for dot-segment placeholders and missing files', () 
     assert.strictEqual(invalid.ok, false);
     assert.deepStrictEqual(invalid.valid, []);
     assert.deepStrictEqual(invalid.invalid.map((item) => item.name), ['escape', 'missing']);
+    const separator = validateMcpConfig({ $schema: MCP_SCHEMA, mcpServers: { windows: { type: 'stdio', command: './bin\\server' } } }, out);
+    assert.ok(separator.invalid[0].errors.some((error) => /must be a contained/.test(error)), separator.invalid[0].errors.join('\n'));
     assert.ok(invalid.invalid[0].errors.some((error) => /MCP server 'escape'.*(placeholder|contained|dot|escape)/i.test(error)));
     assert.ok(invalid.invalid[1].errors.some((error) => /MCP server 'missing'.*(exist|file)/i.test(error)));
   });
