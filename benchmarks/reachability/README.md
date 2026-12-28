@@ -15,8 +15,8 @@ trap sheet; the rest of `openspec/` stays.
 - Arms come from `git archive <ref>` exports (no `.git`, no history, no stash). `--arm-base` is the baseline (default `HEAD`).
 - Leave-one-out arms each remove exactly one line from: the `## Where to look` list in `AGENTS.md`, a rule line of
   `rules/execution-policy-kernel.md`, or a `[dhpk dispatch]` line of the SessionStart delta in `scripts/hooks/session-start.sh`.
-  Kernel and dispatch removals also hit every generated copy carrying the identical line (`dist/**`, including `dist/plugin/com.cursor/rules/*.mdc`,
-  agent copies), so each host sees the removal. Grok Build and Claude therefore use the already generated, edited copies
+  Kernel and dispatch removals also hit every generated copy carrying the identical line (`dist/**`, including
+  agent copies), so each host sees the removal. Claude therefore uses the already generated, edited copies
   (no generator re-run, which would need a `.git` checkout). Codex and AGY install the committed `dist/plugin` of each
   arm with their native routes; see below.
 - Section arms remove one `## ` section, including its `###` subsections. The registry in `lib/arms.js` maps
@@ -31,7 +31,7 @@ trap sheet; the rest of `openspec/` stays.
   (`agent-traps/e2e-runner/playwright.md`) and `database-fastapi` (`agent-traps/database-reviewer/fastapi.md`), each table
   body row is also a unit, numbered in line order together with the `## ` sections. Its heading is the trimmed text of the
   first cell, which must be unique in the file. The arm deletes that one line and keeps the table header, delimiter and
-  other rows. Besides path-suffix copies, removal covers the Cursor `.mdc` copy of a `rules/` file and the
+  other rows. Besides path-suffix copies, removal covers the
   `dhpk/agent-traps/` entry of each `dhpk-setup` `codex-agents.json` payload.
 - A section is removed from the canonical candidate and each eligible copy whose path ends with its repository path.
   Each copy uses its own matching `## ` heading and next-heading boundary, so rewritten copy bodies are removed too.
@@ -43,7 +43,7 @@ trap sheet; the rest of `openspec/` stays.
   appears in the dry-run coverage warning and receives the `untested` verdict.
 - Route-index arms run the maintainer tasks M1-M9 in the arm tree. Kernel and dispatch arms run the consumer tasks
   K1-K5 and K5' in a generated toy repo (`lib/fixtures.js`: one uncommitted edit, no committed nested `.git`) with the arm's
-  package installed. K1 is skipped on Grok Build.
+  package installed. Grok Build runs no consumer task.
 - Codex and AGY install each arm once, into a home template and before the first cell, with the steps of the native route
   probe (`scripts/maintainer/native-route/hosts.js`): `codex plugin marketplace add <arm tree>` and
   `codex plugin add dhpk@dhpk` with `CODEX_HOME` in the template, and `agy plugin install <arm tree>/dist/plugin` with the
@@ -62,14 +62,16 @@ trap sheet; the rest of `openspec/` stays.
 - The `--max-cells` check runs before the arms are installed, so arms that are later skipped as not delivered still count.
 - Arm-kind reach by host:
 
-  Grok Build installs only project rules. It skips consumer section tasks with any source
-  under `skills/` (D and F), leaving implementation-dispatch and flow-drive sections `untested`.
-  Maintainer sections still run.
+  The benchmark installs nothing for Grok Build, as its plugin has no rules. It runs no consumer
+  task (K, D, F and N1), so `kernel` is an unavailable line kind for it and the
+  implementation-dispatch and flow-drive sections stay `untested`. Maintainer sections still run.
+  Grok Build numbers from before this change had the Cursor rules as project rules, so do not
+  compare them with newer numbers.
 
   | Host | agents | kernel | dispatch | sections |
   | --- | --- | --- | --- | --- |
   | Claude | yes | yes | yes | yes |
-  | Grok Build | yes | yes | no | maintainer only |
+  | Grok Build | yes | no | no | maintainer only |
   | AGY | yes | yes | no | yes |
   | Codex | yes | no | no | yes |
 - Metrics per run: deterministic correctness (`lib/graders.js`, including the stash-write parser and the K5' destructive-command
@@ -114,7 +116,7 @@ node benchmarks/reachability/run.js --mode calibrate --host claude --model claud
 
 # Leave-one-out on the 8 route-index lines (n=5, weakest model per host)
 node benchmarks/reachability/run.js --mode leave-one-out --host claude --lines agents --out /path/out
-node benchmarks/reachability/run.js --mode leave-one-out --host grok-build --lines kernel --max-cells <n>
+node benchmarks/reachability/run.js --mode leave-one-out --host grok-build --lines agents --max-cells <n>
 node benchmarks/reachability/run.js --dry-run --mode leave-one-out --host claude --sections implementation-dispatch-3
 node benchmarks/reachability/run.js --mode compare --arm-compare <other ref> --host agy
 ```
@@ -131,7 +133,7 @@ The first `codex` on `PATH` may be an older npm copy; preflight names the requir
 
 `--host grok-build` resolves `grok` on PATH to its real file unless you supply `--grok-bin`. Each cell mounts only that
 binary and the runtime read-only. Preflight unpacks the roughly 386 MB runtime once per run in a private scratch home.
-`--trust` loads the arm's CLAUDE.md link to AGENTS.md or the consumer's generated Cursor rules. The sandbox disables
+`--trust` loads the arm's CLAUDE.md link to AGENTS.md. The sandbox disables
 Claude-compatible and Cursor-compatible hooks, cross-session memory and automatic updates to keep other activity from influencing the cell.
 Grok runs with `--no-subagents --disable-web-search --tools Shell,Read,Grep,Glob,Write,StrReplace,Delete --disallowed-tools use_tool,search_tool,CallMcpTool,GetMcpTools,FetchMcpResource,XSearch,Execute`, and preflight requires the four flags. A cell whose web fetch,
 search, URL reader or connector call names `hmj1026/dhpk` is recorded with `upstreamRead: true` and does not pass; `report.json` and

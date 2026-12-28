@@ -310,7 +310,7 @@ Formatting、lint、Docker probe、prompt hint、session snapshot
 與其他 advisory 工作都改為 consumer 明確啟用的 extension，而非預設 hook。見
 [Hook extension model](./hook-extension.zh-TW.md)。
 
-Skill 一律保留 `/dhpk:<name>` namespace（Claude）。Cursor 使用同步的 skill。
+Skill 一律保留 `/dhpk:<name>` namespace（Claude）。Grok Build 使用其 plugin skill。
 Codex 使用 `$flow-guide` 做 discovery 與 guidance、使用 `$flow-drive` 做已確認變更的
 implementation，沒有 `/dhpk:do`。主要入口為：
 

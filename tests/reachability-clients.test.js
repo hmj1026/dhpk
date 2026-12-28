@@ -318,7 +318,7 @@ const coverage = {
 function armRepo() {
   const root = fx.makeRepo();
   writeArm(root);
-  for (const rel of [UNSHIPPED, DRIVE, `dist/plugin/${DRIVE}`, REVIEWER, `dist/plugin/${REVIEWER}`, 'dist/plugin/com.cursor/agents/code-reviewer.md']) fx.put(root, rel, AGENT_TEXT);
+  for (const rel of [UNSHIPPED, DRIVE, `dist/plugin/${DRIVE}`, REVIEWER, `dist/plugin/${REVIEWER}`, 'dist/plugin/com.anthropic.claude-code/agents/code-reviewer.md']) fx.put(root, rel, AGENT_TEXT);
   fx.put(root, 'codex/agents/code-reviewer.toml', `name = "code-reviewer"\ndeveloper_instructions = """\n${AGENT_TEXT}"""\n`);
   fx.git(root, 'add', '.');
   fx.git(root, 'commit', '-qm', 'arm package');
@@ -633,14 +633,8 @@ test('exported arm omits the Grok Build release fragment', () => {
   } finally { fx.rmrf(root); fx.rmrf(dest); }
 });
 
-test('Grok Build installs the rules from an arm tree without cursor/', () => {
-  withTempGrokBuild((dir) => {
-    const armTree = path.join(dir, 'arm');
-    putFile(path.join(armTree, 'dist', 'plugin', 'com.cursor', 'rules', 'kernel.mdc'), 'arm rule\n');
-    const work = path.join(dir, 'grok-build');
-    grokBuild.installRules(armTree, work);
-    assert.strictEqual(fs.readFileSync(path.join(work, '.cursor', 'rules', 'kernel.mdc'), 'utf8'), 'arm rule\n');
-  });
+test('Grok Build installs no rules', () => {
+  assert.strictEqual(grokBuild.installRules, undefined);
 });
 
 run('reachability-clients');

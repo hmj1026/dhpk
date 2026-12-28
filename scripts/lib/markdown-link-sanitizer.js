@@ -2,8 +2,8 @@
 
 // Rewrites relative Markdown links in projected skill content to the canonical
 // repository URL, or to the bare label when the target is outside the
-// canonical root or missing. Shared by the Cursor and AGY generators; the Agent
-// generator keeps its own provenance-bound variant (#1248).
+// canonical root or missing. Used by the AGY generator; the Agent generator
+// keeps its own provenance-bound variant (#1248).
 
 const fs = require('node:fs');
 const path = require('node:path');

@@ -29,12 +29,11 @@ test('build map: merges skills, manifests, AGY form and passes the package check
   assert.strictEqual(checkPackage(files).ok, true);
 });
 
-test('build map: carries the Claude and Cursor extensions beside the AGY form', () => {
+test('build map: carries the Claude extension beside the AGY form and no Cursor app form', () => {
   const files = buildPackageFiles({ root: ROOT });
   assert.ok(files.has('com.anthropic.claude-code/hooks.json'), 'Claude extension hooks');
   assert.ok([...files.keys()].some((relative) => relative.startsWith('com.anthropic.claude-code/agents/')));
-  assert.ok([...files.keys()].some((relative) => relative.startsWith('com.cursor/')), 'Cursor extension');
-  assert.ok(files.has('.cursor-plugin/plugin.json'));
+  assert.deepStrictEqual([...files.keys()].filter((relative) => /^(?:com\.cursor|\.cursor-plugin)\//.test(relative)), []);
   assert.ok(files.has('.claude-plugin/plugin.json'));
 });
 

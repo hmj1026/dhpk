@@ -13,6 +13,7 @@ const fixture = require('./_lib/reachability-fixture');
 const { git, rmrf } = fixture;
 const { orchestrate } = require('../benchmarks/reachability/lib/orchestrate');
 const { parseArgs } = require('../benchmarks/reachability/lib/args');
+const { planArms } = require('../benchmarks/reachability/lib/plan');
 const { cases } = require('./_lib/reachability-section-fixtures');
 const { INSTALL_ROUTES } = require('../scripts/maintainer/native-route/hosts');
 const os = require('node:os');
@@ -26,22 +27,32 @@ test('every host declares whether it installs consumer skills', () => {
   }
 });
 
-test('every registered host plans skill tasks exactly when its adapter installs skills', () => {
-  const skillTasks = SECTION_TASKS.filter((id) => TASKS[id].requiresSkill);
+test('every registered host plans consumer tasks exactly when its adapter installs skills', () => {
+  const consumerTasks = SECTION_TASKS.filter((id) => TASKS[id].stratum === 'consumer');
   for (const host of HOSTS) {
     const { installsSkills } = require(`../benchmarks/reachability/lib/hosts/${host}`);
-    const planned = tasksForHost(host, SECTION_TASKS).filter((id) => TASKS[id].requiresSkill);
-    assert.deepStrictEqual(planned, installsSkills ? skillTasks : [], host);
+    const planned = tasksForHost(host, SECTION_TASKS).filter((id) => TASKS[id].stratum === 'consumer');
+    assert.deepStrictEqual(planned, installsSkills ? consumerTasks : [], host);
   }
 });
 
-test('only hosts with installed skills get D and F tasks, all keep maintainer sections and N1', () => {
-  const retained = SECTION_TASKS.filter((id) => TASKS[id].stratum === 'maintainer' || id === 'N1');
-  assert.ok(SECTION_TASKS.includes('D1') && SECTION_TASKS.includes('F8'));
+test('only hosts with installed skills get D, F and N1 tasks, all keep maintainer sections', () => {
+  const retained = SECTION_TASKS.filter((id) => TASKS[id].stratum === 'maintainer');
+  assert.ok(SECTION_TASKS.includes('D1') && SECTION_TASKS.includes('F8') && SECTION_TASKS.includes('N1'));
   for (const host of [grokBuild, claude, agy, codex]) {
     const expected = host === grokBuild ? retained : SECTION_TASKS;
     assert.deepStrictEqual(tasksForHost(host.id, SECTION_TASKS), expected, host.id);
   }
+});
+
+test('a Grok Build plan holds no consumer task and no kernel arm', () => {
+  const opts = parseArgs(['--host', 'grok-build', '--mode', 'leave-one-out', '--lines', 'agents,kernel']);
+  const plan = planArms(opts, [{ id: 'agents-1', kind: 'agents' }, { id: 'kernel-1', kind: 'kernel' }]);
+  const planned = [...plan.baselineTasks, ...plan.arms.flatMap((arm) => arm.tasks)];
+  assert.ok(planned.length > 0);
+  assert.deepStrictEqual(planned.filter((id) => TASKS[id].stratum === 'consumer'), []);
+  assert.deepStrictEqual(plan.arms.map((arm) => arm.line.kind), ['agents']);
+  assert.deepStrictEqual(plan.unavailableLineKinds, ['kernel']);
 });
 
 test('the retired Cursor CLI is refused as an unknown Host, with its options', () => {
@@ -340,7 +351,7 @@ const coverage = {
 function writeArm(armTree) {
   const put = (rel, body) => fixture.put(armTree, rel, body);
   put('dist/plugin/.antigravity-plugin/plugin.json', '{"name":"dhpk"}\n');
-  for (const rel of [UNSHIPPED, DRIVE, REVIEWER, `dist/plugin/${DRIVE}`, `dist/plugin/${REVIEWER}`, 'dist/plugin/com.cursor/agents/code-reviewer.md']) put(rel, AGENT_TEXT);
+  for (const rel of [UNSHIPPED, DRIVE, REVIEWER, `dist/plugin/${DRIVE}`, `dist/plugin/${REVIEWER}`, 'dist/plugin/com.anthropic.claude-code/agents/code-reviewer.md']) put(rel, AGENT_TEXT);
   // Installed agents read the trap sheets; the extension directories of other Hosts are never read by agy.
   put(`dist/plugin/${TRAP}`, '# trap sheet\n');
   put('dist/plugin/com.anthropic.claude-code/note.md', '# other Host\n');

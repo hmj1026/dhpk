@@ -8,6 +8,7 @@ const { makeTempDir } = require('./_lib/temp-dir');
 const { buildCoreSkills } = require('../scripts/build/core-skills');
 const { buildManifests } = require('../scripts/build/manifests');
 const { buildAgyForm } = require('../scripts/build/agy-form');
+const { RULE_ACTIVATION_MAP } = require('../scripts/lib/rule-activation-map');
 const { NATIVE_AGENT_SUPPORT_FILES } = require('../scripts/lib/native-agent-support');
 const { NATIVE_AGENT_TRAP_FILES } = require('../scripts/lib/standalone-package-assets');
 const { exportPortableCore } = require('../scripts/lib/portable-core-export');
@@ -207,6 +208,13 @@ function makeAgyRoot({ agents = [], rules = [] } = {}) {
 
 const AGY_AGENT = '---\nname: sample\ndescription: Sample\ntools: Read\n---\n\n# Agent\n';
 
+test('agy form: every rule has an activation entry, and every consumer rule is selected', () => {
+  const rules = fs.readdirSync(path.join(ROOT, 'rules')).filter((name) => name.endsWith('.md')).map((name) => `rules/${name}`);
+  assert.deepStrictEqual(Object.keys(RULE_ACTIVATION_MAP).sort(), rules.sort());
+  assert.deepStrictEqual([...readJson('manifests', 'distribution-inventory.json').agy_plugin.rules].sort(),
+    rules.filter((rule) => !RULE_ACTIVATION_MAP[rule].maintainerOnly));
+});
+
 test('agy form: a selected rule without an activation entry fails the build', () => {
   const root = makeAgyRoot({ rules: ['rules/unmapped.md'] });
   fs.writeFileSync(path.join(root, 'rules', 'unmapped.md'), '# Unmapped\n');
@@ -224,6 +232,21 @@ test('agy form: a symlinked source fails the build', () => {
   fs.writeFileSync(path.join(root, 'target.md'), AGY_AGENT);
   fs.symlinkSync(path.join(root, 'target.md'), path.join(root, 'agents', 'sample.md'));
   assert.throws(() => buildAgyForm({ root }), /symlink is not allowed for source agent/);
+});
+
+test('agy form: a symlinked trap sheet fails the build', () => {
+  const relative = NATIVE_AGENT_TRAP_FILES[0];
+  for (const link of ['file', 'directory']) {
+    const root = makeAgyRoot();
+    const outside = makeTempDir('dhpk-agy-trap-');
+    const target = path.join(outside, path.basename(relative));
+    const sheet = path.join(root, ...relative.split('/'));
+    fs.writeFileSync(target, 'trap\n');
+    fs.mkdirSync(path.dirname(link === 'file' ? sheet : path.dirname(sheet)), { recursive: true });
+    if (link === 'file') fs.symlinkSync(target, sheet);
+    else fs.symlinkSync(outside, path.dirname(sheet));
+    assert.throws(() => buildAgyForm({ root }), /symlink/, link);
+  }
 });
 
 test('agy form: a missing source fails the build', () => {

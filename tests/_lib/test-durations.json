@@ -149,7 +149,6 @@
   "platform-installation-docs-parity.test.js": 0.2,
   "plugin-user-config-metadata.test.js": 0.4,
   "portable-core-build.test.js": 4.3,
-  "portable-core-cursor-probe.test.js": 0.2,
   "portable-core-publish.test.js": 11.3,
   "portable-packages.test.js": 0.6,
   "portable-sed-timeout.test.js": 13.5,

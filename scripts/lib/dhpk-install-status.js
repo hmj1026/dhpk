@@ -1163,7 +1163,7 @@ function inspectCursorSurface({ projectRoot, home, sourceVersion, sourceCommitSh
   if (userInstalled) diagnostics.push(retiredPackageDiagnostic(surface, retiredDirectories));
 
   // A directory without a manifest delivers nothing to the Host.
-  diagnostics.push(...sharedProjectionDiagnostics(projection, surface, userInstalled, hasManifest));
+  diagnostics.push(...sharedProjectionDiagnostics(projection, surface, hasManifest));
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
   const driftDiagnostics = diagnostics.filter((d) => d.severity === 'drift');
   // Drift that the user's own packages own is not a stale install,

@@ -5,7 +5,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { makeTempDir } = require('./_lib/temp-dir');
 const {
   buildClaudeExtension,
   grokManifest,
@@ -13,12 +12,8 @@ const {
   staleReferences,
 } = require('../scripts/build/claude-extension');
 const { planStacksTree } = require('../scripts/ci/gen-claude-marketplace-package');
-const { RULE_ACTIVATION_MAP } = require('../scripts/lib/rule-activation-map');
-const { NATIVE_AGENT_TRAP_FILES, collectNativeAgentTrapAssets } = require('../scripts/lib/standalone-package-assets');
-const { buildCursorExtension, extractKernelSections, KERNEL_SECTIONS } = require('../scripts/build/cursor-extension');
 const { resolveTarget } = require('../scripts/lib/dispatch-engine');
 const { SCHEMAS, createProviderModelCatalog } = require('../scripts/lib/dispatch-contract');
-const { cursorAgentModel } = require('../scripts/lib/cursor-harness-adapt');
 const catalog = require('../manifests/provider-model-catalog.json');
 const profiles = require('../manifests/host-profiles.json');
 const { run: dispositions } = require('../scripts/ci/gen-command-skill-dispositions');
@@ -166,265 +161,6 @@ test('every dhpk-stacks path that agent text names is in the dhpk-stacks package
   assert.deepEqual(named.filter(({ target }) => !stacks.has(target)), []);
 });
 
-// --- build cursor extension ---
-
-const versionCursorExtension = '1.2.3';
-const rootReference = '${CURSOR_PLUGIN_ROOT}/';
-const KERNEL_START = '<!-- dhpk:rule-kernel:start (subagent subset generated from rules/execution-policy-kernel.md; do not edit) -->';
-const KERNEL_END = '<!-- dhpk:rule-kernel:end -->';
-const FULL_POLICY_LINE = 'Full policy: ' + rootReference + 'com.cursor/rules/execution-policy.mdc';
-
-test('every Cursor agent embeds the execution-policy kernel subset exactly once', () => {
-  const output = buildCursorExtension({ root, version: versionCursorExtension });
-  const agents = [...output].filter(([relPath]) => /^com\.cursor\/agents\/[^/]+\.md$/.test(relPath));
-  assert.ok(agents.length > 0);
-  for (const [relPath, { content }] of agents) {
-    const body = content.toString();
-    assert.equal(body.split(KERNEL_START).length - 1, 1, relPath);
-    assert.equal(body.split(KERNEL_END).length - 1, 1, relPath);
-    const start = body.indexOf(KERNEL_START);
-    const end = body.indexOf(KERNEL_END);
-    assert.ok(start < end, relPath);
-    const section = body.slice(start, end + KERNEL_END.length);
-    for (const name of KERNEL_SECTIONS) assert.ok(section.includes(`## ${name}\n`), `${relPath} lacks ${name}`);
-    for (const absent of ['Invocation and route boundary', 'Planning and composition', 'Conditional references', 'POLICY_BUNDLE_ROOT']) {
-      assert.ok(!section.includes(absent), `${relPath} embeds ${absent}`);
-    }
-    assert.ok(section.includes(FULL_POLICY_LINE), relPath);
-    assert.ok(body.endsWith(KERNEL_END + '\n'), relPath);
-    const size = Buffer.byteLength(section);
-    assert.ok(size < 2500, `${relPath} kernel section is ${size} bytes`);
-  }
-});
-
-test('kernel extraction keeps the allowlisted sections in order and drops the rest', () => {
-  const text = '# T\n\npre\n\n## B\n\nb1\n\n## X\n\nx\n\n## A\n\na1\na2\n';
-  assert.equal(extractKernelSections(text, ['A', 'B']), '## A\n\na1\na2\n\n## B\n\nb1');
-});
-
-test('kernel extraction throws when an allowlisted heading is missing', () => {
-  assert.throws(() => extractKernelSections('# T\n\n## A\n\na\n', ['A', 'Gone']), /"Gone" is missing/);
-});
-
-const sourceDocuments = (directory) => fs.readdirSync(path.join(root, directory))
-  .filter((name) => name.endsWith('.md') && !/^(?:INDEX|README)\./i.test(name));
-
-test('Cursor extension emits every agent, every consumer rule, the trap sheets and the manifest, and nothing else', () => {
-  const output = buildCursorExtension({ root, version: versionCursorExtension });
-  const rules = sourceDocuments('rules').filter((name) => !RULE_ACTIVATION_MAP['rules/' + name].maintainerOnly);
-  assert.ok(rules.length < sourceDocuments('rules').length, 'a maintainer-only rule exists and is left out');
-  assert.deepEqual([...output.keys()], [
-    '.cursor-plugin/plugin.json',
-    ...sourceDocuments('agents').map((name) => 'com.cursor/agents/' + name),
-    ...rules.map((name) => 'com.cursor/rules/' + name + 'c'),
-    ...NATIVE_AGENT_TRAP_FILES.map((relative) => 'com.cursor/' + relative),
-  ].sort());
-  for (const [relPath, { content, mode }] of output) {
-    assert.equal(mode, 0o644, relPath);
-    assert.equal(content.toString(), fs.readFileSync(path.join(root, 'dist', 'plugin', relPath), 'utf8').replace(/"version": "[^"]+"/, '"version": "' + versionCursorExtension + '"'), relPath);
-  }
-  assert.deepEqual([...buildCursorExtension({ root, version: versionCursorExtension })], [...output]);
-});
-
-test('Cursor documents carry the Cursor frontmatter', () => {
-  const output = buildCursorExtension({ root, version: versionCursorExtension });
-  const frontmatter = (relPath) => output.get(relPath).content.toString().split('\n---\n')[0].split('\n').slice(1);
-  const reviewer = frontmatter('com.cursor/agents/code-reviewer.md');
-  assert.deepEqual(reviewer.map((line) => line.split(':')[0]), ['name', 'description', 'model', 'readonly']);
-  assert.equal(reviewer[0], 'name: code-reviewer');
-  assert.equal(reviewer[3], 'readonly: true');
-  assert.ok(frontmatter('com.cursor/agents/fast-worker.md').includes('readonly: false'));
-  assert.ok(frontmatter('com.cursor/agents/doc-reviewer.md').some((line) => /^description: "Lightweight /.test(line)), 'a block scalar description is one line');
-  const kernel = frontmatter('com.cursor/rules/execution-policy-kernel.mdc');
-  assert.ok(kernel.includes('alwaysApply: true'));
-  assert.ok(kernel.includes('description: ' + JSON.stringify(RULE_ACTIVATION_MAP['rules/execution-policy-kernel.md'].description)));
-  assert.ok(frontmatter('com.cursor/rules/tool-routing.mdc').includes('alwaysApply: false'));
-});
-
-test('a Cursor document names only the extension and the dispatch files of the package', () => {
-  for (const [relPath, { content }] of buildCursorExtension({ root, version: versionCursorExtension })) {
-    if (!relPath.startsWith('com.cursor/')) continue;
-    assert.ok(!content.includes('${' + 'CLAUDE_PLUGIN_ROOT}'), relPath);
-    const stray = content.toString().match(/\$\{CURSOR_PLUGIN_ROOT\}\/(?!com\.cursor\/|scripts\/cli-dispatch\/)/);
-    assert.equal(stray, null, relPath);
-  }
-});
-
-test('the Cursor manifest names the extension directories and no hooks or commands', () => {
-  const manifest = JSON.parse(buildCursorExtension({ root, version: versionCursorExtension }).get('.cursor-plugin/plugin.json').content);
-  // The Portable Core plugin is named dhpk on every Host (ADR-0045).
-  assert.equal(manifest.name, 'dhpk');
-  assert.doesNotMatch(manifest.description, /projection/i);
-  assert.equal(manifest.version, versionCursorExtension);
-  assert.equal(manifest.agents, './com.cursor/agents/');
-  assert.equal(manifest.rules, './com.cursor/rules/');
-  assert.equal(manifest.skills, './skills/');
-  assert.equal(Object.hasOwn(manifest, 'hooks'), false);
-  assert.equal(Object.hasOwn(manifest, 'commands'), false);
-});
-
-test('every com.cursor path that a Cursor document names is a file of the extension', () => {
-  const output = buildCursorExtension({ root, version: versionCursorExtension });
-  const named = [...output].flatMap(([relPath, { content }]) =>
-    [...content.toString().matchAll(/\$\{CURSOR_PLUGIN_ROOT\}\/(com\.cursor\/[^\s`"'()]+)/g)]
-      .map(([, reference]) => ({ relPath, target: reference.replace(/[.,;:]+$/, '') })));
-  // A path with a <placeholder> is a pattern that the agent fills in.
-  const literal = named.filter(({ target }) => !target.includes('<'));
-  assert.ok(literal.length > 0);
-  assert.deepEqual(literal.filter(({ target }) => !output.has(target)), []);
-});
-
-// A source root with a valid kernel rule; the test adds the document to refuse.
-function makeSourceRoot() {
-  const fixture = makeTempDir('dhpk-cursor-extension-');
-  fs.mkdirSync(path.join(fixture, 'agents'));
-  fs.mkdirSync(path.join(fixture, 'rules'));
-  fs.writeFileSync(path.join(fixture, 'rules', 'execution-policy-kernel.md'),
-    KERNEL_SECTIONS.map((name) => `## ${name}\n\ntext\n`).join('\n'));
-  return fixture;
-}
-
-test('an agent that Cursor cannot load fails the build', () => {
-  const fixture = makeSourceRoot();
-  fs.writeFileSync(path.join(fixture, 'agents', 'bad.md'), '---\nname: Bad_Name\ndescription: Sample\ntools: Read\n---\n\n# Agent\n');
-  assert.throws(() => buildCursorExtension({ root: fixture, version: versionCursorExtension }), /not Cursor-safe/);
-});
-
-test('an agent without a description fails the build', () => {
-  const fixture = makeSourceRoot();
-  fs.writeFileSync(path.join(fixture, 'agents', 'sample.md'), '---\nname: sample\ntools: Read\n---\n\n# Agent\n');
-  assert.throws(() => buildCursorExtension({ root: fixture, version: versionCursorExtension }), /Cursor agent has no description: agents\/sample\.md/);
-});
-
-test('a rule without an activation entry fails the build', () => {
-  const fixture = makeSourceRoot();
-  fs.writeFileSync(path.join(fixture, 'rules', 'unmapped.md'), '# Unmapped\n');
-  assert.throws(() => buildCursorExtension({ root: fixture, version: versionCursorExtension }),
-    /Cursor rule has no entry in the rule activation map: rules\/unmapped\.md/);
-});
-
-for (const [directory, name] of [['agents', 'sample.md'], ['rules', 'execution-policy.md']]) {
-  test(`a symlink in ${directory}/ fails the build`, () => {
-    const fixture = makeSourceRoot();
-    const target = path.join(fixture, 'target.md');
-    fs.writeFileSync(target, '---\nname: sample\ndescription: Sample\ntools: Read\n---\n\n# Document\n');
-    fs.symlinkSync(target, path.join(fixture, directory, name));
-    assert.throws(() => buildCursorExtension({ root: fixture, version: versionCursorExtension }), /Cursor source must not be a symlink: /);
-  });
-}
-
-for (const [kind, linked] of [
-  ['file', 'agent-traps/_common/prompt-defense.md'],
-  ['ancestor directory', 'agent-traps/_common'],
-]) {
-  test(`a symlinked trap ${kind} below agent-traps/ is refused`, () => {
-    const fixture = makeTempDir('dhpk-trap-symlink-');
-    const trap = path.join(fixture, 'agent-traps', '_common', 'prompt-defense.md');
-    fs.mkdirSync(path.dirname(trap), { recursive: true });
-    fs.writeFileSync(trap, 'trap\n');
-    const link = path.join(fixture, ...linked.split('/'));
-    const target = path.join(fixture, 'target');
-    fs.renameSync(link, target);
-    fs.symlinkSync(target, link);
-    assert.throws(() => collectNativeAgentTrapAssets({ root: fixture }), /path contains a symlink/);
-  });
-}
-
-// --- cursor plugin package ---
-
-// Consolidated source suite: cursor-harness-adapt.
-{
-
-  const { test, assert } = require('./_lib/tinytest');
-  const {
-    cursorAgentModel,
-    rewriteCursorHarnessBody,
-    rewriteCursorNativeAgentBody,
-    rewriteCursorSupportingAssetBody,
-  } = require('../scripts/lib/cursor-harness-adapt');
-
-  const PLUGIN_ROOT_TOKEN = '${' + 'CLAUDE_PLUGIN_ROOT}';
-
-  test('cursorAgentModel maps doc roles to Composer and every other role to Grok', () => {
-    strictAssert.strictEqual(cursorAgentModel('doc-reviewer.md'), 'composer-2.5-fast');
-    strictAssert.strictEqual(cursorAgentModel('docs-lookup'), 'composer-2.5-fast');
-    strictAssert.strictEqual(cursorAgentModel('doc-updater.md'), 'composer-2.5-fast');
-    strictAssert.strictEqual(cursorAgentModel('code-reviewer.md'), 'composer-2.5');
-    strictAssert.strictEqual(cursorAgentModel('fast-worker'), 'composer-2.5');
-  });
-
-  test('cursorAgentModel maps quick-worker to Composer while fast-worker stays on Grok', () => {
-    strictAssert.strictEqual(cursorAgentModel('quick-worker.md'), 'composer-2.5-fast');
-    strictAssert.strictEqual(cursorAgentModel('quick-worker'), 'composer-2.5-fast');
-    strictAssert.strictEqual(cursorAgentModel('fast-worker.md'), 'composer-2.5');
-  });
-
-  test('rewriteCursorHarnessBody maps plugin-root paths onto the Cursor tree', () => {
-    const rewritten = rewriteCursorHarnessBody([
-      'Load ' + PLUGIN_ROOT_TOKEN + '/agent-traps/_common/prompt-defense.md',
-      'Policy ' + PLUGIN_ROOT_TOKEN + '/rules/execution-policy.md',
-      'Economics ' + PLUGIN_ROOT_TOKEN + '/rules/model-economics.md',
-      'Peer ' + PLUGIN_ROOT_TOKEN + '/agents/reviewer.md',
-      'Contracts ' + PLUGIN_ROOT_TOKEN + '/docs/contracts/output.md',
-      'Bare leftover ' + PLUGIN_ROOT_TOKEN,
-    ].join('\n'));
-    strictAssert.match(rewritten, /\.cursor\/dhpk\/agent-traps\/_common\/prompt-defense\.md/);
-    strictAssert.match(rewritten, /\.cursor\/dhpk\/policies\/execution-policy\.md/);
-    strictAssert.match(rewritten, /\.cursor\/rules\/model-economics\.mdc/);
-    strictAssert.match(rewritten, /\.cursor\/agents\/reviewer\.md/);
-    strictAssert.match(rewritten, /\.cursor\/dhpk\/contracts\/output\.md/);
-    strictAssert.match(rewritten, /Bare leftover \.cursor\/dhpk/);
-    strictAssert.ok(!rewritten.includes(PLUGIN_ROOT_TOKEN));
-  });
-
-  test('rewriteCursorHarnessBody maps doc-reviewer local rules to the Cursor project path', () => {
-    const rewritten = rewriteCursorHarnessBody(
-      '   `.claude/docs/doc-review-local.md` for Claude and AGY,\n'
-      + '   `.codex/docs/doc-review-local.md` for Codex, or\n'
-      + '   `.cursor/docs/doc-review-local.md` for Cursor.',
-    );
-    strictAssert.match(rewritten, /\.cursor\/docs\/doc-review-local\.md/);
-    strictAssert.match(rewritten, /for Cursor/);
-    strictAssert.doesNotMatch(rewritten, /for Claude and AGY/);
-    strictAssert.doesNotMatch(rewritten, /for Codex/);
-  });
-
-  test('native Cursor agents use the dispatch files of their package', () => {
-    const rewritten = rewriteCursorNativeAgentBody(
-      'bash "' + PLUGIN_ROOT_TOKEN + '/scripts/cli-dispatch/adapters/run-codex.sh" read-only /work prompt.txt',
-    );
-    strictAssert.match(rewritten, /bash "\$\{CURSOR_PLUGIN_ROOT\}\/scripts\/cli-dispatch\/adapters\/run-codex\.sh"/);
-    strictAssert.ok(!rewritten.includes(PLUGIN_ROOT_TOKEN));
-  });
-
-  test('rewriteCursorSupportingAssetBody rewrites Codex support roots', () => {
-    const rewritten = rewriteCursorSupportingAssetBody(
-      'Read .codex/dhpk/agent-traps/_common/loader.md and ' +
-        'write .codex/artifacts/sessions/partial.json and ' +
-        PLUGIN_ROOT_TOKEN + '/manifests/x.json',
-    );
-    strictAssert.match(rewritten, /\.cursor\/dhpk\/agent-traps\/_common\/loader\.md/);
-    strictAssert.match(rewritten, /\.cursor\/artifacts\/sessions\/partial\.json/);
-    strictAssert.match(rewritten, /\.cursor\/dhpk\/manifests\/x\.json/);
-    strictAssert.ok(!rewritten.includes('.codex/dhpk'));
-    strictAssert.ok(!rewritten.includes('.codex/artifacts'));
-    strictAssert.ok(!rewritten.includes(PLUGIN_ROOT_TOKEN));
-  });
-}
-
-// --- cursor root marketplace ---
-
-const ROOT = path.join(__dirname, '..');
-const readMarketplace = (directory) => JSON.parse(fs.readFileSync(path.join(ROOT, directory, 'marketplace.json'), 'utf8'));
-
-test('the root Cursor marketplace points to the Portable Core', () => {
-  const marketplace = readMarketplace('.cursor-plugin');
-  strictAssert.strictEqual(marketplace.name, 'dhpk');
-  strictAssert.deepStrictEqual(marketplace.owner, readMarketplace('.claude-plugin').owner);
-  strictAssert.strictEqual(marketplace.plugins[0].name, 'dhpk');
-  strictAssert.strictEqual(marketplace.plugins[0].source, './dist/plugin');
-});
-
 // --- cursor selector identity ---
 
 const cursorProfile = profiles.profiles.find((profile) => profile.host === 'cursor');
@@ -470,10 +206,6 @@ test('selected Cursor projection selectors have catalog identities without a new
   strictAssert.deepStrictEqual(grokRoutes[0].roles, ['worker']);
   strictAssert.deepStrictEqual(grokRoutes[0].authorities, ['workspace-write']);
   strictAssert.strictEqual(cursorProfile.role_defaults.worker.model_id, 'composer-2.5');
-  strictAssert.strictEqual(cursorAgentModel('doc-reviewer.md'), 'composer-2.5-fast');
-  strictAssert.strictEqual(cursorAgentModel('quick-worker.md'), 'composer-2.5-fast');
-  strictAssert.strictEqual(cursorAgentModel('fast-worker.md'), 'composer-2.5');
-  strictAssert.strictEqual(cursorAgentModel('code-reviewer.md'), 'composer-2.5');
 });
 
 test('a selector identity does not open an unsupported flow-drive combination', () => {
