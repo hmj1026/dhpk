@@ -55,8 +55,9 @@ function caseScript(dir, index, call) {
   if (profile !== null) lines.push(`export CLAUDE_PLUGIN_OPTION_HOOK_PROFILE=${shellQuote(profile)}`);
   for (const [name, value] of Object.entries(env)) lines.push(`export ${name}=${shellQuote(value)}`);
   lines.push(`cd ${shellQuote(cwd)} || exit 97`);
+  lines.push(`export DHPK_BATCH_REPLY=${file('reply')}`);
   const seconds = Math.max(1, Math.ceil(timeout / 1000));
-  lines.push(`${'$'}{DHPK_BATCH_TIMEOUT:+$DHPK_BATCH_TIMEOUT ${seconds}} bash ${shellQuote(hookFile)} < ${file('in')} > ${file('out')} 2> ${file('err')}`);
+  lines.push(`${'$'}{DHPK_BATCH_TIMEOUT:+$DHPK_BATCH_TIMEOUT ${seconds}} bash ${shellQuote(hookFile)} < ${file('in')} >> ${file('out')} 2>> ${file('err')}`);
   lines.push(`echo $? > ${file('rc')}`);
   fs.writeFileSync(path.join(dir, `${index}.sh`), `${lines.join('\n')}\n`);
 }
@@ -73,10 +74,45 @@ function readResult(dir, index) {
   return { status: Number.isInteger(rc) ? rc : null, stdout: read('out'), stderr: read('err') };
 }
 
+// The gate takes about 36 ms to load and less than 1 ms to judge a command. On Linux a python3 that
+// comes first on PATH hands the gate calls of the Bash hooks to one process that has the gate loaded
+// (gate-server.py); it starts the real python3 for each other call. DHPK_BATCH_REAL_GATE=1 turns
+// this off, to compare the two. The suites outside the batch lane always start the real gate.
+const GATE = path.join(ROOT, 'scripts', 'hooks', '_lib', 'command_gate.py');
+const GATE_SERVER = path.join(__dirname, 'gate-server.py');
+
+const pythonShim = (python, requests) => `#!/bin/bash
+if [ "$#" -eq 5 ] && [ "$1 $2 $4" = "-I -S --mode" ] && [ "$3" -ef ${shellQuote(GATE)} ]; then
+  exec 7<&0 8>&1 9>&2
+  printf '%s %s %s\\n' "$$" "$DHPK_BATCH_REPLY" "$5" > ${shellQuote(requests)}
+  read -r status < "$DHPK_BATCH_REPLY"
+  exit "$status"
+fi
+exec ${shellQuote(python)} "$@"
+`;
+
+function startGateServer(dir, count) {
+  if (process.platform !== 'linux' || process.env.DHPK_BATCH_REAL_GATE === '1') return null;
+  const python = spawnSync('bash', ['-c', 'type -P python3'], { encoding: 'utf8' }).stdout.trim();
+  const requests = path.join(dir, 'requests');
+  const shimDir = path.join(dir, 'bin');
+  fs.mkdirSync(shimDir);
+  fs.writeFileSync(path.join(shimDir, 'python3'), pythonShim(python, requests), { mode: 0o755 });
+  // One call makes all pipes, because mkfifo in each case would cost a process.
+  const pipes = [requests, ...Array.from({ length: count }, (_, index) => path.join(dir, `${index}.reply`))];
+  const made = spawnSync('xargs', ['-0', 'mkfifo'], { input: pipes.join('\0'), encoding: 'utf8' });
+  if (made.status !== 0) throw new Error(`mkfifo failed: ${made.stderr}`);
+  const started = spawnSync(python, ['-I', '-S', GATE_SERVER, GATE, requests, shimDir], { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
+  if (started.status !== 0) throw new Error(`the gate server did not start: ${started.error || `status ${started.status}`}`);
+  return { pid: Number(started.stdout), path: `${shimDir}${path.delimiter}${process.env.PATH}` };
+}
+
 function executeBatch(calls, jobs) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-hookbatch-')));
+  let server = null;
   try {
     calls.forEach((call, index) => caseScript(dir, index, call));
+    server = startGateServer(dir, calls.length);
     const driver = [
       'dir=$1; jobs=$2',
       'if command -v timeout >/dev/null 2>&1; then export DHPK_BATCH_TIMEOUT=timeout; fi',
@@ -86,11 +122,12 @@ function executeBatch(calls, jobs) {
     const res = spawnSync('bash', ['-c', driver, 'hookbatch', dir, String(jobs), String(calls.length)], {
       encoding: 'utf8',
       timeout: BATCH_TIMEOUT_MS,
-      env: { ...process.env },
+      env: { ...process.env, ...(server && { PATH: server.path }) },
     });
     if (res.error) throw res.error;
     return calls.map((_, index) => readResult(dir, index));
   } finally {
+    if (server) process.kill(server.pid);
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }

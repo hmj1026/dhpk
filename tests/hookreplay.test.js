@@ -15,7 +15,7 @@ const LIB = path.join(__dirname, '_lib');
 
 // Runs a throwaway suite in its own process and returns its output and the
 // hookreplay statistics line.
-function runSuite(source) {
+function runSuite(source, env = {}) {
   const dir = makeTempDir('dhpk-hookreplay-');
   fs.writeFileSync(path.join(dir, '.env'), 'synthetic');
   fs.writeFileSync(path.join(dir, 'ordinary'), 'synthetic');
@@ -32,7 +32,7 @@ function runSuite(source) {
   fs.writeFileSync(file, `${header}\n${source}\nrun('fixture');\n`);
   const result = spawnSync(process.execPath, [file], {
     encoding: 'utf8',
-    env: { ...process.env, DHPK_HOOKREPLAY_STATS: '1' },
+    env: { ...process.env, DHPK_HOOKREPLAY_STATS: '1', ...env },
   });
   const stats = /hookreplay: (\{.*\})/.exec(result.stderr);
   return { ...result, stats: stats ? JSON.parse(stats[1]) : null };
@@ -110,6 +110,37 @@ test('hookreplay runs a call the recording could not predict directly', () => {
   assert.strictEqual(result.status, 0, result.stdout + result.stderr);
   assert.strictEqual(result.stats.batched, 1);
   assert.strictEqual(result.stats.fallbackCalls, 1);
+});
+
+test('the preloaded gate of a batch gives the answers of a new python3 process', () => {
+  const calls = [
+    ['pre-bash-guard.sh', 'cat .env'],
+    ['pre-bash-guard.sh', 'cat ordinary'],
+    ['pretool-git-gate.sh', 'git commit -m x'],
+    ['pre-bash-dispatch.sh', 'cat .env'],
+    ['pre-bash-dispatch.sh', 'git commit -m x'],
+  ];
+  const answers = (real) => {
+    const result = runSuite(`
+      const { mkBranchRepo } = require(${JSON.stringify(path.join(LIB, 'hookbypass'))});
+      const { unguarded } = require(${JSON.stringify(path.join(LIB, 'hookreplay'))});
+      const repo = unguarded(() => mkBranchRepo('main'));
+      process.on('exit', () => fs.rmSync(repo, { recursive: true, force: true }));
+      const calls = ${JSON.stringify(calls)};
+      for (const [hook, command] of calls) test(hook + command, () => {
+        const { status, stdout, stderr } = runHook(hook, { cwd: repo, payload: { tool_input: { command } }, env: { DHPK_BRANCH_SAFETY: 'block' } });
+        assert.ok(status === 0 || status === 2);
+        console.log('ANSWER ' + JSON.stringify([hook, command, status, stdout, stderr]));
+      });
+    `, { DHPK_BATCH_REAL_GATE: real });
+    assert.strictEqual(result.status, 0, result.stdout + result.stderr);
+    assert.strictEqual(result.stats.batched, calls.length);
+    // The body also prints while the calls are recorded; only the last run has real answers.
+    return result.stdout.split('\n').filter((line) => line.startsWith('ANSWER ')).slice(-calls.length).map((line) => JSON.parse(line.slice(7)));
+  };
+  const preloaded = answers('');
+  assert.deepStrictEqual(preloaded.map((answer) => answer[2]), [2, 0, 2, 2, 2]);
+  assert.deepStrictEqual(preloaded, answers('1'));
 });
 
 run('hookreplay');
