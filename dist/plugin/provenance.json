@@ -467,6 +467,10 @@
       "sha256": "fe6d2d459a28d46d86f51ff23895903900a805fd69bfd81426ff42746bbbca84"
     },
     {
+      "path": "com.anthropic.claude-code/scripts/batch-ledger.js",
+      "sha256": "24bd8e3f427c6071f234dde8fd5c0988d27c97a33a4f4984073985fbadc2553b"
+    },
+    {
       "path": "com.anthropic.claude-code/scripts/ci/_lib/frontmatter.js",
       "sha256": "88610df005d357443c5c92e00f1d91ff208053f480b3dbda3862bd41ef751fa9"
     },
@@ -676,7 +680,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/context-reset-advisory.js",
-      "sha256": "a4e7469942c4167a11fefd3776e4d20221095a8d5193f1510f0d83e21c5f2a84"
+      "sha256": "3b881825f7a25eec5d4af0111fe03fff0b3a05e1b1d9e0deb2282ed55bf86468"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/credential-extract.py",
@@ -728,7 +732,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/session-start.sh",
-      "sha256": "407bf7a54d9d686163ae514789865db1ca38e77771dfe5256e76e7828a73f717"
+      "sha256": "eaeec317248821a23b7fdb5fe2ec60922bb80eda39087aa0b8550eb47c2a8f5c"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/stop-advisory-dispatch.sh",
@@ -1667,6 +1671,10 @@
       "sha256": "fe6d2d459a28d46d86f51ff23895903900a805fd69bfd81426ff42746bbbca84"
     },
     {
+      "path": "skills/flow-guide/references/execution-bundle/scripts/batch-ledger.js",
+      "sha256": "24bd8e3f427c6071f234dde8fd5c0988d27c97a33a4f4984073985fbadc2553b"
+    },
+    {
       "path": "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",
       "sha256": "2611fccf58c1456cdfba644148bf3ef8b83e3491f6bee454db863abe9badbf7a"
     },
@@ -1712,7 +1720,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "7f87ff6654c10bec6e8a32511d7c48ff5aba851821a7445c4e35995bfab22da4"
+      "sha256": "95d232fb4544024bd59e32c6a3de327f65db0d5b711ebee237fa1347b1c0c805"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-precedence.md",
@@ -1724,7 +1732,7 @@
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "7f87ff6654c10bec6e8a32511d7c48ff5aba851821a7445c4e35995bfab22da4"
+      "sha256": "95d232fb4544024bd59e32c6a3de327f65db0d5b711ebee237fa1347b1c0c805"
     },
     {
       "path": "skills/flow-guide/references/invocation-classification.md",

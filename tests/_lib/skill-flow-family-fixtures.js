@@ -117,14 +117,15 @@ const DEFINITIONS = [
   }),
 ];
 
-for (const [id, entry] of [
+for (const [id, entry, status = 1] of [
   ['shared-verification-handoff-missing-input', 'references/execution-bundle/scripts/cli-dispatch/verify-handoff.js'],
+  ['flow-guide-batch-ledger-missing-input', 'references/execution-bundle/scripts/batch-ledger.js', 2],
 ]) {
   DEFINITIONS.push(definition({
     id,
     entry,
     args: [],
-    expected: { status: 1, output: ['usage:'] },
+    expected: { status, output: ['usage:'] },
   }));
 }
 

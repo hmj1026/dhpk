@@ -8,7 +8,8 @@
 # checks, learning, or Docker probes. The delta is static text; the only project
 # inspection is a read-only listing of existing batch ledgers, each classified
 # as malformed, finished, or open from the ledger text and one local git ref
-# listing (no network, no tracker lookup; ledgers are never modified).
+# listing (no network, no tracker lookup; ledgers are never modified). After /clear,
+# scripts/batch-ledger.js names the one ledger that the cleared conversation checked.
 
 set -o pipefail
 
@@ -23,6 +24,9 @@ _dhpk_hooks_dir="$(cd -P "$(dirname "$_dhpk_self")" 2>/dev/null && pwd)" || exit
 dhpk_plugin_root "$_dhpk_hooks_dir" || exit 1
 . "$PLUGIN_ROOT/scripts/hooks/_lib/session-env.sh"
 . "$PLUGIN_ROOT/scripts/hooks/_lib/load-project-config.sh"
+
+_session_source=""
+case "$(dhpk_read_payload | tr -d ' \t\r\n')" in *'"source":"clear"'*) _session_source="clear" ;; esac
 
 # The report script owns the trigger. It reads project, global, and environment
 # layers, including legacy *_model keys, and stays silent when every value is
@@ -45,7 +49,7 @@ cat <<'DELTA'
 [dhpk dispatch] Escalation and low-first rules: rules/model-economics.md (SSOT).
 DELTA
 
-# Classify a ledger from its own text. Prints "malformed", or "ok" followed by
+# Classify a ledger from its own text. Prints "malformed", "empty" (no task row), or "ok" followed by
 # one name per line (backticks and spaces removed; each branch cell and every
 # suffix after a slash). Branch cells are data only; nothing here evaluates them.
 # Rule A: in a Tasks section a pipe may appear only on the first contiguous
@@ -88,6 +92,7 @@ _ledger_parse() {
                 next
             }
             if (line ~ /^[ \t|:-]*$/) next
+            rows++
             if (n != 5) { unclear = 1; next }
             b = trim(c[3]); gsub(/`/, "", b); b = trim(b)
             if (b == "") next
@@ -96,6 +101,7 @@ _ledger_parse() {
         }
         END {
             if (!seen["Tasks"] || !seen["Open decisions"] || !seen["Resume"] || !in_table || !hdr_ok) { print "malformed"; exit }
+            if (!unclear && !rows) { print "empty"; exit }
             print "ok"
             if (unclear) exit
             for (i = 1; i <= nb; i++) {
@@ -146,6 +152,13 @@ _ledger_any_branch_exists() {
 
 _ledger_root="$(dhpk_root)"
 _ledger_dir="$_ledger_root/.claude/artifacts/checkpoints"
+if [ "$_session_source" = "clear" ] && [ -f "$_ledger_dir/next-ledger.json" ]; then
+    _ledger_claimed="$(node "$PLUGIN_ROOT/scripts/batch-ledger.js" claim "$_ledger_dir" 2>/dev/null)"
+    if [ -n "$_ledger_claimed" ]; then
+        printf '[dhpk dispatch] %s\n' "$_ledger_claimed"
+        exit 0
+    fi
+fi
 for _ledger_path in "$_ledger_dir"/batch-ledger-*.md; do
     [ -f "$_ledger_path" ] || continue
     _ledger_state="open"
@@ -154,7 +167,7 @@ for _ledger_path in "$_ledger_dir"/batch-ledger-*.md; do
     while IFS= read -r _ledger_row; do
         if [ -n "$_ledger_first" ]; then
             _ledger_first=""
-            [ "$_ledger_row" = "malformed" ] && _ledger_state="malformed"
+            [ "$_ledger_row" = "ok" ] || _ledger_state="$_ledger_row"
             continue
         fi
         _ledger_branches+=("$_ledger_row")
@@ -167,6 +180,7 @@ for _ledger_path in "$_ledger_dir"/batch-ledger-*.md; do
     fi
     case "$_ledger_state" in
         malformed) printf '[dhpk dispatch] Batch Ledger: %s malformed: needs level-2 headings Tasks, Open decisions, Resume and a Tasks table with columns task | worker | branch | worktree | next step; fix or delete it\n' "$_ledger_path" ;;
+        empty) printf '[dhpk dispatch] Batch Ledger: %s has no task row: add the remaining work, or delete this file when none remains\n' "$_ledger_path" ;;
         finished) printf '[dhpk dispatch] Batch Ledger: %s finished: no listed branch exists; delete this file\n' "$_ledger_path" ;;
         *) printf '[dhpk dispatch] Batch Ledger: %s\n' "$_ledger_path" ;;
     esac

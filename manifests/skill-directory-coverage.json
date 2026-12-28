@@ -154,7 +154,8 @@
         "references/workflow-feature-delivery.md",
         "references/workflow-lightweight.md",
         "references/execution-bundle/docs/agent-guidance/verification-handoff.md",
-        "references/execution-bundle/scripts/cli-dispatch/verify-handoff.js"
+        "references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",
+        "references/execution-bundle/scripts/batch-ledger.js"
       ],
       "executable_entries": [
         {
@@ -219,6 +220,12 @@
           "path": "references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",
           "fixture_ids": [
             "shared-verification-handoff-missing-input"
+          ]
+        },
+        {
+          "path": "references/execution-bundle/scripts/batch-ledger.js",
+          "fixture_ids": [
+            "flow-guide-batch-ledger-missing-input"
           ]
         }
       ],

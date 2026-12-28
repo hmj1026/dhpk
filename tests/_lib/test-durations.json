@@ -6,6 +6,7 @@
   "agents-skills-store-ownership.test.js": 0.5,
   "agy-adapt-agents.test.js": 0.6,
   "agy-plugin-install.test.js": 0.5,
+  "batch-ledger.test.js": 4,
   "bounded-io.test.js": 4.7,
   "build-extensions.test.js": 2.1,
   "capability-bundle-selection.test.js": 0.2,
