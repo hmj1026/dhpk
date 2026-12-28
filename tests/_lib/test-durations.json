@@ -115,6 +115,7 @@
   "library-docs.test.js": 2.1,
   "maintainer-agent-token.test.js": 4.6,
   "maintainer-check-agent-brief.test.js": 4.3,
+  "maintainer-ci-failure.test.js": 1.5,
   "maintainer-ci-watch.test.js": 7.8,
   "maintainer-cli-help.test.js": 1.3,
   "maintainer-delivery-gate-evidence.test.js": 6.4,

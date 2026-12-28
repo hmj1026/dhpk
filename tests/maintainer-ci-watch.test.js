@@ -388,6 +388,7 @@ test('never promotes watch errors or unsuccessful current conclusions to PASS', 
         const result = invoke(f);
         assert.strictEqual(result.status, 0, result.stderr);
         assert.strictEqual(result.response.status, 'failed');
+        assert.strictEqual(/ ci-failure .*--run \d+ /.test(result.response.next || ''), conclusion === 'failure', String(conclusion));
         assert.strictEqual(result.response.exitCode, 1);
       } finally { cleanup(f); }
     }

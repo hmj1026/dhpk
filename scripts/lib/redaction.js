@@ -11,7 +11,7 @@ const AUTH_HEADER = /\b(authorization|proxy-authorization)\s*[:=]\s*(?:bearer|ba
 const SENSITIVE_ASSIGNMENT = /(["']?)(authorization|proxy-authorization|token|access[_-]?token|refresh[_-]?token|oauth[_-]?token|id[_-]?token|session[_-]?token|password|secret|api[_-]?key|credential)\1\s*[:=]\s*(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}\]]+)/gi;
 const URL_CREDENTIALS = /\b((?:https?|postgres(?:ql)?|mysql|mariadb|redis|mongodb(?:\+srv)?):\/\/)[^\s/@:]+:[^\s/@]+@/gi;
 const BEARER_AUTH = /\b(bearer|basic)\s+[^\s,;\r\n]+/gi;
-const KNOWN_TOKEN = /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|\bsk-[A-Za-z0-9_-]{20,}\b/gi;
+const KNOWN_TOKEN = /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{16,}\b|\bsk-[A-Za-z0-9_-]{20,}\b/gi;
 
 function redactSensitiveText(value, { maxLength = 800 } = {}) {
   if (value === undefined || value === null) return null;
