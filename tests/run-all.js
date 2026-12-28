@@ -10,7 +10,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { runNodeTest } = require('../scripts/lib/bounded-child-process');
 const { validateAssertionSummary } = require('../scripts/lib/assertion-evidence');
 const { acquireTestRunLock, registerLockCleanup } = require('../scripts/lib/test-run-lock');
@@ -25,6 +25,13 @@ const TESTS_DIR = __dirname;
 const MARKDOWNLINT_DEPENDENT_TESTS = Object.freeze([
   'validate-markdown.test.js',
   'validate-frontmatter-yaml.test.js',
+]);
+
+// These suites start the real Claude CLI. CI installs it only on a shard that runs one of them and
+// sets DHPK_REQUIRE_CLAUDE_CLI=1, so a missing CLI stops the shard and is never a silent skip.
+const CLAUDE_CLI_DEPENDENT_TESTS = Object.freeze([
+  'frontmatter.test.js',
+  'verify-platform-packages.test.js',
 ]);
 
 // Leak detection for issue #1322, kept inline because tests copy this runner
@@ -156,6 +163,7 @@ function parseOptions(argv = process.argv.slice(2), sourceEnv = process.env) {
     shardCount: 1,
     jobs: parsePositiveInteger(sourceEnv.DHPK_TEST_JOBS || String(defaultJobs()), 'jobs', { maximum: MAX_JOBS }),
     worker: false,
+    needsClaudeCli: false,
     files: [],
   };
   let positionalOnly = false;
@@ -172,6 +180,10 @@ function parseOptions(argv = process.argv.slice(2), sourceEnv = process.env) {
     }
     if (argument === '--worker') {
       options.worker = true;
+      continue;
+    }
+    if (argument === '--needs-claude-cli') {
+      options.needsClaudeCli = true;
       continue;
     }
     if (argument === '--claim-dir') {
@@ -782,6 +794,16 @@ async function main(argv = process.argv.slice(2), sourceEnv = process.env) {
   const options = parseOptions(argv, sourceEnv);
   const root = path.resolve(TESTS_DIR, '..');
   const selectedFiles = selectTestFiles(options);
+  if (options.needsClaudeCli) {
+    // One line for $GITHUB_OUTPUT; no test runs.
+    console.log(`needed=${selectsAny(selectedFiles, CLAUDE_CLI_DEPENDENT_TESTS)}`);
+    return 0;
+  }
+  const claudeCliError = claudeCliPreflightError(selectedFiles, sourceEnv);
+  if (claudeCliError) {
+    console.error(`run-all Claude CLI preflight: ${claudeCliError}`);
+    return 1;
+  }
   const markdownlintErrors = markdownlintPreflightErrors(selectedFiles, root);
   if (markdownlintErrors.length > 0) {
     for (const error of markdownlintErrors) console.error(`run-all markdownlint preflight: ${error}`);
@@ -820,13 +842,20 @@ function selectTestFiles(options) {
   return files;
 }
 
+function selectsAny(files, names) {
+  return files.some((file) => names.includes(path.relative(TESTS_DIR, path.resolve(file)).split(path.sep).join('/')));
+}
+
+function claudeCliPreflightError(files, env) {
+  if (env.DHPK_REQUIRE_CLAUDE_CLI !== '1' || !selectsAny(files, CLAUDE_CLI_DEPENDENT_TESTS)) return null;
+  const result = spawnSync('claude', ['--version'], { encoding: 'utf8', env, timeout: 30000, killSignal: 'SIGKILL' });
+  if (result.status === 0) return null;
+  const reason = result.error ? result.error.message : `status ${result.status}: ${result.stderr.trim()}`;
+  return `the selected tests start the claude CLI, but 'claude --version' failed (${reason}); install the version in scripts/ci/claude-code-cli-version.txt`;
+}
+
 function markdownlintPreflightErrors(files, root) {
-  const markdownlintTests = new Set(MARKDOWNLINT_DEPENDENT_TESTS);
-  const hasMarkdownlintDependentTest = files.some((file) => {
-    const selectedPath = path.relative(TESTS_DIR, path.resolve(file));
-    return markdownlintTests.has(selectedPath.split(path.sep).join('/'));
-  });
-  if (!hasMarkdownlintDependentTest) return [];
+  if (!selectsAny(files, MARKDOWNLINT_DEPENDENT_TESTS)) return [];
 
   try {
     const { checkMarkdownlintInstallation } = require('../scripts/ci/validate-markdown');

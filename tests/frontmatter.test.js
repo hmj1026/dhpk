@@ -29,7 +29,12 @@ function runClaudeCli(args, options = {}) {
   });
 }
 
+// CI sets DHPK_REQUIRE_CLAUDE_CLI=1, where a skip would lose the check in silence.
 function claudeCliUnusable(result, what) {
+  if (process.env.DHPK_REQUIRE_CLAUDE_CLI === '1') {
+    assert.strictEqual(result.error, undefined, `'claude ${what}' is required here: ${result.error && result.error.message}`);
+    assert.strictEqual(result.status, 0, `'claude ${what}' is required here: ${result.stdout}\n${result.stderr}`);
+  }
   if (result.error) {
     const reason = result.error.code === 'ETIMEDOUT'
       ? `did not return within ${CLI_PROBE_TIMEOUT_MS}ms`

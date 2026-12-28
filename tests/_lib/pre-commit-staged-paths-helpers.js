@@ -185,8 +185,9 @@ function sharedModuleFixture(module, toolsIn) {
   const logs = new Map();
   const logPath = (call, command) => {
     const name = `${call.replace(/[^\w]+/g, '-')}.log`;
-    if (logs.has(name) && logs.get(name) !== command) throw new Error(`two commands share the log ${name}: ${logs.get(name)} | ${command}`);
-    logs.set(name, command);
+    const owner = JSON.stringify([call, command]);
+    if (logs.has(name) && logs.get(name) !== owner) throw new Error(`two hook calls share the log ${name}: ${logs.get(name)} | ${owner}`);
+    logs.set(name, owner);
     return path.join(root, name);
   };
   return { ...repos, env, logPath };
