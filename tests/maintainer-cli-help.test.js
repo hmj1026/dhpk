@@ -29,8 +29,8 @@ test('every maintainer JavaScript script prints non-empty help and exits success
   }
 });
 
-test('ci-watch and preflight modules print their verification-run usage when invoked directly', () => {
-  for (const [script, subcommand] of [['ci-watch.js', 'ci-watch'], ['delivery-preflight.js', 'preflight']]) {
+test('ci-watch, ci-failure and preflight modules print their verification-run usage when invoked directly', () => {
+  for (const [script, subcommand] of [['ci-watch.js', 'ci-watch'], ['ci-failure.js', 'ci-failure'], ['delivery-preflight.js', 'preflight']]) {
     const help = invoke(script, ['--help']);
     assert.strictEqual(help.status, 0, `${script}: ${help.stderr}${help.stdout}`);
     assert.match(help.stdout, new RegExp(`node scripts/maintainer/verification-run\\.js ${subcommand}`));
