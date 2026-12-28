@@ -145,6 +145,15 @@ test('a revision of a live branch and the remote HEAD are not branch names', () 
   });
 });
 
+test('an empty branch cell fails even when a remote ref has one segment', () => {
+  withLedger(ledger({ rows: '| #1 | - |  | - | go |\n' }), ({ check, scratch }) => {
+    git(scratch, ['update-ref', 'refs/remotes/solo', 'HEAD']);
+    const result = check();
+    assert.strictEqual(result.status, 1, result.stdout);
+    assert.match(result.stderr, /branch "" does not exist/);
+  });
+});
+
 test('a failed check takes back the marker of an earlier pass', () => {
   withLedger(ledger(), ({ check, file, marker }) => {
     assert.strictEqual(check().status, 0);

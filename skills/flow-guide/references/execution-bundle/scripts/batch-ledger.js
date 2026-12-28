@@ -60,7 +60,7 @@ function branchesOf(cwd) {
   return new Set(refs.flatMap((ref) => {
     const [, kind, ...name] = ref.split('/');
     return kind === 'remotes' ? [name.join('/'), name.slice(1).join('/')] : [name.join('/')];
-  }));
+  }).filter(Boolean)); // refs/remotes/<name> has no branch part
 }
 
 /** @param {string} cwd */

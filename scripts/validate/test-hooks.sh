@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # test-hooks.sh — smoke tests for the lifecycle + anti-rationalization hooks.
 #
-# Covers userpromptsubmit-skill-hint / precompact-archive / postcompact-restore /
-# subagent-stop-verify / pretool-git-gate (protected-branch slot).
+# Covers userpromptsubmit-skill-hint / subagent-stop-verify / pretool-git-gate (protected-branch slot).
 #
 # Each case runs the real hook against an isolated throwaway git repo created
 # with `mktemp -d`, so nothing touches the developer's working tree. The repo's
@@ -94,28 +93,6 @@ if [ "$RC" -eq 0 ] && [ ! -s "$STDOUT_F" ]; then ok "empty payload → exit 0, s
 
 run_hook "$repo" userpromptsubmit-skill-hint.sh '{"prompt":"please fix this bug for me"}' DHPK_DISABLE_SKILL_HINT=1
 if [ ! -s "$STDOUT_F" ]; then ok "DHPK_DISABLE_SKILL_HINT=1 → silent"; else fail "disable env did not silence hint ($(cat "$STDOUT_F"))"; fi
-
-echo ""
-echo "== 2. precompact-archive.sh =="
-repo="$(make_repo)"
-run_hook "$repo" precompact-archive.sh '{"session_id":"testsess"}'
-handoff="$repo/.claude/artifacts/checkpoints/handoff-latest.md"
-if [ -e "$handoff" ]; then ok "work handoff doc created"; else fail "no handoff-latest.md written"; fi
-if grep -q 'Work Handoff' "$handoff" 2>/dev/null; then ok "handoff doc has expected header"; else fail "handoff doc missing header"; fi
-
-echo ""
-echo "== 3. postcompact-restore.sh =="
-# Reuse the repo + handoff doc from section 2 (same throwaway repo).
-run_hook "$repo" postcompact-restore.sh '{}'
-if grep -q 'work handoff' "$STDOUT_F" 2>/dev/null && grep -q 'additionalContext' "$STDOUT_F" 2>/dev/null; then
-    ok "handoff doc re-injected via additionalContext"
-else
-    fail "handoff doc not re-injected ($(cat "$STDOUT_F"))"
-fi
-
-repo2="$(make_repo)"
-run_hook "$repo2" postcompact-restore.sh '{}'
-if [ "$RC" -eq 0 ] && [ ! -s "$STDOUT_F" ]; then ok "no handoff doc → silent no-op"; else fail "expected silent no-op with no handoff doc (rc=$RC, $(cat "$STDOUT_F"))"; fi
 
 echo ""
 echo "== 4. subagent-stop-verify.sh =="

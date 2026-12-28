@@ -412,7 +412,7 @@
     },
     {
       "path": "com.anthropic.claude-code/hooks/default-events.json",
-      "sha256": "03f9bd8cf70b121919bcc7f9d4ccfbea4f22ee1c28fa67ca96c5bb71b32ffaae"
+      "sha256": "f3eb57e519cbf8603b95fd53236e46a8272fd7d5d7fb832b600f54964e2eaf06"
     },
     {
       "path": "com.anthropic.claude-code/icon.png",
@@ -468,7 +468,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/batch-ledger.js",
-      "sha256": "24bd8e3f427c6071f234dde8fd5c0988d27c97a33a4f4984073985fbadc2553b"
+      "sha256": "c36779f8c50d2899f0b5ae26057b0d4bbbb51dc844827acaa3d174bbdec33461"
     },
     {
       "path": "com.anthropic.claude-code/scripts/ci/_lib/frontmatter.js",
@@ -691,10 +691,6 @@
       "sha256": "f53e500756548050be179b0927408619dd875a72c0b5fdf947b74be240aa71ac"
     },
     {
-      "path": "com.anthropic.claude-code/scripts/hooks/postcompact-restore.sh",
-      "sha256": "553ba496b7330d6c61854b09b58ba6c112582c930e91f1846cc8cece0fbcb9dd"
-    },
-    {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-agent-warmstart.sh",
       "sha256": "d1290210083700c603326e6c63393ea8e7eeac92e802a2fa2a0270b517fc5a2a"
     },
@@ -713,10 +709,6 @@
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-edit-guard.sh",
       "sha256": "dd8d0ab5b15582797fbdd500ba929a83eb998c4e5da1f1bf15fef3843b31a10b"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/hooks/precompact-archive.sh",
-      "sha256": "e93e36fbd3167d360f248f8309d13e43f99dc32eff822b9eb9e3fe6708101b23"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pretool-agent-model-floor.sh",
@@ -1672,7 +1664,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/batch-ledger.js",
-      "sha256": "24bd8e3f427c6071f234dde8fd5c0988d27c97a33a4f4984073985fbadc2553b"
+      "sha256": "c36779f8c50d2899f0b5ae26057b0d4bbbb51dc844827acaa3d174bbdec33461"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",
