@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/no-disk-flush');
 const publisher = require('../scripts/lib/project-agent-projection-publisher');
 const { parseFrontmatter } = require('../scripts/lib/agent-plugin-package');
 const { fingerprint } = require('../scripts/lib/distribution-projection-contract');
