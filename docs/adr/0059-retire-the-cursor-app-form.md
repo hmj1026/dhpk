@@ -18,9 +18,9 @@ no path of it.
 - Status reports the local packages of the app as retired, the `dhpk` copy
   included. dhpk deletes no file of a user.
 - The `dhpk` copy alone is a notice on the `cursor` surface, so a user of the app
-  gets no new failure of `status --strict` or `update --all`. ADR-0057 already
-  says that drift of this surface does not fail. The surface `agent-plugin` does
-  not report this directory. `dhpk-agent` and `dhpk-cursor` stay drift.
+  gets no new failure of `status --strict` or `update --all`. The
+  surface `agent-plugin` does not report this directory. `dhpk-agent` and
+  `dhpk-cursor` stay drift, which fails both.
 - The package files and the build code of the app form go in a second change.
 - The dispatch Host id `cursor` stays.
 

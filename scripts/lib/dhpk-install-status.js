@@ -1117,7 +1117,7 @@ function cursorCacheDrift(home, sourceVersion) {
       path: manifest,
       cache_version: version,
       ssot_versions: [...expected].sort(),
-      message: 'Cursor marketplace hash cache is not SSOT; the local packages are. Disable/remove the '
+      message: 'Cursor marketplace hash cache is not SSOT. Disable/remove the '
         + 'marketplace dhpk plugin in Cursor UI. Do not hand-delete the hash cache unless Cursor has '
         + 'already uninstalled that marketplace plugin.',
     }];
@@ -1147,7 +1147,7 @@ function inspectCursorSurface({ projectRoot, home, sourceVersion, sourceCommitSh
   const leftover = leftoverReceiptDiagnostic(surface, projectRoot, '.cursor');
   if (leftover) diagnostics.push(leftover);
 
-  let userInstalled = false;
+  let hasManifest = false;
   let userVersion = null;
   const retiredDirectories = [];
   for (const { name, manifest } of CURSOR_LOCAL_PACKAGES) {
@@ -1155,16 +1155,15 @@ function inspectCursorSurface({ projectRoot, home, sourceVersion, sourceCommitSh
     const read = readBoundedJsonFollow(path.join(packageDir, ...manifest));
     retiredDirectories.push(...presentDirectories([packageDir]));
     if (!read.present) continue;
-    userInstalled = true;
+    hasManifest = true;
     const declared = read.valid && read.data && read.data.version;
     userVersion = userVersion || (typeof declared === 'string' && declared ? declared : null);
   }
-  if (retiredDirectories.length > 0) {
-    userInstalled = true;
-    diagnostics.push(retiredPackageDiagnostic(surface, retiredDirectories));
-  }
+  const userInstalled = retiredDirectories.length > 0;
+  if (userInstalled) diagnostics.push(retiredPackageDiagnostic(surface, retiredDirectories));
 
-  diagnostics.push(...sharedProjectionDiagnostics(projection, surface, userInstalled));
+  // A directory without a manifest delivers nothing to the Host.
+  diagnostics.push(...sharedProjectionDiagnostics(projection, surface, userInstalled, hasManifest));
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
   const driftDiagnostics = diagnostics.filter((d) => d.severity === 'drift');
   // Drift that the user's own packages own is not a stale install,

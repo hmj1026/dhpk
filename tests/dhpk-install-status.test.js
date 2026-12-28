@@ -1125,6 +1125,16 @@ test('a stale marketplace cache does not make Cursor an installed package beside
   assert.strictEqual(report.surfaces.cursor.state, 'ABSENT');
 });
 
+test('a retired dhpk directory without a manifest is no package beside a projection', () => {
+  const env = setupCleanEnv('projection-retired-empty');
+  fs.mkdirSync(localPackage(env, 'dhpk'), { recursive: true });
+  writeProjectionReceipt(env.project, ['cursor']);
+  const { exit, report } = projectionStatus(env);
+  assert.strictEqual(exit, 0, JSON.stringify(report.diagnostics));
+  assert.deepStrictEqual(report.surfaces.cursor.diagnostics.map((d) => [d.code, d.severity]),
+    [['RETIRED_ROUTE', 'notice'], ['PROJECTION_PRESENT', 'notice']]);
+});
+
 test('no receipt, or no binding for the Host, gives no projection diagnostic', () => {
   for (const hosts of [null, ['claude']]) {
     const env = setupCleanEnv('projection-none');
