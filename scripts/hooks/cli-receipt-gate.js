@@ -215,7 +215,8 @@ function blockReason(verdict, id) {
     return `[cli-receipt-gate] The CLI still runs for task id ${id}. Wait for the launcher to end, then report from its result.`;
   }
   return '[cli-receipt-gate] There is no valid receipt of your CLI run. If the CLI already ran, do not run it again: '
-    + 'name the absolute path of its receipt.json in the report, and use "RESULT: PARTIAL" when the run did not succeed. '
+    + 'name the absolute path of its receipt.json in the report as receipt=<path>. When the run did not succeed, '
+    + 'report the status that your role file gives, "RESULT: PARTIAL" or "RESULT: BLOCKED". '
     + `If it did not run, run the launcher of your role with --task-id ${id}, `
     + 'or return "RESULT: BLOCKED" with the reason. Do not do the task yourself.';
 }
@@ -234,13 +235,27 @@ function endWithoutReceipt(agent, receipt, why) {
   };
 }
 
+// The last RESULT line of an agent id also holds for a later answer without one.
+function lastStatus(agent, state, reported) {
+  if (!state || !reported || state.status === reported) return reported || state?.status;
+  try {
+    writeState(agent.file, { ...state, status: reported });
+  } catch (_) {
+    // A later answer without a RESULT line is then checked like the first one.
+  }
+  return reported;
+}
+
 function onStop(input, agent) {
   const entries = assistantEntries(input);
-  const state = agent.id ? readState(agent.file) : null;
+  const earlier = agent.id ? readState(agent.file) : null;
   const last = text(input.last_assistant_message);
-  const reports = [handback(entries, state ? state.continued_at : 0), last].filter(Boolean);
-  const status = reports.map((report) => STATUS_LINE.exec(report)).find(Boolean)?.[1];
-  if (isInterruption(last) || syntheticInterruption(entries) || status === 'BLOCKED') return null;
+  const reports = [handback(entries, earlier ? earlier.continued_at : 0), last].filter(Boolean);
+  const reported = reports.map((report) => STATUS_LINE.exec(report)).find(Boolean)?.[1];
+  if (isInterruption(last) || syntheticInterruption(entries)) return null;
+  const status = lastStatus(agent, earlier, reported);
+  if (status === 'BLOCKED') return null;
+  const state = earlier && { ...earlier, status };
   if (!state) return endWithoutReceipt(agent, 'none', 'no start record');
   const verdict = judge(input, agent, state, reports, status);
   if (verdict === 'valid') return null;
