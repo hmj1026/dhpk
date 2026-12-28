@@ -12,6 +12,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { makeTempDir } = require('./_lib/temp-dir');
 const { writeVersionManifests } = require('./_lib/release-manifest-fixtures');
 const { stacksSharedHookLibraries, compileStacksPackage, check: checkClaudePackage } = require('../scripts/ci/gen-claude-marketplace-package');
 const { check: checkPortableCore } = require('../scripts/build/build');
@@ -44,100 +45,103 @@ function seedPackageSources(root) {
   ]) copy(relative);
 }
 
-function mkRepo({ branch = 'develop' } = {}) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-prepare-release-')));
-  let ready = false;
-  try {
-    for (const rel of ['.claude-plugin', '.agents/plugins', 'changelog.d', 'manifests', 'skills/tdd-workflow', 'skills/code-trace', 'agents', 'rules', 'dist/claude-marketplace/package/.claude-plugin', 'dist/claude-directory/package/.claude-plugin', 'agent-traps', 'commands', 'hooks', 'modules', 'scripts', 'templates']) {
-      fs.mkdirSync(path.join(root, rel), { recursive: true });
-    }
-    writeVersionManifests(root, '1.0.0');
-    fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'icon.png'), path.join(root, '.claude-plugin', 'icon.png'));
-    const pluginManifestPath = path.join(root, '.claude-plugin', 'plugin.json');
-    const pluginManifest = JSON.parse(fs.readFileSync(pluginManifestPath, 'utf8'));
-    fs.writeFileSync(pluginManifestPath, `${JSON.stringify({
-      ...pluginManifest,
-      icon: './.claude-plugin/icon.png',
-      homepage: 'https://github.com/hmj1026/dhpk',
-      repository: 'https://github.com/hmj1026/dhpk',
-      bugs: 'https://github.com/hmj1026/dhpk/issues',
-      agents: ['./agents/sample.md'],
-    }, null, 2)}\n`);
-    seedPackageSources(root);
-    // dhpk-stacks names its agent directory in the Grok manifest, so it needs one agent.
-    const stacksManifestPath = path.join(root, 'distribution', 'stacks-plugin', 'plugin.json');
-    fs.writeFileSync(stacksManifestPath, `${JSON.stringify({
-      ...JSON.parse(fs.readFileSync(stacksManifestPath, 'utf8')),
-      agents: ['./modules/sample/agents/stack-sample.md'],
-    }, null, 2)}\n`);
-    fs.mkdirSync(path.join(root, 'modules', 'sample', 'agents'), { recursive: true });
-    fs.writeFileSync(path.join(root, 'modules', 'sample', 'agents', 'stack-sample.md'), '---\nname: stack-sample\ndescription: Sample stack agent\n---\n');
-    fs.writeFileSync(path.join(root, 'CHANGELOG.md'), '# Changelog\n\n## [Unreleased]\n\n## 1.0.0 — 2026-01-01 — Prior\n\nPrior notes.\n');
-    fs.writeFileSync(path.join(root, 'skills/tdd-workflow', 'SKILL.md'), '---\nname: tdd-workflow\ndescription: Sample TDD skill\n---\n');
-    fs.writeFileSync(path.join(root, 'agents', 'sample.md'), [
-      '---',
-      'name: sample',
-      'description: Sample agent',
-      'tools: Read, Bash',
-      'model: sonnet',
-      'color: blue',
-      '---',
-      '',
-      '# Sample',
-      '',
-    ].join('\n'));
-    fs.writeFileSync(path.join(root, 'rules', 'tool-routing.md'), '# Rule\n');
-    fs.writeFileSync(path.join(root, 'skills', 'code-trace', 'SKILL.md'), [
-      '---',
-      'name: code-trace',
-      'description: Sample skill',
-      '---',
-      '',
-      '# Skill',
-      '',
-    ].join('\n'));
-    fs.writeFileSync(
-      path.join(root, 'manifests', 'distribution-inventory.json'),
-      JSON.stringify({
-        surfaces: ['claude-core'],
-        skills: [
-          { id: 'tdd', name: 'tdd-workflow', path: 'skills/tdd-workflow', lifecycle: 'promoted', profiles: [], surfaces: ['claude-core'] },
-          { id: 'sample', name: 'code-trace', path: 'skills/code-trace', profiles: [], surfaces: ['agy-plugin'] },
-        ],
-        surface_membership: { 'agy-plugin': ['sample'] },
-        agy_plugin: { agents: ['sample.md'], rules: ['rules/tool-routing.md'] },
-      })
-    );
-    fs.writeFileSync(path.join(root, 'manifests', 'marketplace-selection.json'), JSON.stringify({
-      schema: 'dhpk.marketplace-selection.v1',
-      skills: [
-        { id: 'tdd', authority: 'guidance-only', kind: 'entry', owner: 'tdd', selection: 'common' },
-        { id: 'sample', authority: 'guidance-only', kind: 'entry', owner: 'sample', selection: 'common' },
-      ],
-    }));
-    fs.writeFileSync(path.join(root, 'manifests', 'install-profiles.json'), JSON.stringify({
-      profiles: {
-        common: { skillIds: ['tdd'], modules: [] },
-      },
-    }));
-    fs.writeFileSync(path.join(root, 'manifests', 'module-catalog.json'), JSON.stringify({ modules: [], stacks: [] }));
-    fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
-    fs.writeFileSync(path.join(root, 'docs', 'platform-installation.md'), '# Guide\n');
-    fs.writeFileSync(path.join(root, 'docs', 'platform-installation.zh-TW.md'), '# Guide\n');
-    fs.mkdirSync(path.join(root, 'docs', 'contracts'), { recursive: true });
-    fs.writeFileSync(path.join(root, 'docs', 'contracts', 'marketplace-sync.md'), 'Marketplace package must stay in sync.\n');
-
-    spawnSync('git', ['init', '-q'], { cwd: root });
-    spawnSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root });
-    spawnSync('git', ['config', 'user.name', 'Test'], { cwd: root });
-    spawnSync('git', ['add', '-A'], { cwd: root });
-    spawnSync('git', ['commit', '-q', '-m', 'init'], { cwd: root });
-    spawnSync('git', ['checkout', '-q', '-b', branch], { cwd: root });
-    ready = true;
-    return root;
-  } finally {
-    if (!ready) fs.rmSync(root, { recursive: true, force: true });
+function buildRepo(branch) {
+  const root = fs.realpathSync(makeTempDir('dhpk-prepare-release-template-'));
+  for (const rel of ['.claude-plugin', '.agents/plugins', 'changelog.d', 'manifests', 'skills/tdd-workflow', 'skills/code-trace', 'agents', 'rules', 'dist/claude-marketplace/package/.claude-plugin', 'dist/claude-directory/package/.claude-plugin', 'agent-traps', 'commands', 'hooks', 'modules', 'scripts', 'templates']) {
+    fs.mkdirSync(path.join(root, rel), { recursive: true });
   }
+  writeVersionManifests(root, '1.0.0');
+  fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'icon.png'), path.join(root, '.claude-plugin', 'icon.png'));
+  const pluginManifestPath = path.join(root, '.claude-plugin', 'plugin.json');
+  const pluginManifest = JSON.parse(fs.readFileSync(pluginManifestPath, 'utf8'));
+  fs.writeFileSync(pluginManifestPath, `${JSON.stringify({
+    ...pluginManifest,
+    icon: './.claude-plugin/icon.png',
+    homepage: 'https://github.com/hmj1026/dhpk',
+    repository: 'https://github.com/hmj1026/dhpk',
+    bugs: 'https://github.com/hmj1026/dhpk/issues',
+    agents: ['./agents/sample.md'],
+  }, null, 2)}\n`);
+  seedPackageSources(root);
+  // dhpk-stacks names its agent directory in the Grok manifest, so it needs one agent.
+  const stacksManifestPath = path.join(root, 'distribution', 'stacks-plugin', 'plugin.json');
+  fs.writeFileSync(stacksManifestPath, `${JSON.stringify({
+    ...JSON.parse(fs.readFileSync(stacksManifestPath, 'utf8')),
+    agents: ['./modules/sample/agents/stack-sample.md'],
+  }, null, 2)}\n`);
+  fs.mkdirSync(path.join(root, 'modules', 'sample', 'agents'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'modules', 'sample', 'agents', 'stack-sample.md'), '---\nname: stack-sample\ndescription: Sample stack agent\n---\n');
+  fs.writeFileSync(path.join(root, 'CHANGELOG.md'), '# Changelog\n\n## [Unreleased]\n\n## 1.0.0 — 2026-01-01 — Prior\n\nPrior notes.\n');
+  fs.writeFileSync(path.join(root, 'skills/tdd-workflow', 'SKILL.md'), '---\nname: tdd-workflow\ndescription: Sample TDD skill\n---\n');
+  fs.writeFileSync(path.join(root, 'agents', 'sample.md'), [
+    '---',
+    'name: sample',
+    'description: Sample agent',
+    'tools: Read, Bash',
+    'model: sonnet',
+    'color: blue',
+    '---',
+    '',
+    '# Sample',
+    '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(root, 'rules', 'tool-routing.md'), '# Rule\n');
+  fs.writeFileSync(path.join(root, 'skills', 'code-trace', 'SKILL.md'), [
+    '---',
+    'name: code-trace',
+    'description: Sample skill',
+    '---',
+    '',
+    '# Skill',
+    '',
+  ].join('\n'));
+  fs.writeFileSync(
+    path.join(root, 'manifests', 'distribution-inventory.json'),
+    JSON.stringify({
+      surfaces: ['claude-core'],
+      skills: [
+        { id: 'tdd', name: 'tdd-workflow', path: 'skills/tdd-workflow', lifecycle: 'promoted', profiles: [], surfaces: ['claude-core'] },
+        { id: 'sample', name: 'code-trace', path: 'skills/code-trace', profiles: [], surfaces: ['agy-plugin'] },
+      ],
+      surface_membership: { 'agy-plugin': ['sample'] },
+      agy_plugin: { agents: ['sample.md'], rules: ['rules/tool-routing.md'] },
+    })
+  );
+  fs.writeFileSync(path.join(root, 'manifests', 'marketplace-selection.json'), JSON.stringify({
+    schema: 'dhpk.marketplace-selection.v1',
+    skills: [
+      { id: 'tdd', authority: 'guidance-only', kind: 'entry', owner: 'tdd', selection: 'common' },
+      { id: 'sample', authority: 'guidance-only', kind: 'entry', owner: 'sample', selection: 'common' },
+    ],
+  }));
+  fs.writeFileSync(path.join(root, 'manifests', 'install-profiles.json'), JSON.stringify({
+    profiles: {
+      common: { skillIds: ['tdd'], modules: [] },
+    },
+  }));
+  fs.writeFileSync(path.join(root, 'manifests', 'module-catalog.json'), JSON.stringify({ modules: [], stacks: [] }));
+  fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'docs', 'platform-installation.md'), '# Guide\n');
+  fs.writeFileSync(path.join(root, 'docs', 'platform-installation.zh-TW.md'), '# Guide\n');
+  fs.mkdirSync(path.join(root, 'docs', 'contracts'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'docs', 'contracts', 'marketplace-sync.md'), 'Marketplace package must stay in sync.\n');
+
+  spawnSync('git', ['init', '-q'], { cwd: root });
+  spawnSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root });
+  spawnSync('git', ['config', 'user.name', 'Test'], { cwd: root });
+  spawnSync('git', ['add', '-A'], { cwd: root });
+  spawnSync('git', ['commit', '-q', '-m', 'init'], { cwd: root });
+  spawnSync('git', ['checkout', '-q', '-b', branch], { cwd: root });
+  return root;
+}
+
+// The sources of a repository are the same in each case, so each branch is built once and copied.
+const templates = new Map();
+function mkRepo({ branch = 'develop' } = {}) {
+  if (!templates.has(branch)) templates.set(branch, buildRepo(branch));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-prepare-release-')));
+  fs.cpSync(templates.get(branch), root, { recursive: true });
+  return root;
 }
 
 function runCli(repo, args, extraEnv = {}) {
