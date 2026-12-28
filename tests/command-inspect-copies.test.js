@@ -1,6 +1,6 @@
 'use strict';
 
-const { test: directTest, run, assert, test: batchTest } = require('./_lib/tinytest');
+const { test: directTest, run, assert } = require('./_lib/tinytest');
 const { batchTest: test } = require('./_lib/hookreplay');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -224,15 +224,15 @@ const ALWAYS_BLOCKED = [
 
 for (const shim of NO_TR) {
   for (const [label, command] of ALWAYS_BLOCKED) {
-    batchTest(`blocks ${label} (${shim || 'system tr'})`, () => blockedOnMain(command, shim));
+    directTest(`blocks ${label} (${shim || 'system tr'})`, () => blockedOnMain(command, shim));
   }
 }
 
 for (const [label, command] of PER_SITE) {
-  batchTest(`blocks the ${label} case`, () => blockedOnMain(command, null));
+  directTest(`blocks the ${label} case`, () => blockedOnMain(command, null));
 }
 
-batchTest('a non-ASCII value that is never case-converted stays allowed', () => {
+directTest('a non-ASCII value that is never case-converted stays allowed', () => {
   withRepos(({ featureRepo }) => {
     // A hook without an answer must fail the case, so the status must be ALLOW, not only "not BLOCK".
     const res = bashHook('pre-bash-guard.sh', "msg='café'; git commit -q --allow-empty -m \"$msg\"", { cwd: featureRepo, env: BLOCK_MODE });
@@ -256,11 +256,11 @@ sys.stdout.buffer.write(fold_case(sys.stdin.buffer.read().decode(enc)).encode(en
   return res.stdout;
 }
 
-batchTest('fold_case folds ASCII upper case independent of locale', () => {
+directTest('fold_case folds ASCII upper case independent of locale', () => {
   assert.strictEqual(foldCasePython('GIT Commit --NO-VERIFY Z9_').toString('latin1'), 'git commit --no-verify z9_');
 });
 
-batchTest('fold_case folds Turkish dotted capital İ and keeps Latin-1 ÿ unchanged', () => {
+directTest('fold_case folds Turkish dotted capital İ and keeps Latin-1 ÿ unchanged', () => {
   assert.strictEqual(foldCasePython('A\u00ffB', 'latin1').toString('latin1'), 'a\u00ffb');
   assert.strictEqual(foldCasePython('G\u0130T', 'utf8').toString('utf8'), 'git');
 });
