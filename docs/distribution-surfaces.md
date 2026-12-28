@@ -81,9 +81,9 @@ Every consumer-reachable skill and module carries exactly one lifecycle in
 Each entry also declares its publication `surfaces`: `claude-core`,
 `claude-module`, `codex-sync` (the `codex/` tree; its project sync is removed, ADR-0045),
 `codex-native` (the Codex marketplace installation from Portable Core),
-`agent-plugin`, `cursor-plugin`, and `agy-plugin`. `agent-plugin`,
-`cursor-plugin`, and `agy-plugin` mark the entries that the build of the
-committed package reads for those Hosts. No separate package is published under
+`agent-plugin`, `cursor-plugin`, and `agy-plugin`. `agent-plugin`
+and `agy-plugin` mark the entries that the build of the committed package reads
+for those Hosts; the build reads no `cursor-plugin` entry (ADR-0059). No separate package is published under
 these names.
 
 Directory placement and README prose are not authoritative — the checked-in

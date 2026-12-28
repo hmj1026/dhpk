@@ -39,8 +39,8 @@ proof of Agent Plugins conformance.
 
 ### Requirement: Publication versions and provenance are coherent
 
-The generated Claude, Portable Core (`dist/plugin/`), Agent Plugins, and
-Cursor-native artifacts MUST use the release version assigned to their selected
+The generated Claude, Portable Core (`dist/plugin/`), and Agent Plugins
+artifacts MUST use the release version assigned to their selected
 surface. Each generated artifact SHALL record its source version, source commit
 or tag, inventory digest, generator version, selected stable IDs, public names,
 and per-surface fingerprints without secrets. A mismatch or missing owner SHALL
@@ -53,13 +53,6 @@ artifact. Release version parity SHALL read the version in
 - **WHEN** release parity runs for a release version
 - **THEN** it checks the Portable Core manifests and
   `dist/plugin/provenance.json` against that release version
-
-#### Scenario: Cursor projection drifts from canonical content
-
-- **WHEN** a Cursor skill or agent fingerprint differs from the inventory-owned
-  source without an approved adaptation rule
-- **THEN** the Cursor package gate fails and reports the source ID, destination,
-  and adaptation/provenance gap
 
 ### Requirement: Portable submission provenance identifies the exact candidate
 

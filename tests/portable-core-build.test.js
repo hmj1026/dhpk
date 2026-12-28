@@ -8,6 +8,7 @@ const { makeTempDir } = require('./_lib/temp-dir');
 const { buildCoreSkills } = require('../scripts/build/core-skills');
 const { buildManifests } = require('../scripts/build/manifests');
 const { buildAgyForm } = require('../scripts/build/agy-form');
+const { RULE_ACTIVATION_MAP } = require('../scripts/lib/rule-activation-map');
 const { NATIVE_AGENT_SUPPORT_FILES } = require('../scripts/lib/native-agent-support');
 const { NATIVE_AGENT_TRAP_FILES } = require('../scripts/lib/standalone-package-assets');
 const { exportPortableCore } = require('../scripts/lib/portable-core-export');
@@ -206,6 +207,13 @@ function makeAgyRoot({ agents = [], rules = [] } = {}) {
 }
 
 const AGY_AGENT = '---\nname: sample\ndescription: Sample\ntools: Read\n---\n\n# Agent\n';
+
+test('agy form: every rule has an activation entry, and every consumer rule is selected', () => {
+  const rules = fs.readdirSync(path.join(ROOT, 'rules')).filter((name) => name.endsWith('.md')).map((name) => `rules/${name}`);
+  assert.deepStrictEqual(Object.keys(RULE_ACTIVATION_MAP).sort(), rules.sort());
+  assert.deepStrictEqual([...readJson('manifests', 'distribution-inventory.json').agy_plugin.rules].sort(),
+    rules.filter((rule) => !RULE_ACTIVATION_MAP[rule].maintainerOnly));
+});
 
 test('agy form: a selected rule without an activation entry fails the build', () => {
   const root = makeAgyRoot({ rules: ['rules/unmapped.md'] });

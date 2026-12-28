@@ -74,8 +74,9 @@ portal submission 與公開 publication 是分開的證據狀態。
 
 Publication surface 包含 `claude-core`、`claude-module`、`codex-sync`（`codex/` tree；其
 project sync 已移除，ADR-0045）、`codex-native`（來自 Portable Core 的 Codex marketplace 安裝）、
-`agent-plugin`、`cursor-plugin` 與 `agy-plugin`。`agent-plugin`、
-`cursor-plugin` 與 `agy-plugin` 標記已提交套件的 build 為這些 Host 讀取的項目。沒有任何
+`agent-plugin`、`cursor-plugin` 與 `agy-plugin`。`agent-plugin`
+與 `agy-plugin` 標記已提交套件的 build 為這些 Host 讀取的項目；build 不讀取
+`cursor-plugin` 項目（ADR-0059）。沒有任何
 獨立套件以這些名稱發布。
 目錄位置與 README prose 不是權威來源。`gen-distribution-inventory.js --write` 只會在
 inventory 不存在時建立，或更新既有 v1 inventory 中可辨識的 canonical skill。既有 v2
