@@ -1,16 +1,15 @@
 {
+  "credential-git-global-differential.test.js": "Issue #2732: measured 14.2 s, the mean of CI runs A and B; remove when the file drops under 10 s",
   "credential-git.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "credential-read-policy-exclusion-hints.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "credential-read-policy-readers-and-roots.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
-  "dhpk-cli.test.js": "Issue #2696: measured 11.9 s, the mean of CI runs 52119215405 and 52123332430; remove when the file drops under 10 s",
-  "dhpk-four-platform-verify.test.js": "Issue #2696: measured 22.6 s, the mean of CI runs 52119215405 and 52123332430; remove when the file drops under 10 s",
+  "dhpk-distribution.test.js": "Issue #2732: measured 11.3 s, the mean of CI runs A and B; remove when the file drops under 10 s",
   "dhpk-install-status.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "gen-agents-skills.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "hook-bypass-git-gate.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "hook-bypass.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "hook-differential.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "host-cli-project-root.test.js": "Issue #2696: measured 18.5 s, the mean of CI runs 52119215405 and 52123332430; remove when the file drops under 10 s",
-  "install-assets.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "portable-core-publish.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "portable-sed-timeout.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "prepare-release-cli.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
@@ -21,6 +20,5 @@
   "run-cli-transport.test.js": "Issue #2696: measured 12.4 s, the mean of CI runs 52119215405 and 52123332430; remove when the file drops under 10 s",
   "run-portable-bounded-command.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "skill-script-operability.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
-  "verify-platform-packages.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "verify-test-shards.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s"
 }
