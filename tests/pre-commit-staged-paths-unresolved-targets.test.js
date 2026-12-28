@@ -1,18 +1,29 @@
 'use strict';
 
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
-const { mkRepo, rmRepo } = require('./_lib/hookharness');
+const { run, assert } = require('./_lib/tinytest');
+const { batchTest: test } = require('./_lib/hookreplay');
 const {
   HOOKS,
   readLog,
-  prepareModuleRepo,
-  installModuleTools,
+  sharedModuleFixture,
   runModule,
   runDispatcher,
 } = require('./_lib/pre-commit-staged-paths-helpers');
+
+const FIXTURES = Object.fromEntries(Object.keys(HOOKS).map((module) => [module, sharedModuleFixture(module, ['repo'])]));
+
+function checkWithoutToolCall(label, commandOf, checkResult) {
+  for (const [module, hook] of Object.entries(HOOKS)) {
+    const fixture = FIXTURES[module];
+    const command = commandOf(fixture);
+    for (const [route, runCommit, entry] of [['direct', runModule, hook], ['dispatcher', runDispatcher, module]]) {
+      const logPath = fixture.logPath(`${label} ${route}`);
+      const context = `${module} ${route}: ${command}`;
+      checkResult(runCommit(entry, fixture.repo, logPath, fixture.env, command), context);
+      assert.deepStrictEqual(readLog(logPath), [], `${context}: tool calls`);
+    }
+  }
+}
 
 const UNRESOLVED_COMMIT_TARGETS = [
   ['same-command variable pushd', (_repo, target) => `W=${target}; pushd $W >/dev/null; git commit -m audit`],
@@ -39,32 +50,10 @@ const UNRESOLVED_COMMIT_TARGETS = [
 
 for (const [label, commandFor] of UNRESOLVED_COMMIT_TARGETS) {
   test(`#1892 ${label} commit target blocks every module hook directly and through dispatch`, () => {
-    for (const [module, hook] of Object.entries(HOOKS)) {
-      const repo = mkRepo({ prefix: 'dhpk-staged-target-' });
-      const target = mkRepo({ prefix: 'dhpk-staged-target-' });
-      const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-staged-target-bin-'));
-      const logPath = path.join(repo, 'calls.log');
-      try {
-        prepareModuleRepo(repo, module);
-        prepareModuleRepo(target, module);
-        const env = installModuleTools(repo, module, bin, logPath);
-        const command = commandFor(repo, target);
-        const direct = runModule(hook, repo, logPath, env, command);
-        assert.strictEqual(direct.status, 2, `${module} direct: ${command}: ${direct.stderr}`);
-        assert.match(direct.stderr, /blocked:/, `${module} direct: ${command}`);
-        assert.deepStrictEqual(readLog(logPath), [], `${module} direct tool calls: ${command}`);
-
-        fs.writeFileSync(logPath, '');
-        const dispatched = runDispatcher(module, repo, logPath, env, command);
-        assert.strictEqual(dispatched.status, 2, `${module} dispatcher: ${command}: ${dispatched.stderr}`);
-        assert.match(dispatched.stderr, /blocked:/, `${module} dispatcher: ${command}`);
-        assert.deepStrictEqual(readLog(logPath), [], `${module} dispatcher tool calls: ${command}`);
-      } finally {
-        rmRepo(repo);
-        rmRepo(target);
-        fs.rmSync(bin, { recursive: true, force: true });
-      }
-    }
+    checkWithoutToolCall(label, ({ repo, target }) => commandFor(repo, target), (result, context) => {
+      assert.strictEqual(result.status, 2, `${context}: ${result.stderr}`);
+      assert.match(result.stderr, /blocked:/, context);
+    });
   });
 }
 
@@ -76,25 +65,10 @@ const SKIPPED_COMMIT_TARGETS = [
 
 for (const [label, command] of SKIPPED_COMMIT_TARGETS) {
   test(`#1908 ${label} skips every module hook directly and through dispatch`, () => {
-    for (const [module, hook] of Object.entries(HOOKS)) {
-      const repo = mkRepo({ prefix: 'dhpk-staged-target-' });
-      const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-staged-target-bin-'));
-      const logPath = path.join(repo, 'calls.log');
-      try {
-        prepareModuleRepo(repo, module);
-        const env = installModuleTools(repo, module, bin, logPath);
-        for (const [route, runHook, entry] of [['direct', runModule, hook], ['dispatcher', runDispatcher, module]]) {
-          const result = runHook(entry, repo, logPath, env, command);
-          const context = `${module} ${route}: ${command}`;
-          assert.strictEqual(result.status, 0, `${context}: ${result.stderr}`);
-          assert.doesNotMatch(result.stderr, /blocked:/, context);
-          assert.deepStrictEqual(readLog(logPath), [], context);
-        }
-      } finally {
-        rmRepo(repo);
-        fs.rmSync(bin, { recursive: true, force: true });
-      }
-    }
+    checkWithoutToolCall(label, () => command, (result, context) => {
+      assert.strictEqual(result.status, 0, `${context}: ${result.stderr}`);
+      assert.doesNotMatch(result.stderr, /blocked:/, context);
+    });
   });
 }
 

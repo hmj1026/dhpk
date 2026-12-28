@@ -1,19 +1,33 @@
 'use strict';
 
-const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
-const { mkRepo, rmRepo } = require('./_lib/hookharness');
+const { run, assert } = require('./_lib/tinytest');
+const { batchTest: test } = require('./_lib/hookreplay');
 const {
   HOOKS,
   readLog,
-  prepareModuleRepo,
-  installModuleTools,
+  sharedModuleFixture,
   runModule,
   runDispatcher,
 } = require('./_lib/pre-commit-staged-paths-helpers');
+
+const FIXTURES = Object.fromEntries(Object.keys(HOOKS).map((module) => [module, sharedModuleFixture(module, ['target', 'nested'])]));
+
+function checkResolvedTarget(label, commandOf, extraEnv = () => ({})) {
+  for (const [module, hook] of Object.entries(HOOKS)) {
+    const fixture = FIXTURES[module];
+    const env = { ...fixture.env, ...extraEnv(fixture) };
+    const command = commandOf(fixture);
+    for (const [route, runCommit, entry] of [['direct', runModule, hook], ['dispatcher', runDispatcher, module]]) {
+      const logPath = fixture.logPath(`${label} ${route}`);
+      const result = runCommit(entry, fixture.repo, logPath, env, command);
+      const context = `${module} ${route}: ${command}`;
+      assert.strictEqual(result.status, 2, `${context}: ${result.stderr}`);
+      assert.doesNotMatch(result.stderr, /blocked: target repository is not a literal path/, context);
+      assert.ok(readLog(logPath).length > 0, `${context}: no tool call`);
+    }
+  }
+}
 
 const RESOLVED_COMMIT_TARGETS = [
   ['same-command assignment through git -C', (_repo, target) => `W=${target}; git -C $W commit -m audit`],
@@ -33,38 +47,7 @@ const RESOLVED_COMMIT_TARGETS = [
 for (const [label, commandFor, targetSuffix] of RESOLVED_COMMIT_TARGETS) {
   const issue = targetSuffix ? '#1907' : '#1892';
   test(`${issue} resolves ${label} commit target for every module hook directly and through dispatch`, () => {
-    for (const [module, hook] of Object.entries(HOOKS)) {
-      const repo = mkRepo({ prefix: 'dhpk-staged-target-' });
-      const targetParent = mkRepo({ prefix: 'dhpk-staged-target-' });
-      const target = targetSuffix ? path.join(targetParent, targetSuffix) : targetParent;
-      if (targetSuffix) {
-        fs.mkdirSync(target, { recursive: true });
-        const init = spawnSync('git', ['init', '-q'], { cwd: target });
-        assert.strictEqual(init.status, 0, `${module} target git init: ${init.stderr}`);
-      }
-      const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-staged-target-bin-'));
-      const logPath = path.join(repo, 'calls.log');
-      try {
-        prepareModuleRepo(repo, module);
-        prepareModuleRepo(target, module);
-        const env = installModuleTools(target, module, bin, logPath);
-        const command = commandFor(repo, target, targetParent);
-        const direct = runModule(hook, repo, logPath, env, command);
-        assert.strictEqual(direct.status, 2, `${module} direct: ${command}: ${direct.stderr}`);
-        assert.doesNotMatch(direct.stderr, /blocked: target repository is not a literal path/, `${module} direct: ${command}`);
-        assert.ok(readLog(logPath).length > 0, `${module} direct tool calls: ${command}`);
-
-        fs.writeFileSync(logPath, '');
-        const dispatched = runDispatcher(module, repo, logPath, env, command);
-        assert.strictEqual(dispatched.status, 2, `${module} dispatcher: ${command}: ${dispatched.stderr}`);
-        assert.doesNotMatch(dispatched.stderr, /blocked: target repository is not a literal path/, `${module} dispatcher: ${command}`);
-        assert.ok(readLog(logPath).length > 0, `${module} dispatcher tool calls: ${command}`);
-      } finally {
-        rmRepo(repo);
-        rmRepo(targetParent);
-        fs.rmSync(bin, { recursive: true, force: true });
-      }
-    }
+    checkResolvedTarget(label, ({ repo, target, nested, targetParent }) => commandFor(repo, targetSuffix ? nested : target, targetParent));
   });
 }
 
@@ -75,32 +58,7 @@ const RESOLVED_TILDE_COMMIT_TARGETS = [
 
 for (const [label, commandFor] of RESOLVED_TILDE_COMMIT_TARGETS) {
   test(`#1892 still resolves ${label} commit target`, () => {
-    for (const [module, hook] of Object.entries(HOOKS)) {
-      const repo = mkRepo({ prefix: 'dhpk-staged-target-' });
-      const target = mkRepo({ prefix: 'dhpk-staged-target-' });
-      const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-staged-target-bin-'));
-      const logPath = path.join(repo, 'calls.log');
-      try {
-        prepareModuleRepo(repo, module);
-        prepareModuleRepo(target, module);
-        const env = { ...installModuleTools(target, module, bin, logPath), HOME: path.dirname(target) };
-        const command = commandFor(repo, target);
-        const direct = runModule(hook, repo, logPath, env, command);
-        assert.strictEqual(direct.status, 2, `${module} direct: ${command}: ${direct.stderr}`);
-        assert.doesNotMatch(direct.stderr, /blocked: target repository is not a literal path/, `${module} direct: ${command}`);
-        assert.ok(readLog(logPath).length > 0, `${module} direct tool calls: ${command}`);
-
-        fs.writeFileSync(logPath, '');
-        const dispatched = runDispatcher(module, repo, logPath, env, command);
-        assert.strictEqual(dispatched.status, 2, `${module} dispatcher: ${command}: ${dispatched.stderr}`);
-        assert.doesNotMatch(dispatched.stderr, /blocked: target repository is not a literal path/, `${module} dispatcher: ${command}`);
-        assert.ok(readLog(logPath).length > 0, `${module} dispatcher tool calls: ${command}`);
-      } finally {
-        rmRepo(repo);
-        rmRepo(target);
-        fs.rmSync(bin, { recursive: true, force: true });
-      }
-    }
+    checkResolvedTarget(label, ({ repo, target }) => commandFor(repo, target), ({ target }) => ({ HOME: path.dirname(target) }));
   });
 }
 

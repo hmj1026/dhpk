@@ -243,6 +243,18 @@ if (process.platform === 'linux' && process.env.DHPK_BATCH_REAL_GATE !== '1') {
     });
   }
 
+  test('a call with its own programs in front of PATH keeps the loaded gate behind them', async () => {
+    const dir = makeTempDir('dhpk-fake-gate-');
+    const bin = path.join(dir, "own 'bin'");
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'mkfifo'), '#!/bin/bash\necho own program\n', { mode: 0o755 });
+    const hook = path.join(dir, 'hook.sh');
+    fs.writeFileSync(hook, 'mkfifo\ncommand -v python3\n');
+    const batch = createHookBatch();
+    const { stdout } = await batch.result(batch.add({ hook, payload: '{}', env: { PATH: `${bin}:${process.env.PATH}` } }));
+    assert.match(stdout, /^own program\n.*\/dhpk-hookbatch-[^/]+\/bin\/python3\n$/);
+  });
+
   test('a hook gets the status of each of its gate calls', async () => {
     const body = 'for mode in two zero two zero two; do python3 -I -S "$GATE" --mode "$mode" >/dev/null; echo "$?"; done';
     assert.strictEqual((await fakeBatch(makeTempDir('dhpk-fake-gate-'), body, 10000)).stdout, '2\n0\n2\n0\n2\n');
