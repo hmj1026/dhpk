@@ -8,6 +8,7 @@ const { spawnSync } = require('node:child_process');
 const { test, run } = require('./_lib/tinytest');
 
 const ROOT = path.join(__dirname, '..');
+const OTHER_HOST_SIGNALS = ['CODEX_THREAD_ID', 'CURSOR_AGENT', 'ANTIGRAVITY_CONVERSATION_ID'];
 const SCRIPT = path.join(ROOT, 'scripts', 'batch-ledger.js');
 const HOOK = path.join(ROOT, 'scripts', 'hooks', 'session-start.sh');
 const HEADER = '| task | worker | branch | worktree | next step |\n| --- | --- | --- | --- | --- |\n';
@@ -17,16 +18,18 @@ function ledger({ rows = ROW, decisions = 'None.', resume = 'Run the test.', ext
   return `# Batch ledger: test\n\n## Tasks\n\n${HEADER}${rows}\n## Open decisions\n\n${decisions}\n\n## Resume\n\n${resume}\n${extra}`;
 }
 
-function launch(command, args, cwd, { pid = '4242', input = '' } = {}) {
+function launch(command, args, cwd, { pid = '4242', input = '', signal } = {}) {
   const env = {
     ...process.env,
+    CLAUDECODE: '1',
     CLAUDE_PLUGIN_ROOT: ROOT,
     CLAUDE_PROJECT_DIR: cwd,
     CLAUDE_PLUGIN_OPTION_MODULES: '',
     DHPK_DISPATCH_GLOBAL_SETTINGS: path.join(cwd, 'missing.json'),
   };
-  delete env.CLAUDE_PID;
+  for (const name of ['CLAUDE_PID', 'DHPK_HOST', ...OTHER_HOST_SIGNALS]) delete env[name];
   if (pid) env.CLAUDE_PID = pid;
+  if (signal) env[signal] = '1';
   return spawnSync(command, args, { cwd, input, env, encoding: 'utf8', timeout: 20000 });
 }
 
@@ -70,6 +73,23 @@ test('a complete ledger passes and prints a resume prompt with its path', () => 
     assert.ok(fs.existsSync(marker));
   });
 });
+
+for (const signal of OTHER_HOST_SIGNALS) {
+  test(`a session with ${signal} that inherits CLAUDE_PID writes no marker and keeps the one of the Claude session`, () => {
+    withLedger(ledger(), ({ check, file, marker }) => {
+      const passed = check({ signal });
+      assert.strictEqual(passed.status, 0, passed.stderr);
+      assert.ok(!fs.existsSync(marker));
+      assert.ok(passed.stdout.includes('start a fresh conversation'), passed.stdout);
+      assert.ok(!passed.stdout.includes('/clear'), passed.stdout);
+      check();
+      const before = fs.readFileSync(marker, 'utf8');
+      fs.writeFileSync(file, ledger({ resume: '' }));
+      assert.strictEqual(check({ signal }).status, 1);
+      assert.strictEqual(fs.readFileSync(marker, 'utf8'), before);
+    });
+  });
+}
 
 test('without a Claude Code process the check prints the prompt and leaves no marker', () => {
   withLedger(ledger(), ({ check, marker }) => {

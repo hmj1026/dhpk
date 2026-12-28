@@ -58,6 +58,12 @@ subagents (openai/codex#18988, #36855 open).
   `inherit` with a warning, and a release check fails on IDs the Host no longer
   lists.
 - **Hooks ship for Claude only in 1.0**; Cursor hooks are a later change.
+  Amended 2026-12-28: the Grok Build manifest names the Claude hooks file, so
+  the hooks are declared for Grok Build too. No hook hands work to a fresh
+  context on Codex, AGY, or Grok Build; the user pastes the resume prompt that
+  `scripts/batch-ledger.js check` prints. A Codex plugin hook needs a new trust
+  review after each plugin update, AGY reads plugin hooks only from the package
+  root, and Grok Build does not give SessionStart output to the model.
 - **Support is stated in two plain tiers**: Claude Code is fully supported;
   Codex, Cursor, and AGY get skills and subagents. Evidence vocabulary stays in
   maintainer docs. The user-facing names are `dhpk` and optional

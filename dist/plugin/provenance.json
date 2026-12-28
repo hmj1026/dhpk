@@ -468,7 +468,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/batch-ledger.js",
-      "sha256": "c36779f8c50d2899f0b5ae26057b0d4bbbb51dc844827acaa3d174bbdec33461"
+      "sha256": "72f012fad422c6800f7ba2f758a1225c52d06240aa57a5a7bb48532d91135c86"
     },
     {
       "path": "com.anthropic.claude-code/scripts/ci/_lib/frontmatter.js",
@@ -1664,7 +1664,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/batch-ledger.js",
-      "sha256": "c36779f8c50d2899f0b5ae26057b0d4bbbb51dc844827acaa3d174bbdec33461"
+      "sha256": "72f012fad422c6800f7ba2f758a1225c52d06240aa57a5a7bb48532d91135c86"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",

@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { detectHost } = require('./fast-worker-selector');
 
 const MAX_LEDGER_BYTES = 10000;
 const HEADINGS = ['Tasks', 'Open decisions', 'Resume'];
@@ -131,6 +132,9 @@ function writeMarker(marker, file, pid) {
 
 const resumeOrder = (file) => `Resume the batch from ${file}. First re-check each task's current state in the repository and issue tracker, then continue.`;
 
+// A session of another Host that Claude Code started inherits CLAUDE_PID, so the variable alone is no proof.
+const claudePid = (env) => (detectHost(env).host === 'claude-code' ? env.CLAUDE_PID : undefined);
+
 function check(argument) {
   const file = path.resolve(argument);
   if (!LEDGER_NAME.test(path.basename(file)) || !fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) {
@@ -141,7 +145,7 @@ function check(argument) {
     console.error(`SessionStart reads ledgers only from ${LEDGER_DIRECTORY}: ${file}`);
     return 2;
   }
-  const pid = process.env.CLAUDE_PID;
+  const pid = claudePid(process.env);
   const marker = path.join(path.dirname(file), MARKER_NAME);
   if (pid && readMarker(marker)?.pid === pid) fs.rmSync(marker, { force: true }); // an earlier pass of this session
   const problems = problemsOf(file);
@@ -156,6 +160,8 @@ function check(argument) {
   if (pid) {
     writeMarker(marker, file, pid);
     console.log('Ask the user to type /clear and then any word: SessionStart names this ledger to the fresh session.');
+  } else {
+    console.log('Ask the user to copy the resume prompt, start a fresh conversation, and paste it there.');
   }
   console.log(`Resume prompt: ${resumeOrder(file)}`);
   return 0;
