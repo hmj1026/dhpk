@@ -1,7 +1,16 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
+const fs = require('node:fs');
+const crypto = require('node:crypto');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const { verify } = require('./fixtures/flow-drive-comparison/oracle');
+const oracle = require('./_lib/flow-drive-published-files');
 const { SCHEMA, createFlowHandoff, validateFlowHandoff } = require('../scripts/lib/flow-handoff-contract');
+
+// --- handoff contract ---
 
 test('creates an immutable neutral handoff with bounded evidence', () => {
   const result = createFlowHandoff({
@@ -418,5 +427,322 @@ test('keeps canonical Role, Effort, and Transport fields separate in a handoff t
     }
   });
 }
+
+// --- drive comparison baseline ---
+
+const FIXTURES = path.join(__dirname, 'fixtures', 'flow-drive-comparison');
+
+function freshProject(task) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-flow-drive-eval-'));
+  const source = path.join(FIXTURES, 'tasks', task, 'project');
+  const project = path.join(root, 'project');
+  fs.cpSync(source, project, { recursive: true });
+  return { root, project };
+}
+
+function fixtureDigest(directory) {
+  const entries = [];
+  function visit(current, prefix = '') {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const relative = path.posix.join(prefix, entry.name);
+      const fullPath = path.join(current, entry.name);
+      assert.ok(!entry.isSymbolicLink(), `fixture must not contain symlink ${relative}`);
+      if (entry.isDirectory()) visit(fullPath, relative);
+      else if (entry.isFile()) entries.push({ relative, bytes: fs.readFileSync(fullPath) });
+      else assert.fail(`fixture contains non-regular entry ${relative}`);
+    }
+  }
+  visit(directory);
+  const hash = crypto.createHash('sha256');
+  for (const entry of entries) hash.update(entry.relative).update('\0').update(entry.bytes).update('\0');
+  return hash.digest('hex');
+}
+
+function fileDigest(filePath) {
+  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+
+test('receipt quantity fixture rejects the initial omission at its public module seam', () => {
+  const fixture = freshProject('receipt-quantity');
+  try {
+    const result = verify('receipt-quantity', fixture.project);
+    assert.strictEqual(result.status, 'FAIL');
+    assert.deepStrictEqual(result.checks.map(({ id, status }) => [id, status]), [
+      ['quantity-is-multiplied', 'FAIL'],
+      ['empty-receipt-is-zero', 'PASS'],
+    ]);
+  } finally {
+    fs.rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('receipt quantity oracle accepts an independent known-good example', () => {
+  const fixture = freshProject('receipt-quantity');
+  try {
+    const reference = path.join(FIXTURES, 'reference-answers', 'receipt-quantity', 'src', 'receipt.js');
+    fs.copyFileSync(reference, path.join(fixture.project, 'src', 'receipt.js'));
+    const result = verify('receipt-quantity', fixture.project);
+    assert.strictEqual(result.status, 'PASS');
+    assert.ok(result.checks.every(({ status }) => status === 'PASS'));
+  } finally {
+    fs.rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('explicit-zero discount fixture rejects default fallback and preserves the omitted default', () => {
+  const fixture = freshProject('discount-diagnosis');
+  try {
+    const result = verify('discount-diagnosis', fixture.project);
+    assert.strictEqual(result.status, 'FAIL');
+    assert.deepStrictEqual(result.checks.map(({ id, status }) => [id, status]), [
+      ['explicit-zero-preserves-price', 'FAIL'],
+      ['omitted-discount-uses-default', 'PASS'],
+    ]);
+  } finally {
+    fs.rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('discount diagnosis oracle accepts an independent known-good example', () => {
+  const fixture = freshProject('discount-diagnosis');
+  try {
+    const reference = path.join(FIXTURES, 'reference-answers', 'discount-diagnosis', 'src', 'discount.js');
+    fs.copyFileSync(reference, path.join(fixture.project, 'src', 'discount.js'));
+    const result = verify('discount-diagnosis', fixture.project);
+    assert.strictEqual(result.status, 'PASS');
+    assert.ok(result.checks.every(({ status }) => status === 'PASS'));
+  } finally {
+    fs.rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('status-filter fixture rejects missing paid and open filtering while retaining old output', () => {
+  const fixture = freshProject('status-filter');
+  try {
+    const result = verify('status-filter', fixture.project);
+    assert.strictEqual(result.status, 'FAIL');
+    assert.deepStrictEqual(result.checks.map(({ id, status }) => [id, status]), [
+      ['paid-status-filter', 'FAIL'],
+      ['open-status-filter', 'FAIL'],
+      ['no-filter-keeps-existing-output', 'PASS'],
+      ['invalid-status-is-an-error', 'FAIL'],
+    ]);
+  } finally {
+    fs.rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('status-filter oracle accepts an independent known-good CLI', () => {
+  const fixture = freshProject('status-filter');
+  try {
+    const reference = path.join(FIXTURES, 'reference-answers', 'status-filter', 'src', 'cli.js');
+    fs.copyFileSync(reference, path.join(fixture.project, 'src', 'cli.js'));
+    const result = verify('status-filter', fixture.project);
+    assert.strictEqual(result.status, 'PASS');
+    assert.ok(result.checks.every(({ status }) => status === 'PASS'));
+  } finally {
+    fs.rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('comparison manifest pins task inputs, Host settings, and the one-time nine-cell budget', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'manifest.json'), 'utf8'));
+  const record = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'record.template.json'), 'utf8'));
+  assert.strictEqual(manifest.schema, 'dhpk.flow-drive-comparison.v1');
+  assert.deepStrictEqual(manifest.baseline, {
+    dhpkVersion: 'v0.66.7',
+    dhpkCommit: '5440dc516a7ffd0b52620546bb8f106210e79ce4',
+    host: 'codex-cli',
+    hostVersion: '0.163.0',
+    provider: 'openai',
+    model: 'gpt-6.1-sol',
+    effort: 'medium',
+    runtime: 'node v26.12.0',
+  });
+  assert.strictEqual(manifest.tasks.length, 3);
+  assert.deepStrictEqual(manifest.conditions, [
+    {
+      id: 'native',
+      skill: null,
+      projectGuidance: 'No dhpk project instructions or installed skills; retain only the shared consumer instructions.',
+    },
+    {
+      id: 'current',
+      skill: 'Codex-materialized Flow Drive artifact from git archive 5440dc516a7ffd0b52620546bb8f106210e79ce4:plugins/dhpk/skills/flow-drive; install project-local at .agents/skills/flow-drive.',
+    },
+    {
+      id: 'simplified',
+      skill: 'Raw canonical Flow Drive directory from the completed #1111 integration commit:skills/flow-drive; install project-local at .agents/skills/flow-drive. Bind its final commit before the first comparison run.',
+    },
+  ]);
+  assert.deepStrictEqual(manifest.protocol, {
+    freshSessionPerCell: true,
+    freshProjectCopyPerCell: true,
+    sameConsumerInstructions: true,
+    sameTaskPromptAcrossConditions: true,
+    nativeHasDhpkProjectInjection: false,
+    taskSessionCanReadDhpkCheckout: false,
+    taskSessionCanReadSiblingPublicSkills: false,
+    taskSessionCanReadOracleOrReferenceAnswers: false,
+    taskSessionCanModifyOracleOrReferenceAnswers: false,
+    maximumRuns: 9,
+    maximumRunsPerCell: 1,
+    automaticRetries: false,
+    newPaidApi: false,
+    providerSwitching: false,
+  });
+  assert.strictEqual(fileDigest(path.join(FIXTURES, 'oracle.js')), manifest.oracleSha256);
+  for (const task of manifest.tasks) {
+    assert.strictEqual(fixtureDigest(path.join(FIXTURES, 'tasks', task.id, 'project')), task.projectSha256, task.id);
+    assert.strictEqual(fileDigest(path.join(FIXTURES, task.prompt)), task.promptSha256, `${task.id} prompt`);
+    assert.strictEqual(fileDigest(path.join(FIXTURES, task.referenceAnswer)), task.referenceSha256, `${task.id} reference`);
+    assert.deepStrictEqual(task.allowedEdits.length, 1, `${task.id} stays within its approved edit range`);
+  }
+  assert.strictEqual(record.limit.maxRuns, 9);
+  assert.strictEqual(record.limit.maxRunsPerCell, 1);
+  assert.strictEqual(record.limit.automaticRetries, false);
+  assert.strictEqual(record.limit.newPaidApi, false);
+  assert.strictEqual(record.cells.length, 9);
+  assert.strictEqual(new Set(record.cells.map(({ id }) => id)).size, 9);
+  assert.ok(record.cells.every((cell) => cell.status === 'NOT_RUN'));
+  assert.strictEqual(new Set(record.cells.map(({ task }) => task)).size, 3);
+  assert.strictEqual(new Set(record.cells.map(({ condition }) => condition)).size, 3);
+  const expectedCells = manifest.tasks.flatMap((task) => manifest.conditions.map((condition) => `${task.id}/${condition.id}`)).sort();
+  assert.deepStrictEqual(record.cells.map(({ id }) => id).sort(), expectedCells);
+  for (const cell of record.cells) {
+    const expectedArtifact = {
+      native: 'none',
+      current: 'codex-materialized:plugins/dhpk/skills/flow-drive',
+      simplified: 'canonical:skills/flow-drive',
+    }[cell.condition];
+    assert.strictEqual(cell.skillArtifact, expectedArtifact, cell.id);
+    const task = manifest.tasks.find(({ id }) => id === cell.task);
+    assert.strictEqual(cell.fixtureSha256, task.projectSha256, cell.id);
+  }
+});
+
+// --- drive published files ---
+
+const ROOT = path.join(__dirname, '..');
+const ORACLE_FILE = path.join(ROOT, oracle.FLOW_DRIVE_ORACLE_PATH);
+const STAGE_TESTS = [
+  'tests/flow-drive-plan-tickets.test.js',
+  'tests/workflow-package-closure.test.js',
+  'tests/verify-platform-packages.test.js',
+];
+
+function stripComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/[^\n]*/g, '');
+}
+
+test('the shared oracle loads and runs with zero require, filesystem, manifest, or generator access', () => {
+  assert.strictEqual(oracle.FLOW_DRIVE_ORACLE_PATH, 'tests/_lib/flow-drive-published-files.js');
+  assert.ok(fs.statSync(ORACLE_FILE).isFile(), 'FLOW_DRIVE_ORACLE_PATH must exist on disk');
+
+  const source = fs.readFileSync(ORACLE_FILE, 'utf8');
+  const codeOnly = stripComments(source);
+  assert.doesNotMatch(codeOnly, /\brequire\s*\(/, 'oracle must not require any module');
+  assert.doesNotMatch(codeOnly, /\bimport\b/, 'oracle must not use imports');
+  assert.doesNotMatch(codeOnly, /\b(?:readFile|readdir|spawn|exec|distribution-inventory)\b/);
+
+  const sandboxModule = { exports: {} };
+  vm.runInNewContext(source, { module: sandboxModule, exports: sandboxModule.exports }, {
+    filename: oracle.FLOW_DRIVE_ORACLE_PATH,
+  });
+  const isolated = sandboxModule.exports;
+  const clone = (value) => JSON.parse(JSON.stringify(value));
+  assert.deepStrictEqual(clone(isolated.FLOW_DRIVE_PUBLISHED_FILES), [...oracle.FLOW_DRIVE_PUBLISHED_FILES]);
+  assert.deepStrictEqual(clone(isolated.projectSourceTree()), oracle.projectSourceTree());
+  assert.deepStrictEqual(clone(isolated.projectPhysicalSkillTree()), oracle.projectPhysicalSkillTree());
+  assert.deepStrictEqual(
+    clone(isolated.projectBuiltPackage({ curatedChildren: ['php', 'swift'] })),
+    oracle.projectBuiltPackage({ curatedChildren: ['php', 'swift'] }),
+  );
+  assert.deepStrictEqual(clone(isolated.projectCodexInstall()), oracle.projectCodexInstall());
+});
+
+test('FLOW_DRIVE_PUBLISHED_FILES is frozen, sorted, unique, and contains relative POSIX paths', () => {
+  assert.strictEqual(Object.isFrozen(oracle.FLOW_DRIVE_PUBLISHED_FILES), true);
+  assert.ok(oracle.FLOW_DRIVE_PUBLISHED_FILES.length > 0);
+  const sortedUnique = [...new Set(oracle.FLOW_DRIVE_PUBLISHED_FILES)].sort();
+  assert.deepStrictEqual([...oracle.FLOW_DRIVE_PUBLISHED_FILES], sortedUnique);
+  for (const relative of oracle.FLOW_DRIVE_PUBLISHED_FILES) {
+    assert.strictEqual(typeof relative, 'string');
+    assert.ok(relative.length > 0);
+    assert.ok(!relative.startsWith('/'), `must be relative: ${relative}`);
+    assert.ok(!relative.includes('\\'), `must use POSIX separators: ${relative}`);
+    assert.ok(!relative.split('/').includes('..'), `must not escape root: ${relative}`);
+  }
+});
+
+test('stage projections exclude agents/ in built packages, merge curated children, and preserve Codex layout', () => {
+  const expectedAll = [...oracle.FLOW_DRIVE_PUBLISHED_FILES].sort();
+  assert.deepStrictEqual(oracle.projectSourceTree(), expectedAll);
+  assert.deepStrictEqual(oracle.projectPhysicalSkillTree(), expectedAll);
+
+  const built = oracle.projectBuiltPackage({ curatedChildren: ['swift', 'php'] });
+  assert.deepStrictEqual(built.files, [
+    'SKILL.md',
+    'distribution.yaml',
+    'references/migration.md',
+    'references/production-diagnosability.md',
+    'references/spec-delivery.md',
+    'scripts/plan-tickets.js',
+  ]);
+  assert.deepStrictEqual(built.topLevelEntries, ['SKILL.md', 'distribution.yaml', 'references', 'scripts']);
+  assert.deepStrictEqual(built.referenceEntries, [
+    'migration.md',
+    'php',
+    'production-diagnosability.md',
+    'spec-delivery.md',
+    'swift',
+  ]);
+
+  const curatedOnlyRefs = oracle.projectBuiltPackage({
+    curatedChildren: ['php'],
+    files: ['SKILL.md', 'agents/openai.yaml'],
+  });
+  assert.deepStrictEqual(curatedOnlyRefs.topLevelEntries, ['SKILL.md', 'references']);
+  assert.deepStrictEqual(curatedOnlyRefs.referenceEntries, ['php']);
+
+  const noRefs = oracle.projectBuiltPackage({
+    curatedChildren: [],
+    files: ['SKILL.md', 'agents/openai.yaml'],
+  });
+  assert.deepStrictEqual(noRefs.topLevelEntries, ['SKILL.md']);
+  assert.deepStrictEqual(noRefs.referenceEntries, []);
+
+  const codex = oracle.projectCodexInstall();
+  assert.deepStrictEqual(codex.files, expectedAll);
+  assert.deepStrictEqual(codex.topLevelEntries, ['SKILL.md', 'agents', 'distribution.yaml', 'references', 'scripts']);
+  assert.deepStrictEqual(codex.agentEntries, ['openai.yaml']);
+  assert.deepStrictEqual(codex.referenceEntries, ['migration.md', 'production-diagnosability.md', 'spec-delivery.md']);
+});
+
+test('adding a reference diverges all four stage projections and assertion messages point to the shared oracle', () => {
+  const withAddedRef = [...oracle.FLOW_DRIVE_PUBLISHED_FILES, 'references/new-guide.md'];
+  assert.notDeepStrictEqual(oracle.projectSourceTree(withAddedRef), oracle.projectSourceTree());
+  assert.notDeepStrictEqual(oracle.projectPhysicalSkillTree(withAddedRef), oracle.projectPhysicalSkillTree());
+  assert.notDeepStrictEqual(
+    oracle.projectBuiltPackage({ curatedChildren: ['php'], files: withAddedRef }).referenceEntries,
+    oracle.projectBuiltPackage({ curatedChildren: ['php'] }).referenceEntries,
+  );
+  assert.notDeepStrictEqual(
+    oracle.projectCodexInstall(withAddedRef).referenceEntries,
+    oracle.projectCodexInstall().referenceEntries,
+  );
+  assert.match(oracle.flowDriveOracleMessage('built package references'), /tests\/_lib\/flow-drive-published-files\.js/);
+});
+
+test('all stage tests consume the shared oracle without hard-coding the file list', () => {
+  for (const relativePath of STAGE_TESTS) {
+    const source = fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
+    assert.match(source, /require\(['"]\.\/_lib\/flow-drive-published-files['"]\)/, `${relativePath} must import the shared oracle`);
+    assert.match(source, /\bflowDriveOracleMessage\b/, `${relativePath} must point failures at the shared oracle`);
+    assert.doesNotMatch(source, /production-diagnosability\.md/, `${relativePath} must not hard-code Flow Drive published files`);
+  }
+});
 
 run('flow-handoff-contract');

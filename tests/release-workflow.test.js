@@ -14,7 +14,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const ROOT = path.join(__dirname, '..');
 const raw = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
 // Pre-publish verification lives in one script shared with the release-PR
-// rehearsal; behavioral coverage is tests/release-verify-cli.test.js.
+// rehearsal; behavioral coverage is tests/release-verify.test.js.
 const verifyScript = fs.readFileSync(path.join(ROOT, 'scripts', 'release', 'release-verify.sh'), 'utf8');
 const releaseJob = raw.slice(raw.indexOf('\n  release:\n'), raw.indexOf('\n  publish:\n'));
 const verifyStepIdx = releaseJob.indexOf('- name: Verify release candidate');

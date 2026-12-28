@@ -24,7 +24,7 @@ const TESTS_DIR = __dirname;
 // selection before starting any affected test file.
 const MARKDOWNLINT_DEPENDENT_TESTS = Object.freeze([
   'validate-markdown.test.js',
-  'validate-frontmatter-yaml.test.js',
+  'validate-markdown.test.js',
 ]);
 
 // These suites start the real Claude CLI. CI installs it only on a shard that runs one of them and

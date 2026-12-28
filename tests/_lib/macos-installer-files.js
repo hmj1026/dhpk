@@ -11,7 +11,6 @@ const MACOS_INSTALLER_FILES = Object.freeze([
   { file: 'tests/run-bounded-node-test.test.js' },
   // 原 fixture 在大小寫不敏感檔案系統會碰撞，macOS 必須實際執行其指紋測試。
   { file: 'tests/content-fingerprint.test.js' },
-  { file: 'tests/content-fingerprint-characterization.test.js' },
   { file: 'tests/content-fingerprint-tree-merkle.test.js' },
   { file: 'tests/harness-operation-receipts.test.js' },
 ]);
@@ -49,7 +48,6 @@ const LINUX_ONLY_INSTALLER_FILES = Object.freeze([
   'tests/install-assets.test.js',
   'tests/install-history.test.js',
   'tests/install-prompts.test.js',
-  'tests/install-ripgrep.test.js',
 ]);
 
 module.exports = {

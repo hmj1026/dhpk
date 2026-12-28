@@ -45,7 +45,7 @@ flowchart LR
 | Guardrail | Location | What fails if missed |
 | --- | --- | --- |
 | Skill byte-size ratchet | `scripts/ci/skill-size-allowlist.json` | `node scripts/ci/validate-skills.js --strict` fails if a grandfathered `SKILL.md` grows (or shrinks without lowering its recorded value). |
-| Reachability section anchors | `benchmarks/reachability/section-coverage.json` | `node tests/reachability-sections.test.js` fails if a tracked heading or anchor sentence is removed or reworded. |
+| Reachability section anchors | `benchmarks/reachability/section-coverage.json` | `node tests/reachability-arms.test.js` fails if a tracked heading or anchor sentence is removed or reworded. |
 | Projection parity | `npm run check:generated` | Fails on stale `dist/`, `codex/`, or provenance digests; requires a clean checkout. |
 | Reference & guidance links | `npm run validate:references`, `npm run validate:agent-guidance` | Fails on broken paths, invalid links, or tracking gitignored directories. |
 | Markdown lint | `npm run validate:markdown` | Runs `markdownlint-cli2` over tracked Markdown files. |

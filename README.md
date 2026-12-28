@@ -543,7 +543,7 @@ node scripts/ci/validate-changelog-fragments.js                                 
 
 ### Benchmarks
 
-- [Reachability benchmark](./benchmarks/reachability/README.md) — cross-host reachability suite and section coverage anchors (`section-coverage.json`, checked by `tests/reachability-sections.test.js`).
+- [Reachability benchmark](./benchmarks/reachability/README.md) — cross-host reachability suite and section coverage anchors (`section-coverage.json`, checked by `tests/reachability-arms.test.js`).
 - [Worker context benchmark](./docs/worker-context-benchmark.md) — budget and context-efficiency measurements (`npm run test:research-budgets`).
 
 ## Security
