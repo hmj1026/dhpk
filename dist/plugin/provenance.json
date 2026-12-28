@@ -884,7 +884,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/redaction.js",
-      "sha256": "57a14205340fa964b375c42693779b8b29c527c30a603da5c45553d8130cc819"
+      "sha256": "475e4e58688fca2137ad78277498ec8f939357f751a2742ab8748d82060be165"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/resolve-invocation-class.js",
