@@ -6,11 +6,12 @@
 // consumes it, so every allow below has an executing counterpart that stays
 // blocked. Fixtures are synthetic; no payload is ever executed.
 
+const { run, assert } = require('./_lib/tinytest');
+const { batchTest: test } = require('./_lib/hookreplay');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const { runHook } = require('./_lib/hookharness');
 
 const SHL = '<' + '<';

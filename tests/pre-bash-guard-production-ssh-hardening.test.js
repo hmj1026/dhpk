@@ -1,6 +1,7 @@
 'use strict';
 
-const { test, run, assert } = require('./_lib/tinytest');
+const { run, assert } = require('./_lib/tinytest');
+const { batchTest: test } = require('./_lib/hookreplay');
 const { productionSshRun } = require('./_lib/pre-bash-guard-helpers');
 
 test('production SSH policy blocks compound/standalone remote redirects and unmodelled wrappers', () => {
