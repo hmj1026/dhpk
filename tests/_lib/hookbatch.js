@@ -105,7 +105,9 @@ function startGateServer(dir, count, gate = GATE) {
   if (made.status !== 0) throw new Error(`mkfifo failed: ${made.stderr}`);
   const started = spawnSync(python, ['-I', '-S', GATE_SERVER, gate, requests, shimDir], { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
   if (started.status !== 0) throw new Error(`the gate server did not start: ${started.error || `status ${started.status}`}`);
-  return { pid: Number(started.stdout), path: `${shimDir}${path.delimiter}${process.env.PATH}` };
+  const pid = Number(started.stdout);
+  // The group: a call that its time limit has ended can still run in the server.
+  return { pid, stop: () => process.kill(-pid), path: `${shimDir}${path.delimiter}${process.env.PATH}` };
 }
 
 function executeBatch(calls, jobs) {
@@ -132,7 +134,7 @@ function executeBatch(calls, jobs) {
     return calls.map((_, index) => readResult(dir, index));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
-    if (server) process.kill(-server.pid);
+    if (server) server.stop();
   }
 }
 

@@ -11,6 +11,7 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { startGateServer } = require('./_lib/hookbatch');
+const { pollUntil, processGroupGone } = require('./_lib/poll-until');
 
 const LIB = path.join(__dirname, '_lib');
 
@@ -147,7 +148,7 @@ test('the preloaded gate of a batch gives the answers of a new python3 process',
 // A gate with one mode for each way to end. A hook reads each status but 0 as "blocked", so a
 // status that the server invents could hide a gate that fails open.
 const FAKE_GATE = `
-import sys, time
+import os, sys
 def main():
     mode = sys.argv[2]
     print('out ' + mode)
@@ -155,7 +156,7 @@ def main():
     if mode == 'text': return 'a text'
     if mode == 'wide': return 258
     if mode == 'raise': raise ValueError('planted')
-    if mode == 'slow': time.sleep(60)
+    if mode == 'endless': os.read(os.pipe()[0], 1)
     return {'zero': 0, 'two': 2, 'true': True}[mode]
 if __name__ == '__main__':
     sys.exit(main())
@@ -179,7 +180,7 @@ function withFakeGate(fn) {
   try {
     return fn({ dir, server, call });
   } finally {
-    process.kill(-server.pid);
+    server.stop();
   }
 }
 
@@ -197,13 +198,10 @@ if (process.platform === 'linux') {
 
   test('a call that its time limit ends leaves no process of the gate server after the batch', () => {
     const pid = withFakeGate(({ server, call }) => {
-      assert.strictEqual(call(server.path, 'slow', { timeout: 500 }).status, null);
+      assert.strictEqual(call(server.path, 'endless', { timeout: 500 }).status, null);
       return server.pid;
     });
-    const deadline = Date.now() + 10000;
-    const left = () => spawnSync('pgrep', ['-g', String(pid)], { encoding: 'utf8' }).stdout;
-    while (left() && Date.now() < deadline) spawnSync('sleep', ['0.05']);
-    assert.strictEqual(left(), '');
+    assert.ok(pollUntil(() => processGroupGone(pid)));
   });
 
   test('a fault of the gate server fails the batch and is not a verdict', () => withFakeGate(({ dir, server }) => {
