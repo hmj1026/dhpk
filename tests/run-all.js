@@ -86,7 +86,7 @@ const TIMEOUT_HINTS = Object.freeze({
   'consumer-gate-cli.test.js': 300000,
   // About 18s alone (598 cases spawning the real Bash hooks); 180s overran in the
   // single-job Release workflow test step for v0.87.0 (run 47013556505).
-  'credential-entrances.test.js': 300000,
+  'credential-code-strings.test.js': 300000,
   // 818 cases that each spawn the real Bash hooks after #1422; 180s overran in
   // CI shard 1 for #1426, and 300s overran there after #1457.
   'hook-bypass.test.js': 480000,
