@@ -125,7 +125,7 @@ function prune(commitsDir, keep) {
     try {
       fs.rmSync(x.d, { recursive: true, force: true });
     } catch {
-      // An old cache directory that stays does no harm; the next run tries again.
+      // An old cache directory that stays does no harm; the next run that scans tries again.
     }
   }
 }

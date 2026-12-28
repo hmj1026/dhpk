@@ -393,7 +393,7 @@
       "sourcePath": "skills/repo-intake/scripts/intake_cached.js",
       "destination": "skills/code-trace/references/repo-intake/scripts/intake_cached.js",
       "kind": "branch",
-      "sha256": "d96145dd9b9bbc87a17517540c4acd45e550d377d416cc030660b2c5ef6b0e85"
+      "sha256": "7234f7eda51a6cfab1cddeaf7d255bd268ab2461edb8088e109899b1b7616b32"
     },
     {
       "skillId": "repo-intake",
