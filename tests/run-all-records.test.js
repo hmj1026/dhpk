@@ -505,7 +505,8 @@ test('a plan value with a newline and a workflow command prints as one line in t
 
 test('missing, malformed or unknown arguments exit 2 without asking GitHub', () => {
   const bad = [[], ['--repo', 'hmj1026/dhpk'], ['--repo', 'nope', '--commit', COMMIT], ['--repo', 'hmj1026/dhpk', '--commit', 'abc'],
-    ['--repo', 'hmj1026/dhpk', '--commit', COMMIT, '--extra', 'x'], ['--repo', 'hmj1026/dhpk', '--commit', COMMIT, '--summary']];
+    ['--repo', 'hmj1026/dhpk', '--commit', COMMIT, '--extra', 'x'],
+    ['--repo', 'other/repo', '--repo', 'hmj1026/dhpk', '--commit', COMMIT], ['--repo', 'hmj1026/dhpk', '--commit', COMMIT, '--summary']];
   for (const args of bad) {
     const result = spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', timeout: 10000, env: { ...process.env, PATH: path.dirname(process.execPath) } });
     assert.strictEqual(result.status, 2, `${args.join(' ')}: ${result.stdout}${result.stderr}`);

@@ -52,6 +52,16 @@ test('stacks map: dependent package with its own receipt', () => {
   assert.deepStrictEqual([...files.keys()], [...files.keys()].sort());
 });
 
+test('publish: an empty output directory is not a foreign tree', () => {
+  const out = tempDir();
+  try {
+    publish({ root: ROOT, out });
+    assert.ok(fs.existsSync(path.join(out, 'provenance.json')));
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});
+
 test('publish: a plugin tree is not accepted as a stacks tree', () => {
   const parent = tempDir();
   try {

@@ -474,6 +474,13 @@ test('portable metadata fails closed when a scalar list item has an unsupported 
   assert.strictEqual(validatePortableSkillMetadata(source).ok, false, 'raw metadata must also fail closed');
 });
 
+test('an inline metadata mapping entry without a colon is refused', () => {
+  const source = '---\nname: examples\ndescription: Fixture skill.\nmetadata:\n  owner: {team}\n---\n# Examples\n';
+  const result = serializePortableSkillMetadata(source);
+  assert.strictEqual(result.ok, false);
+  assert.match(result.errors.join('\n'), /invalid inline metadata mapping entry: team/);
+});
+
 // Public Plugin (#1497): internal dhpk-* metadata is not shipped; unrelated
 // frontmatter and the body survive, and nested reference entry files are
 // renamed so only top-level skills are SKILL.md.

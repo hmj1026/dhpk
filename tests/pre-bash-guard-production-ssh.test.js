@@ -126,6 +126,14 @@ test('production SSH host lists union project and global settings and fail close
   }
 });
 
+test('production SSH policy treats a trailing root dot as the same host', () => {
+  const write = (host) => `ssh ${host} 'grep x /var/log/a.log > /tmp/x'`;
+  for (const [host, hosts] of [['db.prod.', '["db.prod"]'], ['db.prod', '["db.prod."]']]) {
+    const result = productionSshRun('pre-bash-guard.sh', write(host), hosts);
+    assert.strictEqual(result.status, 2, `${host} with ${hosts}: ${result.stderr}`);
+  }
+});
+
 test('empty production SSH policy disables, while unknown destinations fail closed when enabled', () => {
   const write = "ssh prod 'grep x /var/log/a.log > /tmp/x'";
   const disabled = productionSshRun('pre-bash-guard.sh', write, '[]');

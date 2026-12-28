@@ -411,6 +411,7 @@ test('maps workspace-root globs and refuses patterns codex cannot express', () =
   const globbed = project({ policy: { ...policy, protected: ['**/*.pem', 'locked'] } });
   assert.strictEqual(globbed.workspace_roots['**/*.pem'], 'none');
   assert.throws(() => project({ policy: { ...policy, protected: ['we[ir]d'] } }), /we\[ir\]d/);
+  assert.throws(() => project({ policy: { ...policy, protected: ['sec*/**'] } }), /codex cannot enforce glob sec/);
 }));
 
 test('cli exits non-zero without profile for missing inputs, bad flags, and bad rules', () => fixtureCodex(({ home, workspace }) => {

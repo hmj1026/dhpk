@@ -500,6 +500,12 @@ test('an evidence record with an unknown Host or result is invalid', () => {
   assert.deepStrictEqual(validateEvidence(evidence), ['unknown Host: windsurf', 'agy: unknown result OK']);
 });
 
+test('a record that is not PASS still needs a list of checks', () => {
+  const evidence = passingEvidence();
+  evidence.hosts.agy = { result: 'FAIL', reason: 'HOST_FAILED', checks: 'none' };
+  assert.deepStrictEqual(validateEvidence(evidence), ['agy: checks must be a list']);
+});
+
 test('the guide calls a native route supported only when its record is PASS', () => {
   const evidence = readEvidence(ROOT);
   assert.deepStrictEqual(validateEvidence(evidence), []);
