@@ -101,8 +101,8 @@ A target has the form `agent/model[:effort]`. A model name alone is refused.
 
 - **Codex without a target** uses the default model of your Codex CLI.
 - **AGY without a target** is `BLOCKED`: it needs a model, in the setting or in the request.
-- **Codex effort:** use `low`, `medium`, `high` or `xhigh`. The transport refuses `max`.
-- **AGY takes no effort in the setting.** Write `agy/gemini-3.8-flash-high`. With `:high` the run is `BLOCKED`.
+- **Codex effort:** use `low`, `medium`, `high`, `xhigh` or `max`; the model must list it.
+- **AGY has the effort in the model name.** Write `agy/gemini-3.8-flash-high`. `:high` is also accepted; another effort is `BLOCKED`.
 - **One target for one Role.** `worker_target` holds one agent. With a Codex target there, `agy-worker` needs its model in the request.
 
 A target that names another CLI is your decision to send that kind of work there. Put it in `~/.claude/settings.json` only if that is right for all your projects.
@@ -113,7 +113,7 @@ From a dhpk checkout you can check a target without starting a model:
 DHPK_HOST=claude-code node scripts/fast-worker-selector.js --target codex/gpt-6-luna:high
 ```
 
-`selected_agent` names the role that would do the work. `AVAILABLE` here means that the program was found. It does not prove the sign-in or the access to the model. For AGY, this check alone needs the effort: `--target agy/gemini-3.8-flash-high:high`. Do not copy that form into the settings.
+`selected_agent` names the role that would do the work. `AVAILABLE` here means that the program was found. It does not prove the sign-in or the access to the model.
 
 ### 3. Dispatch it
 
@@ -164,7 +164,8 @@ The work can still be correct. Treat it as work of unknown origin: read the diff
 
 - **Native read-only roles** can run at the same time. Send all reviewers of one change together.
 - **Native writers** can run at the same time only when no file belongs to two of them.
-- **A CLI run**, read-only or not, needs a work directory for itself. The transport compares the whole directory before and after the run. Another CLI run, another agent or your own edit in that directory looks like a write outside the scope, and the run ends as `FAILED`. Give each CLI run its own Git worktree when other work goes on, and do not edit there until it ends.
+- **A read-only CLI run** can share its work directory. A file that changes during the run does not fail it; the receipt lists it in `unattributed_paths`.
+- **A CLI writer run** needs a work directory for itself. The transport compares the whole directory before and after the run. Another CLI writer, another agent or your own edit in that directory looks like a write outside the scope, and the run ends as `FAILED`. Only a change below `.claude/artifacts/sessions/`, where hooks write logs, is listed without failing the run. Give each CLI writer its own Git worktree when other work goes on, and do not edit there until it ends.
 
 ## How it works
 
@@ -202,7 +203,7 @@ main session
 
 - **The context is fixed before the start.** It holds the model, the role, the limit and a hash of the prompt. The wrapper takes nothing from changing environment variables, so the run that you see is the run that was approved.
 - **The role limits the CLI.** A reasoner or reviewer gets a read-only sandbox in Codex. A worker can write in the workspace.
-- **The transport finds writes outside the scope.** It reports them and the run fails. It does not undo them.
+- **The transport finds writes outside the scope.** It reports them and a writer run fails. It does not undo them.
 - **AGY has a weaker limit.** It runs with its permission prompts off and without a sandbox. The comparison sees only the work directory. A write to another place on your computer is not found, and a separate worktree does not prevent it. Give AGY only tasks for which you accept that.
 
 ### Why there is a receipt check
@@ -239,9 +240,9 @@ Grok Build ends a process that was started with `&` or `nohup` a few seconds aft
 | `launch-cli-dispatch: BLOCKED: settings file cannot be used` | A settings file is not valid JSON | Correct the file; dhpk does not skip it |
 | `BLOCKED` with the name of a removed key | An old key such as `codex_worker_model` | Use the key in [the replacement table](./configuration.md#removed-in-0690) |
 | `AGY model must resolve explicitly` | No model for `agy-worker` | Set `worker_target` to an `agy/…` target, or name the model in the request |
-| Receipt status `FAILED`, and `out_of_scope_paths` is empty | The CLI itself failed: signed out, model refused or quota used up. dhpk does not keep the message of the CLI | Run `codex login status`, or a short `codex exec` or `agy` call in your terminal, to see the error |
+| Receipt status `FAILED`, and `out_of_scope_paths` is empty | The CLI itself failed: signed out, model refused or quota used up. The receipt does not keep its message | Read the redacted end of the CLI's error text in the output of the run |
 | Receipt status `TIMEOUT` | The task is too large for the limit | Check the diff, split the task, or raise `codex_timeout_secs` (Codex only) |
-| Receipt status `FAILED`, and `out_of_scope_paths` is not empty | A file that is not in the scope changed during the run, by the CLI or by something else | Read the listed paths; add the file to the task or use a separate worktree |
+| Receipt status `FAILED`, and `out_of_scope_paths` is not empty | A writer run: a file that is not in the scope changed during it, by the CLI or by something else | Read the listed paths; add the file to the task or use a separate worktree |
 | "ended with no CLI receipt of its own" | The agent did not use the CLI, or did not name the receipt | Read the diff and run the tests; dispatch again if you need the other model |
 | "changes files only through its CLI launcher" | A CLI role tried to edit a file itself | No action; the role must use the CLI |
 | A dispatch used a different model than you expected | An explicit `model` on the call, or the default of the role | See the report below |

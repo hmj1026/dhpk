@@ -895,4 +895,194 @@ printf approved > allowed.txt
   });
 });
 
+function readReceipt(request) {
+  return JSON.parse(fs.readFileSync(request.receipt_path, 'utf8'));
+}
+
+function makeReadOnly(request) {
+  request.requested_role = request.effective_role = 'codex-reasoner';
+  request.role_contract = roleContract('codex-reasoner', 'read-only');
+  request.mode = 'read-only';
+  request.assigned_files = [];
+  request.command = request.command.map((value) => (value === 'workspace-write' ? 'read-only' : value));
+}
+
+// Runs `script` in place of the provider's write, with the session log and the
+// run directory of dhpk present before the run.
+function runChanges(script, { readOnly = false } = {}) {
+  let outcome;
+  withRequest(({ root, request, writeProvider }) => {
+    for (const directory of ['sessions', 'cli-dispatch']) fs.mkdirSync(path.join(root, '.claude', 'artifacts', directory), { recursive: true });
+    fs.writeFileSync(path.join(root, '.claude', 'artifacts', 'sessions', 'log.jsonl'), 'before\n');
+    fs.writeFileSync(path.join(root, 'source.txt'), 'source');
+    if (readOnly) makeReadOnly(request);
+    writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt", script));
+    const result = invoke(root, request);
+    outcome = { result, receipt: readReceipt(request) };
+  });
+  return outcome;
+}
+
+const LOG_WRITE = 'echo after >> .claude/artifacts/sessions/log.jsonl';
+const UNATTRIBUTED_LINE = /dhpk-cli-transport: \d+ changed path\(s\) did not fail the run/;
+
+test('a read-only run records a changed file and does not fail for it', () => {
+  const { result, receipt } = runChanges('printf no > unapproved.txt', { readOnly: true });
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.strictEqual(receipt.status, 'SUCCEEDED');
+  assert.deepStrictEqual(receipt.out_of_scope_paths, []);
+  assert.deepStrictEqual(receipt.unattributed_paths, ['unapproved.txt']);
+  assert.strictEqual(receipt.unattributed_count, 1);
+  assert.match(result.stderr, UNATTRIBUTED_LINE);
+});
+
+test('a receipt keeps the first 50 changed paths and the count of all', () => {
+  const { result, receipt } = runChanges('i=10; while [ "$i" -lt 70 ]; do printf x > "f$i"; i=$((i+1)); done', { readOnly: true });
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.strictEqual(receipt.unattributed_count, 60);
+  assert.deepStrictEqual(receipt.unattributed_paths, Array.from({ length: 50 }, (_, index) => `f${index + 10}`));
+});
+
+test('a run without a change records none and writes no line', () => {
+  const { result, receipt } = runChanges(':', { readOnly: true });
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.deepStrictEqual(receipt.unattributed_paths, []);
+  assert.strictEqual(receipt.unattributed_count, 0);
+  assert.doesNotMatch(result.stderr, UNATTRIBUTED_LINE);
+});
+
+test('an unsafe temporary entry fails a read-only run', () => {
+  const { result, receipt } = runChanges('printf x > "$(dirname "$out")/extra"', { readOnly: true });
+  assert.strictEqual(result.status, 1, result.stderr);
+  assert.strictEqual(receipt.status, 'FAILED');
+  assert.deepStrictEqual(receipt.out_of_scope_paths, ['.cli-transport/extra']);
+});
+
+test('a writer run does not fail for a changed file below the session directory', () => {
+  const { result, receipt } = runChanges(`printf approved > allowed.txt; ${LOG_WRITE}`);
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.strictEqual(receipt.status, 'SUCCEEDED');
+  assert.deepStrictEqual(receipt.out_of_scope_paths, []);
+  assert.deepStrictEqual(receipt.unattributed_paths, ['.claude/artifacts/sessions/log.jsonl']);
+  assert.strictEqual(receipt.unattributed_count, 1);
+});
+
+test('a writer run fails only for the changes that are not below the session directory', () => {
+  for (const [label, script, expected] of [
+    ['second file', 'printf no > unapproved.txt', ['unapproved.txt']],
+    ['run directory', 'printf no > .claude/artifacts/cli-dispatch/other.json', ['.claude/artifacts/cli-dispatch/other.json']],
+    ['settings', 'printf no > .claude/settings.json', ['.claude/settings.json']],
+    ['sibling name', 'mkdir .claude/artifacts/sessions-other', ['.claude/artifacts/sessions-other']],
+    ['new symlink', 'ln -s ../../../source.txt .claude/artifacts/sessions/link', ['.claude/artifacts/sessions/link']],
+    ['new hard link', 'ln source.txt .claude/artifacts/sessions/hard', ['.claude/artifacts/sessions/hard', 'source.txt']],
+  ]) {
+    const { result, receipt } = runChanges(`${script}; ${LOG_WRITE}`);
+    assert.strictEqual(result.status, 1, `${label}: ${result.stderr}`);
+    assert.strictEqual(receipt.status, 'FAILED', label);
+    assert.deepStrictEqual(receipt.out_of_scope_paths, expected, label);
+    assert.deepStrictEqual(receipt.unattributed_paths, ['.claude/artifacts/sessions/log.jsonl'], label);
+  }
+});
+
+test('a TIMEOUT receipt holds the changes that do not fail a run', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    makeReadOnly(request);
+    writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt", `printf no > unapproved.txt; exec sleep ${CHILD_LIFETIME_MS / 1000}`));
+    const { result } = runUntilKilled({
+      limitMs: 1000,
+      run: (limit) => {
+        fs.rmSync(path.join(root, 'unapproved.txt'), { force: true });
+        fs.rmSync(request.receipt_path, { force: true });
+        request.timeout_secs = limit / 1000;
+        return invoke(root, request);
+      },
+      killed: (answer) => answer.status === 124,
+      reached: () => fs.existsSync(path.join(root, 'unapproved.txt')),
+    });
+    assert.strictEqual(result.status, 124, result.stderr);
+    const receipt = readReceipt(request);
+    assert.deepStrictEqual(receipt.unattributed_paths, ['unapproved.txt']);
+    assert.strictEqual(receipt.unattributed_count, 1);
+  });
+});
+
+test('the transport accepts the effort max of Codex and passes it on', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    request.requested_effort = 'max';
+    request.command.splice(request.command.indexOf('--output-last-message'), 0, '-c', 'model_reasoning_effort=max');
+    request.assigned_files.push('argv.txt');
+    writeProvider(SUCCESS.replace('out=""', 'printf "%s\\n" "$@" > argv.txt; out=""'));
+    const result = invoke(root, request);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.ok(fs.readFileSync(path.join(root, 'argv.txt'), 'utf8').includes('\nmodel_reasoning_effort=max\n'));
+    assert.strictEqual(readReceipt(request).requested_effort, 'max');
+  });
+});
+
+const ERROR_HEADING = /dhpk-cli-transport: last stderr of the CLI \(redacted, at most 4096 characters\):\n/;
+const NO_ERROR_TEXT = /dhpk-cli-transport: the CLI wrote no error text on stderr/;
+
+// Runs a provider that writes `stderr` and then ends with `status`.
+function runFailing(stderr, status = 3) {
+  let outcome;
+  withRequest(({ root, request, writeProvider }) => {
+    makeReadOnly(request);
+    fs.writeFileSync(path.join(root, 'stderr.txt'), stderr);
+    writeProvider(`#!/bin/sh\ncat >/dev/null\ncat stderr.txt >&2\nexit ${status}\n`);
+    const result = invoke(root, request);
+    const parts = result.stderr.split(ERROR_HEADING);
+    outcome = { result, text: parts.length > 1 ? parts[1] : null, raw: fs.readFileSync(request.receipt_path, 'utf8') };
+  });
+  return outcome;
+}
+
+test('a failed CLI shows its error text, redacted, and the receipt holds none of it', () => {
+  const secrets = ['plaincanary123', 'headercanary456', 'sk-canary0123456789', '/home/canary/private.key'];
+  const { result, text, raw } = runFailing(
+    `model is not available\ntoken=${secrets[0]}\nAuthorization: Bearer ${secrets[1]}\nkey ${secrets[2]}\nfile ${secrets[3]}\n`);
+  assert.strictEqual(result.status, 3, result.stderr);
+  assert.ok(text && text.includes('model is not available'), result.stderr);
+  for (const secret of secrets) {
+    assert.ok(!result.stderr.includes(secret), result.stderr);
+    assert.ok(!raw.includes(secret), raw);
+  }
+  assert.ok(!raw.includes('model is not available'), raw);
+  const receipt = JSON.parse(raw);
+  assert.strictEqual(receipt.status, 'FAILED');
+  assert.strictEqual(receipt.exit_code, 3);
+  assert.deepStrictEqual(receipt.unattributed_paths, []);
+});
+
+test('an error text longer than the limit keeps its end', () => {
+  const { text, result } = runFailing(`FIRST-LINE\n${'filler line\n'.repeat(20000)}token=tailcanary789\nLAST-LINE\n`);
+  assert.ok(text && text.endsWith('LAST-LINE\n'), result.stderr.slice(-200));
+  assert.ok(!text.includes('FIRST-LINE'));
+  assert.ok(!text.includes('tailcanary789'));
+  assert.ok(text.length <= 4097, String(text.length));
+});
+
+test('a token at the cut of a long error text is redacted before the cut', () => {
+  // The last 4096 characters of the raw text begin inside the token value.
+  const { text, result } = runFailing(`token=${'Z'.repeat(200)}\n${'y'.repeat(4000)}\n`);
+  assert.ok(text && !text.includes('ZZZZ'), result.stderr.slice(0, 300));
+});
+
+test('a value whose label left the bounded buffer is not shown', () => {
+  const { result } = runFailing(`${'a'.repeat(70000)}\ntoken=${'Z'.repeat(70000)}`);
+  assert.match(result.stderr, /dhpk-cli-transport: the last stderr line of the CLI is too long to show/);
+  assert.ok(!result.stderr.includes('ZZZZ'), 'a cut value must not show');
+});
+
+test('a CLI that fails without error text gets a line that says so', () => {
+  const { result } = runFailing('');
+  assert.strictEqual(result.status, 3, result.stderr);
+  assert.match(result.stderr, NO_ERROR_TEXT);
+});
+
+test('a CLI that gives no report shows its error text', () => {
+  const { result, text } = runFailing('nothing to report\n', 0);
+  assert.strictEqual(result.status, 1, result.stderr);
+  assert.strictEqual(text, 'nothing to report\n');
+});
+
 run('run-cli-transport');
