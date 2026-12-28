@@ -4,8 +4,8 @@
     "codex": {
       "result": "PASS",
       "clientVersion": "0.180.0",
-      "date": "2026-12-24",
-      "packageVersion": "0.104.1",
+      "date": "2026-12-28",
+      "packageVersion": "0.109.1",
       "checks": [
         {
           "name": "install",
@@ -31,9 +31,9 @@
     },
     "agy": {
       "result": "PASS",
-      "clientVersion": "1.6.3",
-      "date": "2026-12-24",
-      "packageVersion": "0.104.1",
+      "clientVersion": "1.6.4",
+      "date": "2026-12-28",
+      "packageVersion": "0.109.1",
       "checks": [
         {
           "name": "install",
@@ -56,8 +56,8 @@
     "grok": {
       "result": "PASS",
       "clientVersion": "2.0.25",
-      "date": "2026-12-25",
-      "packageVersion": "0.107.0",
+      "date": "2026-12-28",
+      "packageVersion": "0.109.1",
       "checks": [
         {
           "name": "install",
