@@ -84,7 +84,7 @@ for (const [label, content, message] of [
   ['no task row', ledger({ rows: '' }), /Tasks has no row/],
   ['a row without a next step', ledger({ rows: '| #1 | - | - | - | - |\n' }), /has no next step/],
   ['a row without a task', ledger({ rows: '| | - | - | - | go |\n' }), /has no task/],
-  ['a revision expression as branch', ledger({ rows: '| #1 | - | HEAD~0 | - | go |\n' }), /branch "HEAD~0" does not exist/],
+  ['an empty branch cell', ledger({ rows: '| #1 | - | | - | go |\n' }), /branch "" does not exist/],
   ['a backtick code fence', ledger({ resume: '```\ngo\n```' }), /code fence/],
   ['a row with too few cells', ledger({ rows: '| #1 | - | - |\n' }), /needs 5 cells/],
   ['other table columns', ledger().replace('| worker |', '| owner |'), /needs a table with the columns/],
@@ -128,6 +128,20 @@ test('a remote-tracking branch and CRLF line ends pass', () => {
     git(scratch, ['update-ref', 'refs/remotes/origin/feat/remote', 'HEAD']);
     const result = check();
     assert.strictEqual(result.status, 0, result.stderr);
+  });
+});
+
+test('a revision of a live branch and the remote HEAD are not branch names', () => {
+  withLedger('', ({ check, file, scratch }) => {
+    git(scratch, ['branch', 'feat/live']);
+    git(scratch, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+    git(scratch, ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main']);
+    for (const name of ['feat/live~0', 'HEAD', 'origin/HEAD']) {
+      fs.writeFileSync(file, ledger({ rows: `| #1 | - | ${name} | - | go |\n` }));
+      const result = check();
+      assert.strictEqual(result.status, 1, name);
+      assert.ok(result.stderr.includes(`branch "${name}" does not exist`), result.stderr);
+    }
   });
 });
 

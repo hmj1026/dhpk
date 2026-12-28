@@ -55,7 +55,8 @@ function rowsOf(body, problems) {
 }
 
 function branchesOf(cwd) {
-  const refs = (git(cwd, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes']) || '').split('\n');
+  const refs = (git(cwd, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes']) || '').split('\n')
+    .filter((ref) => ref && !/^refs\/remotes\/[^/]+\/HEAD$/.test(ref));
   return new Set(refs.flatMap((ref) => {
     const [, kind, ...name] = ref.split('/');
     return kind === 'remotes' ? [name.join('/'), name.slice(1).join('/')] : [name.join('/')];
