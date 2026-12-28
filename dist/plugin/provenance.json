@@ -404,7 +404,7 @@
     },
     {
       "path": "com.anthropic.claude-code/hooks.json",
-      "sha256": "ee5fd16ea7ab11919ff3d4a657ce8b4e2bc8bb66ae54068e2cd629860f725a43"
+      "sha256": "184a7714c3b2afe68dabb1be01e369a82a3f67d07cf24a44e8ab69b7fc08c7d4"
     },
     {
       "path": "com.anthropic.claude-code/hooks/default-events.json",
@@ -676,7 +676,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/cli-receipt-gate.js",
-      "sha256": "ebd1a4762b2d3f0b8192beeda34c968644566942289901820377c689d9dd711e"
+      "sha256": "701c21d8f9d8e710c8b34e9294a9cba87e1caf5c90aa9d4265490ddb6c610086"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/context-reset-advisory.js",

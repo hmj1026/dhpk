@@ -35,6 +35,14 @@
             ],
             "timeout": 5,
             "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/hooks/cli-receipt-gate.js"
+            ],
+            "timeout": 5
           }
         ]
       },

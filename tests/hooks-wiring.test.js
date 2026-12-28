@@ -109,6 +109,12 @@ test('Edit|Write|MultiEdit wires the protected-path guard and the diagnostics ga
     args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/validation-diagnostics.js'],
     timeout: 5,
     onFailure: 'block',
+  }, {
+    // The write check of the CLI roles (#2758). Its own error never blocks.
+    type: 'command',
+    command: 'node',
+    args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/cli-receipt-gate.js'],
+    timeout: 5,
   }]);
 });
 
@@ -146,7 +152,9 @@ test('the CLI receipt gate is registered at start and stop for the four CLI role
   }];
   const entries = Object.entries(parsed.hooks).flatMap(([event, list]) => list
     .filter((entry) => entry.hooks.some((hook) => (hook.args || []).join(' ').includes('cli-receipt-gate.js')))
-    .map((entry) => ({ event, ...entry })));
+    .map((entry) => ({ event, ...entry })))
+    // The write check is in the edit group, which the test above pins.
+    .filter((entry) => entry.event !== 'PreToolUse');
   assert.deepStrictEqual(entries.map((entry) => entry.event).sort(), ['SubagentStart', 'SubagentStop']);
   const roles = ['codex-worker', 'codex-reasoner', 'codex-reviewer', 'agy-worker'];
   for (const entry of entries) {

@@ -16,6 +16,7 @@ wires it only to remove the state of the Context Reset advisory.
 | `PreToolUse(Agent\|Task)` | `pretool-agent-model-floor.sh` | refuse a `fast-worker`, `qa-executor`, or `smoke-tester` dispatch whose explicit `model` is not `sonnet`, `opus`, or `fable`, and name the fix; an absent `model` passes; enabled for standard and strict, suppressed by minimal; hosts without PreToolUse Agent matching report it as UNAVAILABLE and keep only the prose floor in `rules/model-economics.md` |
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `pre-edit-guard.sh` | protected-path and secret safety |
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `validation-diagnostics.js` | pause native edits after repeated validation failures when a project opts into `block` |
+| `PreToolUse(Edit\|Write\|MultiEdit)` | `cli-receipt-gate.js` | only the four CLI roles: refuse a file write tool in a Git work tree except below its `.claude/artifacts/`, judged on the resolved target; such a role changes files through its CLI launcher; a shell write is not covered, and a hook error never blocks |
 | `PreToolUse(Bash)` | `pre-bash-dispatch.sh` | shell safety plus Git branch-safety gates |
 | `PostToolUse` (every tool) | `context-reset-advisory.js` | advise a Context Reset when the main session's prompt size passes `context_reset_advisory_tokens` (`0` turns it off); ignored for subagents; suppressed by minimal |
 | `PostToolUse(Bash)` | `validation-diagnostics.js` | record validation passes and correlated successful read-only recovery evidence |

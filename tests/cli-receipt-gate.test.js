@@ -381,6 +381,100 @@ test('a payload that is not JSON exits 0 with no output', () => {
   assert.strictEqual(res.stdout, '');
 });
 
+// --- file writes of a CLI role (PreToolUse) ---
+
+function writePayload(world, file, over = {}) {
+  const grok = !world.form.projectEnv;
+  return {
+    hook_event_name: 'PreToolUse', cwd: world.repo, agent_type: world.type,
+    tool_name: grok ? 'write' : 'Write', tool_input: { file_path: file, content: 'x' },
+    // Grok Build sends no agent_id here, and adds resolvedPath.
+    ...(grok ? { toolName: 'write', resolvedPath: path.resolve(world.repo, file) } : { agent_id: world.id }),
+    ...over,
+  };
+}
+
+const refused = (world, file, over) => Boolean(invoke(world, writePayload(world, file, over))?.deny);
+
+// Runs fn with a fresh directory that is in no work tree.
+function withOutside(fn) {
+  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-receipt-out-')));
+  try {
+    fn(outside);
+  } finally {
+    rmRepo(outside);
+  }
+}
+
+for (const role of ['codex-worker', 'codex-reasoner', 'codex-reviewer', 'agy-worker']) {
+  eachForm(`a write to a tracked file is refused for ${role}`, (world) => {
+    const file = path.join(world.repo, 'tracked.js');
+    fs.writeFileSync(file, 'x');
+    assert.strictEqual(spawnSync('git', ['-C', world.repo, 'add', 'tracked.js']).status, 0);
+    assert.ok(refused(world, file));
+  }, { role, started: false });
+}
+
+eachForm('a write to a new file is refused, also in new directories and by a relative path', (world) => {
+  assert.ok(refused(world, path.join(world.repo, 'new.js')));
+  assert.ok(refused(world, path.join(world.repo, 'a', 'b', 'new.js')));
+  assert.ok(refused(world, 'relative.js'));
+  assert.ok(refused(world, path.join(world.repo, '.claude', 'settings.json')));
+}, { started: false });
+
+eachForm('a write through .. out of the artifacts directory is refused', (world) => {
+  assert.ok(refused(world, `${world.repo}/.claude/artifacts/run/../../../src.js`));
+}, { started: false });
+
+eachForm('a write through a symlink into a work tree is refused', (world) => {
+  withOutside((outside) => {
+    fs.symlinkSync(world.repo, path.join(outside, 'dir-link'));
+    assert.ok(refused(world, path.join(outside, 'dir-link', 'src.js')));
+    fs.symlinkSync(path.join(world.repo, 'not-there.js'), path.join(outside, 'file-link'));
+    assert.ok(refused(world, path.join(outside, 'file-link')));
+    const run = path.join(world.repo, '.claude', 'artifacts', 'run');
+    fs.mkdirSync(run, { recursive: true });
+    fs.symlinkSync(world.repo, path.join(run, 'back'));
+    assert.ok(refused(world, path.join(run, 'back', 'src.js')));
+  });
+}, { started: false });
+
+eachForm('a write to the run directory or outside a work tree is allowed', (world) => {
+  const run = path.join(world.repo, '.claude', 'artifacts', 'cli-dispatch', `${world.id}-attempt-1`);
+  assert.strictEqual(invoke(world, writePayload(world, path.join(run, 'prompt.txt'))), null);
+  withOutside((outside) => assert.strictEqual(invoke(world, writePayload(world, path.join(outside, 'scope.json'))), null));
+  assert.ok(!fs.existsSync(path.join(world.repo, '.claude')), 'the check keeps no state');
+}, { started: false });
+
+eachForm('another agent type and the main session see no output', (world) => {
+  const file = path.join(world.repo, 'src.js');
+  assert.strictEqual(invoke(world, writePayload(world, file, { agent_type: 'dhpk:fast-worker' })), null);
+  assert.strictEqual(invoke(world, writePayload(world, file, { agent_type: undefined, agent_id: undefined })), null);
+}, { started: false });
+
+for (const [label, form] of Object.entries(FORMS)) {
+  test(`the script refuses a write with exit 2 and the reason on stderr [${label}]`, () => {
+    const world = makeWorld(form, 'codex-worker');
+    try {
+      const run = (file) => spawnSync(process.execPath, [HOOK], {
+        input: JSON.stringify(writePayload(world, file)), encoding: 'utf8',
+      });
+      const denied = run(path.join(world.repo, 'src.js'));
+      assert.strictEqual(denied.status, 2, denied.stdout + denied.stderr);
+      assert.match(denied.stderr, /only through its CLI launcher/);
+      const allowed = run(path.join(world.repo, '.claude', 'artifacts', 'prompt.txt'));
+      assert.deepStrictEqual([allowed.status, allowed.stdout, allowed.stderr], [0, '', '']);
+    } finally {
+      rmRepo(world.repo);
+    }
+  });
+}
+
+eachForm('a write payload without a usable path is not blocked', (world) => {
+  assert.strictEqual(invoke(world, writePayload(world, '', { resolvedPath: undefined })), null);
+  assert.strictEqual(invoke(world, writePayload(world, 'x', { tool_input: {}, resolvedPath: undefined })), null);
+}, { started: false });
+
 // --- agreement with subagent-stop-verify.sh ---
 
 const SAMPLES = [

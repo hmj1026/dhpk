@@ -14,6 +14,7 @@ optional，dhpk 只為了移除 Context Reset advisory 的 state 而接線。
 | `PreToolUse(Agent\|Task)` | `pretool-agent-model-floor.sh` | 拒絕 `fast-worker`、`qa-executor`、`smoke-tester` 以非 `sonnet`、`opus`、`fable` 的明確 `model` 派發，並指出修正方式；未指定 `model` 則放行；standard/strict 啟用，minimal 停用；沒有 PreToolUse Agent 比對的 host 回報為 UNAVAILABLE，僅保留 `rules/model-economics.md` 的文字下限 |
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `pre-edit-guard.sh` | 受保護路徑與 secret safety |
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `validation-diagnostics.js` | 專案選用 `block` 時，連續驗證失敗後暫停原生編輯 |
+| `PreToolUse(Edit\|Write\|MultiEdit)` | `cli-receipt-gate.js` | 僅限四個 CLI 角色：拒絕檔案寫入工具寫進 Git work tree（其 `.claude/artifacts/` 以下除外），以解析後的實際目標判斷；這些角色只透過 CLI launcher 修改檔案；不涵蓋 shell 寫入，hook 本身出錯永不阻擋 |
 | `PreToolUse(Bash)` | `pre-bash-dispatch.sh` | shell safety 加 Git branch-safety gate |
 | `PostToolUse`（所有工具） | `context-reset-advisory.js` | 主 session 的 prompt 大小超過 `context_reset_advisory_tokens` 時建議 Context Reset（`0` 為關閉）；subagent 忽略；minimal 停用 |
 | `PostToolUse(Bash)` | `validation-diagnostics.js` | 記錄驗證通過與相符的唯讀恢復證據 |

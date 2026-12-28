@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 'use strict';
 
-// SubagentStart and SubagentStop hook of the four CLI roles (#2758). Such a
-// role may not end without a receipt of its own CLI run. The start records the
-// agent and gives it its id as the launcher task id. The stop looks for the
-// receipt. One agent run is blocked at most two times (once per reason), and an
-// error of this hook never blocks.
+// SubagentStart, SubagentStop and file-write PreToolUse hook of the four CLI
+// roles (#2758). Such a role may not end without a receipt of its own CLI run.
+// The start records the agent and gives it its id as the launcher task id. The
+// stop looks for the receipt. One agent run is blocked at most two times (once
+// per reason). A file write tool of such a role is refused in a work tree,
+// except below .claude/artifacts/. An error of this hook never blocks.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -19,6 +20,7 @@ const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_JSON_BYTES = 256 * 1024;
 const MAX_TAIL_BYTES = 1024 * 1024;
 const MAX_NAMED_PATHS = 8;
+const MAX_LINK_DEPTH = 40;
 // File times have a coarser clock than Date.now().
 const CLOCK_SKEW_MS = 100;
 // A RESULT line. The template "DONE | PARTIAL | BLOCKED" is not a status.
@@ -245,11 +247,56 @@ function onStop(input, agent) {
   return { decision: 'block', reason: blockReason(verdict, agent.id) };
 }
 
+function linkTarget(file) {
+  try {
+    return fs.lstatSync(file).isSymbolicLink() ? fs.readlinkSync(file) : null;
+  } catch (_) {
+    return null; // Not there yet.
+  }
+}
+
+// The file that a write reaches: each part is resolved before the next one, so
+// ".." and links act as they do on disk. Parts that do not exist stay as named.
+function physicalPath(base, file, depth = 0) {
+  if (depth > MAX_LINK_DEPTH) throw new Error('too many links');
+  let current = path.isAbsolute(file) ? path.parse(file).root : base;
+  for (const part of file.split(path.sep)) {
+    if (part === '' || part === '.') continue;
+    const next = part === '..' ? path.dirname(current) : path.join(current, part);
+    const link = linkTarget(next);
+    current = link === null ? next : physicalPath(current, link, depth + 1);
+  }
+  return current;
+}
+
+function writesIntoWorkTree(target) {
+  let directory = path.dirname(target);
+  while (!fs.existsSync(directory)) directory = path.dirname(directory);
+  const top = git(directory, ['rev-parse', '--show-toplevel']).trim();
+  if (!top) return false;
+  return !target.startsWith(path.join(fs.realpathSync(top), '.claude', 'artifacts') + path.sep);
+}
+
+// Judges each name of the target, also as a tool that drops ".." first reads it.
+function onWrite(input, role) {
+  const base = fs.realpathSync(text(input.cwd) || process.cwd());
+  const named = [input.tool_input?.file_path, input.resolvedPath].filter((file) => typeof file === 'string' && file);
+  const targets = named.flatMap((file) => [physicalPath(base, file), physicalPath(base, path.resolve(base, file))]);
+  const refused = targets.find(writesIntoWorkTree);
+  if (!refused) return null;
+  return {
+    deny: `[cli-receipt-gate] ${role} changes files only through its CLI launcher. A file write tool may write `
+      + `below .claude/artifacts/ or outside a Git work tree only, not: ${refused}`,
+  };
+}
+
 function processEvent(input) {
   const type = text(input.agent_type);
   const role = type.replace(/^dhpk:/, '');
+  // Each file write of each session comes here: leave before any other work.
   if (!Object.hasOwn(ROLE_PROVIDERS, role)) return null;
   const event = text(input.hook_event_name);
+  if (event === 'PreToolUse') return onWrite(input, role);
   if (event !== 'SubagentStart' && event !== 'SubagentStop') return null;
   const id = SAFE_ID.test(text(input.agent_id)) ? text(input.agent_id) : '';
   const root = projectRoot(input);
@@ -264,7 +311,13 @@ function main() {
   process.stdin.on('end', () => {
     try {
       const output = processEvent(JSON.parse(input || '{}'));
-      if (output) process.stdout.write(`${JSON.stringify(output)}\n`);
+      if (output?.deny) {
+        // The deny form of pre-edit-guard.sh, which both Hosts read.
+        process.stderr.write(`${output.deny}\n`);
+        process.exitCode = 2;
+      } else if (output) {
+        process.stdout.write(`${JSON.stringify(output)}\n`);
+      }
     } catch (error) {
       // An error of this hook never blocks an agent.
       process.stderr.write(`[cli-receipt-gate] skipped: ${error.code || error.name}\n`);
