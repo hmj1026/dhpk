@@ -33,19 +33,19 @@ const DOTDOT_DIR = path.join(tree('dotdot', {
   'outside/secrets/.env': 'synthetic',
   'outside/.env': 'synthetic',
   'outside/safe': 'synthetic',
-  'outside/alias': { link: '.env' },
+  'outside/alias': { link: path.join(FIXTURES, 'dotdot/outside/.env') },
   'clean/secrets': null,
   'clean/safe-dir': null,
   'clean/alias': 'synthetic',
   'clean/safe': 'synthetic',
   'clean/ordinary.js': 'synthetic',
-  'clean/link': { link: '../outside/child' },
+  'clean/link': { link: path.join(FIXTURES, 'dotdot/outside/child') },
 }), 'clean');
 const BOUNDARY_DIR = tree('boundary', {
   'other/.env': 'synthetic',
   'clean/ordinary.js': 'synthetic',
   'aliased/ordinary.js': 'synthetic',
-  'aliased/alias': { link: '../other/.env' },
+  'aliased/alias': { link: path.join(FIXTURES, 'boundary/other/.env') },
   'looped/ordinary.js': 'synthetic',
   'looped/loop': { link: 'loop' },
 });
