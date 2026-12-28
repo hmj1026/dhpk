@@ -163,7 +163,6 @@ function parseOptions(argv = process.argv.slice(2), sourceEnv = process.env) {
     shardCount: 1,
     jobs: parsePositiveInteger(sourceEnv.DHPK_TEST_JOBS || String(defaultJobs()), 'jobs', { maximum: MAX_JOBS }),
     worker: false,
-    needsClaudeCli: false,
     files: [],
   };
   let positionalOnly = false;
