@@ -598,9 +598,12 @@ test('CLI exposes the harness help contract', () => {
     for (const name of ['Summarize test shard timing', 'Upload test shard timing evidence']) {
       assert.match(stepBlock(tests, name), /\n        if: always\(\) && steps\.plan\.outputs\.mode != 'light'\n/, name);
     }
-    for (const name of ['Install pinned Claude CLI for package verification', 'Run bounded repository test shard']) {
+    for (const name of ['Check whether this shard starts the Claude CLI', 'Run bounded repository test shard']) {
       assert.match(stepBlock(tests, name), /\n        if: steps\.plan\.outputs\.mode != 'light'\n/, name);
     }
+    // A shard without the CLI must stop when it runs a suite that needs it.
+    assert.match(stepBlock(tests, 'Install pinned Claude CLI for package verification'), /\n        if: steps\.claude-cli\.outputs\.needed == 'true'\n/);
+    assert.match(stepBlock(tests, 'Run bounded repository test shard'), /\n          DHPK_REQUIRE_CLAUDE_CLI: '1'\n/);
     assert.match(tests, /DHPK_TEST_JOBS:\s*['"]?4/);
     assert.match(tests, /DHPK_TEST_SOURCE_COMMIT:\s*\$\{\{\s*github\.sha\s*\}\}/);
     assert.match(tests, /DHPK_TEST_HEAD_SHA:\s*\$\{\{\s*github\.event\.pull_request\.head\.sha\s*\}\}/);
@@ -731,7 +734,7 @@ test('jobs that run the package verifier install the pinned Claude CLI first, wi
   const installName = '- name: Install pinned Claude CLI for package verification';
   const cases = [
     ['ci.yml', 'preflight', 'node scripts/ci/verify-platform-packages.js'],
-    ['ci.yml', 'tests', 'node tests/run-all.js'],
+    ['ci.yml', 'tests', 'run-bounded-node-test.sh node tests/run-all.js'],
     ['ci.yml', 'release-rehearsal', 'scripts/release/release-verify.sh'],
     ['release.yml', 'release', 'scripts/release/release-verify.sh'],
   ];

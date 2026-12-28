@@ -247,15 +247,26 @@ jobs:
       - id: plan
         uses: ./.github/actions/compute-ci-plan
 
-      # tests/verify-platform-packages.test.js runs `claude plugin validate`.
-      - name: Install pinned Claude CLI for package verification
+      # Two suites start the real CLI. run-all.js names them, and it stops a
+      # shard that runs one of them without the CLI (DHPK_REQUIRE_CLAUDE_CLI).
+      - name: Check whether this shard starts the Claude CLI
+        id: claude-cli
         if: steps.plan.outputs.mode != 'light'
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+        run: |
+          SHARD_COUNT="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).shardCount' "$RUNNER_TEMP/ci-plan.json")"
+          node tests/run-all.js --needs-claude-cli --shard-index "$SHARD_INDEX" --shard-count "$SHARD_COUNT" >> "$GITHUB_OUTPUT"
+
+      - name: Install pinned Claude CLI for package verification
+        if: steps.claude-cli.outputs.needed == 'true'
         run: npm install -g "@anthropic-ai/claude-code@$(cat scripts/ci/claude-code-cli-version.txt)"
 
       - name: Run bounded repository test shard
         if: steps.plan.outputs.mode != 'light'
         env:
           DHPK_BOUNDED_REQUIRE_CGROUP: '1'
+          DHPK_REQUIRE_CLAUDE_CLI: '1'
           DHPK_TEST_JOBS: '4'
           DHPK_TEST_TIMING_FILE: ${{ runner.temp }}/dhpk-test-timing.json
           DHPK_TEST_SOURCE_COMMIT: ${{ github.sha }}
