@@ -7,6 +7,7 @@
 // bypasses every catch and finally cleanup, like a SIGKILL would.
 
 const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/no-disk-flush');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
