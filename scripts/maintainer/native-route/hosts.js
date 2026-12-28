@@ -7,6 +7,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { parseModelIds } = require('../../ci/discover-models');
 const { NATIVE_HOSTS, PACKAGE, REPOSITORY, commandArgs } = require('../../lib/native-hosts');
 const names = require('./names');
 const { Stop } = require('./session');
@@ -89,6 +90,13 @@ async function runCodex(ctx) {
   return [...checks, present('skills-listed', skills, listed), present('roles-listed', names.codexRoles(ctx.plugin), listed), invented(listed)];
 }
 
+// Every catalog model of agy must be in the list of its logged-in client.
+async function catalogModelsListed(ctx, env) {
+  const done = await ctx.client(['models'], { env, cwd: ctx.project });
+  if (done.status !== 0) return result('catalog-models', false);
+  return present('catalog-models', names.catalogModels(ctx.root, 'agy'), parseModelIds(done.stdout));
+}
+
 async function runAgy(ctx) {
   const home = ctx.workspace.directory('home');
   const env = homeEnv(ctx.env, home);
@@ -100,7 +108,8 @@ async function runAgy(ctx) {
   const skills = implicitSkillNames(ctx.plugin);
   const agents = names.markdownNames(path.join(ctx.plugin, 'agents'));
   const bareListed = listed.map(names.bare);
-  return [installed, present('skills-listed', skills, bareListed), present('agents-listed', agents, bareListed), invented(listed)];
+  const models = await catalogModelsListed(ctx, env);
+  return [installed, present('skills-listed', skills, bareListed), present('agents-listed', agents, bareListed), invented(listed), models];
 }
 
 // A path from the client counts only when it is absolute and stays inside `dir`.

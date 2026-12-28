@@ -34,8 +34,9 @@ The heading name is a stable contract (`openspec/specs/cli-prompt-composition`);
   → in-scope-changes-only, naming exactly the files the task spec authorizes.
 - **Report shape**: conclusion first, then evidence, then next action — GPT-5.x/6
   models front-load better when the shape is stated explicitly rather than implied.
-- **`reasoning.effort` is already handled** — dhpk passes it via `codex exec -c
-  model_reasoning_effort=<effort>`; this is not a prompt-text gap.
+- **`reasoning.effort` is already handled** — dhpk passes it via `codex exec
+  --effort <effort>`, or via `-c model_reasoning_effort=<effort>` when the installed
+  Codex CLI has no `--effort` option; this is not a prompt-text gap.
 - **`text.verbosity` and `reasoning.mode` are out of scope** — `codex exec` gives
   no control surface for either, so no prompt text should claim to set them.
 

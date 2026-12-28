@@ -12,7 +12,15 @@ const { createFixture, registerSharedCases } = require('./_lib/cli-adapter-fixtu
 const ROOT = path.join(__dirname, '..');
 const REQUIRED_TOOLS = ['mktemp', 'rm', 'cat', 'bash', 'python3'];
 
+// The adapter asks `exec --help` outside the work directory, so the stub keeps that call beside itself.
 const STUB = `#!/usr/bin/env bash
+if [ "$1 $2" = "exec --help" ]; then
+  here="\${0%/*}"
+  printf '%s canary=%s\\n' "$PWD" "\${DHPK_TEST_CANARY-unset}" >> "$here/help-calls"
+  [ -f "$here/help.txt" ] && printf '%s\\n' "$(< "$here/help.txt")"
+  [ -f "$here/help-fails" ] && exit 1
+  exit 0
+fi
 printf '%s\\n' "$@" > "$(pwd)/argv.txt"
 cat > "$(pwd)/stdin.txt"
 out=""; previous=""
@@ -156,6 +164,54 @@ test('attested model and effort bind the Codex argv', () => {
     const mismatch = runWrapper(ctx, ['workspace-write', ctx.dir, ctx.promptFile, 'other-model', 'xhigh'], { contextPath });
     assert.strictEqual(mismatch.status, 65, mismatch.stderr);
   });
+});
+
+const EFFORT_HELP = '  -m, --model <MODEL>\n      --effort <LEVEL>\n          Reasoning effort\n';
+const OLD_FORM = ['-c', 'model_reasoning_effort=high'];
+
+// The effort arguments of the run and the help calls that came before it.
+function effortRun({ help, helpFails = false, effort = 'high' }) {
+  return withStub((ctx) => {
+    if (help !== undefined) fs.writeFileSync(path.join(ctx.binDir, 'help.txt'), help);
+    if (helpFails) fs.writeFileSync(path.join(ctx.binDir, 'help-fails'), '');
+    const { contextPath } = writeContext(ctx, { effort });
+    const args = ['workspace-write', ctx.dir, ctx.promptFile, '', ...(effort ? [effort] : [])];
+    const result = runWrapper(ctx, args, { contextPath, env: { DHPK_TEST_CANARY: 'leaked' } });
+    assert.strictEqual(result.status, 0, result.stderr);
+    const argv = fs.readFileSync(ctx.argvOut, 'utf8').trimEnd().split('\n');
+    const helpLog = path.join(ctx.binDir, 'help-calls');
+    return {
+      passed: argv.slice(argv.indexOf('--cd') + 2, argv.indexOf('--output-last-message')),
+      asked: fs.existsSync(helpLog) ? fs.readFileSync(helpLog, 'utf8').trimEnd().split('\n') : [],
+    };
+  });
+}
+
+test('a Codex whose exec help has --effort gets --effort, asked once with a restricted environment', () => {
+  const run = effortRun({ help: EFFORT_HELP });
+  assert.deepStrictEqual(run.passed, ['--effort', 'high']);
+  assert.deepStrictEqual(run.asked, ['/ canary=unset']);
+});
+
+for (const [label, options] of [
+  ['no --effort option', { help: '  -m, --model <MODEL>\n' }],
+  ['only a longer option', { help: '      --effort-summary <LEVEL>\n' }],
+  ['--effort only in a description', { help: '      --remote <ADDR>\n          Use --effort to update it\n' }],
+  ['a help call that fails', { help: EFFORT_HELP, helpFails: true }],
+]) {
+  test(`${label} gives the configuration value for the effort`, () => {
+    const run = effortRun(options);
+    assert.deepStrictEqual(run.passed, OLD_FORM);
+    assert.strictEqual(run.asked.length, 1);
+  });
+}
+
+test('no effort and ultra pass nothing and do not ask for the help', () => {
+  for (const effort of [null, 'ultra']) {
+    const run = effortRun({ help: EFFORT_HELP, effort });
+    assert.deepStrictEqual(run.passed, [], String(effort));
+    assert.deepStrictEqual(run.asked, [], String(effort));
+  }
 });
 
 test('quoted secret output is redacted and a zero-exit empty report fails closed', () => {

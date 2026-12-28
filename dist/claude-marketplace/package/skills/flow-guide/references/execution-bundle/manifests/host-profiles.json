@@ -16,7 +16,7 @@
       },
       "role_fallbacks": {
         "planner": [], "reasoner": [],
-        "worker": [{"target_agent": "codex-cli", "provider": "openai", "model_id": "gpt-6-luna", "effort": "high", "route": "headless-cli", "transport": "local-cli"}, {"target_agent": "agy", "provider": "google", "model_id": "gemini-3.8-flash-high", "effort": "high", "route": "headless-cli", "transport": "local-cli"}],
+        "worker": [{"target_agent": "codex-cli", "provider": "openai", "model_id": "gpt-6-luna", "effort": "high", "route": "headless-cli", "transport": "local-cli"}, {"target_agent": "agy", "provider": "google", "model_id": "gemini-4-neon-high", "effort": "high", "route": "headless-cli", "transport": "local-cli"}],
         "reviewer": [{"target_agent": "codex-cli", "provider": "openai", "model_id": "gpt-6.1-sol", "effort": "high", "route": "headless-cli", "transport": "local-cli"}]
       },
       "observed_at": "2026-09-16T00:00:00.000Z"
@@ -33,7 +33,7 @@
         "reviewer": {"target_agent": "codex-cli", "provider": "openai", "model_id": "gpt-6.1-sol", "effort": "high", "route": "native", "transport": "native-runtime"}
       },
       "role_fallbacks": {
-        "planner": [], "reasoner": [], "worker": [{"target_agent": "agy", "provider": "google", "model_id": "gemini-3.8-flash-high", "effort": "high", "route": "headless-cli", "transport": "local-cli"}], "reviewer": [{"target_agent": "claude-code", "provider": "anthropic", "model_id": "claude-opus-5-5", "effort": "high", "route": "headless-cli", "transport": "local-cli"}]
+        "planner": [], "reasoner": [], "worker": [{"target_agent": "agy", "provider": "google", "model_id": "gemini-4-neon-high", "effort": "high", "route": "headless-cli", "transport": "local-cli"}], "reviewer": [{"target_agent": "claude-code", "provider": "anthropic", "model_id": "claude-opus-5-5", "effort": "high", "route": "headless-cli", "transport": "local-cli"}]
       },
       "observed_at": "2026-09-16T00:00:00.000Z"
     },
@@ -54,15 +54,15 @@
       "observed_at": "2026-09-16T00:00:00.000Z"
     },
     {
-      "schema": "dhpk.host.profile.v1", "version": "agy.v2", "host": "agy", "native_target_agent": "agy", "native_provider": "google", "native_model": "gemini-3.8-flash-high", "native_route": "native", "native_transport": "native-runtime",
+      "schema": "dhpk.host.profile.v1", "version": "agy.v2", "host": "agy", "native_target_agent": "agy", "native_provider": "google", "native_model": "gemini-4-neon-high", "native_route": "native", "native_transport": "native-runtime",
       "allowed_providers": ["google", "anthropic", "openai"],
       "access": {"google": {"status": "AVAILABLE", "evidence": "declared Host-native runtime"}, "anthropic": {"status": "NOT_RUN", "evidence": "bounded probe not run"}, "openai": {"status": "NOT_RUN", "evidence": "bounded probe not run"}},
       "quota_pools": {"google": "agy", "anthropic": "claude", "openai": "codex"}, "concurrency_limits": {"agy": 1, "claude": 1, "codex": 1},
       "role_defaults": {
-        "planner": {"target_agent": "agy", "provider": "google", "model_id": "gemini-3.1-pro-high", "effort": "high", "route": "native", "transport": "native-runtime"},
-        "reasoner": {"target_agent": "agy", "provider": "anthropic", "model_id": "claude-opus-4-6-thinking", "effort": "high", "route": "native", "transport": "native-runtime"},
-        "worker": {"target_agent": "agy", "provider": "google", "model_id": "gemini-3.8-flash-high", "effort": "high", "route": "native", "transport": "native-runtime"},
-        "reviewer": {"target_agent": "agy", "provider": "anthropic", "model_id": "claude-opus-4-6-thinking", "effort": "high", "route": "native", "transport": "native-runtime"}
+        "planner": {"target_agent": "agy", "provider": "google", "model_id": "gemini-4-neon-high", "effort": "high", "route": "native", "transport": "native-runtime"},
+        "reasoner": {"target_agent": "agy", "provider": "anthropic", "model_id": "claude-opus-5-5-high", "effort": "high", "route": "native", "transport": "native-runtime"},
+        "worker": {"target_agent": "agy", "provider": "google", "model_id": "gemini-4-neon-high", "effort": "high", "route": "native", "transport": "native-runtime"},
+        "reviewer": {"target_agent": "agy", "provider": "anthropic", "model_id": "claude-opus-5-5-high", "effort": "high", "route": "native", "transport": "native-runtime"}
       },
       "role_fallbacks": {"planner": [], "reasoner": [], "worker": [], "reviewer": []},
       "observed_at": "2026-09-16T00:00:00.000Z"

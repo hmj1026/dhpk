@@ -18,7 +18,7 @@ const FORMAL_FIXTURE_FLOOR = 2;
 const CLIENTS = Object.freeze({
   claude: Object.freeze({ model: 'claude-sonnet-5', effort: 'high' }),
   codex: Object.freeze({ model: 'gpt-6-luna', effort: 'high' }),
-  agy: Object.freeze({ model: 'gemini-3.8-flash-high', effort: 'high' }),
+  agy: Object.freeze({ model: 'gemini-4-neon-high', effort: 'high' }),
 });
 
 function deepFreeze(value) {

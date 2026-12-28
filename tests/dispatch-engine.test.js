@@ -112,10 +112,10 @@ test('automatic selection prefers the declared Host-native target when available
   assert.strictEqual(result.capability.status, 'AVAILABLE');
 });
 
-test('AGY Host-native resolution uses Gemini 3.8 Flash High by default', () => {
+test('AGY Host-native resolution uses Gemini 4 Neon High by default', () => {
   const result = resolve(hostOf('agy'), WORKER);
   assert.strictEqual(result.status, 'RESOLVED');
-  assert.deepStrictEqual(result.target, resolvedTarget('agy', 'google', 'gemini-3.8-flash-high', true));
+  assert.deepStrictEqual(result.target, resolvedTarget('agy', 'google', 'gemini-4-neon-high', true));
 });
 
 test('automatic selection skips NOT_RUN external capability and records evidence', () => {
@@ -767,7 +767,7 @@ const EXPECTED_REMOVED_KEYS = Object.fromEntries(Object.entries({
 
   test('config diagnostics honor an explicit vendor for a Target-Agent route', () => {
     const config = resolveDispatchConfig({ project: {
-      reasoner_target: { target_agent: 'agy', provider: 'anthropic', model_id: 'claude-opus-4-6-thinking', effort: 'high' },
+      reasoner_target: { target_agent: 'agy', provider: 'anthropic', model_id: 'claude-opus-5-5-high', effort: 'high' },
     } });
     const result = diagnoseDispatchConfig({ config, catalog, hostProfile: hostOf('agy'), role: 'reasoner', authority: 'read-only', effort: 'high' });
     assert.strictEqual(result.catalog_support, 'SUPPORTED');
@@ -1663,7 +1663,7 @@ const legacyOf = (hostProfile, overrides) => translateLegacyRequest({
   };
   const nativeModelOf = (projection, host) => projection.hosts.find((entry) => entry.host === host).native_model;
 
-  test('dispatch projection generator emits the canonical contract and AGY 3.8 native model', () => withTempDir('dhpk-dispatch-projection-parity-', (directory) => {
+  test('dispatch projection generator emits the canonical contract and the AGY native model', () => withTempDir('dhpk-dispatch-projection-parity-', (directory) => {
     const output = path.join(directory, 'agy-plugin.json');
     const result = runCli('--surface', 'agy-plugin');
     assert.strictEqual(result.status, 0, result.stderr);
@@ -1674,7 +1674,7 @@ const legacyOf = (hostProfile, overrides) => translateLegacyRequest({
     assert.strictEqual(projection.fingerprint, fingerprintOf(projection), 'fingerprint must bind the projection payload');
     assert.strictEqual(projection.schema, 'dhpk.dispatch.projection.v1');
     assert.strictEqual(projection.contract.request, 'dhpk.dispatch.request.v2');
-    assert.strictEqual(nativeModelOf(projection, 'agy'), 'gemini-3.8-flash-high');
+    assert.strictEqual(nativeModelOf(projection, 'agy'), 'gemini-4-neon-high');
   }));
 
   test('dispatch projection generator writes a validated bounded artifact', () => withTempDir('dhpk-dispatch-projection-', (directory) => {
@@ -1696,7 +1696,7 @@ const legacyOf = (hostProfile, overrides) => translateLegacyRequest({
     const actualSurfaces = document.projections.map((entry) => entry.surface);
     assert.deepStrictEqual(actualSurfaces, expectedSurfaces);
     assert.strictEqual(new Set(actualSurfaces).size, 6);
-    assert.strictEqual(nativeModelOf(document.projections.find((entry) => entry.surface === 'agy-plugin'), 'agy'), 'gemini-3.8-flash-high');
+    assert.strictEqual(nativeModelOf(document.projections.find((entry) => entry.surface === 'agy-plugin'), 'agy'), 'gemini-4-neon-high');
   });
 }
 
@@ -1856,10 +1856,10 @@ test('T7 explicit null Model cannot fall back to a static default without curren
 
   const pin = (target_agent, provider, model_id, effort) => ({ target_agent, provider, model_id, effort });
   const COMPOSER_PIN = pin('cursor', 'cursor', 'composer-2.5', 'medium');
-  const AGY_OPUS_PIN = pin('agy', 'anthropic', 'claude-opus-4-6-thinking', 'high');
+  const AGY_OPUS_PIN = pin('agy', 'anthropic', 'claude-opus-5-5-high', 'high');
   const ROLE_DEFAULT_PINS = {
     cursor: { planner: COMPOSER_PIN, reasoner: COMPOSER_PIN, worker: COMPOSER_PIN, reviewer: COMPOSER_PIN },
-    agy: { planner: pin('agy', 'google', 'gemini-3.1-pro-high', 'high'), reasoner: AGY_OPUS_PIN, worker: pin('agy', 'google', 'gemini-3.8-flash-high', 'high'), reviewer: AGY_OPUS_PIN },
+    agy: { planner: pin('agy', 'google', 'gemini-4-neon-high', 'high'), reasoner: AGY_OPUS_PIN, worker: pin('agy', 'google', 'gemini-4-neon-high', 'high'), reviewer: AGY_OPUS_PIN },
   };
 
   // A mixed default names its target but stays NOT_RUN until session-bound capability evidence exists.
@@ -2016,7 +2016,7 @@ test('T7 explicit null Model cannot fall back to a static default without curren
 
 test('a target of an embedded route takes the effort of the route', () => {
   const host = withAccess(hostOf('claude-code'), { google: avail('agy fixture') });
-  const target = { target_agent: 'agy', model_id: 'gemini-3.8-flash-high' };
+  const target = { target_agent: 'agy', model_id: 'gemini-4-neon-high' };
   for (const effort of [undefined, 'high']) {
     const result = resolve(host, { ...WORKER, target, effort });
     assert.strictEqual(result.status, 'RESOLVED', `${effort}: ${result.reason}`);

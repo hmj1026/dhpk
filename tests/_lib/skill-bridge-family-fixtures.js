@@ -179,7 +179,7 @@ function requestFromContext(state, contextRecord, options = {}) {
       '-c', 'approval_policy=never', '--cd', context.workdir,
       ...(context.requested_model ? ['-m', context.requested_model] : []),
       ...(context.requested_effort && context.requested_effort !== 'ultra'
-        ? ['-c', `model_reasoning_effort=${context.requested_effort}`] : []),
+        ? ['--effort', context.requested_effort] : []),
       '--output-last-message', '{transport_output}', '-']
     : [providerPath, '--dangerously-skip-permissions', '--mode', 'accept-edits',
       '--add-dir', context.workdir, '--model', context.requested_model,
@@ -275,7 +275,7 @@ function assertProviderEvidence(state, provider, { stdin, model, effort } = {}) 
   const capturedStdin = fs.readFileSync(path.join(state.workdir, 'provider-stdin.txt'), 'utf8');
   if (stdin !== undefined && capturedStdin !== stdin) throw new Error(`unexpected ${provider} stdin: ${JSON.stringify(capturedStdin)}`);
   if (model !== undefined && !argv.includes(model)) throw new Error(`provider argv omitted model ${model}: ${JSON.stringify(argv)}`);
-  if (effort !== undefined && !argv.includes(`model_reasoning_effort=${effort}`)) throw new Error(`provider argv omitted effort ${effort}: ${JSON.stringify(argv)}`);
+  if (effort !== undefined && argv[argv.indexOf('--effort') + 1] !== effort)throw new Error(`provider argv omitted effort ${effort}: ${JSON.stringify(argv)}`);
   return argv;
 }
 
@@ -313,6 +313,7 @@ const CODEX_PROVIDER = {
   body: [
     "const fs=require('node:fs');",
     "const args=process.argv.slice(1);",
+    "if(args.includes('--help')){process.stdout.write('      --effort <LEVEL>\\n'); process.exit(0);}",
     "let output=''; let previous='';",
     "for(const value of args){if(previous==='--output-last-message')output=value; previous=value;}",
     "fs.writeFileSync('provider-marker.txt','codex-fixture-provider\\n');",
@@ -357,7 +358,7 @@ const DEFINITIONS = [
       const argv = assertProviderEvidence(prepared.state, 'codex', {
         stdin: 'fixture codex prompt\n', model: 'fixture-codex-model', effort: 'high',
       });
-      for (const expected of ['exec', '--skip-git-repo-check', '--sandbox', 'workspace-write', 'approval_policy=never', '--cd', prepared.state.workdir, '-m', 'fixture-codex-model', 'model_reasoning_effort=high', '--output-last-message', '-']) {
+      for (const expected of ['exec', '--skip-git-repo-check', '--sandbox', 'workspace-write', 'approval_policy=never', '--cd', prepared.state.workdir, '-m', 'fixture-codex-model', '--effort', 'high', '--output-last-message', '-']) {
         if (!argv.includes(expected)) throw new Error(`Codex argv omitted ${expected}: ${JSON.stringify(argv)}`);
       }
       if (receipt.out_of_scope_paths.length !== 0) throw new Error('Codex success wrote outside assigned files');

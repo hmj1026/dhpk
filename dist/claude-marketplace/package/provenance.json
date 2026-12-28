@@ -593,7 +593,7 @@
       "sourcePath": "skills/dhpk-setup/data/codex-agents.json",
       "destination": "skills/dhpk-setup/data/codex-agents.json",
       "kind": "entry",
-      "sha256": "32fb4eb5c4de84d2bf644c9cb46acd828c3fba5291b71e5f93176f9fd848f94e"
+      "sha256": "e852e66becb8f96722bd5e61afda0aec024f7818227e93b9c6a7af20a0472eae"
     },
     {
       "skillId": "dhpk-setup",
@@ -1993,7 +1993,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json",
       "destination": "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json",
       "kind": "entry",
-      "sha256": "8b917759c529d22219798e752bcd3dd20aa52449517611e1a1cb44b8e7ca9c18"
+      "sha256": "80afb1f1de0ed549905cfee000980a02492989accb6a97862373b4060d9febbe"
     },
     {
       "skillId": "flow-guide",
@@ -2001,7 +2001,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/manifests/provider-model-catalog.json",
       "destination": "skills/flow-guide/references/execution-bundle/manifests/provider-model-catalog.json",
       "kind": "entry",
-      "sha256": "ec4774303743a10a45db7f7df5421bd3c30b712dc41933ea818f64e74283b248"
+      "sha256": "731d1a3d627e24e34a37d5444b63ddcf20266ef2a48d994bf42a823324d9e7f9"
     },
     {
       "skillId": "flow-guide",
