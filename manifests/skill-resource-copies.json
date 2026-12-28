@@ -67,6 +67,12 @@
       "sha256": "sha256:fe6d2d459a28d46d86f51ff23895903900a805fd69bfd81426ff42746bbbca84",
       "mode": "0644"
     },
+    "skills/flow-guide/references/execution-bundle/scripts/batch-ledger.js": {
+      "skill_id": "flow-guide",
+      "source": "scripts/batch-ledger.js",
+      "sha256": "sha256:24e91921a6c434a922b0545ad519ba6c30ff1d975764fef6ab49787c35498b45",
+      "mode": "0644"
+    },
     "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js": {
       "skill_id": "flow-guide",
       "source": "scripts/cli-dispatch/verify-handoff.js",
@@ -136,7 +142,7 @@
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md": {
       "skill_id": "flow-guide",
       "source": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "sha256:7f87ff6654c10bec6e8a32511d7c48ff5aba851821a7445c4e35995bfab22da4",
+      "sha256": "sha256:b8ef7316d36cb8ab382db5131c64c68d374ca4f4d86a6d2035197345211c773e",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-precedence.md": {

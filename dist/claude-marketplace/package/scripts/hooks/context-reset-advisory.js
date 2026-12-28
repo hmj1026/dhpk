@@ -11,6 +11,7 @@ const ADVISORY_INTERVAL_TOKENS = 100000;
 const MAX_TRANSCRIPT_TAIL_BYTES = 256 * 1024;
 const MAX_TRANSCRIPT_READ_BYTES = 4 * 1024 * 1024;
 const MAX_PROJECT_CONFIG_BYTES = 1024 * 1024;
+const LEDGER_SCRIPT = path.join(__dirname, '..', 'batch-ledger.js');
 const LOCK_ATTEMPTS = 20;
 const LOCK_WAIT_MS = 10;
 const LOCK_STALE_MS = 10000;
@@ -280,8 +281,8 @@ function advisoryResult(measured, threshold) {
   const additionalContext = [
     `The latest prompt proxy is ${formatTokens(measured)} tokens, above the configured ${formatTokens(threshold)}-token threshold.`,
     'Do not interrupt the current step. Act at the next phase boundary.',
-    'For a multi-task batch, write or update the Batch Ledger and ask the user for a Context Reset, following the Batch Ledger and Context Reset rule.',
-    'Otherwise, tell the user the context is large and suggest clearing or compacting it after the current step is done.',
+    'There, commit the current step and write the remaining work, also a single task, to .claude/artifacts/checkpoints/batch-ledger-<slug>.md, following the Batch Ledger and Context Reset rule.',
+    `Then run \`node "${LEDGER_SCRIPT}" check <ledger>\`, correct each FAIL line, and ask the user for a Context Reset as it prints. Do not suggest compaction, because it loses detail.`,
   ].join(' ');
   return {
     systemMessage,

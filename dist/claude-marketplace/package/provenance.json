@@ -1873,7 +1873,7 @@
       "sourcePath": "skills/flow-guide/distribution.yaml",
       "destination": "skills/flow-guide/distribution.yaml",
       "kind": "entry",
-      "sha256": "e551ffe1298ed67a9cd2b77f779313e6017af0df8cc739a051dc89845283f5b4"
+      "sha256": "442948e01a5a6f0817cb96d490401f61f44c779a55ef37b128b4cb398c6e309b"
     },
     {
       "skillId": "flow-guide",
@@ -2046,6 +2046,14 @@
     {
       "skillId": "flow-guide",
       "ownerId": "flow-guide",
+      "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/batch-ledger.js",
+      "destination": "skills/flow-guide/references/execution-bundle/scripts/batch-ledger.js",
+      "kind": "entry",
+      "sha256": "24e91921a6c434a922b0545ad519ba6c30ff1d975764fef6ab49787c35498b45"
+    },
+    {
+      "skillId": "flow-guide",
+      "ownerId": "flow-guide",
       "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",
       "destination": "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",
       "kind": "entry",
@@ -2137,7 +2145,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
       "destination": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
       "kind": "entry",
-      "sha256": "7f87ff6654c10bec6e8a32511d7c48ff5aba851821a7445c4e35995bfab22da4"
+      "sha256": "b8ef7316d36cb8ab382db5131c64c68d374ca4f4d86a6d2035197345211c773e"
     },
     {
       "skillId": "flow-guide",
@@ -2161,7 +2169,7 @@
       "sourcePath": "skills/flow-guide/references/implementation-dispatch.md",
       "destination": "skills/flow-guide/references/implementation-dispatch.md",
       "kind": "entry",
-      "sha256": "7f87ff6654c10bec6e8a32511d7c48ff5aba851821a7445c4e35995bfab22da4"
+      "sha256": "b8ef7316d36cb8ab382db5131c64c68d374ca4f4d86a6d2035197345211c773e"
     },
     {
       "skillId": "flow-guide",

@@ -89,7 +89,7 @@
         },
         "Batch Ledger and Context Reset": {
           "tasks": ["D4"],
-          "anchors": ["Write the record at two phase boundaries: once every task has been dispatched, and once every task's worker has reported completion and committed."]
+          "anchors": ["Write the record at these phase boundaries: once every task has been dispatched, once every task's worker has reported completion and committed, and, after a Context Reset advisory, once the current step is committed."]
         }
       }
     },

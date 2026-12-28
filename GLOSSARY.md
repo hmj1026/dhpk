@@ -326,7 +326,7 @@ The record an orchestrating session writes at a phase boundary of a multi-task b
 _Avoid_: handoff, checkpoint, state file
 
 **Context Reset**:
-Clearing an orchestrating session's conversation at a phase boundary so that the next phase starts from the **Batch Ledger** alone. Only the user can perform it; the session writes the ledger and asks.
+Clearing an orchestrating session's conversation at a phase boundary so that the next phase starts from the **Batch Ledger** alone. Only the user can perform it; the session writes the ledger, checks it, and asks.
 _Avoid_: handoff, compaction
 
 **Enforcement Level**:

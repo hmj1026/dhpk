@@ -124,6 +124,10 @@
       {
         "source": "scripts/cli-dispatch/verify-handoff.js",
         "destination": "references/execution-bundle/scripts/cli-dispatch/verify-handoff.js"
+      },
+      {
+        "source": "scripts/batch-ledger.js",
+        "destination": "references/execution-bundle/scripts/batch-ledger.js"
       }
     ],
     "harness-setup": [
