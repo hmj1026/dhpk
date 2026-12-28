@@ -102,7 +102,7 @@ A target has the form `agent/model[:effort]`. A model name alone is refused.
 - **Codex without a target** uses the default model of your Codex CLI.
 - **AGY without a target** is `BLOCKED`: it needs a model, in the setting or in the request.
 - **Codex effort:** use `low`, `medium`, `high`, `xhigh` or `max`; the model must list it.
-- **AGY has the effort in the model name.** Write `agy/gemini-3.8-flash-high`. `:high` is also accepted; another effort is `BLOCKED`.
+- **AGY has the effort in the model name.** Write `agy/gemini-4-neon-high`. `:high` is also accepted; another effort is `BLOCKED`.
 - **One target for one Role.** `worker_target` holds one agent. With a Codex target there, `agy-worker` needs its model in the request.
 
 A target that names another CLI is your decision to send that kind of work there. Put it in `~/.claude/settings.json` only if that is right for all your projects.

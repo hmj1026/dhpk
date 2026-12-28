@@ -43,6 +43,15 @@ function packageVersion(plugin) {
   return JSON.parse(fs.readFileSync(path.join(plugin, 'provenance.json'), 'utf8')).sourceVersion;
 }
 
+// The models that the catalog routes to a Target Agent. Grok Build, not that
+// client, runs the routes of the Host cursor.
+function catalogModels(root, targetAgent) {
+  const file = path.join(root, 'manifests', 'provider-model-catalog.json');
+  const routes = JSON.parse(fs.readFileSync(file, 'utf8')).routes
+    .filter((route) => route.target_agent === targetAgent && route.host !== 'cursor');
+  return [...new Set(routes.map((route) => route.model_id))];
+}
+
 function listedNames(output) {
   return [...output.matchAll(NAME_LINE)].map((match) => match[1].replace(/[.:]+$/, ''));
 }
@@ -51,4 +60,4 @@ function bare(name) {
   return name.replace(/^dhpk:/, '');
 }
 
-module.exports = { CANARY, PROMPT, bare, codexRoles, listedNames, markdownNames, packageSkills, packageVersion };
+module.exports = { CANARY, PROMPT, bare, catalogModels, codexRoles, listedNames, markdownNames, packageSkills, packageVersion };

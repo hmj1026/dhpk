@@ -88,7 +88,7 @@ line, separate from `Reasoner result:`. On `RESULT: DONE`, return the conclusion
 from `agents/deep-reasoner.md` preceded by this backend header:
 
 ```
-Backend: codex exec -m <model> -c model_reasoning_effort=<effort> (read-only)
+Backend: codex exec -m <model>, effort <effort> (read-only)
 Timeout budget: <attested seconds>; receipt=<contained 0600 path>
 ```
 

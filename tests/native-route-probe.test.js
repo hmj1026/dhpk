@@ -20,6 +20,9 @@ const LOGIN = {
 };
 const GROK_SKILLS = ['alpha', 'manual', 'dhpk-setup'];
 const GROK_AGENTS = ['reviewer'];
+// The models of the fixture catalog that the AGY probe must find, and the output of `agy models`.
+const AGY_MODELS = ['model-native', 'model-headless'];
+const MODEL_LIST = ['Fetching available models...', ...AGY_MODELS.map((id) => `${id}\t${id} (High)`)].join('\n');
 
 const STUB = `#!/usr/bin/env node
 'use strict';
@@ -39,6 +42,10 @@ const login = path.join(home, logins[env.STUB_HOST]);
 const linked = fs.existsSync(login) && fs.lstatSync(login).isSymbolicLink();
 const session = { args, linked, git:fs.existsSync('.git'), home: env.HOME, xdg: env.XDG_CONFIG_HOME, pid: process.pid };
 fs.appendFileSync(env.STUB_LOG, JSON.stringify(session) + '\\n');
+if (args[0] === 'models') {
+  process.stdout.write(env.STUB_MODELS);
+  process.exit(Number(env.STUB_MODELS_EXIT || 0));
+}
 // A client that never ends: an open interval keeps it alive until it is killed.
 if (env.STUB_HANG) {
   setInterval(Function.prototype, 1e6);
@@ -102,6 +109,11 @@ function fakeRepo(root) {
   write(path.join(setup, 'data/codex-agents.json'), '{"files":{"agents/architect.toml":"","agents/worker.toml":""}}\n');
   write(path.join(setup, 'scripts/codex-agents.js'), 'process.exit(Number(process.env.STUB_SETUP_EXIT || 0));\n');
   write(path.join(setup, 'SKILL.md'), '---\nname: dhpk-setup\ndisable-model-invocation: true\n---\n');
+  const routes = [
+    ['agy', 'agy', AGY_MODELS[0]], ['claude-code', 'agy', AGY_MODELS[1]], ['codex-cli', 'agy', AGY_MODELS[1]],
+    ['cursor', 'agy', 'model-of-grok-build'], ['codex-cli', 'codex-cli', 'model-of-codex'],
+  ].map(([host, target_agent, model_id]) => ({ host, target_agent, model_id }));
+  write(path.join(root, 'manifests', 'provider-model-catalog.json'), JSON.stringify({ routes }));
 }
 
 function sandbox(host, names) {
@@ -129,7 +141,7 @@ function probeCommand(box, env, args) {
       env: {
         PATH: process.env.PATH, HOME: box.home, TMPDIR: box.tmp,
         STUB_HOST: box.host, STUB_VERSION: VERSIONS[box.host], STUB_LOG: box.log, STUB_NAMES: JSON.stringify(names),
-        STUB_SKILLS: JSON.stringify(GROK_SKILLS), STUB_AGENTS: JSON.stringify(GROK_AGENTS), ...env,
+        STUB_SKILLS: JSON.stringify(GROK_SKILLS), STUB_AGENTS: JSON.stringify(GROK_AGENTS), STUB_MODELS: MODEL_LIST, ...env,
       },
     },
   ];
@@ -248,6 +260,36 @@ test('agy expects only the implicit skills and the agents', () => {
     assert.ok(sessions(box)[0].linked);
     assertCleanedUp(box);
   });
+});
+
+test('agy models that lists every catalog model is a PASS, asked from the logged-in disposable home', () => {
+  withSandbox('agy', PLUGIN_NAMES, (box) => {
+    const result = probe(box);
+    assert.strictEqual(check(result.record, 'catalog-models'), 'PASS', result.stdout + result.stderr);
+    const asked = sessions(box).find((call) => call.args[0] === 'models');
+    assert.ok(asked.linked && asked.home.startsWith(box.tmp), 'the list is asked with the login, in the disposable HOME');
+  });
+});
+
+test('a catalog model that agy models does not list is a FAIL that names it', () => {
+  withSandbox('agy', PLUGIN_NAMES, (box) => {
+    const result = probe(box, { env: { STUB_MODELS: `${AGY_MODELS[0]}\tModel (High)\n` } });
+    assert.strictEqual(result.status, 1, result.stdout + result.stderr);
+    assert.strictEqual(check(result.record, 'catalog-models'), 'FAIL');
+    assert.ok(result.stdout.includes(AGY_MODELS[1]), result.stdout);
+    assert.ok(!result.stdout.includes(AGY_MODELS[0]), 'only the missing model is named: ' + result.stdout);
+  });
+});
+
+test('an empty list or a failed agy models is a FAIL', () => {
+  for (const env of [{ STUB_MODELS: '' }, { STUB_MODELS_EXIT: '1' }]) {
+    withSandbox('agy', PLUGIN_NAMES, (box) => {
+      const result = probe(box, { env });
+      assert.strictEqual(result.status, 1, JSON.stringify(env) + result.stdout + result.stderr);
+      assert.strictEqual(check(result.record, 'catalog-models'), 'FAIL', JSON.stringify(env));
+      assertCleanedUp(box);
+    });
+  }
 });
 
 test('a session that does not end is NOT_RUN with TIMEOUT', () => {

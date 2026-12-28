@@ -33,7 +33,7 @@
       "result": "PASS",
       "clientVersion": "1.6.4",
       "date": "2026-12-28",
-      "packageVersion": "0.109.1",
+      "packageVersion": "0.110.0",
       "checks": [
         {
           "name": "install",
@@ -49,6 +49,10 @@
         },
         {
           "name": "invented-name",
+          "result": "PASS"
+        },
+        {
+          "name": "catalog-models",
           "result": "PASS"
         }
       ]

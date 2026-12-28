@@ -159,7 +159,7 @@ test('execute marks an empty model response as blocked', async () => {
     clients: ['agy'],
     invoke: async () => ({
       status: 'PASS',
-      requestedModel: 'gemini-3.8-flash-high',
+      requestedModel: 'gemini-4-neon-high',
       effectiveModel: null,
       rawResponse: '',
       usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
