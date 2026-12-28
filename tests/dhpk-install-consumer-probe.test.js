@@ -1,15 +1,21 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { snapshotTree } = require('./_lib/snapshot-tree');
+const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
+const { setup, updateAll, runCli, parseJson, leftoverReceipt } = require('./_lib/dhpk-install-update-fixtures');
+const { PLUGIN_LIST_QUERY, stubCodex, queryCount } = require('./_lib/dhpk-install-probe-stub');
+const { runUntilKilled } = require('./_lib/run-until-killed');
 const { consumerVerifyReport } = require('../scripts/lib/dhpk-install-consumer-verify');
 const { DEFAULT_TAIL_BYTES } = require('../scripts/lib/host-cli-probe');
 const { normalizeConsumerEvidence } = require('../scripts/lib/release-evidence');
 const { HELP_CATALOG_HEADER, entryName } = require('../skills/flow-guide/scripts/usage-card');
+
+// --- consumer probe ---
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
@@ -673,6 +679,130 @@ test('testConsumerProbes_LinkedCli_StartsPathSpellingWithPathOutsideProject', ()
   });
   assert.deepStrictEqual(seen, [{ command: candidate, env: { ...before, PATH: childPath } }]);
   assert.deepStrictEqual(setup.env, before);
+});
+
+// --- probe replay ---
+
+test('update --all cache reuses the original probe duration without reaping the process group twice', () => {
+  const env = setup('probe-cache-timeout');
+  fs.writeFileSync(path.join(env.binDir, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const processGroup = 24680;
+  let spawnCalls = 0;
+  const reaps = [];
+  const spawn = (_command, args) => {
+    if (args.join(' ') === PLUGIN_LIST_QUERY) {
+      spawnCalls += 1;
+      const error = Object.assign(new Error('probe timed out'), { code: 'ETIMEDOUT' });
+      return {
+        status: null, signal: 'SIGKILL', error, pid: processGroup,
+        stdout: Buffer.alloc(0), stderr: Buffer.alloc(0), probeDurationMs: 220,
+      };
+    }
+    return { status: 0, signal: null, error: null, pid: undefined, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
+  };
+  const originalKill = process.kill;
+  process.kill = (pid, signal) => {
+    if (pid === -processGroup && signal === 'SIGKILL') {
+      reaps.push([pid, signal]);
+      const error = new Error('already reaped');
+      error.code = 'ESRCH';
+      throw error;
+    }
+    return originalKill.call(process, pid, signal);
+  };
+  let result;
+  try {
+    result = updateAll({
+      ...env,
+      path: `${env.binDir}:${NODE_BASH_ONLY_PATH}`,
+      extraEnv: { DHPK_CODEX_PROBE_TIMEOUT_MS: '300' },
+    }, { spawn });
+  } finally {
+    process.kill = originalKill;
+  }
+  const diagnostic = result.status.surfaces['codex-native'].diagnostics
+    .find((item) => item.code === 'CODEX_PROBE_TIMEOUT');
+
+  assert.strictEqual(spawnCalls, 1);
+  assert.ok(diagnostic, JSON.stringify(result.status.surfaces['codex-native'].diagnostics));
+  assert.strictEqual(diagnostic.probe.durationMs, 220);
+  assert.deepStrictEqual(reaps, [[-processGroup, 'SIGKILL']]);
+});
+
+test('update --all preserves an unparsable probe result when reusing it', () => {
+  const env = setup('probe-unparseable');
+  const log = stubCodex(env, { invalid: true });
+
+  const report = updateAll(env);
+  const diagnostic = report.status.surfaces['codex-native'].diagnostics
+    .find((item) => item.code === 'CODEX_PROBE_UNPARSEABLE');
+
+  assert.ok(diagnostic, JSON.stringify(report.status.surfaces['codex-native'].diagnostics));
+  assert.strictEqual(queryCount(log, PLUGIN_LIST_QUERY), 1);
+});
+
+// --- probe cache ---
+
+function stubLinkedCodex(env, options) {
+  const log = stubCodex(env, options);
+  const link = path.join(env.binDir, 'codex');
+  fs.renameSync(link, link + '.js');
+  fs.symlinkSync('codex.js', link);
+  return log;
+}
+
+test('update --all dry-run runs each symlinked Codex query once per process', () => {
+  const env = setup('probe-cache');
+  leftoverReceipt(env);
+  const log = stubLinkedCodex(env);
+
+  for (let index = 0; index < 2; index += 1) {
+    const result = runCli([
+      'update', '--all', '--dry-run', '--project-root', env.project, '--json',
+    ], env);
+    assert.notStrictEqual(result.status, 64, result.stderr);
+    parseJson(result, `probe cache ${index}`);
+  }
+
+  assert.strictEqual(queryCount(log, PLUGIN_LIST_QUERY), 2, fs.readFileSync(log, 'utf8'));
+  assert.strictEqual(queryCount(log, PLUGIN_LIST_QUERY, 'codex'), 0);
+  assert.strictEqual(queryCount(log, 'debug prompt-input'), 2);
+});
+
+const timeoutDiagnostic = (report) => report.status.surfaces['codex-native'].diagnostics
+  .find((item) => item.code === 'CODEX_PROBE_TIMEOUT');
+
+// `prepare` receives the stub file before dhpk runs it.
+function assertOneCachedTimeout(prepare = () => {}) {
+  const { result: { log, report } } = runUntilKilled({
+    limitMs: 150,
+    run: (timeoutMs) => {
+      const env = setup('probe-timeout');
+      leftoverReceipt(env);
+      const log = stubLinkedCodex(env, { timeoutMs });
+      prepare(path.join(env.binDir, 'codex'));
+      return { log, report: updateAll(env) };
+    },
+    killed: ({ report }) => Boolean(timeoutDiagnostic(report)),
+    reached: ({ log }) => fs.existsSync(log) && queryCount(log, PLUGIN_LIST_QUERY) >= 1,
+  });
+  const diagnostic = timeoutDiagnostic(report);
+
+  assert.ok(diagnostic.probe.durationMs >= 100, JSON.stringify(diagnostic.probe));
+  assert.strictEqual(queryCount(log, PLUGIN_LIST_QUERY), 1, fs.readFileSync(log, 'utf8'));
+}
+
+test('update --all reports one cached timeout with the existing diagnostic', () => {
+  assertOneCachedTimeout();
+});
+
+test('the cached timeout case passes when the Codex stub starts 0.3 s late', () => {
+  assertOneCachedTimeout((stub) => {
+    const script = fs.readFileSync(stub, 'utf8');
+    const late = script.replace('#!/bin/sh\n', '#!/bin/sh\n/bin/sleep 0.3\n');
+    assert.notStrictEqual(late, script, 'the stub no longer starts with the line that the late start follows');
+    fs.writeFileSync(stub, late);
+  });
 });
 
 run('dhpk-install-consumer-probe');

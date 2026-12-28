@@ -60,23 +60,14 @@
   },
   "dhpk-install-consumer-probe.test.js": {
     "fixed-wait": {
-      "count": 1,
-      "reason": "fake host body runs exec /bin/sleep 5 so the probe timeout path is exercised; no wait in the test process; #2107"
+      "count": 2,
+      "reason": "fake host body runs exec /bin/sleep 5 so the probe timeout path is exercised; no wait in the test process; #2107 | codex stub that starts 0.3 s late, longer than the first probe limit, so the retry of runUntilKilled is pinned; no wait in the test process; #2536"
     },
     "live-markdown-read": {
       "count": 3,
       "reason": "reads shipped skills/flow-guide/SKILL.md and docs/platform-installation(.zh-TW).md to assert their wording; to be replaced by a structural check; #2107"
     },
-    "short-time-limit": { "count": 1, "reason": "expects a kill: 1" }
-  },
-  "dhpk-install-probe-cache.test.js": {
-    "fixed-wait": {
-      "count": 1,
-      "reason": "codex stub that starts 0.3 s late, longer than the first probe limit, so the retry of runUntilKilled is pinned; no wait in the test process; #2536"
-    }
-  },
-  "dhpk-install-probe-replay.test.js": {
-    "short-time-limit": { "count": 1, "reason": "data: 1" }
+    "short-time-limit": { "count": 2, "reason": "expects a kill: 1, data: 1" }
   },
   "dhpk-install-status-remediation.test.js": {
     "live-markdown-read": {

@@ -1,17 +1,29 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-
-// Issue #2243: `dhpk-install update --reset` reinstalls the latest dhpk and
-// removes dhpk-owned stale caches. `--purge` is the Cursor marketplace-cache
-// opt-in.
-
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { snapshotTree } = require('./_lib/snapshot-tree');
 const { SOURCE_VERSION, writeFile, writeJson } = require('./_lib/claude-status-fixtures');
+const {
+  SOURCE_VERSION: HOST_SURFACES_SOURCE_VERSION,
+  setup: setupHostSurfaces,
+  runLifecycle,
+  setup: setupWriteTargets,
+  writeFile: writeFileWriteTargets,
+} = require('./_lib/dhpk-install-update-fixtures');
+const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
+const { writeOwnedAgyInstall } = require('./_lib/agy-owned-install-fixture');
+const { consumerVerifyReport } = require('../scripts/lib/dhpk-install-consumer-verify');
+const { REMEDIATION_BY_CODE } = require('../scripts/lib/dhpk-install-status-remediation');
+
+// --- update reset ---
+
+// Issue #2243: `dhpk-install update --reset` reinstalls the latest dhpk and
+// removes dhpk-owned stale caches. `--purge` is the Cursor marketplace-cache
+// opt-in.
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
@@ -370,6 +382,268 @@ test('update --reset treats a registry without a plugins object as invalid', () 
     const refused = row.refused.filter((entry) => entry.reason === 'INVALID_CLAUDE_REGISTRY').map((entry) => entry.path);
     assert.deepStrictEqual(refused.sort(), [fixture.oldA, fixture.oldB].sort(), JSON.stringify(document));
   }
+});
+
+// --- reset host surfaces ---
+
+function fixture() {
+  const env = setupHostSurfaces('host-reset');
+  const extraEnv = {
+    XDG_CONFIG_HOME: path.join(env.home, 'config'),
+    XDG_CACHE_HOME: path.join(env.home, 'cache'),
+    XDG_DATA_HOME: path.join(env.home, 'data'),
+  };
+  for (const name of ['codex', 'cursor', 'agy', 'claude']) {
+    writeFile(path.join(env.binDir, name), '#!/bin/sh\nexit 1\n', 0o755);
+  }
+  return { ...env, extraEnv, path: env.binDir + path.delimiter + NODE_BASH_ONLY_PATH };
+}
+
+function claudeFixture() {
+  const env = fixture();
+  const plugins = path.join(env.home, '.claude/plugins');
+  const cache = path.join(plugins, 'cache/dhpk/dhpk/0.0.1');
+  writeJson(path.join(cache, '.claude-plugin/plugin.json'), { name: 'dhpk', version: '0.0.1' });
+  const log = path.join(env.home, 'calls');
+  writeFile(log, '');
+  const registry = path.join(plugins, 'installed_plugins.json');
+  const loaded = path.join(env.home, 'loaded.json');
+  writeJson(loaded, []);
+  writeFile(path.join(env.binDir, 'claude'), `#!/bin/sh
+echo "$PWD $*" >> "${log}"
+case "$*" in
+  "plugin list --json") cat "${loaded}" ;;
+  "plugin update dhpk-stacks@"*) test ! -e "${registry}.fail" ;;
+  "plugin update "*) cp "${registry}.next" "${registry}" ;;
+esac
+`, 0o755);
+  return { env, registry, loaded, cache, calls: () => fs.readFileSync(log, 'utf8') };
+}
+
+function writeRegistry(file, plugins) {
+  writeJson(file, { version: 2, plugins });
+}
+
+test('Claude updates in the project and cleans the cache after the registry changes', () => {
+  const { env, registry, cache, calls } = claudeFixture();
+  const record = { scope: 'project', projectPath: env.project, installPath: cache, version: '0.0.1' };
+  writeRegistry(registry, { 'dhpk@dhpk': [record] });
+  const next = { ...record, version: HOST_SURFACES_SOURCE_VERSION, installPath: path.join(cache, '..', HOST_SURFACES_SOURCE_VERSION) };
+  writeRegistry(registry + '.next', { 'dhpk@dhpk': [next] });
+  const args = ['claude', 'update', '--reset', '--scope', 'project'];
+  assert.notStrictEqual(process.cwd(), env.project);
+  const preview = runLifecycle(env, args).rows[0];
+  assert.deepStrictEqual([preview.result, preview.wouldRemove], ['PLANNED', [cache]]);
+  assert.doesNotMatch(calls(), /plugin update/);
+  const row = runLifecycle(env, [...args, '--yes']).rows[0];
+  assert.ok(calls().includes(env.project + ' plugin update dhpk@dhpk --scope project'), calls());
+  assert.doesNotMatch(calls(), /uninstall|plugin install/);
+  assert.strictEqual(row.result, 'RESET');
+  assert.deepStrictEqual(row.removed, [cache]);
+  assert.strictEqual(fs.existsSync(cache), false);
+});
+
+// Two stale user plugins, and another project that stays on an old version.
+function stacksFixture() {
+  const claude = claudeFixture();
+  const packages = path.join(claude.cache, '../..');
+  const cached = (name, version) => {
+    const dir = path.join(packages, name, version);
+    writeJson(path.join(dir, '.claude-plugin/plugin.json'), { name, version });
+    return dir;
+  };
+  const stacks = cached('dhpk-stacks', '0.0.1');
+  const elsewhere = cached('dhpk', '0.0.2');
+  const other = { scope: 'project', projectPath: path.join(claude.env.home, 'other'), version: '0.0.2', installPath: elsewhere };
+  const plugins = (version) => ({
+    'dhpk@dhpk': [{ scope: 'user', version, installPath: path.join(packages, 'dhpk', version) }, other],
+    'dhpk-stacks@dhpk': [{ scope: 'user', version, installPath: path.join(packages, 'dhpk-stacks', version) }],
+  });
+  writeRegistry(claude.registry, plugins('0.0.1'));
+  writeRegistry(claude.registry + '.next', plugins(HOST_SURFACES_SOURCE_VERSION));
+  return { ...claude, stacks, elsewhere, args: ['claude', 'update', '--reset', '--scope', 'user'] };
+}
+
+test('the Claude preview lists the caches that the real run removes', () => {
+  const { env, cache, stacks, elsewhere, args } = stacksFixture();
+  const preview = runLifecycle(env, args).rows[0];
+  const real = runLifecycle(env, [...args, '--yes']).rows[0];
+  assert.deepStrictEqual(real.removed, [cache, stacks]);
+  assert.deepStrictEqual(preview.wouldRemove, real.removed);
+  assert.deepStrictEqual(preview.kept, real.kept);
+  assert.ok(fs.existsSync(elsewhere));
+});
+
+test('a failed plugin update removes no cache and reports the update that ran', () => {
+  const { env, registry, cache, stacks, args } = stacksFixture();
+  writeFile(registry + '.fail', '');
+  const report = runLifecycle(env, [...args, '--yes']);
+  assert.deepStrictEqual([report.rows[0].result, report.rows[0].reasonCode], ['BLOCKED', 'PLUGIN_UPDATE_FAILED']);
+  assert.strictEqual(report.mutation.performed, true);
+  assert.ok(fs.existsSync(cache) && fs.existsSync(stacks));
+});
+
+test('Claude keeps the copy that the Host still loads', () => {
+  const { env, registry, loaded, cache } = claudeFixture();
+  const args = ['claude', 'update', '--reset', '--scope', 'user'];
+  const current = { 'dhpk@dhpk': [{ scope: 'user', version: HOST_SURFACES_SOURCE_VERSION, installPath: path.join(cache, '..', HOST_SURFACES_SOURCE_VERSION) }] };
+  writeRegistry(registry, current);
+  writeRegistry(registry + '.next', current);
+  writeJson(loaded, [{ id: 'dhpk@dhpk', version: '0.0.1', scope: 'user', enabled: true, installPath: cache }]);
+  const report = runLifecycle(env, [...args, '--yes']);
+  assert.deepStrictEqual([report.rows[0].result, report.rows[0].reasonCode], ['BLOCKED', 'VERSION_NOT_REACHED']);
+  assert.strictEqual(report.exitCode, 2);
+  assert.ok(fs.existsSync(cache));
+
+  // A scope that dhpk does not update.
+  writeRegistry(registry, {});
+  writeJson(loaded, [{ id: 'dhpk@dhpk', version: '0.0.1', scope: 'managed', enabled: true, installPath: cache }]);
+  for (const mode of ['--dry-run', '--yes']) {
+    const rows = runLifecycle(env, ['update', '--all', '--reset', mode]).rows;
+    assert.strictEqual(rows.find((row) => row.surface === 'claude').result, 'HOST_OWNED', mode);
+    assert.ok(fs.existsSync(cache), mode);
+  }
+});
+
+test('Claude keeps a directory that a registry installPath names', () => {
+  const { env, registry, cache } = claudeFixture();
+  writeRegistry(registry, { 'dhpk@dhpk': [{ scope: 'user', version: HOST_SURFACES_SOURCE_VERSION, installPath: cache }] });
+  const row = runLifecycle(env, ['claude', 'update', '--reset', '--scope', 'user', '--yes']).rows[0];
+  assert.deepStrictEqual([row.result, row.removed], ['CURRENT', []]);
+  assert.ok(fs.existsSync(cache));
+});
+
+test('Claude cleans an orphan cache without installing the plugin', () => {
+  const { env, cache, calls } = claudeFixture();
+  const row = runLifecycle(env, ['claude', 'update', '--reset', '--scope', 'user', '--yes']).rows[0];
+  assert.doesNotMatch(calls(), /plugin (un)?install/);
+  assert.strictEqual(row.result, 'RESET');
+  assert.match(row.reason, /cache/i);
+  assert.strictEqual(fs.existsSync(cache), false);
+});
+
+test('an invalid registry prevents Claude writes and cleanup', () => {
+  const { env, registry, cache, calls } = claudeFixture();
+  for (const document of ['{broken', '{"plugins":"x"}']) {
+    writeFile(registry, document);
+    runLifecycle(env, ['claude', 'update', '--reset', '--scope', 'user', '--yes']);
+    assert.doesNotMatch(calls(), /plugin (update|marketplace|install|uninstall)/);
+    assert.ok(fs.existsSync(cache));
+  }
+});
+
+test('Claude and AGY stay absent without an install or cache', () => {
+  const { env, cache } = claudeFixture();
+  fs.rmSync(cache, { recursive: true });
+  for (const mode of ['--dry-run', '--yes']) {
+    const row = runLifecycle(env, ['claude', 'update', '--reset', '--scope', 'user', mode]).rows[0];
+    assert.strictEqual(row.result, 'ABSENT', mode);
+    const all = runLifecycle(env, ['update', '--all', '--reset', mode]).rows;
+    assert.strictEqual(all.find((item) => item.surface === 'agy-plugin').result, 'ABSENT', mode);
+  }
+});
+
+test('Claude keeps a newer user version and reports a missing CLI without cleanup', () => {
+  const { env, registry, cache } = claudeFixture();
+  writeRegistry(registry, { 'dhpk@dhpk': [{ scope: 'user', version: '0.0.1', installPath: cache }] });
+  const args = ['claude', 'update', '--reset', '--scope', 'user', '--yes'];
+  const preview = runLifecycle(env, [...args, '--dry-run'], { sourceVersion: '0.0.0' }).rows[0];
+  assert.deepStrictEqual(preview.wouldRemove, []);
+  const current = runLifecycle(env, args, { sourceVersion: '0.0.0' }).rows[0];
+  assert.strictEqual(current.result, 'CURRENT');
+  const missing = runLifecycle({ ...env, path: NODE_BASH_ONLY_PATH }, args).rows[0];
+  assert.deepStrictEqual([missing.result, missing.reasonCode], ['UNAVAILABLE', 'CLI_NOT_FOUND']);
+  assert.ok(fs.existsSync(cache));
+});
+
+test('a reset of agy-plugin is refused and keeps the install', () => {
+  const env = fixture();
+  const targetRoot = path.join(env.home, '.gemini/config/plugins/dhpk');
+  writeOwnedAgyInstall(targetRoot, { version: HOST_SURFACES_SOURCE_VERSION });
+  const report = runLifecycle(env, ['agy-plugin', 'update', '--reset', '--yes']);
+  assert.deepStrictEqual(report.reasonCodes, ['RETIRED_ROUTE']);
+  assert.ok(fs.existsSync(path.join(targetRoot, 'provenance.json')));
+});
+
+test('a reset of every surface keeps ambiguous AGY targets BLOCKED in preview and apply', () => {
+  const env = fixture();
+  const targets = ['config', 'antigravity-cli'].map((dir) => path.join(env.home, '.gemini', dir, 'plugins/dhpk'));
+  for (const targetRoot of targets) writeOwnedAgyInstall(targetRoot, { version: HOST_SURFACES_SOURCE_VERSION });
+  for (const mode of ['--dry-run', '--yes']) {
+    const row = runLifecycle(env, ['update', '--all', '--reset', mode]).rows.find((item) => item.surface === 'agy-plugin');
+    assert.deepStrictEqual([row.result, row.reasonCode], ['BLOCKED', 'AMBIGUOUS_TARGETS']);
+    assert.ok(targets.every((dir) => fs.existsSync(dir)));
+  }
+});
+
+// --- write targets ---
+
+test('a user receipt cannot select a project for update', () => {
+  const env = setupWriteTargets('user-only');
+  const receipt = path.join(env.codexHome, '.dhpk-installed.json');
+  const before = snapshotTree(env.project);
+  for (const content of ['{}', 'invalid']) {
+    writeFileWriteTargets(receipt, content);
+    const report = runLifecycle(env, ['update', '--all', '--yes']);
+    assert.deepStrictEqual(report.rows.map(row => row.surface), []);
+    assert.ok(report.skipped.includes('codex-native'));
+    assert.deepStrictEqual(snapshotTree(env.project), before);
+  }
+});
+
+// --- upgrade plan invariant ---
+
+process.env.HOME = makeTempDir('upgrade-home-');
+
+const projectRoot = makeTempDir('upgrade-project-');
+const drift = { surface: 'claude', severity: 'drift' };
+
+function verify(diagnostics, options = {}) {
+  return consumerVerifyReport({ projectRoot, diagnostics }, { upgradePlan: true, ...options });
+}
+
+for (const code of Object.keys(REMEDIATION_BY_CODE)) {
+  test(`failing verify cannot yield READY for ${code}`, () => {
+    const { exitCode, upgradePlan } = verify([{ ...drift, code }]);
+    assert.ok(exitCode === 0 || upgradePlan.verdict !== 'READY', code);
+  });
+}
+
+test('empty status is ready unless a required surface is missing', () => {
+  assert.deepStrictEqual(verify([]).upgradePlan, { verdict: 'READY', steps: [], blockers: [] });
+  const report = verify([], { expectProjectSurfaces: ['claude'] });
+  assert.strictEqual(report.exitCode, 1);
+  assert.strictEqual(report.upgradePlan.verdict, 'BLOCKED');
+  assert.deepStrictEqual(report.upgradePlan.blockers[0].codes, ['EXPECTED_PROJECT_SURFACE_ABSENT']);
+});
+
+test('unknown drift identifies the blocker even without remediation', () => {
+  const { upgradePlan } = verify([{ ...drift, code: 'NEW_DRIFT' }]);
+  assert.strictEqual(upgradePlan.verdict, 'BLOCKED');
+  assert.deepStrictEqual(upgradePlan.blockers, [{ surface: 'claude', codes: ['NEW_DRIFT'], remediation: [] }]);
+});
+
+test('a blocker keeps its advice and suppresses updates on its surface', () => {
+  const remediation = [{ summary: 'Inspect the link.' }];
+  const { upgradePlan } = verify([
+    { ...drift, code: 'BROKEN_LINK', remediation },
+    { ...drift, code: 'VERSION_DRIFT', remediation: [{ command: 'dhpk-install claude update' }] },
+  ]);
+  assert.deepStrictEqual(upgradePlan.steps, []);
+  assert.deepStrictEqual(upgradePlan.blockers, [{ surface: 'claude', remediation }]);
+});
+
+test('exempt drift still previews changes', () => {
+  const registry = { ...drift, code: 'VERSION_DRIFT', driftKind: 'REGISTRY_BEHIND_FOLDER' };
+  const report = verify([registry]);
+  assert.strictEqual(report.exitCode, 0);
+  assert.strictEqual(report.upgradePlan.verdict, 'CHANGES_PENDING');
+});
+
+test('summary-only drift cannot yield READY', () => {
+  const report = consumerVerifyReport({ projectRoot, summary: { verdict: 'DRIFT' } }, { upgradePlan: true });
+  assert.strictEqual(report.exitCode, 1);
+  assert.notStrictEqual(report.upgradePlan.verdict, 'READY');
 });
 
 run('dhpk-install-update-reset');
