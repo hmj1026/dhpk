@@ -59,8 +59,9 @@ done
 
 report() { # status check observed evidence
   local observed
-  observed="$(printf '%s' "$3" | tr '\r\n\t' '   ')"
-  printf '%s %s %s %s\n' "$1" "$2" "$observed" "$4" | tee -a "$SUMMARY" || ANY_FAIL=1
+  observed="${3//[$'\r\n\t']/ }"
+  printf '%s %s %s %s\n' "$1" "$2" "$observed" "$4" || ANY_FAIL=1
+  printf '%s %s %s %s\n' "$1" "$2" "$observed" "$4" >>"$SUMMARY" || ANY_FAIL=1
   case "$1" in
     FAIL) ANY_FAIL=1 ;;
     UNAVAILABLE) ANY_UNAVAILABLE=1 ;;
@@ -90,8 +91,8 @@ capture() { # evidence command...
 }
 
 exit_of() { # evidence; fails when no exit status was written
-  local code
-  code="$(cat "$1.exit" 2>/dev/null)"
+  local code=""
+  [ -r "$1.exit" ] && read -r code <"$1.exit"
   [ -n "$code" ] && printf '%s' "$code"
 }
 
@@ -107,9 +108,12 @@ read_json() { # file filter [jq options...]
 # True for a dangling symlink at the path or at one of its parent directories.
 broken_link() {
   local path="$1"
-  while [ "$path" != / ] && [ "$path" != . ]; do
+  while [ -n "$path" ]; do
     [ -L "$path" ] && [ ! -e "$path" ] && return 0
-    path="$(dirname "$path")"
+    case "$path" in
+      */*) path="${path%/*}" ;;
+      *) return 1 ;;
+    esac
   done
   return 1
 }
