@@ -534,14 +534,13 @@ test('directory symlink conversion recovers to the original link or the complete
 });
 
 function aliasConversionFixture(label) {
-  const { pluginFixture, generate, writeSkill, TEST_PLUGIN_PROVISION } = require('./_lib/claude-plugin-fixture');
+  const { syncedWhileInactive, writeSkill, TEST_PLUGIN_PROVISION } = require('./_lib/claude-plugin-fixture');
   const provision = {
     ...TEST_PLUGIN_PROVISION,
     status: 'ENABLED',
     providedIdentities: [{ stableId: 'flow-guide', name: 'flow-guide' }],
   };
-  const fixture = pluginFixture(label);
-  generate(fixture, ['--claude-plugin-state', 'inactive']);
+  const fixture = syncedWhileInactive(label);
   const skills = path.join(fixture.project, '.claude', 'skills');
   fs.rmSync(skills, { recursive: true, force: true });
   fs.symlinkSync('../.agents/skills', skills);

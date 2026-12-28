@@ -19,7 +19,7 @@ function checkResolvedTarget(label, commandOf, extraEnv = () => ({})) {
     const env = { ...fixture.env, ...extraEnv(fixture) };
     const command = commandOf(fixture);
     for (const [route, runCommit, entry] of [['direct', runModule, hook], ['dispatcher', runDispatcher, module]]) {
-      const logPath = fixture.logPath(`${label} ${route}`);
+      const logPath = fixture.logPath(`${label} ${route}`, command);
       const result = runCommit(entry, fixture.repo, logPath, env, command);
       const context = `${module} ${route}: ${command}`;
       assert.strictEqual(result.status, 2, `${context}: ${result.stderr}`);
