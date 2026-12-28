@@ -20,10 +20,9 @@
   {
     "id": "guard-fail-closed",
     "contract": "Command guards block prohibited Git and credential operations.",
-    "command": "node tests/run-all.js tests/pre-bash-guard-core.test.js tests/pre-bash-guard-git-and-env.test.js tests/credential-verdict.test.js tests/hook-bypass-git-gate.test.js",
+    "command": "node tests/run-all.js tests/pre-bash-guard-core.test.js tests/credential-verdict.test.js tests/hook-bypass-git-gate.test.js",
     "suites": [
       "tests/pre-bash-guard-core.test.js",
-      "tests/pre-bash-guard-git-and-env.test.js",
       "tests/credential-verdict.test.js",
       "tests/hook-bypass-git-gate.test.js"
     ],

@@ -716,7 +716,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pretool-agent-model-floor.sh",
-      "sha256": "12ca792d96f2fb87706409d5417f934dea1da6a42b9b4cc05f71dec80a20a2a0"
+      "sha256": "9f4bf7b65711925271a24b6c7da3b96a690ebe22aa0b9b83b2c19cc5cfe877ed"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pretool-git-gate.sh",

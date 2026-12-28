@@ -9,7 +9,7 @@
 
 set -o pipefail
 
-# Floored roles: one owner. tests/pretool-agent-model-floor.test.js checks it against the tier map.
+# Floored roles: one owner. tests/pretool-hooks.test.js checks it against the tier map.
 FLOORED_ROLES="fast-worker qa-executor smoke-tester tdd-guide doc-updater refactor-cleaner build-resolver"
 ALLOWED_MODELS="sonnet opus fable"
 
