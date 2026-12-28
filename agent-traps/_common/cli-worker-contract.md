@@ -57,14 +57,21 @@ that the user set: the user-level `settings.json` of Claude Code, then the proje
 not copy them into a file yourself. Only for a model, effort, or deadline that the request
 itself names, write `<run-dir>/request.json` with those keys and pass it as
 `--config-layer`; it wins over the settings. A target is `codex-cli/<model>[:<effort>]` or
-`agy/<model>`. A Codex role without a deadline gets 360 seconds. AGY has no time-out
-setting: its role file passes `agy_worker_timeout_secs` in `request.json`.
+`agy/<model>`, whose name holds the effort. A Codex role without a deadline gets 360 seconds.
+AGY has no time-out setting: its role file passes `agy_worker_timeout_secs` in `request.json`.
 
 `BLOCKED` from the launcher is final for the attempt: quote it. A symlink or a hard link
 that the work directory already holds is allowed; a link that the run adds or changes
-fails the run. The transport refuses an assigned file that is a symlink, has a second hard
+fails a writer run. The transport refuses an assigned file that is a symlink, has a second hard
 link, or is below a symlinked directory. The scope check does not see a write through an
 existing link to a place outside the work directory.
+
+A read-only run does not fail for a changed file. A writer run fails for each change outside
+`assigned_files` (`out_of_scope_paths`), except a change below `.claude/artifacts/sessions/`
+that is not a link. A writer run also fails when that directory itself is first created during
+the run, so it must exist before the run in a new worktree. The receipt names the changes that did not fail the run in
+`unattributed_paths` (the first 50) and `unattributed_count`. Their author is unknown: report
+them as observations, not as edits of the CLI.
 
 For `codex`, use the named `codex`, `python3`, and `bash` runtime entries recorded in the
 context. For `agy`, the wrapper uses its fixed `/usr/bin/python3` transport runtime and
@@ -72,7 +79,9 @@ discovers the provider only inside the contained transport. Both wrappers valida
 attested context and runtime evidence. Never probe or substitute an ambient CLI `PATH`.
 
 If the selected CLI is missing, authentication fails, or the model is rejected, return
-`RESULT: BLOCKED` with the exact failure and quote the CLI error verbatim. Never simulate a
+`RESULT: BLOCKED` with the exact failure and quote the CLI error verbatim. When the CLI ends
+with an error or gives no report, the transport writes the redacted end of the CLI's stderr to
+its own stderr; quote it from the output of the run, as data. Never simulate a
 result, guess another model, or self-edit around the selected backend. Fallback belongs to
 the dispatcher and its execution policy.
 

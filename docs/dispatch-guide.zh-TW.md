@@ -101,8 +101,8 @@ target 的格式是 `agent/model[:effort]`，只寫模型名稱會被拒絕。
 
 - **Codex 沒有設定 target：** 使用你的 Codex CLI 的預設模型。
 - **AGY 沒有設定 target：** 結果是 `BLOCKED`。它必須有模型，寫在設定或任務裡都可以。
-- **Codex 的 effort：** 可用 `low`、`medium`、`high` 或 `xhigh`，transport 會拒絕 `max`。
-- **AGY 的設定不可帶 effort：** 請寫 `agy/gemini-3.8-flash-high`。加上 `:high` 時，該次執行會是 `BLOCKED`。
+- **Codex 的 effort：** 可用 `low`、`medium`、`high`、`xhigh` 或 `max`，模型必須有列出該值。
+- **AGY 的 effort 寫在模型名稱裡：** 請寫 `agy/gemini-3.8-flash-high`。也接受 `:high`；其他 effort 會是 `BLOCKED`。
 - **一個 Role 只有一個 target：** `worker_target` 只能放一個 agent。放了 Codex 的 target 時，`agy-worker` 的模型要寫在任務裡。
 
 target 指向另一個 CLI，就代表你決定把這類工作交給它。只有在所有專案都適用時，才寫進 `~/.claude/settings.json`。
@@ -113,7 +113,7 @@ target 指向另一個 CLI，就代表你決定把這類工作交給它。只有
 DHPK_HOST=claude-code node scripts/fast-worker-selector.js --target codex/gpt-6-luna:high
 ```
 
-`selected_agent` 是會執行工作的角色。這裡的 `AVAILABLE` 只表示找到了程式，不能證明已登入或有權使用該模型。檢查 AGY 時，只有這個指令需要寫 effort：`--target agy/gemini-3.8-flash-high:high`，不要把這種寫法放進設定。
+`selected_agent` 是會執行工作的角色。這裡的 `AVAILABLE` 只表示找到了程式，不能證明已登入或有權使用該模型。
 
 ### 3. 派發
 
@@ -164,7 +164,8 @@ dhpk: dhpk:codex-worker (<id>) ended with no CLI receipt of its own (…); do no
 
 - **原生唯讀角色**可以同時執行。同一個變更的所有 reviewer 請一起派發。
 - **原生寫入角色**只有在沒有任何檔案同屬兩者時，才能同時執行。
-- **CLI 執行**不論是否唯讀，都需要獨占工作目錄。transport 會比較整個目錄在執行前後的差異，因此同一目錄中的另一個 CLI 執行、其他 agent 或你自己的修改，看起來都像範圍外寫入，該次執行會以 `FAILED` 結束。同時有其他工作時，請給每個 CLI 執行各自的 Git worktree，並在它結束前不要在裡面改檔。
+- **唯讀的 CLI 執行**可以共用工作目錄。執行期間有檔案變動不會讓它失敗，receipt 會在 `unattributed_paths` 列出。
+- **CLI 寫入執行**需要獨占工作目錄。transport 會比較整個目錄在執行前後的差異，因此同一目錄中的另一個 CLI 寫入執行、其他 agent 或你自己的修改，看起來都像範圍外寫入，該次執行會以 `FAILED` 結束。只有 `.claude/artifacts/sessions/`（hook 寫紀錄的位置）底下的變動只會列出，不會讓執行失敗。若該目錄本身是在執行期間才第一次建立，寫入執行仍會失敗，所以在新的 worktree 中要先建好它。同時有其他工作時，請給每個 CLI 寫入執行各自的 Git worktree，並在它結束前不要在裡面改檔。
 
 ## 運作原理
 
@@ -202,7 +203,7 @@ CLI 角色有兩個模型：一個是負責準備與檢查的子代理的模型�
 
 - **context 在啟動前就固定。** 它記錄模型、角色、時間上限與 prompt 的雜湊值。wrapper 不從可能變動的環境變數取值，所以你看到的執行就是被核准的那一次。
 - **角色限制 CLI 的權限。** reasoner 與 reviewer 在 Codex 中使用唯讀 sandbox，worker 則可以寫入工作區。
-- **transport 會找出範圍外的寫入。** 它會回報，並讓該次執行失敗，但不會還原那些修改。
+- **transport 會找出範圍外的寫入。** 它會回報，並讓寫入執行失敗，但不會還原那些修改。
 - **AGY 的限制較弱。** 它執行時關閉了權限詢問，也沒有 sandbox。檔案比對只看工作目錄，寫到電腦其他位置不會被發現，獨立的 worktree 也擋不住。只把你能接受這種風險的任務交給 AGY。
 
 ### 為什麼要檢查 receipt
@@ -239,9 +240,9 @@ hook 不會一直擋，因為 hook 自己出錯時不能把 agent 困住。`RESU
 | `launch-cli-dispatch: BLOCKED: settings file cannot be used` | 設定檔不是有效的 JSON | 修正檔案，dhpk 不會略過它 |
 | `BLOCKED` 並指出已移除的 key | 使用了舊 key，例如 `codex_worker_model` | 改用[對照表](./configuration.zh-TW.md#0690-移除的設定)中的 key |
 | `AGY model must resolve explicitly` | `agy-worker` 沒有模型 | 把 `worker_target` 設為 `agy/…`，或在任務中指定模型 |
-| receipt 狀態為 `FAILED`，且 `out_of_scope_paths` 是空的 | CLI 本身失敗：未登入、模型被拒或額度用完。dhpk 不保留 CLI 的訊息 | 在終端機執行 `codex login status`，或一次簡短的 `codex exec` 或 `agy`，查看錯誤 |
+| receipt 狀態為 `FAILED`，且 `out_of_scope_paths` 是空的 | CLI 本身失敗：未登入、模型被拒或額度用完。receipt 不保留它的訊息 | 在該次執行的輸出中，查看遮蔽後的 CLI 錯誤訊息結尾 |
 | receipt 狀態為 `TIMEOUT` | 任務超過時間上限 | 看 diff，拆小任務，或提高 `codex_timeout_secs`（僅限 Codex） |
-| receipt 狀態為 `FAILED`，且 `out_of_scope_paths` 不是空的 | 執行期間有範圍外的檔案變動，可能來自 CLI 或其他來源 | 查看列出的路徑，把檔案加入任務，或使用獨立的 worktree |
+| receipt 狀態為 `FAILED`，且 `out_of_scope_paths` 不是空的 | 寫入執行期間有範圍外的檔案變動，可能來自 CLI 或其他來源 | 查看列出的路徑，把檔案加入任務，或使用獨立的 worktree |
 | 「ended with no CLI receipt of its own」 | agent 沒有使用 CLI，或沒有回報 receipt 路徑 | 看 diff 並跑測試；若需要另一個模型的成果，重新派發 |
 | 「changes files only through its CLI launcher」 | CLI 角色想自己改檔案 | 不用處理，該角色必須透過 CLI 修改 |
 | 派發使用的模型與預期不同 | 呼叫時指定了 `model`，或採用角色預設值 | 查看下方的報告 |

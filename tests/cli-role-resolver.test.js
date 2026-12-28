@@ -294,6 +294,28 @@ test('codex-reviewer remains shared-runner-only until the native read-only capab
     }
   });
 
+  const agyContext = (target) => buildContext(dispatchInput({
+    execution_provider: 'agy', requested_role: 'agy-worker', config: { worker_target: target, agy_worker_timeout_secs: 90 },
+  }));
+
+  test('an AGY target of an embedded route gives a context without an effort', () => {
+    for (const target of ['agy/gemini-3.8-flash-high', 'agy/gemini-3.8-flash-high:high',
+      { target_agent: 'agy', model_id: 'gemini-3.8-flash-high', effort: 'high' }, 'agy/unlisted-model']) {
+      const result = agyContext(target);
+      assert.strictEqual(result.status, 'READY', `${JSON.stringify(target)}: ${result.reason}`);
+      assert.strictEqual(result.context.requested_effort, null, JSON.stringify(target));
+    }
+  });
+
+  test('an AGY effort that the route does not list is BLOCKED naming the valid target', () => {
+    const low = agyContext('agy/gemini-3.8-flash-high:low');
+    assert.strictEqual(low.status, 'BLOCKED');
+    assert.ok(low.reason.includes('agy/gemini-3.8-flash-high:high'), low.reason);
+    const unlisted = agyContext('agy/unlisted-model:high');
+    assert.strictEqual(unlisted.status, 'BLOCKED');
+    assert.ok(unlisted.reason.includes('agy/unlisted-model without an effort'), unlisted.reason);
+  });
+
   test('attested failure classification is optional, canonical, and carried to transport', () => {
     const valid = buildContext(dispatchInput({ failure_class: 'AUTHENTICATION_OR_MODEL_UNAVAILABLE' }));
     assert.strictEqual(valid.status, 'READY');

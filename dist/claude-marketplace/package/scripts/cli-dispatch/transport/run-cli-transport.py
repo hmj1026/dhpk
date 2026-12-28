@@ -53,12 +53,26 @@ PROVIDER_ROLES = {
     "codex": frozenset(("codex-worker", "codex-reasoner", "codex-reviewer")),
     "agy": frozenset(("agy-worker",)),
 }
-REDACTION = re.compile(r"(?i)(bearer\s+|basic\s+|api[_-]?key[=:]\s*|token[=:]\s*|access_token[=:]\s*|refresh_token[=:]\s*|oauth_token[=:]\s*|password[=:]\s*|secret[=:]\s*|client_secret[=:]\s*|credential[=:]\s*|authorization[=:]\s*|aws_secret_access_key[=:]\s*|cookie[=:]\s*)(?:([\"'])(?:\\.|(?!\2).)*\2|([^\s]+))")
+REDACTION = re.compile(r"(?i)(bearer\s+|basic\s+|api[_-]?key[=:]\s*|token[=:]\s*|access_token[=:]\s*|refresh_token[=:]\s*|oauth_token[=:]\s*|password[=:]\s*|secret[=:]\s*|client_secret[=:]\s*|credential[=:]\s*|authorization[=:]\s*(?:(?:bearer|basic)\s+)?|aws_secret_access_key[=:]\s*|cookie[=:]\s*)(?:([\"'])(?:\\.|(?!\2)[^\\\n])*\\?\2|([^\s]+))")
 JSON_REDACTION = re.compile(r'(?i)("(?:api[_-]?key|token|access_token|refresh_token|oauth_token|password|secret|client_secret|credential|authorization|aws_secret_access_key|cookie)"\s*:\s*)"(?:\\.|[^"\\])*"')
 TOKEN_REDACTION = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b")
 PEM_REDACTION = re.compile(r"-----BEGIN [^-]+-----.*?-----END [^-]+-----", re.DOTALL)
 ABSOLUTE_PATH = re.compile(r"(?<![A-Za-z0-9])/(?:[^\s'\"<>]+)")
 CAPTURE_LIMIT = 4096
+# The end of stderr is kept in a larger buffer, so it can be redacted before the cut.
+ERROR_TAIL_LIMIT = 64 * 1024
+PEM_REMAINDER = re.compile(r"\A(?:(?!-----BEGIN ).)*?-----END [^-]+-----", re.DOTALL)
+# Stricter rules for the error text of a CLI only. Each pattern is matched once per
+# name or from a fixed start, which keeps a long line fast.
+UNENDED_PEM = re.compile(r"-----BEGIN .*", re.DOTALL)
+NAME_RUN = re.compile(r"[A-Za-z0-9_-]+")
+SECRET_WORD = re.compile(r"(?i)key|token|secret|password|passwd|credential|authorization|cookie|bearer|basic")
+ASSIGNMENT = re.compile(r"[\\\"'\]]*[ \t]*[:=]")
+SCHEME_GAP = re.compile(r"[ \t]+(?=\S)")
+QUOTE_GAP = re.compile(r"[\\\"']?[ \t]+(?=[\"'])")
+QUOTED_VALUE = re.compile(r"([\"'])(?:\\.|(?!\1)[^\\])*\1?")
+SESSIONS_PREFIX = os.path.join(".claude", "artifacts", "sessions", "")
+UNATTRIBUTED_LIMIT = 50
 PROMPT_LIMIT = 1024 * 1024
 
 
@@ -349,6 +363,57 @@ def redacted_capture(raw, private_roots=()):
     return redact_text(raw, private_roots)[:CAPTURE_LIMIT]
 
 
+def hide_named_values(line):
+    """Hide what follows a name of a secret on one line."""
+    kept, done = [], 0
+    for name in NAME_RUN.finditer(line):
+        if name.start() < done or not SECRET_WORD.search(name.group()):
+            continue
+        rest = ASSIGNMENT.match(line, name.end())
+        if not rest and name.group().lower().endswith(("bearer", "basic")):
+            rest = SCHEME_GAP.match(line, name.end())
+        if rest and line[rest.end():].strip():
+            return "".join(kept) + line[done:rest.end()] + " [REDACTED]"
+        gap = QUOTE_GAP.match(line, name.end())
+        if gap:
+            kept.append(line[done:gap.end()] + "[REDACTED]")
+            done = QUOTED_VALUE.match(line, gap.end()).end()
+    return "".join(kept) + line[done:]
+
+
+def hide_opaque_run(match):
+    """A long run of letters and digits can be a key of an unknown shape."""
+    run = match.group()
+    opaque = (len(run) >= 20 and re.search(r"[A-Za-z]", run) and re.search(r"[0-9]", run)
+              and any(len(part) >= 16 for part in run.split("-")))
+    return "[REDACTED]" if opaque else run
+
+
+def redact_error_text(text):
+    text = UNENDED_PEM.sub("[REDACTED_PEM]", text)
+    text = "\n".join(hide_named_values(line) for line in text.split("\n"))
+    return NAME_RUN.sub(hide_opaque_run, text)
+
+
+def error_report(tail, private_roots=()):
+    """The stderr lines that show how a failed CLI's stderr ended."""
+    cut = len(tail) > ERROR_TAIL_LIMIT
+    raw = bytes(tail[-ERROR_TAIL_LIMIT:])
+    if cut:
+        # The first line can have lost the label that marks its value as a secret.
+        raw = raw.partition(b"\n")[2]
+    text = raw.decode("utf-8", "replace")
+    if cut:
+        text = PEM_REMAINDER.sub("[REDACTED_PEM]", text)
+    text = redact_error_text(redact_text(text.encode("utf-8"), private_roots))[-CAPTURE_LIMIT:]
+    if not text.strip():
+        if cut:
+            return "dhpk-cli-transport: the last stderr line of the CLI is too long to show\n"
+        return "dhpk-cli-transport: the CLI wrote no error text on stderr\n"
+    heading = "dhpk-cli-transport: last stderr of the CLI (redacted, at most %d characters):\n" % CAPTURE_LIMIT
+    return heading + text + ("" if text.endswith("\n") else "\n")
+
+
 def snapshot(workdir, excluded_paths=()):
     result = {}
     excluded = tuple(os.path.abspath(item) for item in excluded_paths)
@@ -433,6 +498,20 @@ def changed_outside_scope(before, after, assigned):
 
     return sorted(name for name in set(before) | set(after)
                   if before.get(name) != after.get(name) and not in_scope(name))
+
+
+def split_changes(changed, after, mode):
+    """Split changes into (fail the run, only recorded).
+
+    A read-only CLI runs in a read-only sandbox, so no change can count against
+    it. A writer run also only records a change below the session directory of
+    dhpk, where hooks write logs, unless that path is now a link.
+    """
+    failing, recorded = [], []
+    for name in changed:
+        unattributed = mode == "read-only" or (name.startswith(SESSIONS_PREFIX) and not is_link(after.get(name)))
+        (recorded if unattributed else failing).append(name)
+    return failing, recorded
 
 
 def read_attested_context(request):
@@ -775,7 +854,7 @@ def validate(request):
         raise Blocked("transport does not match provider")
     if request.get("requested_model") is not None and (not isinstance(request.get("requested_model"), str) or len(request["requested_model"]) > 160 or "\x00" in request["requested_model"]):
         raise Blocked("requested_model is invalid")
-    if request.get("requested_effort") not in (None, "low", "medium", "high", "xhigh", "ultra"):
+    if request.get("requested_effort") not in (None, "low", "medium", "high", "xhigh", "max", "ultra"):
         raise Blocked("requested_effort is invalid")
     if request.get("failure_class") is not None and request.get("failure_class") not in FAILURE_CLASSES:
         raise Blocked("failure_class is invalid")
@@ -854,12 +933,16 @@ def persist(request, artifact_fd, receipt_path, payload, discard_untrusted_colli
     atomic_json_at(artifact_fd, os.path.basename(receipt_path), payload, discard_untrusted_collision)
 
 
-def drain_bounded(handle, destination):
+def drain_bounded(handle, destination, tail=None):
     try:
         while True:
             chunk = handle.read(8192)
             if not chunk:
                 return
+            if tail is not None:
+                # One byte over the limit tells the reader that the start was dropped.
+                tail.extend(chunk)
+                del tail[:-(ERROR_TAIL_LIMIT + 1)]
             if len(destination) < CAPTURE_LIMIT + 1:
                 destination.extend(chunk[:CAPTURE_LIMIT + 1 - len(destination)])
     finally:
@@ -1009,9 +1092,9 @@ def main():
                 )
                 process = subprocess.Popen(command, cwd=None, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE, start_new_session=True, env=runtime_env, preexec_fn=enter_pinned_workdir)
-                output_capture, error_capture = bytearray(), bytearray()
+                output_capture, error_capture, error_tail = bytearray(), bytearray(), bytearray()
                 stdout_thread = threading.Thread(target=drain_bounded, args=(process.stdout, output_capture))
-                stderr_thread = threading.Thread(target=drain_bounded, args=(process.stderr, error_capture))
+                stderr_thread = threading.Thread(target=drain_bounded, args=(process.stderr, error_capture, error_tail))
                 stdin_thread = threading.Thread(target=write_stdin, args=(process.stdin, stdin))
                 stdout_thread.start(); stderr_thread.start(); stdin_thread.start()
                 try:
@@ -1055,10 +1138,13 @@ def main():
             private_roots = (workdir, artifact_root, temporary)
             output_digest, output_truncated = redact_and_digest(output, private_roots)
             error_digest, error_truncated = redact_and_digest(errors, private_roots)
+            if process.returncode != 0 or not report:
+                sys.stderr.write(error_report(error_tail, private_roots))
             assert_pinned_workdir(workdir, workdir_fd)
             assert_pinned_temporary(artifact_fd, temporary_name, temporary_fd)
             after = snapshot(workdir, (temporary,))
-            outside = changed_outside_scope(before, after, request["assigned_files"])
+            outside, unattributed = split_changes(
+                changed_outside_scope(before, after, request["assigned_files"]), after, request["mode"])
             temporary_entries = snapshot(temporary)
             allowed_temp_entries = set(("provider-output",))
             unsafe_temporary_entries = sorted(name for name, detail in temporary_entries.items()
@@ -1080,9 +1166,12 @@ def main():
                 stdin_mode=request["stdin_mode"],
                 stdout_sha256=output_digest, stderr_sha256=error_digest,
                 report_present=bool(report), report_sha256=canonical_digest({"capture": redacted_capture(report, private_roots)}),
-                capture_truncated=output_truncated or error_truncated or len(report) > CAPTURE_LIMIT, out_of_scope_paths=outside)
+                capture_truncated=output_truncated or error_truncated or len(report) > CAPTURE_LIMIT, out_of_scope_paths=outside,
+                unattributed_paths=unattributed[:UNATTRIBUTED_LIMIT], unattributed_count=len(unattributed))
             assert_pinned_artifact_root(artifact_root, artifact_fd, workdir, workdir_fd)
             persist(request, artifact_fd, receipt_path, payload)
+            if unattributed:
+                sys.stderr.write("dhpk-cli-transport: %d changed path(s) did not fail the run; see unattributed_paths in the receipt\n" % len(unattributed))
             if status == "SUCCEEDED" and report:
                 sys.stdout.write(redacted_capture(report, private_roots))
             return exit_code

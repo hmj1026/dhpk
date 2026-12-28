@@ -593,7 +593,7 @@
       "sourcePath": "skills/dhpk-setup/data/codex-agents.json",
       "destination": "skills/dhpk-setup/data/codex-agents.json",
       "kind": "entry",
-      "sha256": "9bfc0499cc10643c74ddf08bf95a23643518ea9864044ae7e2412964ef34f2e7"
+      "sha256": "1347e755168ac58bed92e2fe5f2a693155ff3ebff547ba2563e2fe072ed3a162"
     },
     {
       "skillId": "dhpk-setup",
@@ -2089,7 +2089,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-config.js",
       "destination": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-config.js",
       "kind": "entry",
-      "sha256": "802adbe8d541b70a28d483c0353560c0e0af1354bab8d34f7b5542b86ef7cca5"
+      "sha256": "405bb453c557c964f8ef5c1c0b474be3b048962dac489e1886bb2e339d2f187d"
     },
     {
       "skillId": "flow-guide",
@@ -2105,7 +2105,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-engine.js",
       "destination": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-engine.js",
       "kind": "entry",
-      "sha256": "46439652a3fe8a44e9c40392f6ba25754a2265b29fd4a73ceb6f44fb80268002"
+      "sha256": "24a27a13659f2d51ba065cbe9f6d7bdfdfc42d979e769e2b69fe7ad71066c89d"
     },
     {
       "skillId": "flow-guide",

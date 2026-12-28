@@ -150,11 +150,27 @@ function missingBoundEvidenceReason(request, provider, model, target) {
   ].join('; ');
 }
 
+// An embedded route holds its effort in the Model name, so a target of one needs none.
+// Returns undefined when the named Model has no route or any route that is not embedded.
+function embeddedRouteEffort({ request, candidate, catalog, targetAgent, provider, preferred }) {
+  const modelId = candidate.model || candidate.model_id;
+  if (!modelId) return undefined;
+  const routes = matchCatalogRoutes(catalog, {
+    host: request.host_profile.host, targetAgent, provider, modelId, route: candidate.route, transport: candidate.transport,
+  }).filter((route) => route.roles.includes(request.role) && route.authorities.includes(request.authority));
+  if (!routes.every((route) => route.effort_binding === 'embedded')) return undefined;
+  const efforts = routes.flatMap((route) => route.efforts);
+  return efforts.includes(preferred) ? preferred : efforts[0];
+}
+
 function evaluateCandidate(request, candidate, catalog) {
   const targetAgent = canonicalAgent(candidate.target_agent || candidate.targetAgent);
   const requestedProvider = canonicalProvider(candidate.provider);
   const roleDefault = request.host_profile.role_defaults && request.host_profile.role_defaults[request.role];
-  const effectiveEffort = candidate.effort || request.effort || roleDefault && roleDefault.effort;
+  const defaultEffort = roleDefault && roleDefault.effort;
+  const effectiveEffort = candidate.effort || request.effort
+    || embeddedRouteEffort({ request, candidate, catalog, targetAgent, provider: requestedProvider, preferred: defaultEffort })
+    || defaultEffort;
   const effectiveRequest = effectiveEffort === request.effort
     ? request
     : Object.freeze({ ...request, effort: effectiveEffort });

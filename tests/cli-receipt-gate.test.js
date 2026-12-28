@@ -189,6 +189,11 @@ eachForm('DONE without a receipt is blocked once, then ends with a message and a
   assert.strictEqual(records[0].agent_id, world.id);
 }, { spawn: true });
 
+eachForm('a SUCCEEDED receipt with unattributed changes is accepted', (world) => {
+  writeReceipt(world, { unattributed_paths: ['.claude/artifacts/sessions/log.jsonl'], unattributed_count: 1 });
+  assert.strictEqual(stop(world, 'RESULT: DONE'), null);
+});
+
 eachForm('a reviewer report without a RESULT line and without a receipt is blocked', (world) => {
   assert.ok(isBlock(stop(world, 'Verdict: APPROVE\nNo findings.')));
 }, { role: 'codex-reviewer' });

@@ -2014,4 +2014,17 @@ test('T7 explicit null Model cannot fall back to a static default without curren
   });
 }
 
+test('a target of an embedded route takes the effort of the route', () => {
+  const host = withAccess(hostOf('claude-code'), { google: avail('agy fixture') });
+  const target = { target_agent: 'agy', model_id: 'gemini-3.8-flash-high' };
+  for (const effort of [undefined, 'high']) {
+    const result = resolve(host, { ...WORKER, target, effort });
+    assert.strictEqual(result.status, 'RESOLVED', `${effort}: ${result.reason}`);
+    assert.strictEqual(result.target.effort, 'high');
+  }
+  const low = resolve(host, { ...WORKER, target, effort: 'low' });
+  assert.strictEqual(low.status, 'UNAVAILABLE');
+  assert.match(low.reason, /does not support Effort low/);
+});
+
 run('dispatch-engine');

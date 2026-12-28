@@ -148,12 +148,27 @@ the resolved Role contract rather than Provider-specific Role names. Requests
 may narrow but cannot widen authority. The runner SHALL own timeout observation
 and use realpath/no-follow/atomic artifact-root containment with pinned
 descriptors, private temporary and receipt files, redaction before bounded
-capture, and fail-closed out-of-scope-write detection.
+capture, and fail-closed out-of-scope-write detection. A change that cannot
+count against the Provider SHALL not fail the run and SHALL be recorded in the
+receipt as `unattributed_paths` and `unattributed_count`.
 
 #### Scenario: Read-only authority cannot be widened
 
 - **WHEN** a `reasoner` or `reviewer` request asks for workspace-write
 - **THEN** the runner returns `BLOCKED` before Provider launch
+
+#### Scenario: A change during a read-only run is recorded
+
+- **WHEN** a file in the work directory changes during a `read-only` run
+- **THEN** the run does not fail for it and the receipt records the path
+
+#### Scenario: A session log change during a writer run is recorded
+
+- **WHEN** during a `workspace-write` run a path strictly below
+  `.claude/artifacts/sessions/` changes and is not a symlink or a hard link
+- **THEN** the run does not fail for it and the receipt records the path, while
+  each other change outside the assigned files makes the run `FAILED` with
+  `out_of_scope_paths`
 
 ### Requirement: AGY prompt and confirmation transport are explicit
 
