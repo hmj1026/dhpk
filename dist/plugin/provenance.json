@@ -424,7 +424,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
-      "sha256": "8425f906a2c1bc73ca2059fa36e881e1b417cf7a130111f7050623e194267ae7"
+      "sha256": "8d04ef5e6cd0d32735a63d0b7200c93202a2a127565ce0ecc5b82f9ea05437dc"
     },
     {
       "path": "com.anthropic.claude-code/manifests/install-profiles.json",
@@ -440,7 +440,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/provider-model-catalog.json",
-      "sha256": "d6a000895e814acb03a4619838e3fa55ad85e97e3d6cec7f9de12534bfd1ecb8"
+      "sha256": "52f37bae59143262a3f2829cec78f53982c05b824a8e30187577f75ba2d8269c"
     },
     {
       "path": "com.anthropic.claude-code/manifests/retired-routes.json",
@@ -1132,11 +1132,11 @@
     },
     {
       "path": "manifests/host-profiles.json",
-      "sha256": "8425f906a2c1bc73ca2059fa36e881e1b417cf7a130111f7050623e194267ae7"
+      "sha256": "8d04ef5e6cd0d32735a63d0b7200c93202a2a127565ce0ecc5b82f9ea05437dc"
     },
     {
       "path": "manifests/provider-model-catalog.json",
-      "sha256": "d6a000895e814acb03a4619838e3fa55ad85e97e3d6cec7f9de12534bfd1ecb8"
+      "sha256": "52f37bae59143262a3f2829cec78f53982c05b824a8e30187577f75ba2d8269c"
     },
     {
       "path": "rules/anti-rationalization.md",
@@ -1636,11 +1636,11 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json",
-      "sha256": "8425f906a2c1bc73ca2059fa36e881e1b417cf7a130111f7050623e194267ae7"
+      "sha256": "8d04ef5e6cd0d32735a63d0b7200c93202a2a127565ce0ecc5b82f9ea05437dc"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/manifests/provider-model-catalog.json",
-      "sha256": "d6a000895e814acb03a4619838e3fa55ad85e97e3d6cec7f9de12534bfd1ecb8"
+      "sha256": "52f37bae59143262a3f2829cec78f53982c05b824a8e30187577f75ba2d8269c"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/anti-rationalization.md",

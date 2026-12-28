@@ -45,7 +45,7 @@ const withAccess = (profile, access) => ({ ...profile, access: { ...profile.acce
 const nativeTarget = (target_agent, provider, model_id) => ({ target_agent, provider, model_id, route: 'native', transport: 'native-runtime' });
 const CODEX_TARGET = nativeTarget('codex-cli', 'openai', 'gpt-5.6-sol-high');
 const CLAUDE_TARGET = nativeTarget('claude-code', 'anthropic', 'claude-opus-5-5-high');
-const AGY_CANDIDATE = { target_agent: 'agy', provider: 'google', model_id: 'gemini-3.7-flash-high' };
+const AGY_CANDIDATE = { target_agent: 'agy', provider: 'google', model_id: 'gemini-3.8-flash-high' };
 const AGY_TARGET = { ...AGY_CANDIDATE, route: 'native', transport: 'native-runtime' };
 const WORKER = { role: 'worker', authority: 'workspace-write' };
 const CODEX_FIRST = ['codex-cli', 'cursor-native'];
@@ -300,7 +300,7 @@ test('fallback does not retry the same resolved target identity', () => {
     failureClass: CLI_UNAVAILABLE,
   });
   assert.strictEqual(result.status, 'FALLBACK');
-  assert.strictEqual(result.target.identity, 'agy/gemini-3.7-flash-high');
+  assert.strictEqual(result.target.identity, 'agy/gemini-3.8-flash-high');
 });
 
 test('fallback distinguishes cross-Agent targets from the Host-native route', () => {
@@ -358,7 +358,7 @@ test('an exhausted retry budget blocks fallback even for an availability failure
 test('a chained fallback never revisits a target that already failed', () => {
   const first = hop(workerRequest(cursorWorkerHost(), { ...OPT_IN, retry_budget: 3 }), cursorTarget, CLI_UNAVAILABLE);
   assert.strictEqual(first.status, 'FALLBACK');
-  assert.strictEqual(first.target.identity, 'agy/gemini-3.7-flash-high');
+  assert.strictEqual(first.target.identity, 'agy/gemini-3.8-flash-high');
   const second = hop(first.request, first.target, CLI_UNAVAILABLE);
   assert.strictEqual(second.status, 'BLOCKED');
   assert.strictEqual(second.action, 'stop');
@@ -366,7 +366,7 @@ test('a chained fallback never revisits a target that already failed', () => {
 
 test('the attempted list carried on the request excludes a target even without a resolution history', () => {
   const req = workerRequest(cursorWorkerHost(), { allow: true, retry_budget: 3, attempted_backends: ['cursor/cursor/composer-2.5/native/native-runtime'] });
-  const result = hop(req, { ...cursorTarget, target_agent: 'agy', provider: 'google', model_id: 'gemini-3.7-flash-high' }, CLI_UNAVAILABLE);
+  const result = hop(req, { ...cursorTarget, target_agent: 'agy', provider: 'google', model_id: 'gemini-3.8-flash-high' }, CLI_UNAVAILABLE);
   assert.strictEqual(result.status, 'BLOCKED');
 });
 
@@ -384,7 +384,7 @@ test('the retry budget decrements across chained calls and blocks at zero', () =
 test('quota exhaustion with cross-provider opt-in selects a different quota pool', () => {
   const result = hop(workerRequest(cursorWorkerHost(), { ...OPT_IN, retry_budget: 1 }), cursorTarget, QUOTA_OR_RATE_LIMIT);
   assert.strictEqual(result.status, 'FALLBACK');
-  assert.strictEqual(result.target.identity, 'agy/gemini-3.7-flash-high');
+  assert.strictEqual(result.target.identity, 'agy/gemini-3.8-flash-high');
   assert.strictEqual(result.request.fallback.retry_budget, 0);
 });
 
@@ -414,7 +414,7 @@ test('CLI unavailability without cross-provider opt-in refuses a declared cross-
 test('authentication failure with cross-provider opt-in may use the declared cross-provider fallback', () => {
   const result = hop(workerRequest(cursorWorkerHost(), OPT_IN), cursorTarget, AUTHENTICATION_OR_MODEL_UNAVAILABLE);
   assert.strictEqual(result.status, 'FALLBACK');
-  assert.strictEqual(result.target.identity, 'agy/gemini-3.7-flash-high');
+  assert.strictEqual(result.target.identity, 'agy/gemini-3.8-flash-high');
 });
 
 test('CLI unavailability without opt-in still falls back to the Host-native target', () => {
@@ -459,7 +459,7 @@ test('provider substitution requires cross-provider opt-in for a non-native Prov
 
 test('provider substitution rejects a candidate already attempted or unavailable', () => {
   for (const list of ['attempted_backends', 'unavailable_backends']) {
-    const result = substitute({ ...OPT_IN, [list]: ['agy/google/gemini-3.7-flash-high//'] });
+    const result = substitute({ ...OPT_IN, [list]: ['agy/google/gemini-3.8-flash-high//'] });
     assert.strictEqual(result.status, 'BLOCKED', list);
     assert.strictEqual(result.reason, 'recovery candidate was already attempted', list);
   }
@@ -497,7 +497,7 @@ test('an alternate Route of the same Model is not excluded by a failed Route', (
 // Fallback Policy guarantee table (#1244): every guarantee runs through both the
 // general path (no candidate_request) and the recovery path (candidate_request).
 const FAILED_CURSOR_ID = 'cursor/cursor/composer-2.5/native/native-runtime';
-const AGY_ID = 'agy/google/gemini-3.7-flash-high/native/native-runtime';
+const AGY_ID = 'agy/google/gemini-3.8-flash-high/native/native-runtime';
 const agyHistoryEntry = { ...AGY_TARGET, status: 'UNAVAILABLE', reason: 'failed earlier' };
 const policyCase = ({ fallback = OPT_IN, failureClass = CLI_UNAVAILABLE, sideEffects = 'none', resolution = {}, hostProfile = cursorWorkerHost() } = {}) => ({
   request: workerRequest(hostProfile, fallback),
