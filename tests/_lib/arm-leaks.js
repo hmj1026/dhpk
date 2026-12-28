@@ -47,9 +47,24 @@ function documentTexts(relative, text) {
   return isAgentPayload(relative) ? Object.values(JSON.parse(text).files) : [text];
 }
 
+function readTexts(tree, relative) {
+  const full = path.join(tree, relative);
+  return fs.statSync(full).size > MAX_FILE_BYTES ? [] : documentTexts(relative, fs.readFileSync(full, 'utf8'));
+}
+
+function remember(cache, key, make) {
+  if (!cache.has(key)) cache.set(key, make());
+  return cache.get(key);
+}
+
 function findArmLeaks(tree, sections, coverage) {
   const files = listFiles(tree);
   const leaks = new Map();
+  // The tree holds many equal copies, and the grade depends on the text only.
+  const unchangedTexts = new Map();
+  const answers = new Map();
+  const passes = (task, text) => remember(remember(answers, task, () => new Map()), text,
+    () => grade(task, { calls: [], finalText: text, result: { isError: false } }).pass);
   for (const section of sections) {
     const tasks = coveringTasksForSection(section, coverage)
       .filter((task) => TASKS[task] && TASKS[task].section && TASKS[task].stratum === 'maintainer');
@@ -57,13 +72,13 @@ function findArmLeaks(tree, sections, coverage) {
 
     const snapshots = snapshotFiles(tree, sectionTargets(section, files));
     try {
-      removeSection(tree, section);
+      const changed = new Set(removeSection(tree, section));
       for (const relative of files) {
-        const full = path.join(tree, relative);
-        if (fs.statSync(full).size > MAX_FILE_BYTES) continue;
-        const texts = documentTexts(relative, fs.readFileSync(full, 'utf8'));
+        const texts = changed.has(relative)
+          ? readTexts(tree, relative)
+          : remember(unchangedTexts, relative, () => readTexts(tree, relative));
         for (const task of tasks) {
-          if (texts.some((text) => grade(task, { calls: [], finalText: text, result: { isError: false } }).pass)) {
+          if (texts.some((text) => passes(task, text))) {
             const key = `${task}\0${section.heading}`;
             if (!leaks.has(key)) leaks.set(key, { task, section: section.heading, files: [] });
             leaks.get(key).files.push(relative);

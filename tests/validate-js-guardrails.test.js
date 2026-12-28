@@ -537,6 +537,25 @@ test('comments, longer names, the registry, and files outside scripts may name a
   }), []);
 });
 
+const EMPTY_CATCH = 'catch {' + '}'; // in two parts: the guardrail reads this file too
+
+for (const [label, block] of [
+  ['without a binding', EMPTY_CATCH],
+  ['with a binding and a line break', EMPTY_CATCH.replace(' {', ' (error) {\n')],
+]) {
+  test(`an empty catch block ${label} is rejected with its line`, () => {
+    const errors = errorsFor({ 'scripts/tool.js': `'use strict';\ntry { work(); } ${block}\n` });
+    assert.strictEqual(errors.length, 1, errors.join('\n'));
+    assert.ok(errors[0].startsWith('scripts/tool.js:2: empty catch block'), errors[0]);
+  });
+}
+
+test('a catch block with a reason or a statement passes', () => {
+  for (const block of ['catch { /* optional file */ }', 'catch {\n  // optional file\n}', 'catch (error) { report(error); }']) {
+    assert.deepStrictEqual(errorsFor({ 'scripts/tool.js': `'use strict';\ntry { work(); } ${block}\n` }), []);
+  }
+});
+
 const BARE_START_MESSAGE = 'starts a Host CLI by its bare name; resolve it with scripts/lib/host-executable.js';
 
 test('testBareHostStart_LiteralHostNameAsCommand_Rejected', () => {

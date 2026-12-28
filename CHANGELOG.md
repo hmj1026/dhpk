@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## 0.110.0 — 2026-12-28 — CLI dispatch proves its run with a receipt and shows the CLI error, a Batch Ledger survives /clear, and the Cursor app package is removed
+
+- **BREAKING(distribution)** — The package no longer holds the Cursor desktop app form (`com.cursor/`, `.cursor-plugin/`); remove `~/.cursor/plugins/local/dhpk` by hand and install with Grok Build (see docs/platform-installation.md#grok-build).
+- **feat(hooks)** — `scripts/batch-ledger.js check` tests a Batch Ledger before a Context Reset, and after `/clear` SessionStart names the checked ledger to the fresh session.
+- **feat(dispatch)** — On the Host `cursor`, each Role and the Cursor form of the agents now default to its own model `composer-2.5`; Claude, GPT and Grok models stay available as explicit targets.
+- **fix(cli)** — A CLI dispatch accepts an AGY target with or without its effort and the Codex effort `max`, shows the redacted end of a failed CLI's error text, and no longer fails a read-only run, or a writer run for a session log, because a file changed.
+- **fix(hooks)** — The receipt check of the CLI roles no longer blocks an agent that ended with `RESULT: BLOCKED` or `RESULT: PARTIAL` and then answers a follow-up without a `RESULT` line, and its message names the status to report for a run that did not succeed.
+- **fix(hooks)** — A CLI role agent (`codex-worker`, `codex-reasoner`, `codex-reviewer`, `agy-worker`) can no longer write a work-tree file with a file write tool (only below `.claude/artifacts/`), and it is refused at its end when it has no receipt of its own CLI run; it may then report `RESULT: BLOCKED`, and a result without a receipt is marked for the user and in the dispatch log.
+- **fix(install)** — `dhpk-install cursor status` reports a local `dhpk` package of the retired Cursor app as a `RETIRED_ROUTE` notice and names the Grok Build route.
+- **fix(dispatch)** — On the Host `cursor`, the worker fallback is `gemini-3.8-flash-high`; the client no longer accepts `gemini-3.7-flash-high`.
+- **fix(hooks)** — The edit guard no longer slows down with the square of the line count on a path that holds many lines; its verdicts do not change.
+- **fix(hooks)** — `scripts/batch-ledger.js check` in a Codex, Cursor or AGY session that Claude Code started no longer marks its ledger for the next `/clear` of the Claude session.
+- **fix(security)** — Diagnostics and evidence text now redact fine-grained GitHub tokens (`github_pat_...`) too.
+- **refactor(hooks)** — Removed `precompact-archive.sh` and `postcompact-restore.sh`, which no default registration used since 0.35.0; if you registered them yourself, delete that registration, and `.claude/artifacts/checkpoints/handoff-latest.md` is no longer written or read.
+- **perf(hooks)** — The Bash dispatcher answers faster, because it reads the result of the command gate itself instead of through two more hook processes; on Linux, a command over 128 KiB is now judged by its content and no longer blocked for its length alone.
+- **perf(hooks)** — The Bash command gate starts faster, because it loads the slow Python modules only when a command needs them; its verdicts do not change.
+- **docs(docs)** — A new dispatch guide (`docs/dispatch-guide.md` and `docs/dispatch-guide.zh-TW.md`) shows how to dispatch work to agents and to the Codex and AGY CLIs, how to read and verify the result, and why dispatch works as it does.
+
 ## 0.109.1 — 2026-12-27 — The Cursor worker agents start the dispatch scripts of their own package
 
 - **fix(cursor)** — The Cursor agents `codex-worker`, `codex-reasoner`, `codex-reviewer` and `agy-worker` start the dispatch scripts of their own package instead of a sibling package that is no longer installed, and the package check refuses a Cursor document that names a missing file.

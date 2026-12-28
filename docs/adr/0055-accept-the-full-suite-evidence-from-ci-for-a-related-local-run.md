@@ -64,3 +64,9 @@ planner and the module it loads join the gate's own-source freshness check.
 The related local run is passed to the runner as arguments:
 `node tests/run-all.js $(node scripts/maintainer/related-tests.js --base origin/develop)`.
 `run-all.js` ignores stdin, so piping the list into it runs the full suite.
+
+## Addendum 2026-12-27 (#2698): the shards of a `light` plan
+
+The test shards now start without a wait for the plan job and compute the plan
+themselves. In a `light` plan their job reports success, but each shard ends
+before it runs a test. The gate reads only the mode, so its rules do not change.

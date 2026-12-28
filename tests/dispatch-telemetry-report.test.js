@@ -12,7 +12,7 @@ const { spawnSync } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'dispatch-telemetry-report.js');
-const { buildReport, modelMatches, PRICE_TABLE } = require(SCRIPT);
+const { buildReport, main, modelMatches, PRICE_TABLE } = require(SCRIPT);
 
 const PROMPT_SENTINEL = 'SENTINEL-PROMPT-BODY-DO-NOT-LEAK';
 const DESCRIPTION_SENTINEL = 'SENTINEL-DESCRIPTION-DO-NOT-LEAK';
@@ -89,7 +89,26 @@ function makeSession(root, { project = '-fake-project-a', session = 'session-000
 
 const env = () => ({ root: mkdtemp(), agentsDir: makeAgentsDir() });
 
+// The report in this process, which saves a Node start for each call. The time zone comes from the
+// environment, so it is set for the call and then put back.
 function cli(args, env = {}) {
+  const output = { stdout: '', stderr: '' };
+  const sink = (name) => ({ write: (text) => { output[name] += text; } });
+  const saved = Object.keys(env).map((key) => [key, process.env[key]]);
+  Object.assign(process.env, env);
+  try {
+    const status = main(args, { stdout: sink('stdout'), stderr: sink('stderr') });
+    return { status, signal: null, ...output };
+  } finally {
+    for (const [key, value] of saved) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+// The script as a program: for its exit status, and for a preload that must not reach this process.
+function cliProgram(args, env = {}) {
   return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
 }
 
@@ -298,7 +317,7 @@ test('--json output is valid JSON with the documented shape and never leaks prom
 });
 
 test('invalid CLI arguments exit 64 with a descriptive message', () => {
-  const r = cli(['--since', 'garbage']);
+  const r = cliProgram(['--since', 'garbage']);
   assert.strictEqual(r.status, 64);
   assert.match(r.stderr, /since/);
 });
@@ -850,19 +869,19 @@ test('single-host and merged output contain neither host filesystem paths nor os
   const files = [];
   for (const [host, root] of [['host-a', rootA], ['host-b', rootB]]) {
     for (const extra of [['--json'], []]) {
-      const r = cli(['--root', root, '--agents-dir', agentsDir, '--host', host, ...MERGE_WINDOW, ...extra], env);
+      const r = cliProgram(['--root', root, '--agents-dir', agentsDir, '--host', host, ...MERGE_WINDOW, ...extra], env);
       assert.strictEqual(r.status, 0, r.stderr);
       outputs.push(r.stdout, r.stderr);
     }
-    const json = cli(['--root', root, '--agents-dir', agentsDir, '--host', host, '--json', ...MERGE_WINDOW], env);
+    const json = cliProgram(['--root', root, '--agents-dir', agentsDir, '--host', host, '--json', ...MERGE_WINDOW], env);
     files.push(writeInput(json.stdout));
   }
-  const merged = [[], ['--json']].map((extra) => cli([...files.flatMap((f) => ['--merge', f]), ...extra], env));
+  const merged = [[], ['--json']].map((extra) => cliProgram([...files.flatMap((f) => ['--merge', f]), ...extra], env));
   for (const r of merged) {
     assert.strictEqual(r.status, 0, r.stderr);
     outputs.push(r.stdout, r.stderr);
   }
-  const failed = cli(['--merge', files[0], '--merge', files[0]], env);
+  const failed = cliProgram(['--merge', files[0], '--merge', files[0]], env);
   assert.strictEqual(failed.status, 1);
   outputs.push(failed.stdout, failed.stderr);
   for (const out of outputs) {

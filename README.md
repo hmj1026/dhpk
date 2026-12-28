@@ -27,7 +27,6 @@ If you are not sure which skill or command to start with, use the **[Skill & Sla
 | `jq` | Optional (python3 fallback exists) | Faster JSON payload extraction |
 | `docker` | Optional | Used only by an explicitly registered consumer Docker workflow (see `docs/docker-setup.md`) |
 | Codex CLI binary | Optional | Required only for CLI-backed roles/reviews, `codex exec` second opinions, or the native Codex plugin |
-| Cursor | Optional | Required ONLY if you want Cursor to load the native dhpk package |
 | `cx` CLI | Optional | Semantic code navigation. Primary tool in `rules/tool-routing.md` for `cx overview` / `cx definition` / `cx references`. Referenced by the reviewer agents and the `code-trace` family. Missing → falls back to `Grep` / `Read`. |
 | `gitnexus` MCP server | Optional | Use MCP or `.gitnexus/run.cjs` directly for impact, query, context, and detect-changes. The six wrapper skills are retired. Missing or unresolved graph evidence stays unresolved and needs source confirmation under project rules. |
 | `claude-mem` | Optional | Cross-session memory search (`mem-search`). Referenced by `rules/tool-routing.md` for past-decision lookups. Missing → skip. |
@@ -47,7 +46,7 @@ install default in [`manifests/install-profiles.json`](./manifests/install-profi
 |---|---|---|---|
 | Claude Code | `/plugin marketplace add hmj1026/dhpk`, then `/plugin install dhpk@dhpk`; add `/plugin install dhpk-stacks@dhpk` for stack modules | Start a new session and run `/dhpk:flow-guide help` | The selected default is maintained in the install-profile SSOT; detailed routes and receipt behavior are in the [platform installation guide](./docs/platform-installation.md) |
 | Codex CLI | `codex plugin marketplace add hmj1026/dhpk`, `codex plugin add dhpk@dhpk`, then `$dhpk-setup` ([commands](#native-routes-for-codex-agy-and-grok-build)) | `$flow-guide help` | Supported native route for Codex; recorded in `manifests/native-route-evidence.json` |
-| Cursor | No supported native route in this release ([unverified local package](./docs/platform-installation.md#native-cursor)) | None | Not verified by a release gate |
+| Cursor app | No route: its package is retired. Use Grok Build ([steps](./docs/platform-installation.md#grok-build)) | None | Retired ([ADR-0059](./docs/adr/0059-retire-the-cursor-app-form.md)) |
 | AGY | `agy plugin install dist/plugin` ([commands](#native-routes-for-codex-agy-and-grok-build)) | Ask a new session for the dhpk agents | Supported native route for AGY; recorded in `manifests/native-route-evidence.json` |
 | Grok Build | `grok plugin marketplace add hmj1026/dhpk`, then `grok plugin install dhpk --trust` ([commands](#native-routes-for-codex-agy-and-grok-build)) | `grok inspect` | Supported native route for Grok Build; recorded in `manifests/native-route-evidence.json` |
 
@@ -87,8 +86,8 @@ The Grok Build subagents need a release after 0.107.0. For the stack modules,
 `dhpk-stacks`, and the plugin of Claude Code that Grok Build also finds, see
 [Grok Build](./docs/platform-installation.md#grok-build).
 
-These are the only supported install routes for Codex, AGY and Grok Build; Cursor has none in
-this release. The project sync and
+These are the only supported install routes for Codex, AGY and Grok Build; the Cursor app has none,
+and Grok Build replaces it. The project sync and
 the custom AGY installer are removed
 ([ADR-0045](./docs/adr/0045-one-portable-core-with-per-host-extensions.md)). If
 you still have one of their installs, see
@@ -135,8 +134,8 @@ committed directory is now `dist/`. Run `/plugin marketplace update dhpk`, then
 
 The local installs of `dhpk-agent`, `dhpk-cursor`, and `dhpk-agy` are retired
 (ADR-0045). Use the native route of [AGY](./docs/platform-installation.md#native-agy)
-instead; Cursor has none, see
-[the unverified local package](./docs/platform-installation.md#native-cursor). No release after
+instead. The Cursor app has no route; use
+[Grok Build](./docs/platform-installation.md#grok-build). No release after
 0.105.0 attaches their archives. An installed copy keeps working at its version
 and gets no update. See
 [the last release with the archives](./docs/platform-installation.md#last-release-with-archives).
@@ -156,7 +155,7 @@ Reconfigure any time with `/dhpk:harness-setup` (or `/dhpk:harness-setup --show`
 | Slash entries | Skills invoked as `/dhpk:<skill-name>`; no `commands/` directory. | `/dhpk:precommit`, `/dhpk:harness-setup`, `/dhpk:change-verdict pending`, `/dhpk:git-smart-commit`, `/dhpk:opsx-apply-resume`, `/dhpk:ui-ux-verify`, `/dhpk:diff-review` (Standards and Spec review of a commit range; `change-verdict --mode code` wraps it), `/dhpk:lesson-learn` (explicit-only retrospective over agent session logs), etc. |
 | Canonical skills | Inventory-owned packages | One named package per capability, rooted at `skills/<public-name>/`; non-family packages retain the `skills/dhpk-*/` contract; portable families provide consolidated interfaces. |
 | Stack modules | Opt-in stack modules | PHP, Yii, PHPUnit, Laravel, JavaScript, Vue, Laravel Mix, Next.js, React, Python, `library-author`, and iOS/Swift modules. |
-| Hooks | Default lifecycle | PreToolUse (`pretool-agent-model-floor.sh` model floor; `pre-edit-guard.sh` and `validation-diagnostics.js` edit safety; `pre-bash-dispatch.sh` shell and Git branch safety), PostToolUse (`context-reset-advisory.js` Context Reset advisory; `validation-diagnostics.js`), PostToolUseFailure (`validation-diagnostics.js`), SessionStart (`session-start.sh` dispatch guidance), SessionEnd (`context-reset-advisory.js` state cleanup), SubagentStop (`subagent-stop-verify.sh` dispatch record; `validation-diagnostics.js` state cleanup) |
+| Hooks | Default lifecycle | PreToolUse (`pretool-agent-model-floor.sh` model floor; `pre-edit-guard.sh` and `validation-diagnostics.js` edit safety; `cli-receipt-gate.js` no direct file writes by the CLI roles; `pre-bash-dispatch.sh` shell and Git branch safety), PostToolUse (`context-reset-advisory.js` Context Reset advisory; `validation-diagnostics.js`), PostToolUseFailure (`validation-diagnostics.js`), SessionStart (`session-start.sh` dispatch guidance), SessionEnd (`context-reset-advisory.js` state cleanup), SubagentStart (`cli-receipt-gate.js` task id for the CLI roles), SubagentStop (`subagent-stop-verify.sh` dispatch record; `validation-diagnostics.js` state cleanup; `cli-receipt-gate.js` CLI receipt check) |
 | Hook dispatchers | 1 | `pre-bash-dispatch.sh` combines deterministic shell and Git branch-safety gates |
 | Harness scripts | Repository-owned scripts | precommit-runner, verify-runner, codemap generator, dep-audit |
 | Codex distribution | Inventory-owned surfaces | The native plugin is the install route; the [distribution surfaces guide](./docs/distribution-surfaces.md) and [platform installation SSOT](./docs/platform-installation.md) document native packages and Host helpers. |
@@ -277,7 +276,8 @@ isolated-review behavior for every migrated capability.
 are not aliases for `codex exec`, a Flow Drive option, or the external
 app-server plugin. Use the explicit `/dhpk:flow-drive` path for native
 current-Host task execution. Shared Codex CLI roles remain available only
-through their supported delegated-dispatch callers. Use an explicitly named
+through their supported delegated-dispatch callers; see the
+[dispatch guide](./docs/dispatch-guide.md). Use an explicitly named
 `codex exec` second opinion where a migrated skill supports it. A deprecated
 legacy flag produces a deprecation diagnostic rather than selecting a hidden
 backend.
@@ -488,6 +488,7 @@ dhpk/
 │   ├── basic-operations.md, basic-operations.zh-TW.md # install + workflow lifecycle
 │   ├── distribution-surfaces.md, distribution-surfaces.zh-TW.md
 │   ├── skill-platform-migration.md, skill-platform-migration.zh-TW.md
+│   ├── dispatch-guide.md, dispatch-guide.zh-TW.md    # how to dispatch work to agents and other CLIs, and why
 │   ├── hook-extension.md, hook-extension.zh-TW.md
 │   ├── recommended-permissions.md
 │   ├── docker-setup.md, docker-setup.zh-TW.md, subagent-prompt-template.md
@@ -543,7 +544,7 @@ node scripts/ci/validate-changelog-fragments.js                                 
 
 ### Benchmarks
 
-- [Reachability benchmark](./benchmarks/reachability/README.md) — cross-host reachability suite and section coverage anchors (`section-coverage.json`, checked by `tests/reachability-sections.test.js`).
+- [Reachability benchmark](./benchmarks/reachability/README.md) — cross-host reachability suite and section coverage anchors (`section-coverage.json`, checked by `tests/reachability-arms.test.js`).
 - [Worker context benchmark](./docs/worker-context-benchmark.md) — budget and context-efficiency measurements (`npm run test:research-budgets`).
 
 ## Security

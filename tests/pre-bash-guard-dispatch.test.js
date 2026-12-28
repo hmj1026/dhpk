@@ -286,7 +286,7 @@ test('a one-second stub blocks an outer timeout and stops the managed child', ()
   }
 });
 
-test('pre-bash-dispatch shares one command_gate parse across child hooks (#1409)', () => {
+test('pre-bash-dispatch reads one command_gate result and starts no hook of its own (#1409)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-shared-ci-'));
   const traceLog = path.join(dir, 'trace.log');
   const bashEnv = path.join(dir, 'env.sh');
@@ -314,11 +314,36 @@ test('pre-bash-dispatch shares one command_gate parse across child hooks (#1409)
     assert.strictEqual(res.status, 0, res.stderr);
     const trace = fs.readFileSync(traceLog, 'utf8');
     const pythonGateCalls = trace.split('\n').filter((line) => line.includes('python3 ') && line.includes('command_gate.py'));
-    const cacheLoadHits = trace.split('\n').filter((line) => line.includes('DHPK_GATE_HIT=1'));
+    const hookStarts = trace.split('\n').filter((line) => /bash \S*\/(pre-bash-guard|pretool-git-gate)\.sh/.test(line));
     assert.strictEqual(pythonGateCalls.length, 1, `expected command_gate.py once, got:\n${pythonGateCalls.join('\n')}`);
-    assert.ok(cacheLoadHits.length >= 2, `expected >=2 envelope hits in child hooks, got ${cacheLoadHits.length}`);
+    assert.deepStrictEqual(hookStarts, []);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Longer than one argument or environment value of a new process can be on Linux (128 KiB).
+test('pre-bash-dispatch judges a very long command by its content', () => {
+  // Many words, because the gate takes seconds for one very long word.
+  const filler = `echo "a" ${'x'.repeat(31).concat(' ').repeat(140 * 32)}`;
+  // The project must have no settings: they could turn on a module whose hooks run after the gate.
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-long-command-'));
+  try {
+    for (const [command, status, reason] of [
+      [filler, 0, /^$/],
+      [`rm -rf / ; ${filler}`, 2, /\[bash-guard\] blocked: rm -rf/],
+      [`git commit --no-verify -m x ; ${filler}`, 2, /\[bash-guard\] blocked: '--no-verify'/],
+    ]) {
+      const res = spawnSync('bash', [path.join(ROOT, 'scripts', 'hooks', 'pre-bash-dispatch.sh')], {
+        input: JSON.stringify({ tool_input: { command } }), encoding: 'utf8', timeout: 60000,
+        env: { ...process.env, CLAUDE_PLUGIN_ROOT: ROOT, CLAUDE_PROJECT_DIR: project, DHPK_ACTIVE_MODULES: '', CLAUDE_PLUGIN_OPTION_MODULES: '' },
+      });
+      const label = `${command.slice(0, 40)}: ${res.stderr.slice(0, 300)}`;
+      assert.strictEqual(res.status, status, label);
+      assert.match(res.stderr, reason, label);
+    }
+  } finally {
+    fs.rmSync(project, { recursive: true, force: true });
   }
 });
 

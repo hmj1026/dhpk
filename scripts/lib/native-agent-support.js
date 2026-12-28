@@ -3,9 +3,6 @@
 const { CANONICAL_REPOSITORY_URL } = require('./markdown-link-sanitizer');
 
 const CLAUDE_PLUGIN_ROOT_TOKEN = '${' + 'CLAUDE_PLUGIN_ROOT}';
-const CURSOR_PLUGIN_ROOT_TOKEN = '${' + 'CURSOR_PLUGIN_ROOT}';
-// Cursor ships every rule as .mdc; the Canonical Source names it .md.
-const CURSOR_RULE_SOURCE_PATTERN = /(\$\{CURSOR_PLUGIN_ROOT\}\/rules\/[A-Za-z0-9_-]+)\.md\b/g;
 
 const NATIVE_AGENT_SUPPORT_FILES = Object.freeze([
   'scripts/cli-dispatch/adapters/run-agy.sh',
@@ -41,20 +38,13 @@ function rewriteAgyNativeAgentBody(body) {
 
 // Agent trap support files are copied into the Agent-facing packages. Any Claude
 // plugin-root token left in their prose is meaningless to the host: AGY uses its
-// documented ${PLUGIN_ROOT} token (#1512 rules A-18), Cursor its own root token.
+// documented ${PLUGIN_ROOT} token (#1512 rules A-18).
 function rewriteAgyNativeSupportBody(body) {
   return rewriteAgyNativeAgentBody(body).split(CLAUDE_PLUGIN_ROOT_TOKEN).join('${' + 'PLUGIN_ROOT}');
-}
-
-function rewriteCursorNativeSupportBody(body) {
-  return String(body || '')
-    .split(CLAUDE_PLUGIN_ROOT_TOKEN).join(CURSOR_PLUGIN_ROOT_TOKEN)
-    .replace(CURSOR_RULE_SOURCE_PATTERN, '$1.mdc');
 }
 
 module.exports = {
   NATIVE_AGENT_SUPPORT_FILES,
   rewriteAgyNativeAgentBody,
   rewriteAgyNativeSupportBody,
-  rewriteCursorNativeSupportBody,
 };

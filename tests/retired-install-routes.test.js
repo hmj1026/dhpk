@@ -1,26 +1,45 @@
-#!/usr/bin/env node
 'use strict';
+
+const { test, assert, run } = require('./_lib/tinytest');
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { makeTempDir } = require('./_lib/temp-dir');
+const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
+const {
+  setup,
+  runCli,
+  parseJson,
+  writeFile,
+  leftoverReceipt,
+  SOURCE_VERSION,
+  runLifecycle,
+  ROOT: PACKAGE_STATUS_ROOT,
+} = require('./_lib/dhpk-install-update-fixtures');
+const { snapshotTree } = require('./_lib/snapshot-tree');
+const { writeOwnedAgyInstall } = require('./_lib/agy-owned-install-fixture');
+const { readEvidence } = require('../scripts/maintainer/native-route/evidence');
+const {
+  ROUTES,
+  RETIRED_PACKAGES,
+  retiredRoute,
+  nativeRemediation,
+  LAST_UNINSTALL_RELEASE,
+} = require('../scripts/lib/retired-install-routes');
+const { observeAgyInstallCandidate } = require('../scripts/lib/agy-plugin-install');
+
+// --- install routes ---
 
 // ADR-0045: the project sync of codex-sync and cursor, the custom AGY installer
 // and the agent-plugin surface are retired. One table decides it, and every
 // write, plan and reset ends with RETIRED_ROUTE.
 
-const fs = require('node:fs');
-const path = require('node:path');
-const { test, assert, run } = require('./_lib/tinytest');
-const { makeTempDir } = require('./_lib/temp-dir');
-const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
-const { setup, runCli, parseJson, writeFile, leftoverReceipt, SOURCE_VERSION } = require('./_lib/dhpk-install-update-fixtures');
-const { snapshotTree } = require('./_lib/snapshot-tree');
-const { readEvidence } = require('../scripts/maintainer/native-route/evidence');
-const { ROUTES, RETIRED_PACKAGES, retiredRoute, nativeRemediation } = require('../scripts/lib/retired-install-routes');
-
 const ROOT = path.join(__dirname, '..');
 const REFUSING_SURFACES = ['cursor', 'agy-plugin', 'agent-plugin'];
 const TABLE_ROWS = () => [...Object.values(ROUTES), ...Object.values(RETIRED_PACKAGES)];
-// #2542: Cursor has no supported native route, so its rows print one step without a command.
-const NO_CURSOR_ROUTE = 'This release has no supported native route for Cursor: '
-  + 'docs/platform-installation.md#native-cursor describes the local package, which is not verified.';
+// ADR-0059: the package for the Cursor app is retired, so its rows print one step without a command.
+const NO_CURSOR_ROUTE = 'This release has no supported native route for Cursor: the package for the '
+  + 'Cursor app is retired. Use Grok Build, see docs/platform-installation.md#grok-build.';
 const CURSOR_COPY = /cp -R|rm -rf|plugins\/local/;
 const OPERATIONS = require('../manifests/distribution-inventory.json').installation_contract.operations;
 const GUIDE = fs.readFileSync(path.join(ROOT, 'docs', 'platform-installation.md'), 'utf8');
@@ -55,8 +74,11 @@ test('the table holds the retired surfaces, their kept actions and the Cursor pa
   assert.deepStrictEqual(Object.values(ROUTES).map((route) => [...route.keptActions]),
     [[], ['status'], ['status'], ['status']]);
   assert.deepStrictEqual(Object.values(ROUTES).map((route) => route.host), ['codex', 'cursor', 'agy', 'cursor']);
-  assert.deepStrictEqual(Object.entries(RETIRED_PACKAGES).map(([name, row]) => [name, row.host]),
-    [['dhpk-agent', 'cursor'], ['dhpk-cursor', 'cursor']]);
+  assert.deepStrictEqual(
+    Object.entries(RETIRED_PACKAGES).map(([name, row]) => [name, row.host, row.severity, [...row.surfaces]]),
+    [['dhpk', 'cursor', 'notice', ['cursor']],
+      ['dhpk-agent', 'cursor', 'drift', ['cursor', 'agent-plugin']],
+      ['dhpk-cursor', 'cursor', 'drift', ['cursor', 'agent-plugin']]]);
   assert.ok([ROUTES, RETIRED_PACKAGES].every(Object.isFrozen));
 });
 
@@ -122,8 +144,10 @@ test('every Host of the table has a PASS record, and the check names a Host with
 
 test('every native command of the table is a line of the native section of the guide', () => {
   for (const route of Object.values(ROUTES)) {
-    const lines = guideLines(route.host);
     const commands = [...route.steps.map((step) => step.command), route.updateCommand].filter(Boolean);
+    // A Host without a command has no native section (ADR-0059).
+    if (commands.length === 0) continue;
+    const lines = guideLines(route.host);
     for (const command of commands) {
       for (const part of command.split(' && ')) {
         assert.ok(lines.includes(part.replace('<source>/', '')), `${route.host}: ${part}`);
@@ -229,20 +253,385 @@ test('update --all updates a Claude plugin beside leftover receipts', () => {
   }
 });
 
-test('status reports the native Cursor package and points its drift to the guide', () => {
-  const env = setup('retired-native-cursor');
+test('status reports the local dhpk package as retired at any version, with no copy command', () => {
+  const env = setup('retired-cursor-local');
   const manifest = path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk', '.cursor-plugin', 'plugin.json');
-  const status = () => parseJson(runCli(['cursor', 'status', '--offline', '--project-root', env.project, '--json'], env), 'native').surfaces.cursor;
-  writeFile(manifest, JSON.stringify({ name: 'dhpk', version: SOURCE_VERSION }));
-  const current = status();
-  assert.deepStrictEqual([current.scopes.user.installed, current.scopes.user.installedVersion], [true, SOURCE_VERSION]);
-  assert.ok(!current.diagnostics.some((item) => item.code === 'VERSION_DRIFT'));
-  writeFile(manifest, JSON.stringify({ name: 'dhpk', version: '0.0.1' }));
-  const drifted = status();
-  assert.ok(drifted.diagnostics.some((item) => item.code === 'VERSION_DRIFT'));
-  assert.ok(drifted.remediation.some((entry) => /docs\/platform-installation\.md#native-cursor/.test(entry.summary)),
-    JSON.stringify(drifted.remediation));
-  assert.doesNotMatch(drifted.remediation.map((entry) => entry.command || '').join('\n'), CURSOR_COPY);
+  for (const version of [SOURCE_VERSION, '0.0.1']) {
+    writeFile(manifest, JSON.stringify({ name: 'dhpk', version }));
+    const report = parseJson(runCli(['cursor', 'status', '--offline', '--project-root', env.project, '--json'], env), 'native').surfaces.cursor;
+    assert.deepStrictEqual([report.scopes.user.installed, report.scopes.user.installedVersion], [true, version]);
+    assert.deepStrictEqual(report.diagnostics.map((item) => [item.code, item.severity]), [['RETIRED_ROUTE', 'notice']]);
+    assert.ok(report.remediation.some((entry) => entry.summary === NO_CURSOR_ROUTE), JSON.stringify(report.remediation));
+    assert.doesNotMatch(report.remediation.map((entry) => entry.command || '').join('\n'), CURSOR_COPY);
+  }
+});
+
+// --- package entries ---
+
+// ADR-0045: the public entries of the retired agy-plugin and agent-plugin
+// surfaces. The table itself is covered by
+// tests/retired-install-routes.test.js.
+
+const PACKAGE_SURFACES = ['agy-plugin', 'agent-plugin'];
+const PACKAGE_COMMANDS = [['plan'], ['verify'], ['install'], ['update'], ['update', '--reset'], ['update', '--reset', '--yes']];
+
+// A temporary directory that cannot exist: a project copy would fail.
+const noCopy = (env) => ({ ...env, extraEnv: { TMPDIR: path.join(env.root, 'absent', 'tmp') } });
+
+function assertRefused(result, label) {
+  assert.strictEqual(result.status, 2, `${label}\n${result.stdout}\n${result.stderr}`);
+  assert.match(`${result.stdout}${result.stderr}`, /RETIRED_ROUTE/, label);
+}
+
+test('dhpk-install refuses each write and plan of the AGY and Agent Plugin surfaces', () => {
+  for (const surface of PACKAGE_SURFACES) {
+    const env = setup('retired-package-cli');
+    const before = snapshot(env);
+    for (const [action, ...flags] of PACKAGE_COMMANDS) {
+      const label = `${surface} ${action} ${flags.join(' ')}`;
+      // The process contract is checked once per surface; the rest run in process.
+      const args = [surface, action, ...flags];
+      if (action === 'install') assertRefused(runCli([...args, '--project-root', env.project], noCopy(env)), label);
+      const report = runLifecycle(env, args);
+      assert.strictEqual(report.exitCode, 2, label);
+      assert.deepStrictEqual([report.verdict, report.reasonCodes], ['BLOCKED', ['RETIRED_ROUTE']], label);
+      assert.deepStrictEqual(report.remediation.map((entry) => entry.command),
+        retiredRoute(surface, action).steps.map((step) => step.command), label);
+    }
+    assert.strictEqual(snapshot(env), before, surface);
+    assert.ok(!fs.existsSync(path.join(env.home, '.gemini')), 'nothing is installed');
+  }
+});
+
+test('the help of the AGY and Agent Plugin surfaces lists status and the route of the Host only', () => {
+  for (const surface of PACKAGE_SURFACES) {
+    const env = setup('retired-package-help');
+    const { status, stdout } = runCli([surface, '--help'], env);
+    assert.strictEqual(status, 0);
+    assert.match(stdout, /^actions: status$/m);
+    assert.match(stdout, surface === 'agy-plugin'
+      ? /native route of Antigravity CLI[\s\S]*agy plugin install /
+      : /no supported native route for Cursor/);
+    if (surface === 'agent-plugin') assert.doesNotMatch(stdout, /cp -R|Use the native route/);
+    assert.doesNotMatch(stdout, /\b(plan|install|update) \||--reset|uninstall|project sync/);
+  }
+});
+
+test('uninstall of both surfaces stays NOT_IMPLEMENTED, and AGY prints no command with nothing installed', () => {
+  for (const surface of PACKAGE_SURFACES) {
+    const env = setup('retired-package-uninstall');
+    const result = runCli([surface, 'uninstall', '--project-root', env.project, '--json'], env);
+    assert.strictEqual(result.status, 2, result.stdout);
+    const report = parseJson(result, surface);
+    assert.deepStrictEqual(report.diagnostics.map((item) => item.code), ['NOT_IMPLEMENTED']);
+    if (surface !== 'agy-plugin') continue;
+    const [entry] = report.remediation;
+    assert.strictEqual(report.remediation.length, 1);
+    assert.deepStrictEqual([entry.kind, entry.command], ['manual-inspection', null]);
+    assert.match(entry.summary, /nothing to uninstall/);
+  }
+});
+
+// --- package status ---
+
+// ADR-0045: status, update --all and reset tell a retired AGY or Cursor package
+// install from the native one, and remove nothing.
+
+const CANONICAL = '.gemini/config/plugins/dhpk';
+const LEGACY = '.gemini/antigravity-cli/plugins/dhpk';
+// The one Cursor step: a sentence without a command (#2542).
+const CURSOR_STEP = retiredRoute('cursor', 'install').steps[0].summary;
+
+function ownedInstall(env, relative = CANONICAL) {
+  return writeOwnedAgyInstall(path.join(env.home, relative));
+}
+
+function nativeInstall(env, version = SOURCE_VERSION) {
+  const target = path.join(env.home, CANONICAL);
+  writeFile(path.join(target, '.antigravity-plugin', 'plugin.json'), JSON.stringify({ name: 'dhpk', version }));
+  writeFile(path.join(target, 'provenance.json'), JSON.stringify({ schema: 'dhpk.portable-core-package.v1' }));
+  writeFile(path.join(target, 'skills', 'sample', 'SKILL.md'), '# native\n');
+  return target;
+}
+
+function statusOf(env, surface) {
+  return runLifecycle(env, [surface, 'status', '--offline']).surfaces[surface];
+}
+
+const commandsOf = (entries) => entries.map((entry) => entry.command).filter(Boolean);
+const driftCodes = (report) => report.diagnostics.filter((item) => item.severity === 'drift').map((item) => item.code);
+const summariesOf = (entries) => entries.map((entry) => entry.summary).join('\n');
+
+// A custom AGY install gets no runnable removal: the entry says to back it up
+// and names the last release that can uninstall it.
+function assertManualRemoval(entries, target, label) {
+  assert.deepStrictEqual(commandsOf(entries), [], label);
+  const text = summariesOf(entries);
+  assert.ok(text.includes(target) && /[Bb]ack up/.test(text) && text.includes(LAST_UNINSTALL_RELEASE), `${label}: ${text}`);
+}
+
+// A printed command runs as printed and is not refused. `agy` is a stub on PATH
+// that records its arguments.
+function runPrinted(env, command) {
+  const stub = path.join(env.binDir, 'agy');
+  writeFile(stub, '#!/bin/sh\necho "$*" >> "$HOME/agy-calls.log"\n');
+  fs.chmodSync(stub, 0o755);
+  const result = spawnSync('bash', ['-c', command], {
+    cwd: env.project, encoding: 'utf8', timeout: 60000,
+    env: {
+      ...process.env, HOME: env.home, DHPK_NO_INSTALL_HISTORY: '1',
+      PATH: `${env.binDir}${path.delimiter}${process.env.PATH}`,
+    },
+  });
+  assert.doesNotMatch(`${result.stdout}${result.stderr}`, /RETIRED_ROUTE/, command);
+  return result;
+}
+
+// The arguments of each `agy` call, one line per call.
+const agyCalls = (env) => fs.readFileSync(path.join(env.home, 'agy-calls.log'), 'utf8').trim().split('\n');
+const AGY_INSTALL_CALL = `plugin install ${path.join(PACKAGE_STATUS_ROOT, 'dist', 'plugin')}`;
+
+function assertNoRetiredAction(commands, label) {
+  for (const command of commands) {
+    assert.doesNotMatch(command, /distribution build|install-agy-plugin\.js'? (plan|install|update|migrate)|--source/, label);
+    const [, surface, action] = /^dhpk-install ([a-z-]+) ([a-z]+)/.exec(command) || [];
+    if (surface) assert.strictEqual(retiredRoute(surface, action), null, command);
+  }
+}
+
+test('the owned AGY install fixture is observed as AGY_OWNED', () => {
+  const env = setup('retired-agy-fixture');
+  const root = writeOwnedAgyInstall(path.join(env.home, CANONICAL));
+  const observed = observeAgyInstallCandidate({ role: 'target', root });
+  assert.strictEqual(observed.classification, 'AGY_OWNED', JSON.stringify(observed));
+});
+
+test('a receipt-owned AGY install is retired, and no command is printed for it', () => {
+  for (const relative of [CANONICAL, LEGACY]) {
+    const env = setup('retired-agy-owned');
+    const target = ownedInstall(env, relative);
+    const before = snapshotTree(env.home);
+    const report = statusOf(env, 'agy-plugin');
+    assert.strictEqual(report.state, 'STALE', relative);
+    assert.deepStrictEqual(driftCodes(report), ['RETIRED_ROUTE'], relative);
+    assertManualRemoval(report.remediation, target, relative);
+    assert.strictEqual(snapshotTree(env.home), before, 'status writes nothing');
+  }
+});
+
+test('the native AGY package is CURRENT', () => {
+  const env = setup('retired-agy-native');
+  const target = path.join(env.home, CANONICAL);
+  fs.cpSync(path.join(PACKAGE_STATUS_ROOT, 'dist', 'plugin'), target, { recursive: true });
+  const report = statusOf(env, 'agy-plugin');
+  assert.deepStrictEqual([report.state, report.installed, driftCodes(report)], ['CURRENT', true, []]);
+  assert.deepStrictEqual(report.diagnostics, []);
+});
+
+test('an older native AGY package drifts with the native replacement step', () => {
+  for (const [version, shown] of [['0.0.1', '0.0.1'], [null, 'unknown']]) {
+    const env = setup('retired-agy-native-drift');
+    nativeInstall(env, version);
+    const report = statusOf(env, 'agy-plugin');
+    assert.deepStrictEqual([report.state, driftCodes(report)], ['DRIFT', ['VERSION_DRIFT']]);
+    assert.match(report.diagnostics[0].message, new RegExp(`version ${shown} `));
+    assertNoRetiredAction(commandsOf(report.remediation), shown);
+    assert.strictEqual(runPrinted(env, commandsOf(report.remediation)[0]).status, 0);
+    assert.deepStrictEqual(agyCalls(env), ['plugin uninstall dhpk', AGY_INSTALL_CALL]);
+  }
+});
+
+test('an AGY manifest without the package receipt is not the native install', () => {
+  const env = setup('retired-agy-manifest-only');
+  writeFile(path.join(env.home, CANONICAL, '.antigravity-plugin', 'plugin.json'),
+    JSON.stringify({ name: 'dhpk', version: SOURCE_VERSION }));
+  const report = statusOf(env, 'agy-plugin');
+  assert.deepStrictEqual([report.state, report.classification], ['BLOCKED', 'LEGACY_UNBOUND']);
+});
+
+// The removal that each state of the AGY paths gets, from uninstall and status.
+test('AGY uninstall names only a removal that works for the installed state', () => {
+  const cases = {
+    owned: [(env) => ownedInstall(env), null],
+    native: [(env) => nativeInstall(env), 'agy'],
+    modified: [(env) => fs.appendFileSync(path.join(ownedInstall(env), 'rules', 'sample.md'), 'changed\n'), null],
+    unbound: [(env) => writeFile(path.join(env.home, CANONICAL, 'note.md'), 'x\n'), null],
+    foreign: [(env) => writeFile(path.join(env.home, CANONICAL, '.git', 'HEAD'), 'x\n'), null],
+  };
+  for (const [state, [prepare, removal]] of Object.entries(cases)) {
+    const env = setup('retired-agy-removal');
+    prepare(env);
+    const { remediation } = runLifecycle(env, ['agy-plugin', 'uninstall']);
+    const commands = commandsOf(remediation);
+    if (removal === null) {
+      assert.deepStrictEqual(commands, [], state);
+      assert.ok(remediation.some((entry) => entry.summary.includes(path.join(env.home, CANONICAL))), state);
+      continue;
+    }
+    assert.strictEqual(commands.length, 1, state);
+    assert.strictEqual(runPrinted(env, commands[0]).status, 0, state);
+    assert.deepStrictEqual(agyCalls(env), ['plugin uninstall dhpk']);
+  }
+});
+
+// `agy plugin install` replaces the directory at the canonical path without a
+// question, so no entry may print it while that directory holds other files.
+test('no entry prints the native AGY install over files that the installer does not own', () => {
+  const modify = (env, relative) => fs.appendFileSync(path.join(ownedInstall(env, relative), 'rules', 'sample.md'), 'changed\n');
+  const states = {
+    modified: (env) => modify(env),
+    'modified legacy': (env) => modify(env, LEGACY),
+    unbound: (env) => writeFile(path.join(env.home, CANONICAL, 'note.md'), 'x\n'),
+    foreign: (env) => writeFile(path.join(env.home, CANONICAL, '.git', 'HEAD'), 'x\n'),
+    'invalid receipt': (env) => writeFile(path.join(env.home, CANONICAL, 'provenance.json'), '{'),
+    'owned with a user file': (env) => writeFile(path.join(ownedInstall(env), 'rules', 'note.md'), 'mine\n'),
+  };
+  for (const [state, prepare] of Object.entries(states)) {
+    const env = setup('retired-agy-overwrite');
+    prepare(env);
+    const before = snapshotTree(env.home);
+    const reports = {
+      'dhpk-install status': statusOf(env, 'agy-plugin'),
+      'dhpk-install update': runLifecycle(env, ['agy-plugin', 'update']),
+      'update --all': rowOf(updateAllWith(env, ['--dry-run']), 'agy-plugin'),
+    };
+    // A BLOCKED row of `update --all` has no remediation of its own.
+    for (const [entry, { remediation = [] }] of Object.entries(reports)) {
+      const label = `${state}: ${entry}`;
+      for (const command of commandsOf(remediation)) assert.doesNotMatch(command, /agy plugin/, label);
+      assert.ok(entry === 'update --all' || remediation.length > 0, label);
+    }
+    assert.match(JSON.stringify(reports['dhpk-install update'].remediation), /[Bb]ack up/, state);
+    assert.strictEqual(snapshotTree(env.home), before, state);
+  }
+});
+
+test('a refused AGY update names the steps for the installed state', () => {
+  const states = {
+    absent: [() => {}, [/^agy plugin install /]],
+    owned: [(env) => ownedInstall(env), []],
+    native: [(env) => nativeInstall(env), [/^agy plugin uninstall dhpk && agy plugin install /]],
+    both: [(env) => [nativeInstall(env), ownedInstall(env, LEGACY)], []],
+  };
+  for (const [state, [prepare, expected]] of Object.entries(states)) {
+    const env = setup('retired-agy-refusal');
+    prepare(env);
+    const commands = commandsOf(runLifecycle(env, ['agy-plugin', 'update']).remediation);
+    assert.strictEqual(commands.length, expected.length, `${state} ${commands.join()}`);
+    expected.forEach((pattern, index) => assert.match(commands[index], pattern, state));
+    for (const command of commands) assert.strictEqual(runPrinted(env, command).status, 0, `${state} ${command}`);
+  }
+});
+
+test('a changed, unreadable or doubled AGY target stays BLOCKED and names each owned root', () => {
+  const states = {
+    MODIFIED_MANAGED: (env) => {
+      const target = ownedInstall(env);
+      fs.appendFileSync(path.join(target, 'rules', 'sample.md'), 'changed\n');
+      return [];
+    },
+    INVALID_RECEIPT: (env) => {
+      writeFile(path.join(env.home, CANONICAL, 'provenance.json'), '{');
+      return [];
+    },
+    AMBIGUOUS_TARGETS: (env) => [ownedInstall(env), ownedInstall(env, LEGACY)],
+  };
+  for (const [code, prepare] of Object.entries(states)) {
+    const env = setup('retired-agy-blocked');
+    const roots = prepare(env);
+    const report = statusOf(env, 'agy-plugin');
+    assert.strictEqual(report.state, 'BLOCKED', code);
+    assert.ok(report.diagnostics.some((item) => item.code === code), code);
+    assert.deepStrictEqual(commandsOf(report.remediation), [], code);
+    for (const root of roots) assertManualRemoval(report.remediation, root, `${code} ${root}`);
+  }
+});
+
+const PACKAGES = {
+  'dhpk-agent': ['plugin.json'],
+  'dhpk-cursor': ['.cursor-plugin', 'plugin.json'],
+};
+
+function cursorPackages(env) {
+  return Object.entries(PACKAGES).map(([name, manifest]) => {
+    const directory = path.join(env.home, '.cursor', 'plugins', 'local', name);
+    writeFile(path.join(directory, ...manifest), JSON.stringify({ name, version: '0.0.1' }));
+    return directory;
+  });
+}
+
+test('the retired Cursor packages are named for removal by hand, then the Cursor step without a command', () => {
+  for (const surface of ['cursor', 'agent-plugin']) {
+    const env = setup('retired-cursor-packages');
+    const directories = cursorPackages(env);
+    const before = snapshotTree(env.home);
+    const report = statusOf(env, surface);
+    assert.strictEqual(report.state, 'DRIFT', surface);
+    assert.deepStrictEqual(driftCodes(report), ['RETIRED_ROUTE'], surface);
+    const [drift] = report.diagnostics.filter((item) => item.severity === 'drift');
+    assert.strictEqual(drift.scope, 'user');
+    for (const directory of directories) assert.ok(report.remediation[0].summary.includes(directory), directory);
+    assert.deepStrictEqual(commandsOf(report.remediation), []);
+    assert.strictEqual(report.remediation.at(-1).summary, CURSOR_STEP);
+    assert.doesNotMatch(JSON.stringify([report.diagnostics, report.remediation]), /(?<!grok[ -])\bbuild|release archive|rm -/i);
+    assert.doesNotMatch(report.diagnostics[0].message, /takes dhpk through its native route/);
+    assert.strictEqual(snapshotTree(env.home), before);
+  }
+});
+
+test('no AGY directory and no Cursor package are ABSENT', () => {
+  const env = setup('retired-absent');
+  for (const surface of ['agy-plugin', 'agent-plugin']) assert.strictEqual(statusOf(env, surface).state, 'ABSENT');
+});
+
+const ALL_MODES = [['--dry-run'], ['--yes'], ['--reset', '--yes']];
+const rowOf = (report, surface) => report.rows.find((row) => row.surface === surface);
+const updateAllWith = (env, flags) => runLifecycle(env, ['update', '--all', ...flags]);
+
+// The checkout has no on-demand package, so a build or an installer run fails.
+test('update --all and its reset leave a receipt-owned AGY install and the Cursor packages in place', () => {
+  for (const relative of [CANONICAL, LEGACY]) {
+    const env = setup('retired-update-all-owned');
+    const target = ownedInstall(env, relative);
+    cursorPackages(env);
+    const before = snapshotTree(env.home);
+    for (const flags of ALL_MODES) {
+      const report = updateAllWith(env, flags);
+      for (const surface of ['agy-plugin', 'agent-plugin', 'cursor']) {
+        const row = rowOf(report, surface);
+        assert.deepStrictEqual([row.result, row.reasonCode], ['RETIRED', 'RETIRED_ROUTE'], `${surface} ${flags.join(' ')}`);
+        assertNoRetiredAction(commandsOf(row.remediation), `${surface} ${flags.join(' ')}`);
+      }
+      assert.strictEqual(report.verdict === 'BLOCKED', false, flags.join(' '));
+      assertManualRemoval(rowOf(report, 'agy-plugin').remediation, target, flags.join(' '));
+      assert.ok(rowOf(report, 'cursor').remediation.some((entry) => entry.summary === CURSOR_STEP), flags.join(' '));
+      assert.deepStrictEqual(commandsOf(rowOf(report, 'cursor').remediation), [], flags.join(' '));
+      assert.strictEqual(snapshotTree(env.home), before, flags.join(' '));
+    }
+  }
+});
+
+test('update --all never blocks the native AGY package and names its replacement when it is older', () => {
+  for (const [version, expected] of [[SOURCE_VERSION, ['CURRENT', null]], ['0.0.1', ['HOST_OWNED', 'VERSION_DRIFT']]]) {
+    const env = setup('retired-update-all-native');
+    nativeInstall(env, version);
+    const before = snapshotTree(env.home);
+    for (const flags of ALL_MODES) {
+      const row = rowOf(updateAllWith(env, flags), 'agy-plugin');
+      assert.deepStrictEqual([row.result, row.reasonCode], expected, `${version} ${flags.join(' ')}`);
+      assert.strictEqual(snapshotTree(env.home), before, flags.join(' '));
+    }
+  }
+});
+
+test('update --all keeps a changed AGY target BLOCKED', () => {
+  const env = setup('retired-update-all-blocked');
+  const target = ownedInstall(env);
+  fs.appendFileSync(path.join(target, 'rules', 'sample.md'), 'changed\n');
+  for (const flags of ALL_MODES) {
+    const row = rowOf(updateAllWith(env, flags), 'agy-plugin');
+    assert.deepStrictEqual([row.result, row.reasonCode], ['BLOCKED', 'MODIFIED_MANAGED'], flags.join(' '));
+  }
 });
 
 run('retired-install-routes');

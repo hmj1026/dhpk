@@ -41,7 +41,7 @@ test('every referenced hook script is executable', () => {
 test('default lifecycle wiring includes native validation events and deterministic gates', () => {
   const parsed = JSON.parse(raw);
   assert.deepStrictEqual(Object.keys(parsed.hooks).sort(), [
-    'PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'SessionEnd', 'SessionStart', 'SubagentStop',
+    'PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'SessionEnd', 'SessionStart', 'SubagentStart', 'SubagentStop',
   ]);
   assert.strictEqual(parsed.hooks.PreToolUse.length, 3, 'only the Agent model floor, edit, and Bash gates are default PreToolUse hooks');
   const agent = parsed.hooks.PreToolUse.find((entry) => entry.matcher === 'Agent|Task');
@@ -52,7 +52,7 @@ test('default lifecycle wiring includes native validation events and determinist
     timeout: 5,
     onFailure: 'block',
   }]);
-  assert.strictEqual(parsed.hooks.SubagentStop.length, 1, 'only cleanup is default SubagentStop');
+  assert.strictEqual(parsed.hooks.SubagentStop.length, 2, 'cleanup and log, then the CLI receipt gate');
   assert.deepStrictEqual(parsed.hooks.SessionEnd, [{
     hooks: [{
       type: 'command',
@@ -109,6 +109,12 @@ test('Edit|Write|MultiEdit wires the protected-path guard and the diagnostics ga
     args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/validation-diagnostics.js'],
     timeout: 5,
     onFailure: 'block',
+  }, {
+    // The write check of the CLI roles (#2758). Its own error never blocks.
+    type: 'command',
+    command: 'node',
+    args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/cli-receipt-gate.js'],
+    timeout: 5,
   }]);
 });
 
@@ -123,7 +129,7 @@ test('Bash safety and all SubagentStop handlers are wired', () => {
     timeout: 1800,
     onFailure: 'block',
   }]);
-  assert.deepStrictEqual(parsed.hooks.SubagentStop, [{
+  assert.deepStrictEqual(parsed.hooks.SubagentStop[0], {
     hooks: [{
       type: 'command',
       command: 'bash',
@@ -133,7 +139,32 @@ test('Bash safety and all SubagentStop handlers are wired', () => {
       command: 'node',
       args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/validation-diagnostics.js'],
     }],
-  }]);
+  });
+});
+
+test('the CLI receipt gate is registered at start and stop for the four CLI roles only', () => {
+  const parsed = JSON.parse(raw);
+  const gate = [{
+    type: 'command',
+    command: 'node',
+    args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/cli-receipt-gate.js'],
+    timeout: 10,
+  }];
+  const entries = Object.entries(parsed.hooks).flatMap(([event, list]) => list
+    .filter((entry) => entry.hooks.some((hook) => (hook.args || []).join(' ').includes('cli-receipt-gate.js')))
+    .map((entry) => ({ event, ...entry })))
+    // The write check is in the edit group, which the test above pins.
+    .filter((entry) => entry.event !== 'PreToolUse');
+  assert.deepStrictEqual(entries.map((entry) => entry.event).sort(), ['SubagentStart', 'SubagentStop']);
+  const roles = ['codex-worker', 'codex-reasoner', 'codex-reviewer', 'agy-worker'];
+  for (const entry of entries) {
+    assert.deepStrictEqual(entry.hooks, gate);
+    const matcher = new RegExp(entry.matcher);
+    for (const role of roles) assert.ok(matcher.test(role) && matcher.test(`dhpk:${role}`), role);
+    for (const other of ['fast-worker', 'dhpk:architect', 'codex-worker-x', 'x:agy-worker', '']) {
+      assert.ok(!matcher.test(other), other);
+    }
+  }
 });
 
 test('SessionStart wires only module activation', () => {
@@ -166,7 +197,7 @@ test('SessionStart wires only module activation', () => {
       .filter((event) => !explicitlyRegisteredOptional.includes(event)).sort());
     assert.ok(defaults.optionalEvents.includes('SessionEnd'));
     assert.deepStrictEqual(defaults.events.slice().sort(), [
-      'PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'SessionStart', 'SubagentStop',
+      'PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'SessionStart', 'SubagentStart', 'SubagentStop',
     ]);
     assert.ok(defaults.optionalEvents.includes('UserPromptSubmit'));
   });

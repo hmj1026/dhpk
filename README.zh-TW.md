@@ -27,7 +27,6 @@ OpenSpec 是**可選的外部整合**——若需要 OpenSpec 工作流指令，
 | `jq` | 選用（有 python3 後援） | 較快的 JSON payload 擷取 |
 | `docker` | 選用 | 僅由 consumer 明確註冊的 Docker workflow 使用（見 `docs/docker-setup.md`） |
 | Codex CLI 執行檔 | 選用 | 只有使用 CLI-backed role/review、`codex exec` 第二意見，或 native Codex plugin 時才需要 |
-| Cursor | 選用 | 僅在希望 Cursor 載入 native dhpk 套件時才需要 |
 | `cx` CLI | 選用 | 語意化程式碼導覽。`rules/tool-routing.md` 將 `cx overview` / `cx definition` / `cx references` 列為首選工具；reviewer agent 與 `code-trace` family 會引用。未安裝時 → 降級為 `Grep` / `Read`。 |
 | `gitnexus` MCP server | 選用 | 透過 MCP 或 `.gitnexus/run.cjs` 直接做 impact、query、context、detect-changes；不再內附六份 wrapper skills。缺少或無法解析的 graph evidence 維持 unresolved，依專案規則用來源證據補足。 |
 | `claude-mem` | 選用 | 跨 session 記憶搜尋（`mem-search`）。`rules/tool-routing.md` 用於查找過往決策。未安裝時 → 直接略過。 |
@@ -46,7 +45,7 @@ OpenSpec 是**可選的外部整合**——若需要 OpenSpec 工作流指令，
 |---|---|---|---|
 | Claude Code | `/plugin marketplace add hmj1026/dhpk`，再 `/plugin install dhpk@dhpk`；需要技術棧模組時另執行 `/plugin install dhpk-stacks@dhpk` | 重開 session 後執行 `/dhpk:flow-guide help` | 預設選擇以 install-profile SSOT 為準；詳細路徑與 receipt 行為見[平台安裝指南](./docs/platform-installation.zh-TW.md) |
 | Codex CLI | `codex plugin marketplace add hmj1026/dhpk`、`codex plugin add dhpk@dhpk`，再執行 `$dhpk-setup`（[指令](#codexagygrok-build-的-native-途徑)） | `$flow-guide help` | Codex 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
-| Cursor | 本版沒有受支援的 native 途徑（[未驗證的本機套件](./docs/platform-installation.zh-TW.md#native-cursor)） | 無 | 未經 release gate 驗證 |
+| Cursor app | 沒有途徑：它的套件已退役。請用 Grok Build（[步驟](./docs/platform-installation.zh-TW.md#grok-build)） | 無 | 已退役（[ADR-0059](./docs/adr/0059-retire-the-cursor-app-form.md)） |
 | AGY | `agy plugin install dist/plugin`（[指令](#codexagygrok-build-的-native-途徑)） | 在新 session 詢問 dhpk agents | AGY 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
 | Grok Build | `grok plugin marketplace add hmj1026/dhpk`，再 `grok plugin install dhpk --trust`（[指令](#codexagygrok-build-的-native-途徑)） | `grok inspect` | Grok Build 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
 
@@ -85,7 +84,7 @@ grok plugin uninstall dhpk
 Grok Build 的 subagents 需要 0.107.0 之後的版本。stack modules（`dhpk-stacks`）以及 Grok Build
 同樣會找到的 Claude Code plugin，見 [Grok Build](./docs/platform-installation.zh-TW.md#grok-build)。
 
-這些是 Codex、AGY 與 Grok Build 僅有的受支援安裝途徑；本版 Cursor 沒有。project sync 與自訂的 AGY installer
+這些是 Codex、AGY 與 Grok Build 僅有的受支援安裝途徑；Cursor app 沒有，由 Grok Build 取代。project sync 與自訂的 AGY installer
 已移除（[ADR-0045](./docs/adr/0045-one-portable-core-with-per-host-extensions.md)）。
 若你仍有它們的安裝，見
 [最後可解除安裝的版本](./docs/platform-installation.zh-TW.md#last-release-with-uninstall)。
@@ -127,8 +126,8 @@ skill，每個已移除的 command 對應哪個 skill 見 BREAKING changelog 條
 `/plugin install dhpk@dhpk` 重新安裝。
 
 `dhpk-agent`、`dhpk-cursor` 與 `dhpk-agy` 的本機安裝已退役（ADR-0045）。請改用
-[AGY](./docs/platform-installation.zh-TW.md#native-agy) 的 native 途徑；Cursor 沒有，見
-[未驗證的本機套件](./docs/platform-installation.zh-TW.md#native-cursor)。0.105.0 之後的版本
+[AGY](./docs/platform-installation.zh-TW.md#native-agy) 的 native 途徑。Cursor app 沒有途徑，請用
+[Grok Build](./docs/platform-installation.zh-TW.md#grok-build)。0.105.0 之後的版本
 不附上這些套件的封存檔。已安裝的副本在其版本上繼續運作，但不再取得更新。見
 [最後附有封存檔的版本](./docs/platform-installation.zh-TW.md#last-release-with-archives)。
 
@@ -148,7 +147,7 @@ Codex CLI 與外部 app-server 整合見[Codex integration surfaces](#codex-整�
 | Slash entries | 以 `/dhpk:<skill-name>` 呼叫的 skill；沒有 `commands/` 目錄 | `/dhpk:precommit`、`/dhpk:harness-setup`、`/dhpk:change-verdict pending`、`/dhpk:git-smart-commit`、`/dhpk:opsx-apply-resume`、`/dhpk:ui-ux-verify`、`/dhpk:diff-review`（對 commit 範圍做 Standards 與 Spec 審查；`change-verdict --mode code` 會包裝它）、`/dhpk:lesson-learn`（僅限明確呼叫、針對 agent session log 的回顧）等 |
 | Canonical skills | Inventory 管理的 package | 每個 capability 只有一個具名 package，來源固定在 `skills/<public-name>/`；非 family package 維持 `skills/dhpk-*/` contract；portable family 負責整併介面。 |
 | 技術棧模組 | 可選技術棧模組 | PHP、Yii、PHPUnit、Laravel、JavaScript、Vue、Laravel Mix、Next.js、React、Python、`library-author` 與 iOS/Swift 模組 |
-| Hooks | 預設 lifecycle | PreToolUse（`pretool-agent-model-floor.sh` model 下限；`pre-edit-guard.sh` 與 `validation-diagnostics.js` 編輯安全；`pre-bash-dispatch.sh` shell 與 Git branch safety）、PostToolUse（`context-reset-advisory.js` Context Reset 建議；`validation-diagnostics.js`）、PostToolUseFailure（`validation-diagnostics.js`）、SessionStart（`session-start.sh` dispatch 指引）、SessionEnd（`context-reset-advisory.js` state 清理）、SubagentStop（`subagent-stop-verify.sh` dispatch 紀錄；`validation-diagnostics.js` state 清理） |
+| Hooks | 預設 lifecycle | PreToolUse（`pretool-agent-model-floor.sh` model 下限；`pre-edit-guard.sh` 與 `validation-diagnostics.js` 編輯安全；`cli-receipt-gate.js` 禁止 CLI 角色直接寫檔；`pre-bash-dispatch.sh` shell 與 Git branch safety）、PostToolUse（`context-reset-advisory.js` Context Reset 建議；`validation-diagnostics.js`）、PostToolUseFailure（`validation-diagnostics.js`）、SessionStart（`session-start.sh` dispatch 指引）、SessionEnd（`context-reset-advisory.js` state 清理）、SubagentStart（`cli-receipt-gate.js` 提供 CLI 角色的 task id）、SubagentStop（`subagent-stop-verify.sh` dispatch 紀錄；`validation-diagnostics.js` state 清理；`cli-receipt-gate.js` CLI receipt 檢查） |
 | Hook dispatchers | 1 | `pre-bash-dispatch.sh` 合併 deterministic shell 與 Git branch-safety gate |
 | Harness 腳本 | Repository 管理的 scripts | precommit-runner、verify-runner、codemap generator、dep-audit |
 | Codex 發布 | Inventory 管理的 surface | native plugin 是安裝途徑；[distribution surfaces 指南](./docs/distribution-surfaces.zh-TW.md)與[平台安裝 SSOT](./docs/platform-installation.zh-TW.md)說明 native package 與 Host helper。 |
@@ -262,7 +261,7 @@ CLI、current-model 或 isolated-review 行為。
 `CODEX=on` 與 `/dhpk:do --codex` 是已移除的 legacy MCP-peer interface，不是
 `codex exec`、Flow Drive option 或外部 app-server plugin 的 alias。請使用明確的
 `/dhpk:flow-drive` 以目前 Host 執行 task。共用 Codex CLI role 僅能透過其支援的
-delegated-dispatch caller 使用。若支援的 migrated skill 需要第二意見，則明確指定
+delegated-dispatch caller 使用；見[派發指南](./docs/dispatch-guide.zh-TW.md)。若支援的 migrated skill 需要第二意見，則明確指定
 `codex exec`。legacy flag 只會產生 deprecation diagnostic，
 不會選到 hidden backend。
 
@@ -465,6 +464,7 @@ dhpk/
 │   ├── basic-operations.md、basic-operations.zh-TW.md # 安裝與工作流生命週期
 │   ├── distribution-surfaces.md、distribution-surfaces.zh-TW.md
 │   ├── skill-platform-migration.md、skill-platform-migration.zh-TW.md
+│   ├── dispatch-guide.md、dispatch-guide.zh-TW.md    # 如何把工作派發給 agent 與其他 CLI，以及原理
 │   ├── hook-extension.md、hook-extension.zh-TW.md
 │   ├── recommended-permissions.md
 │   ├── docker-setup.md、docker-setup.zh-TW.md、subagent-prompt-template.md
@@ -520,7 +520,7 @@ node scripts/ci/validate-changelog-fragments.js                                 
 
 ### Benchmarks
 
-- [Reachability benchmark](./benchmarks/reachability/README.md) — 跨 Host 可達性基準測試與 section coverage anchors（`section-coverage.json`，由 `tests/reachability-sections.test.js` 驗證）。
+- [Reachability benchmark](./benchmarks/reachability/README.md) — 跨 Host 可達性基準測試與 section coverage anchors（`section-coverage.json`，由 `tests/reachability-arms.test.js` 驗證）。
 - [Worker context benchmark](./docs/worker-context-benchmark.md) — context budget 與效率量測（`npm run test:research-budgets`）。
 
 ## 安全

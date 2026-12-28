@@ -144,11 +144,11 @@
       "contract": "Copied skill and optional peer reuse",
       "tests": [
         {
-          "suite": "tests/flow-drive-relocation.test.js",
+          "suite": "tests/flow-drive-plan-tickets.test.js",
           "test": "the relocated native solo runner resolves local contracts and verifies actual assigned effects"
         },
         {
-          "suite": "tests/flow-drive-relocation.test.js",
+          "suite": "tests/flow-drive-plan-tickets.test.js",
           "test": "valid prior diagnosis remains reusable with no peer skill or canonical checkout visibility"
         }
       ]
@@ -208,7 +208,7 @@
       "contract": "Portable provenance with separate runtime claims",
       "tests": [
         {
-          "suite": "tests/flow-drive-relocation.test.js",
+          "suite": "tests/flow-drive-plan-tickets.test.js",
           "test": "a missing required copied resolver fails locally instead of finding the canonical checkout"
         },
         {

@@ -143,8 +143,8 @@ pwd`);
   return f;
 }
 
-function verify(f, env = {}, timeoutDir = TIMEOUT_DIR, cwd = f.project) {
-  const result = spawnSync(path.join(TOOLS, 'bash'), [VERIFY], {
+function verify(f, env = {}, timeoutDir = TIMEOUT_DIR, cwd = f.project, argv = [VERIFY]) {
+  const result = spawnSync(path.join(TOOLS, 'bash'), argv, {
     cwd,
     encoding: 'utf8',
     timeout: 20000,
@@ -213,6 +213,13 @@ test('all checks pass: exit 0, clean evidence, summary file', () => {
   assert.match(read(f, '02-version-manifests.txt'), /^PASS version-grok 1\.2\.3 /m);
   assert.strictEqual(read(f, '00-verify-run.log'), r.stdout);
   assert.deepStrictEqual(grokCalls(f), NO_PROMPT);
+});
+
+test('a reader that stops after one line ends no later check', () => {
+  const f = fixture();
+  const r = verify(f, {}, TIMEOUT_DIR, f.project, ['-c', '"$0" "$1" | head -n 1; exit "${PIPESTATUS[0]}"', path.join(TOOLS, 'bash'), VERIFY]);
+  expectExit(r, 1);
+  for (const probe of PROBES) assert.match(read(f, '00-verify-run.log'), new RegExp(`^PASS ${probe} `, 'm'));
 });
 
 test('every failing stub CLI gives a FAIL line per platform and exit 1', () => {

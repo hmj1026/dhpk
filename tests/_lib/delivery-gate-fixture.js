@@ -10,6 +10,7 @@ const { zipOf } = require('./zip-of');
 
 const ROOT = path.join(__dirname, '..', '..');
 const CLI = path.join(ROOT, 'scripts', 'maintainer', 'delivery-gate.js');
+const IN_PROCESS_BIN = path.join(__dirname, 'in-process-bin.js');
 const OWNER_REPO = 'hmj1026/dhpk';
 const PR = 41;
 const HEAD = 'a'.repeat(40);
@@ -62,7 +63,7 @@ const GH_FILE = 'scripts/lib/gh.js';
 const DELIVERY_EVIDENCE_FILE = 'scripts/lib/delivery-evidence.js';
 const SIMPLIFICATION_FILE = 'scripts/lib/simplification-pass.js';
 const JOURNEYS_FILE = 'scripts/maintainer/journeys.json';
-const SOURCE_FILES = [GATE_FILE, JOURNEYS_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_EVIDENCE_FILE, CI_RECOVERY_FILE, DELIVERY_EVIDENCE_FILE, GH_FILE, SIMPLIFICATION_FILE, 'tests/_lib/macos-installer-files.js'];
+const SOURCE_FILES = [GATE_FILE, JOURNEYS_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_EVIDENCE_FILE, CI_RECOVERY_FILE, DELIVERY_EVIDENCE_FILE, GH_FILE, SIMPLIFICATION_FILE];
 // Stands in for git in the PR checkout: answers the gate's commit check and numstat from a file, delegates the rest.
 const GIT_SHIM = `#!/usr/bin/env node
 'use strict';
@@ -272,6 +273,7 @@ function makeFixture({ scenario = 'valid', evidenceOverrides = {}, head = HEAD, 
   const env = {
     ...process.env,
     PATH: `${bin}${path.delimiter}${process.env.PATH || ''}`,
+    DHPK_TEST_IN_PROCESS_BIN: bin,
     GH_CALLS: callsPath,
     GH_MERGE_MARKER: mergeMarker,
     GH_SCENARIO: scenario,
@@ -289,8 +291,9 @@ function makeFixture({ scenario = 'valid', evidenceOverrides = {}, head = HEAD, 
   return { directory, evidencePath, localLog, callsPath, mergeMarker, env, args };
 }
 
-function runCli(fixture, args, env = {}) {
-  return spawnSync(process.execPath, args, {
+// The gh and git stubs answer inside the CLI process; realStubs starts them as programs from PATH.
+function runCli(fixture, args, env = {}, { realStubs = false } = {}) {
+  return spawnSync(process.execPath, realStubs ? args : ['--require', IN_PROCESS_BIN, ...args], {
     cwd: ROOT,
     encoding: 'utf8',
     env: { ...fixture.env, ...env },

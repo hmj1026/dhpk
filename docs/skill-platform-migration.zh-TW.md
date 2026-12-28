@@ -87,7 +87,7 @@ metadata 檔案推論可用。
 |---|---|---|
 | Claude plugin skill（沒有 `commands/` 目錄） | `/dhpk:<public-skill-name>` | `/dhpk:change-verdict`（顯示名稱：`DHPK Change Verdict`） |
 | Codex skill | discovery 後使用 `$<public-skill-name>` | 選取 discovery 顯示的 `DHPK Change Verdict` 列，再使用 `$change-verdict --mode code` |
-| Cursor plugin skill | [未驗證的 Cursor 本機套件](platform-installation.md#native-cursor) 的 skill | 在 Cursor skill chooser 選取 `change-verdict`；保留 public name，不任意改名 |
+| Cursor plugin skill | 已退役：Cursor app 的套件沒有途徑 | 改用 [Grok Build](platform-installation.md#grok-build)；保留 public name `change-verdict`，不任意改名 |
 | Codex guidance entry | discovery 後使用 `$flow-guide <help\|route\|rules\|next\|close> [--go] [query]` | `$flow-guide help flow-drive` |
 | Codex implementation entry | discovery 後使用 `$flow-drive <task-text\|task-file\|confirmed-spec-or-change-id> [--help]` | `$flow-drive "修正收據總額並驗證。"` |
 
@@ -310,7 +310,7 @@ Formatting、lint、Docker probe、prompt hint、session snapshot
 與其他 advisory 工作都改為 consumer 明確啟用的 extension，而非預設 hook。見
 [Hook extension model](./hook-extension.zh-TW.md)。
 
-Skill 一律保留 `/dhpk:<name>` namespace（Claude）。Cursor 使用同步的 skill。
+Skill 一律保留 `/dhpk:<name>` namespace（Claude）。Grok Build 使用其 plugin skill。
 Codex 使用 `$flow-guide` 做 discovery 與 guidance、使用 `$flow-drive` 做已確認變更的
 implementation，沒有 `/dhpk:do`。主要入口為：
 

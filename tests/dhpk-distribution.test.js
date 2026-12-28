@@ -52,10 +52,10 @@ function withCleanWorktree(callback) {
 }
 
 const AGY_ROUTE = /agy plugin (uninstall dhpk && agy plugin )?install \S*dist\/plugin/;
-// Cursor has no supported native route, so its refusal ends with the step (#2542).
+// The Cursor app package is retired, so its refusal ends with the step (ADR-0059).
 const CURSOR_NEXT = '. This release has no supported native route for Cursor: ';
 const AGY_NEXT = '; Antigravity CLI installs dhpk from dist/plugin (';
-const CURSOR_ROUTE = /docs\/platform-installation\.md#native-cursor describes the local package, which is not verified\.\n$/;
+const CURSOR_ROUTE = /Use Grok Build, see docs\/platform-installation\.md#grok-build\.\n$/;
 const RETIRED = [
   ['agent-plugin', CURSOR_NEXT, CURSOR_ROUTE],
   ['cursor-plugin', CURSOR_NEXT, CURSOR_ROUTE],

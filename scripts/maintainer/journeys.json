@@ -2,10 +2,10 @@
   {
     "id": "install-lifecycle",
     "contract": "Installers preserve user changes and recover interrupted projection updates.",
-    "command": "node tests/run-all.js tests/dhpk-install-lifecycle.test.js tests/native-shared-skill-install.test.js tests/project-agent-projection-journal-crash.test.js",
+    "command": "node tests/run-all.js tests/dhpk-install-lifecycle.test.js tests/project-host-routes.test.js tests/project-agent-projection-journal-crash.test.js",
     "suites": [
       "tests/dhpk-install-lifecycle.test.js",
-      "tests/native-shared-skill-install.test.js",
+      "tests/project-host-routes.test.js",
       "tests/project-agent-projection-journal-crash.test.js"
     ],
     "does_not_prove": "Compatibility with every local configuration."
@@ -20,10 +20,9 @@
   {
     "id": "guard-fail-closed",
     "contract": "Command guards block prohibited Git and credential operations.",
-    "command": "node tests/run-all.js tests/pre-bash-guard-core.test.js tests/pre-bash-guard-git-and-env.test.js tests/credential-verdict.test.js tests/hook-bypass-git-gate.test.js",
+    "command": "node tests/run-all.js tests/pre-bash-guard-core.test.js tests/credential-verdict.test.js tests/hook-bypass-git-gate.test.js",
     "suites": [
       "tests/pre-bash-guard-core.test.js",
-      "tests/pre-bash-guard-git-and-env.test.js",
       "tests/credential-verdict.test.js",
       "tests/hook-bypass-git-gate.test.js"
     ],
@@ -32,14 +31,12 @@
   {
     "id": "delivery-gate",
     "contract": "Delivery requires current gate sources, passing briefs and review evidence.",
-    "command": "node tests/run-all.js tests/maintainer-delivery-gate-brief.test.js tests/maintainer-delivery-gate-issue-refs.test.js tests/maintainer-delivery-gate-log-source.test.js tests/maintainer-delivery-gate-review-scope.test.js tests/maintainer-delivery-gate-local-scope.test.js tests/maintainer-delivery-gate-recomputed-plan.test.js",
+    "command": "node tests/run-all.js tests/maintainer-delivery-gate-merge.test.js tests/maintainer-delivery-gate-log-source.test.js tests/maintainer-delivery-gate-review-scope.test.js tests/maintainer-delivery-gate-evidence.test.js",
     "suites": [
-      "tests/maintainer-delivery-gate-brief.test.js",
-      "tests/maintainer-delivery-gate-issue-refs.test.js",
+      "tests/maintainer-delivery-gate-merge.test.js",
       "tests/maintainer-delivery-gate-log-source.test.js",
       "tests/maintainer-delivery-gate-review-scope.test.js",
-      "tests/maintainer-delivery-gate-local-scope.test.js",
-      "tests/maintainer-delivery-gate-recomputed-plan.test.js"
+      "tests/maintainer-delivery-gate-evidence.test.js"
     ],
     "does_not_prove": "A successful hosted merge."
   },

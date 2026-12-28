@@ -7,7 +7,7 @@
     },
     {
       "destination": ".claude-plugin/plugin.json",
-      "sha256": "1fb162bfd12792abd44aeb71a93274f834438c0a4f0c289ae4883dc0960ffde3"
+      "sha256": "b638fc426f2b662a4e7a37985d1994282dee529367e064a317c9a358218f04a7"
     },
     {
       "destination": "LICENSE",
@@ -1035,7 +1035,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/command-inspect.sh",
-      "sha256": "4bb95f590785adde1a6bf1099adbf5b4f9514d46d8eb4ed69c56d18fe8047e1a"
+      "sha256": "5fa08246f608fa7f8b97ab958dda85f61deae36bb26c439073d44b6f69913b25"
     },
     {
       "destination": "scripts/hooks/_lib/command_destructive.py",
@@ -1043,11 +1043,11 @@
     },
     {
       "destination": "scripts/hooks/_lib/command_gate.py",
-      "sha256": "c1371fb5b6b148aeac7c2b6c2738b914b3e36ca67f9f6de879536c36854d5cd3"
+      "sha256": "cd4988d66a3c7e1189ae5b2bb5556c2c464bcd9b395f0725a7099efe0fe8e799"
     },
     {
       "destination": "scripts/hooks/_lib/command_git_gate.py",
-      "sha256": "1197f911a4a97ec714a0adc9e356b370e759f86e51c63295995547adcc15ed92"
+      "sha256": "99734c02232b5bb273617e0e9f1e743e4d851500d3f43794b01f8f9b14f2e3a7"
     },
     {
       "destination": "scripts/hooks/_lib/command_shapes.py",
@@ -1071,7 +1071,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/credential_git.py",
-      "sha256": "5d5ae19bf9f5e3ead0080ad5f973bacb33d3da1623b4cbdd0a6ba66296714533"
+      "sha256": "656c9dd5dbfac87282b842e0f24dc0be36f90c7598b1927b44ec0d97c5857fcc"
     },
     {
       "destination": "scripts/hooks/_lib/credential_options.py",
@@ -1079,15 +1079,15 @@
     },
     {
       "destination": "scripts/hooks/_lib/credential_policy.py",
-      "sha256": "c6800036fd840564716a397c9b36262d985bf2df64e9c0fc9e2f2bd46587db48"
+      "sha256": "70c99bad1f11b2db9bfaf62ec45246d7ce79eabb54b0820f68088c11b932d28e"
     },
     {
       "destination": "scripts/hooks/_lib/credential_reach.py",
-      "sha256": "99412fe99ebdb5fd59209f2b56a0dcb0050137b7eb3c0e2a04a9c5199c91149c"
+      "sha256": "8c155b8e98174b372fbf17277729d4fb848cab1fcd9a28af74a72fa69f2a0400"
     },
     {
       "destination": "scripts/hooks/_lib/credential_scan.py",
-      "sha256": "cbc7a4d5fe6d4841cb90d0f56ecf14d6c433ab9750d29ad21257d8bd7433080c"
+      "sha256": "a738f191c867b3edb3bc6a085da47698182540dec0a50d4f7ac7f904935e7af3"
     },
     {
       "destination": "scripts/hooks/_lib/credential_shell.py",

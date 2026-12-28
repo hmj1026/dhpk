@@ -1,17 +1,24 @@
 'use strict';
 
-// Modules of scripts/build/ that produce the single multi-Host core package
-// (spec: portable-core-package).
-
+const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
+const os = require('node:os');
+const { makeTempDir } = require('./_lib/temp-dir');
 const { buildCoreSkills } = require('../scripts/build/core-skills');
 const { buildManifests } = require('../scripts/build/manifests');
 const { buildAgyForm } = require('../scripts/build/agy-form');
+const { RULE_ACTIVATION_MAP } = require('../scripts/lib/rule-activation-map');
 const { NATIVE_AGENT_SUPPORT_FILES } = require('../scripts/lib/native-agent-support');
 const { NATIVE_AGENT_TRAP_FILES } = require('../scripts/lib/standalone-package-assets');
-const { makeTempDir } = require('./_lib/temp-dir');
+const { exportPortableCore } = require('../scripts/lib/portable-core-export');
+const { validatePortableCoreProvenance } = require('../scripts/build/check-package');
+const { compareParity, main, readDirectory, formatReport } = require('../scripts/build/parity');
+
+// --- build ---
+
+// Modules of scripts/build/ that produce the single multi-Host core package
+// (spec: portable-core-package).
 
 const ROOT = path.join(__dirname, '..');
 
@@ -201,6 +208,13 @@ function makeAgyRoot({ agents = [], rules = [] } = {}) {
 
 const AGY_AGENT = '---\nname: sample\ndescription: Sample\ntools: Read\n---\n\n# Agent\n';
 
+test('agy form: every rule has an activation entry, and every consumer rule is selected', () => {
+  const rules = fs.readdirSync(path.join(ROOT, 'rules')).filter((name) => name.endsWith('.md')).map((name) => `rules/${name}`);
+  assert.deepStrictEqual(Object.keys(RULE_ACTIVATION_MAP).sort(), rules.sort());
+  assert.deepStrictEqual([...readJson('manifests', 'distribution-inventory.json').agy_plugin.rules].sort(),
+    rules.filter((rule) => !RULE_ACTIVATION_MAP[rule].maintainerOnly));
+});
+
 test('agy form: a selected rule without an activation entry fails the build', () => {
   const root = makeAgyRoot({ rules: ['rules/unmapped.md'] });
   fs.writeFileSync(path.join(root, 'rules', 'unmapped.md'), '# Unmapped\n');
@@ -218,6 +232,21 @@ test('agy form: a symlinked source fails the build', () => {
   fs.writeFileSync(path.join(root, 'target.md'), AGY_AGENT);
   fs.symlinkSync(path.join(root, 'target.md'), path.join(root, 'agents', 'sample.md'));
   assert.throws(() => buildAgyForm({ root }), /symlink is not allowed for source agent/);
+});
+
+test('agy form: a symlinked trap sheet fails the build', () => {
+  const relative = NATIVE_AGENT_TRAP_FILES[0];
+  for (const link of ['file', 'directory']) {
+    const root = makeAgyRoot();
+    const outside = makeTempDir('dhpk-agy-trap-');
+    const target = path.join(outside, path.basename(relative));
+    const sheet = path.join(root, ...relative.split('/'));
+    fs.writeFileSync(target, 'trap\n');
+    fs.mkdirSync(path.dirname(link === 'file' ? sheet : path.dirname(sheet)), { recursive: true });
+    if (link === 'file') fs.symlinkSync(target, sheet);
+    else fs.symlinkSync(outside, path.dirname(sheet));
+    assert.throws(() => buildAgyForm({ root }), /symlink/, link);
+  }
 });
 
 test('agy form: a missing source fails the build', () => {
@@ -266,6 +295,251 @@ test('agy form: the dispatch support files ship only when an agent names a dispa
   const root = makeAgyRoot({ agents: ['sample.md'] });
   fs.writeFileSync(path.join(root, 'agents', 'sample.md'), AGY_AGENT);
   assert.deepStrictEqual([...buildAgyForm({ root }).keys()], ['agents/sample.md']);
+});
+
+// --- export ---
+
+// The Portable Core provenance validation lists every file on purpose and does
+// not skip bytecode (it is the release gate). A package directory that hooks
+// run from accumulates _lib/__pycache__ (ADR 0047), so tests validate a
+// bytecode-free export of dist/plugin instead of the live directory.
+
+const TEMPS = [];
+process.on('exit', () => TEMPS.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
+
+const BYTECODE_DIR = ['com.anthropic.claude-code', 'scripts', 'hooks', '_lib', '__pycache__'];
+
+// A private copy of the export that a case may dirty without touching the shared export.
+function dirtyCopy() {
+  const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'dhpk-portable-core-dirty-'));
+  TEMPS.push(tmp);
+  const copy = path.join(tmp, 'plugin');
+  fs.cpSync(exportPortableCore(), copy, { recursive: true });
+  return copy;
+}
+
+function validate(directory) {
+  const { sourceVersion } = JSON.parse(fs.readFileSync(path.join(directory, 'provenance.json'), 'utf8'));
+  return validatePortableCoreProvenance(directory, sourceVersion);
+}
+
+function plantBytecode(copy) {
+  const dir = path.join(copy, ...BYTECODE_DIR);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'gate.cpython-312.pyc'), 'bytecode');
+}
+
+test('the validator stays strict: a package holding a .pyc fails as an unlisted file', () => {
+  const copy = dirtyCopy();
+  plantBytecode(copy);
+  const result = validate(copy);
+  assert.strictEqual(result.ok, false);
+  assert.ok(
+    result.errors.some((error) => /contains an unlisted file/.test(error) && /__pycache__/.test(error)),
+    result.errors.join('\n'),
+  );
+});
+
+test('the export of a package holding hook bytecode passes validation', () => {
+  const copy = dirtyCopy();
+  plantBytecode(copy);
+  const exported = exportPortableCore({ source: copy });
+  assert.ok(!fs.existsSync(path.join(exported, ...BYTECODE_DIR)), 'the export must omit __pycache__');
+  const result = validate(exported);
+  assert.strictEqual(result.ok, true, result.errors.join('\n'));
+});
+
+test('the export hides nothing else: a stray non-bytecode file still fails as unlisted', () => {
+  const copy = dirtyCopy();
+  fs.writeFileSync(path.join(copy, 'stray.txt'), 'stray');
+  const result = validate(exportPortableCore({ source: copy }));
+  assert.strictEqual(result.ok, false);
+  assert.ok(result.errors.some((error) => /contains an unlisted file.*stray\.txt/.test(error)), result.errors.join('\n'));
+});
+
+// --- parity ---
+
+// scripts/build/parity.js: what the old Claude and stacks packages carried must
+// still be carried by dist/plugin and dist/stacks.
+
+function tempDir() {
+  return fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'dhpk-parity-test-'));
+}
+
+function put(root, relative, text) {
+  const file = path.join(root, relative);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+}
+
+function hooksJson(prefix, bindings) {
+  const hooks = {};
+  for (const [event, matcher, script] of bindings) {
+    hooks[event] = hooks[event] || [];
+    hooks[event].push({
+      ...(matcher ? { matcher } : {}),
+      hooks: [{ type: 'command', command: 'bash', args: [`\${CLAUDE_PLUGIN_ROOT}/${prefix}scripts/hooks/${script}`], timeout: 5 }],
+    });
+  }
+  return JSON.stringify({ hooks });
+}
+
+function manifest(agents) {
+  return JSON.stringify({ name: 'x', agents: agents.map((name) => `./agents/${name}.md`) });
+}
+
+// One old/new fixture family; each test removes or adds one thing.
+function fixture(parent, { dropSkill = false, dropAgent = false, dropHook = false, dropStack = false, extra = false } = {}) {
+  const dirs = {};
+  for (const name of ['oldPackage', 'oldStacks', 'newPlugin', 'newStacks']) dirs[name] = path.join(parent, name);
+
+  put(dirs.oldPackage, 'skills/alpha/SKILL.md', 'a');
+  put(dirs.oldPackage, 'skills/beta/SKILL.md', 'b');
+  put(dirs.oldPackage, 'agents/planner.md', 'p');
+  put(dirs.oldPackage, 'agents/INDEX.md', 'index');
+  put(dirs.oldPackage, 'hooks/hooks.json', hooksJson('', [['PreToolUse', 'Bash', 'guard.sh'], ['SessionStart', '', 'start.sh']]));
+  put(dirs.oldStacks, 'skills/php/SKILL.md', 'p');
+  put(dirs.oldStacks, 'modules/php-8.x/MODULE.md', 'm');
+  put(dirs.oldStacks, '.claude-plugin/plugin.json', manifest(['polyfill-reviewer']));
+  put(dirs.oldStacks, 'hooks/hooks.json', hooksJson('', [['SessionStart', '', 'stacks-start.sh']]));
+
+  put(dirs.newPlugin, 'skills/alpha/SKILL.md', 'a');
+  if (!dropSkill) put(dirs.newPlugin, 'skills/beta/SKILL.md', 'b');
+  if (extra) put(dirs.newPlugin, 'skills/gamma/SKILL.md', 'g');
+  if (!dropAgent) put(dirs.newPlugin, 'com.anthropic.claude-code/agents/planner.md', 'p');
+  put(dirs.newPlugin, 'com.anthropic.claude-code/hooks.json', hooksJson('com.anthropic.claude-code/', [
+    ['PreToolUse', 'Bash', 'guard.sh'],
+    ...(dropHook ? [] : [['SessionStart', '', 'start.sh']]),
+  ]));
+  put(dirs.newStacks, 'skills/php/SKILL.md', 'p');
+  if (!dropStack) put(dirs.newStacks, 'modules/php-8.x/MODULE.md', 'm');
+  put(dirs.newStacks, '.claude-plugin/plugin.json', manifest(['polyfill-reviewer']));
+  put(dirs.newStacks, 'hooks/hooks.json', hooksJson('', [['SessionStart', '', 'stacks-start.sh']]));
+  return dirs;
+}
+
+function compare(dirs) {
+  return compareParity(Object.fromEntries(Object.entries(dirs).map(([key, dir]) => [key, readDirectory(dir)])));
+}
+
+function byName(result, name) {
+  return result.categories.find((category) => category.name === name);
+}
+
+test('parity: identical content reports nothing missing', () => {
+  const parent = tempDir();
+  try {
+    const result = compare(fixture(parent));
+    assert.strictEqual(result.ok, true);
+    for (const category of result.categories) assert.deepStrictEqual(category.missing, [], category.name);
+    assert.deepStrictEqual(byName(result, 'agents').added, []);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test('parity: a dropped skill, agent, hook binding, or stack module is MISSING', () => {
+  for (const [option, category, expected] of [
+    [{ dropSkill: true }, 'skills (claude package)', 'beta'],
+    [{ dropAgent: true }, 'agents', 'planner'],
+    [{ dropHook: true }, 'hooks', 'SessionStart  bash ${CLAUDE_PLUGIN_ROOT}/scripts/hooks/start.sh'],
+    [{ dropStack: true }, 'stack modules', 'php-8.x'],
+  ]) {
+    const parent = tempDir();
+    try {
+      const result = compare(fixture(parent, option));
+      assert.strictEqual(result.ok, false, category);
+      assert.deepStrictEqual(byName(result, category).missing, [expected], category);
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  }
+});
+
+test('parity: hook bindings match once the com.anthropic.claude-code/ prefix is removed', () => {
+  const parent = tempDir();
+  try {
+    const hooks = byName(compare(fixture(parent)), 'hooks');
+    assert.deepStrictEqual(hooks.missing, []);
+    assert.deepStrictEqual(hooks.added, []);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test('parity: an addition is reported and does not fail', () => {
+  const parent = tempDir();
+  try {
+    const result = compare(fixture(parent, { extra: true }));
+    assert.strictEqual(result.ok, true);
+    assert.deepStrictEqual(byName(result, 'skills (claude package)').added, ['gamma']);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test('parity: bytecode caches written by hooks are ignored', () => {
+  const parent = tempDir();
+  try {
+    const dirs = fixture(parent);
+    put(dirs.newPlugin, 'com.anthropic.claude-code/scripts/hooks/_lib/__pycache__/x.cpython-312.pyc', 'pyc');
+    put(dirs.newPlugin, 'com.anthropic.claude-code/scripts/hooks/_lib/y.pyo', 'pyo');
+    const files = readDirectory(dirs.newPlugin);
+    assert.deepStrictEqual([...files.keys()].filter((name) => /__pycache__|\.py[co]$/.test(name)), []);
+    assert.strictEqual(compare(dirs).ok, true);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test('parity: the report lists added and missing items', () => {
+  const parent = tempDir();
+  try {
+    const report = formatReport(compare(fixture(parent, { dropSkill: true, extra: true })));
+    assert.ok(report.includes('missing: beta'));
+    assert.ok(report.includes('added: gamma'));
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test('parity: main exits 1 on a missing item and 0 otherwise, reading fixture directories', () => {
+  const parent = tempDir();
+  const silent = { log() {}, error() {} };
+  const args = (dirs) => Object.entries({
+    '--old-package': dirs.oldPackage, '--old-stacks': dirs.oldStacks,
+    '--new-plugin': dirs.newPlugin, '--new-stacks': dirs.newStacks,
+  }).flat();
+  try {
+    assert.strictEqual(main(args(fixture(path.join(parent, 'ok'))), silent), 0);
+    assert.strictEqual(main(args(fixture(path.join(parent, 'bad'), { dropSkill: true })), silent), 1);
+    assert.strictEqual(main(['--bogus'], silent), 2);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test('parity: an empty old package fails instead of passing vacuously', () => {
+  const parent = tempDir();
+  const messages = [];
+  const capture = { log: (line) => messages.push(line), error: (line) => messages.push(line) };
+  try {
+    const dirs = fixture(parent);
+    fs.rmSync(dirs.oldPackage, { recursive: true, force: true });
+    fs.mkdirSync(dirs.oldPackage);
+    const result = compare(dirs);
+    assert.strictEqual(result.ok, false);
+    assert.ok(result.unreadable.includes('skills (claude package)'));
+    assert.ok(result.unreadable.includes('hooks'));
+    const args = Object.entries({
+      '--old-package': dirs.oldPackage, '--old-stacks': dirs.oldStacks,
+      '--new-plugin': dirs.newPlugin, '--new-stacks': dirs.newStacks,
+    }).flat();
+    assert.strictEqual(main(args, capture), 1);
+    assert.ok(messages.join('\n').includes('no old content was read for'));
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
 });
 
 run('portable-core-build');

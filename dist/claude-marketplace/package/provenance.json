@@ -393,7 +393,7 @@
       "sourcePath": "skills/repo-intake/scripts/intake_cached.js",
       "destination": "skills/code-trace/references/repo-intake/scripts/intake_cached.js",
       "kind": "branch",
-      "sha256": "22756262a400c62d959dcf00e29c95fce2053b5ebdd9440e6c2a536af29e9a9f"
+      "sha256": "7234f7eda51a6cfab1cddeaf7d255bd268ab2461edb8088e109899b1b7616b32"
     },
     {
       "skillId": "repo-intake",
@@ -593,7 +593,7 @@
       "sourcePath": "skills/dhpk-setup/data/codex-agents.json",
       "destination": "skills/dhpk-setup/data/codex-agents.json",
       "kind": "entry",
-      "sha256": "3e9d42b6ae7aafd490cf318e3d359540ced3e04bf4e7d54727a12bd8f87ed0e0"
+      "sha256": "32fb4eb5c4de84d2bf644c9cb46acd828c3fba5291b71e5f93176f9fd848f94e"
     },
     {
       "skillId": "dhpk-setup",
@@ -1873,7 +1873,7 @@
       "sourcePath": "skills/flow-guide/distribution.yaml",
       "destination": "skills/flow-guide/distribution.yaml",
       "kind": "entry",
-      "sha256": "e551ffe1298ed67a9cd2b77f779313e6017af0df8cc739a051dc89845283f5b4"
+      "sha256": "442948e01a5a6f0817cb96d490401f61f44c779a55ef37b128b4cb398c6e309b"
     },
     {
       "skillId": "flow-guide",
@@ -1993,7 +1993,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json",
       "destination": "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json",
       "kind": "entry",
-      "sha256": "8425f906a2c1bc73ca2059fa36e881e1b417cf7a130111f7050623e194267ae7"
+      "sha256": "8b917759c529d22219798e752bcd3dd20aa52449517611e1a1cb44b8e7ca9c18"
     },
     {
       "skillId": "flow-guide",
@@ -2001,7 +2001,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/manifests/provider-model-catalog.json",
       "destination": "skills/flow-guide/references/execution-bundle/manifests/provider-model-catalog.json",
       "kind": "entry",
-      "sha256": "d6a000895e814acb03a4619838e3fa55ad85e97e3d6cec7f9de12534bfd1ecb8"
+      "sha256": "ec4774303743a10a45db7f7df5421bd3c30b712dc41933ea818f64e74283b248"
     },
     {
       "skillId": "flow-guide",
@@ -2046,6 +2046,14 @@
     {
       "skillId": "flow-guide",
       "ownerId": "flow-guide",
+      "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/batch-ledger.js",
+      "destination": "skills/flow-guide/references/execution-bundle/scripts/batch-ledger.js",
+      "kind": "entry",
+      "sha256": "72f012fad422c6800f7ba2f758a1225c52d06240aa57a5a7bb48532d91135c86"
+    },
+    {
+      "skillId": "flow-guide",
+      "ownerId": "flow-guide",
       "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",
       "destination": "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",
       "kind": "entry",
@@ -2081,7 +2089,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-config.js",
       "destination": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-config.js",
       "kind": "entry",
-      "sha256": "802adbe8d541b70a28d483c0353560c0e0af1354bab8d34f7b5542b86ef7cca5"
+      "sha256": "405bb453c557c964f8ef5c1c0b474be3b048962dac489e1886bb2e339d2f187d"
     },
     {
       "skillId": "flow-guide",
@@ -2097,7 +2105,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-engine.js",
       "destination": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-engine.js",
       "kind": "entry",
-      "sha256": "46439652a3fe8a44e9c40392f6ba25754a2265b29fd4a73ceb6f44fb80268002"
+      "sha256": "24a27a13659f2d51ba065cbe9f6d7bdfdfc42d979e769e2b69fe7ad71066c89d"
     },
     {
       "skillId": "flow-guide",
@@ -2137,7 +2145,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
       "destination": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
       "kind": "entry",
-      "sha256": "7f87ff6654c10bec6e8a32511d7c48ff5aba851821a7445c4e35995bfab22da4"
+      "sha256": "95d232fb4544024bd59e32c6a3de327f65db0d5b711ebee237fa1347b1c0c805"
     },
     {
       "skillId": "flow-guide",
@@ -2161,7 +2169,7 @@
       "sourcePath": "skills/flow-guide/references/implementation-dispatch.md",
       "destination": "skills/flow-guide/references/implementation-dispatch.md",
       "kind": "entry",
-      "sha256": "7f87ff6654c10bec6e8a32511d7c48ff5aba851821a7445c4e35995bfab22da4"
+      "sha256": "95d232fb4544024bd59e32c6a3de327f65db0d5b711ebee237fa1347b1c0c805"
     },
     {
       "skillId": "flow-guide",
@@ -2289,7 +2297,7 @@
       "sourcePath": "skills/flow-guide/references/testing-policy.md",
       "destination": "skills/flow-guide/references/testing-policy.md",
       "kind": "entry",
-      "sha256": "831db795ce557da689d426f5066e7ac467065d8bc31dd0d7f179ea4377574c6c"
+      "sha256": "158f38b3aa024bc890afbd64743524d277262a3cb4b0f4f779a013da1959e8a8"
     },
     {
       "skillId": "flow-guide",

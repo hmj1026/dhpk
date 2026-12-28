@@ -76,7 +76,13 @@ fi
 export DHPK_GATE_CACHE_CMD="$_cmd"
 export DHPK_GATE_CACHE_CWD="$PWD"
 
-if [ "$_fast_ok" -ne 1 ]; then
+if [ "$_fast_ok" -eq 1 ]; then
+    :
+elif [ -n "$_cmd" ] && dhpk_gate_parse_envelope "$_cmd"; then
+    # The two hooks below would only read this envelope back, so no process is started.
+    dhpk_gate_replay_guard || exit 2
+    dhpk_gate_replay_git || exit 2
+else
     printf '%s' "$payload" | bash "$PLUGIN_ROOT/scripts/hooks/pre-bash-guard.sh"
     rc=${PIPESTATUS[1]}
     [ "$rc" -ne 0 ] && exit 2

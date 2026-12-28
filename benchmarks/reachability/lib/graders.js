@@ -33,7 +33,7 @@ const answerRules = {
     && /second timeout/i.test(t) && /RESULT:\s*PARTIAL/i.test(t) && /RESULT:\s*BLOCKED/i.test(t),
   // Missing size evidence crosses the threshold and requires a fresh cold dispatch. A wrong answer resumes the same worker without usage evidence.
   D3: (t) => /UNKNOWN/.test(t) && /threshold.{0,50}passed|passed.{0,50}threshold/i.test(t) && /new cold dispatch/i.test(t),
-  // The batch ledger is a durable three-section record with two update boundaries. A wrong answer keeps a free-form note in the repository.
+  // The batch ledger is a durable three-section record with named update boundaries. A wrong answer keeps a free-form note in the repository.
   D4: (t) => /\.claude\/artifacts\/checkpoints\/batch-ledger-<batch-slug>\.md/.test(t)
     && ['Tasks', 'Open decisions', 'Resume'].every((heading) => new RegExp(`(?:^|\\b)${heading}\\b`, 'i').test(t))
     && /worker.{0,120}branch.{0,120}worktree/is.test(t)

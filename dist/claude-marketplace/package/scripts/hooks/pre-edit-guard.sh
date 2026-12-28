@@ -125,35 +125,35 @@ esac
 #   failed redirect or grep exit 2 would read the same way. Callers treat 1 as
 #   "allow" only where that is safe (edit_guard_blocks maps every non-1 to block).
 edit_guard_match() {
-    local icase="$1" re="$2" p line rest rc=1 m
+    local icase="$1" re="$2" p line rc=1
+    # Word splitting on newlines cuts a path in one pass. It needs no pipe or
+    # redirect, and it works in bash 3.2. It drops empty lines, so a path that
+    # has one is judged on the empty line first.
+    local IFS=$'\n'
     shift 2
+    set -f
     if [ "$icase" = i ]; then
         shopt -s nocasematch
     fi
     for p in "$@"; do
-        rest="$p"
-        while :; do
-            line="${rest%%$'\n'*}"
-            m=0
-            # [[ =~ ]] exits 2 for a regex that does not compile; that status is the point.
-            # shellcheck disable=SC2319
-            [[ "$line" =~ $re ]] || m=$?
-            if [ "$m" -eq 0 ]; then
-                rc=0
-                break 2
-            fi
-            if [ "$m" -ne 1 ]; then
-                rc=2
-                break 2
-            fi
-            case "$rest" in
-                *$'\n'*) rest="${rest#*$'\n'}" ;;
-                *) break ;;
-            esac
+        case "$p" in
+            ''|$'\n'*|*$'\n'|*$'\n\n'*) edit_guard_match_line "$re" '' && rc=0 || rc=$? ;;
+        esac
+        [ "$rc" -eq 1 ] || break
+        # shellcheck disable=SC2086
+        for line in $p; do
+            edit_guard_match_line "$re" "$line" && rc=0 || rc=$?
+            [ "$rc" -eq 1 ] || break 2
         done
     done
     shopt -u nocasematch
+    set +f
     return "$rc"
+}
+
+# [[ =~ ]] exits 2 for a regex that does not compile; that status is the point.
+edit_guard_match_line() {
+    [[ "$2" =~ $1 ]]
 }
 
 # edit_guard_blocks <i|-> <ERE> <path>...

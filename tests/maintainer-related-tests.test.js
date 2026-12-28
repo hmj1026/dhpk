@@ -339,7 +339,7 @@ test('repository modules select their consumers', () => {
     `scripts/lib/${support}.js`, `scripts/lib/${status}-remediation.js`,
   ]);
   assert.strictEqual(result.status, 0, result.stderr);
-  for (const name of [support, status]) {
+  for (const name of ['agy-plugin-install', status]) {
     assert.ok(result.stdout.split('\n').includes(`tests/${name}.test.js`), name);
   }
 });
@@ -368,8 +368,8 @@ test('a test that lists the directory of a changed file is selected, also withou
 // The CI failures that the selection missed: the changed file, then the test.
 test('the tree scans that CI alone found are selected', () => {
   for (const [changed, missed] of [
-    ['scripts/maintainer/native-route-probe.js', 'native-hosts.test.js'], // run 51881556948
-    ['dist/plugin/provenance.json', 'reachability-packaging.test.js'], // run 50222152361
+    ['scripts/maintainer/native-route-probe.js', 'host-adapters.test.js'], // run 51881556948
+    ['dist/plugin/provenance.json', 'reachability-scoring.test.js'], // run 50222152361
   ]) {
     const result = spawnSync(process.execPath, [SCRIPT, '--explain', changed], { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
     assert.match(result.stderr, new RegExp(`^lists \\S+\ttests/${missed.replace(/\./g, '\\.')}$`, 'm'), missed);

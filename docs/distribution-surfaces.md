@@ -81,9 +81,9 @@ Every consumer-reachable skill and module carries exactly one lifecycle in
 Each entry also declares its publication `surfaces`: `claude-core`,
 `claude-module`, `codex-sync` (the `codex/` tree; its project sync is removed, ADR-0045),
 `codex-native` (the Codex marketplace installation from Portable Core),
-`agent-plugin`, `cursor-plugin`, and `agy-plugin`. `agent-plugin`,
-`cursor-plugin`, and `agy-plugin` mark the entries that the build of the
-committed package reads for those Hosts. No separate package is published under
+`agent-plugin`, `cursor-plugin`, and `agy-plugin`. `agent-plugin`
+and `agy-plugin` mark the entries that the build of the committed package reads
+for those Hosts; the build reads no `cursor-plugin` entry (ADR-0059). No separate package is published under
 these names.
 
 Directory placement and README prose are not authoritative — the checked-in
@@ -172,36 +172,26 @@ not change. An installed copy keeps working at its version. It gets no update.
 The local installs are retired (ADR-0045): only status and removal remain. Use
 the native route of your Host:
 [Codex](platform-installation.md#native-codex) or
-[AGY](platform-installation.md#native-agy). Cursor has no supported native route:
-see [the unverified local package](platform-installation.md#native-cursor).
+[AGY](platform-installation.md#native-agy). The Cursor app has no route; use
+[Grok Build](platform-installation.md#grok-build).
 
 ### Portable Core package (maintainers)
 
 [ADR-0045](adr/0045-one-portable-core-with-per-host-extensions.md) adds
 `dist/plugin/` (one shared `skills/` with a manifest per Host and the
-`com.anthropic.claude-code/` and `com.cursor/` extension directories) and
+`com.anthropic.claude-code/` extension directory) and
 `dist/stacks/`. Both are committed and written only by `npm run build`, in one
 pass; `npm run build -- --check` fails on drift and `npm run build:parity`
-compares them with the packages above. The Cursor root marketplace
-(`.cursor-plugin/marketplace.json`) already sources `./dist/plugin`. The Claude
+compares them with the packages above. The Claude
 marketplace entries (`dhpk`, `dhpk-stacks`) source `./dist/plugin` and
 `./dist/stacks`. The Codex entry
-(`.agents/plugins/marketplace.json`) sources `./dist/plugin` as well; the Cursor probe is `scripts/release/portable-core-cursor-probe.js`. The
+(`.agents/plugins/marketplace.json`) sources `./dist/plugin` as well. The
 older trees stay in place until the retirement change.
 
-Cursor CLI does not load plugin rules (the Cursor IDE does), so the build embeds
-a subset of `rules/execution-policy-kernel.md` (the "Safety and authorization",
-"Completion boundary", and "Evidence snapshots" sections, plus a pointer to the
-full `execution-policy.mdc`) at the end of every `com.cursor/agents/*.md` body
-under a generated `dhpk:rule-kernel` marker section. The build fails if an
-allowlisted heading disappears. Edit the kernel source, never the section.
-
-## Shared skills and Cursor native ownership
+## Shared skills ownership
 
 Identical portable skills have one physical publication owner:
-`dist/plugin/skills/`. Cursor-native files are in `dist/plugin/com.cursor/`. The
-build does not make a second `skills/` tree for Cursor. Edit the canonical
-sources, never the built files.
+`dist/plugin/skills/`. Edit the canonical sources, never the built files.
 
 The project-local `.agents/skills` compatibility projection is a generated
 adapter over that same canonical selection. The retained no-argument wrapper

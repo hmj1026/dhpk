@@ -51,7 +51,7 @@ process.env.XDG_CACHE_HOME = '/dev/null';
 
 // Leak rule for issue #1841, a copy of the one in tests/run-all.js (which keeps
 // its own inline because tests copy that runner into trees with no sibling
-// _lib); tests/tinytest-tmpdir-leak.test.js asserts the two agree.
+// _lib); tests/tinytest.test.js asserts the two agree.
 // fs.mkdtemp appends six random [A-Za-z0-9] characters.
 function leakPrefix(name) {
   const match = /^(.*-)[A-Za-z0-9]{6}$/.exec(name);

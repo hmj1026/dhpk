@@ -1,10 +1,13 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
 const { spawnSync } = require('node:child_process');
 const os = require('node:os');
+const { withFixture, runGate } = require('./_lib/delivery-gate-fixture');
+
+// --- journeys ---
 
 const file = 'scripts/maintainer/journeys.json';
 const root = path.resolve(__dirname, '..');
@@ -65,4 +68,36 @@ test('the gate rejects each missing field', () => {
   }
 });
 
-run('maintainer journeys');
+// --- journey allowed ---
+
+const suite = 'tests/consumer-gate-cli.test.js';
+
+for (const [name, added, deleted, body] of [
+  ['declared deletion', 0, 1, 'Journey contract: $(exit 1)'],
+  ['addition alone', 1, 0, ''],
+]) {
+  test(name, () => withFixture({ numstat: [[added, deleted, suite]], pullBody: 'Closes #501\n' + body }, fixture => {
+    const result = runGate(fixture);
+    assert.strictEqual(result.status, 0, result.stderr);
+  }));
+}
+
+// --- journey required ---
+
+for (const [added, body] of [[0, ''], [1, 'Journey contract:   \nOther text']]) {
+  test('block undeclared deletion with ' + added + ' additions', () => {
+    withFixture({ numstat: [[added, 1, suite]], pullBody: 'Closes #501\n' + body }, fixture => {
+      const result = runGate(fixture);
+      assert.strictEqual(result.status, 2, result.stderr);
+      assert.match(result.stderr, /Journey contract:/);
+    });
+  });
+}
+
+test('unavailable diff blocks even with a declaration', () => withFixture({ realGit: true, pullBody: 'Journey contract: updated' }, fixture => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2);
+  assert.match(result.stderr, /diff/);
+}));
+
+run('maintainer-journeys');

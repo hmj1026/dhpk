@@ -61,9 +61,17 @@ function commandPath(name) {
   if (typeof name !== 'string' || !BINARY_PATTERN.test(name)) {
     throw new Error(`cli-adapter-fixture: invalid tool name '${name}'`);
   }
-  const result = spawnSync('bash', ['-lc', 'command -v -- "$1"', 'lookup', name], { encoding: 'utf8' });
-  if (result.status !== 0 || !result.stdout.trim()) throw new Error(`missing ${name}`);
-  return fs.realpathSync(result.stdout.trim());
+  // In process: a login shell reads the profile for each lookup, which is slow on a CI runner.
+  for (const dir of (process.env.PATH || '').split(path.delimiter).filter(path.isAbsolute)) {
+    const candidate = path.join(dir, name);
+    try {
+      fs.accessSync(candidate, fs.constants.X_OK);
+      if (fs.statSync(candidate).isFile()) return fs.realpathSync(candidate);
+    } catch (_error) {
+      // Not in this PATH entry.
+    }
+  }
+  throw new Error(`missing ${name}`);
 }
 
 function roleContract(role, authority, requestedRole = role, sourceId = 'test.dispatch') {

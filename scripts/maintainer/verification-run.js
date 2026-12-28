@@ -18,6 +18,7 @@ const USAGE = `Usage:
   node scripts/maintainer/verification-run.js overview --ledger ABSFILE
   node scripts/maintainer/verification-run.js preflight --root PATH --base SHA --base-ref develop
   node scripts/maintainer/verification-run.js ci-watch --repo OWNER/REPO --pr N --head SHA --log ABSFILE [--wait-seconds 180] [--interval-seconds 20]
+  node scripts/maintainer/verification-run.js ci-failure --repo OWNER/REPO --pr N --run RUN_ID --packet ABSFILE
 `;
 
 function requireValue(condition, message) {
@@ -29,6 +30,7 @@ function parseArgs(argv) {
   const fields = {
     start: ['root', 'task', 'attempt', 'key'], status: ['record'], overview: ['ledger'],
     preflight: ['root', 'base', 'base-ref'], 'ci-watch': ['repo', 'pr', 'head', 'log'],
+    'ci-failure': ['repo', 'pr', 'run', 'packet'],
   };
   requireValue(Object.hasOwn(fields, action), 'Invalid action');
   const options = { action };
@@ -46,6 +48,11 @@ function parseArgs(argv) {
   if (action === 'start') requireValue(options.command?.length > 0, 'Missing command argv');
   if (action === 'status') requireValue(path.isAbsolute(options.record), 'Record path must be absolute');
   if (action === 'overview') requireValue(path.isAbsolute(options.ledger), 'Ledger path must be absolute');
+  if (action === 'ci-failure') {
+    requireValue(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(options.repo)
+      && [options.pr, options.run].every((value) => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)))
+      && path.isAbsolute(options.packet), 'Invalid CI failure arguments');
+  }
   if (action === 'ci-watch') {
     requireValue(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(options.repo)
       && /^[1-9]\d*$/.test(options.pr) && Number.isSafeInteger(Number(options.pr))
@@ -285,6 +292,13 @@ async function main() {
   if (options.action === 'status') summary(readRecord(options.record), true);
   else if (options.action === 'start') await start(options);
   else if (options.action === 'overview') overview(options.ledger);
+  else if (options.action === 'ci-failure') {
+    const result = require('./ci-failure').runCiFailure({
+      repo: options.repo, pr: Number(options.pr), run: Number(options.run), packet: options.packet,
+    });
+    process.stdout.write(`${JSON.stringify(result)}\n`);
+    process.exitCode = result.exitCode;
+  }
   else {
     // helper 延後載入，避免讀取舊 record 時因其他維護工具缺少依賴而失效。
     const result = options.action === 'preflight'

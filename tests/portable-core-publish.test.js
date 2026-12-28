@@ -29,12 +29,11 @@ test('build map: merges skills, manifests, AGY form and passes the package check
   assert.strictEqual(checkPackage(files).ok, true);
 });
 
-test('build map: carries the Claude and Cursor extensions beside the AGY form', () => {
+test('build map: carries the Claude extension beside the AGY form and no Cursor app form', () => {
   const files = buildPackageFiles({ root: ROOT });
   assert.ok(files.has('com.anthropic.claude-code/hooks.json'), 'Claude extension hooks');
   assert.ok([...files.keys()].some((relative) => relative.startsWith('com.anthropic.claude-code/agents/')));
-  assert.ok([...files.keys()].some((relative) => relative.startsWith('com.cursor/')), 'Cursor extension');
-  assert.ok(files.has('.cursor-plugin/plugin.json'));
+  assert.deepStrictEqual([...files.keys()].filter((relative) => /^(?:com\.cursor|\.cursor-plugin)\//.test(relative)), []);
   assert.ok(files.has('.claude-plugin/plugin.json'));
 });
 
@@ -50,6 +49,16 @@ test('stacks map: dependent package with its own receipt', () => {
   assert.deepStrictEqual(manifest.dependencies, ['dhpk']);
   assert.strictEqual(JSON.parse(files.get('provenance.json').content.toString('utf8')).schema, 'dhpk.portable-core-stacks.v1');
   assert.deepStrictEqual([...files.keys()], [...files.keys()].sort());
+});
+
+test('publish: an empty output directory is not a foreign tree', () => {
+  const out = tempDir();
+  try {
+    publish({ root: ROOT, out });
+    assert.ok(fs.existsSync(path.join(out, 'provenance.json')));
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
 });
 
 test('publish: a plugin tree is not accepted as a stacks tree', () => {

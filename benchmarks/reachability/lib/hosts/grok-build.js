@@ -106,12 +106,6 @@ function prepareHome(home, env) {
   fs.chmodSync(auth, 0o600);
 }
 
-// Consumer install: the arm's generated Cursor rules (kernel is alwaysApply) become the project rules.
-function installRules(armTree, work) {
-  fs.mkdirSync(path.join(work, '.cursor'), { recursive: true });
-  fs.cpSync(path.join(armTree, 'dist', 'plugin', 'com.cursor', 'rules'), path.join(work, '.cursor', 'rules'), { recursive: true });
-}
-
 function buildInvocation(cell, env) {
   if (cell.prompt.startsWith('-')) throw new Error(`invalid -p prompt: ${cell.prompt}`);
   const bin = path.join(env.homeDir, BIN);
@@ -130,6 +124,6 @@ function buildInvocation(cell, env) {
 }
 
 module.exports = {
-  id: 'grok-build', installsSkills: false, requiresCellCap: true, parseTranscript, preflight, prepareHome, buildInvocation, installRules,
+  id: 'grok-build', installsSkills: false, requiresCellCap: true, parseTranscript, preflight, prepareHome, buildInvocation,
   credentialFiles: (env) => [env.grokAuth],
 };

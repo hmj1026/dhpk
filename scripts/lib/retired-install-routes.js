@@ -35,8 +35,8 @@ const CURSOR_UNSUPPORTED = Object.freeze({
   host: 'cursor',
   hostName: 'Cursor',
   keptActions: ['status'],
-  steps: [step('This release has no supported native route for Cursor: '
-    + 'docs/platform-installation.md#native-cursor describes the local package, which is not verified.')],
+  steps: [step('This release has no supported native route for Cursor: the package for the '
+    + 'Cursor app is retired. Use Grok Build, see docs/platform-installation.md#grok-build.')],
 });
 
 // `codex-sync` is no surface of dhpk-install: its row holds the native steps
@@ -70,10 +70,17 @@ const ROUTES = Object.freeze({
   }),
 });
 
-// User-level Cursor packages that the `dhpk` package replaces.
+// The retired user-level Cursor packages: the severity of the finding and the
+// surfaces that report the directory. The `dhpk` copy of the Cursor app is a
+// notice, so its user gets no new failure (ADR-0059).
+function retiredPackage(severity, surfaces) {
+  return Object.freeze({ host: 'cursor', severity, surfaces: Object.freeze(surfaces) });
+}
+
 const RETIRED_PACKAGES = Object.freeze({
-  'dhpk-agent': Object.freeze({ host: 'cursor' }),
-  'dhpk-cursor': Object.freeze({ host: 'cursor' }),
+  dhpk: retiredPackage('notice', ['cursor']),
+  'dhpk-agent': retiredPackage('drift', ['cursor', 'agent-plugin']),
+  'dhpk-cursor': retiredPackage('drift', ['cursor', 'agent-plugin']),
 });
 
 function withSource(command) {

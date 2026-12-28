@@ -1,21 +1,30 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-
-// Remediation contract for `dhpk-install status` (#1620): every drift or
-// blocked diagnostic leaves its surface with at least one entry that names a
-// next step, and a status diagnostic code cannot ship without a mapping.
-
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { makeTempDir } = require('./_lib/temp-dir');
-const {
-  AGY_BLOCKED_CLASSIFICATIONS, DOC_SECTIONS, REMEDIATION_BY_CODE, WARNING_ONLY_CODES, completeSurfaceRemediation,
-} = require('../scripts/lib/dhpk-install-status-remediation');
 const { pluginFixture, generate, writeSkill } = require('./_lib/claude-plugin-fixture');
+const { setup: setupPrintedCommands, runCli, setup: setupQueryIdentity } = require('./_lib/dhpk-install-update-fixtures');
+const { snapshotTree } = require('./_lib/snapshot-tree');
+const {
+  AGY_BLOCKED_CLASSIFICATIONS,
+  DOC_SECTIONS,
+  REMEDIATION_BY_CODE,
+  WARNING_ONLY_CODES,
+  completeSurfaceRemediation,
+} = require('../scripts/lib/dhpk-install-status-remediation');
 const { ALL_SURFACES } = require('../scripts/lib/dhpk-install-surfaces');
 const { nativeRemediation, nativeUpdateRemediation } = require('../scripts/lib/retired-install-routes');
+const lifecycle = require('../scripts/lib/dhpk-install-lifecycle');
+const { createHostQueryCache } = require('../scripts/lib/dhpk-install-lifecycle');
+
+// --- status remediation ---
+
+// Remediation contract for `dhpk-install status` (#1620): every drift or
+// blocked diagnostic leaves its surface with at least one entry that names a
+// next step, and a status diagnostic code cannot ship without a mapping.
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
@@ -288,28 +297,6 @@ test('a retired dhpk-cursor package is RETIRED_ROUTE with removal by hand and fa
     env: { ...process.env, HOME: env.home, CODEX_HOME: env.codexHome, PATH: `${env.binDir}:/usr/bin:/bin` },
   });
   assert.notStrictEqual(strict.status, 0, strict.stdout);
-});
-
-test('a native Cursor package manifest without a version string is drift with an unknown version', () => {
-  for (const manifest of [{}, { version: '' }, { version: 7 }, { version: { text: 'x' } }]) {
-    const env = setup('cursor-package-no-version');
-    writeCursorPackage(env, 'dhpk', manifest);
-    const cursor = cursorStatus(env);
-    const drift = packageDrift(cursor);
-    assert.strictEqual(drift.length, 1, JSON.stringify(manifest));
-    assert.match(drift[0].message, /version unknown/);
-    assert.strictEqual(cursor.scopes.user.installedVersion, null, JSON.stringify(manifest));
-  }
-});
-
-// #2542: no release gate verifies a Cursor command, so the drift names the guide.
-test('a drifted native Cursor package points to the native-cursor section without a command', () => {
-  const item = diag('VERSION_DRIFT', 'cursor', { packageName: 'dhpk' });
-  assertRemediationJson(completed('cursor', [item]).remediation, [{
-    summary: 'Replace the local `dhpk` package by hand; no release gate verifies its commands. See docs/platform-installation.md#native-cursor.',
-    command: null,
-    kind: 'manual-inspection',
-  }, statusVerify('cursor')]);
 });
 
 test('CANONICAL_CHECKOUT_OVERLAP is in WARNING_ONLY_CODES', () => {
@@ -603,6 +590,116 @@ test('CODEX_ROLE_FILE_MISSING names the config file, both ways out and a new ses
   assert.match(text, /remove each named `\[agents\.<name>\]` table, or restore its role file/);
   assert.match(text, /start a new Codex session/);
   assert.match(text, /dhpk never edits config\.toml/);
+});
+
+// --- printed commands ---
+
+test('surface help lists reset after the read-only actions', () => {
+  for (const surface of ['claude', 'codex-native']) {
+    const lines = lifecycle.helpFor({ surface }).split('\n');
+    assert.strictEqual(lines[lines.findIndex((line) => line.startsWith('actions:')) + 1],
+      `reset: dhpk install ${surface} update --reset [--purge] [--dry-run] [--yes]`);
+  }
+});
+
+const GUIDES = ['README', 'docs/platform-installation', 'docs/basic-operations']
+  .flatMap((name) => [`${name}.md`, `${name}.zh-TW.md`]);
+// The guides name this form only to say that it is not enabled.
+const NOT_A_ROUTE = new Set(['claude update']);
+
+// Each form that a guide gives: without its optional parts and with all of them.
+function documentedForms(text) {
+  const variants = [text.replace(/\s*\[[^\]]*\]/g, ''), text.replace(/[[\]]/g, '')];
+  return variants.flatMap((form) => {
+    const choice = /<(\w[\w-]*(?:\|[\w-]+)+)>/.exec(form);
+    return choice ? choice[1].split('|').map((value) => form.replace(choice[0], value)) : [form];
+  }).map((form) => form.replace('<surface>', 'claude').replace(/<scope>/g, 'user').replace(/<list>/g, 'claude'));
+}
+
+function refusedCommands(markdown) {
+  return markdown.split('\n').flatMap((line, index) => {
+    const spans = [...line.replaceAll('\\|', '|').matchAll(/(?:`|^|\/)dhpk-install ([a-z][^`#]*)/g)].map((match) => match[1].trim());
+    return spans.filter((span) => !span.includes('...') && !line.includes('dhpk-last-uninstall') && /\s/.test(span))
+      .flatMap(documentedForms).filter((form) => !NOT_A_ROUTE.has(form)).flatMap((form) => {
+        try {
+          lifecycle.parseRequest(form.split(/\s+/));
+          return [];
+        } catch (error) {
+          return [`${index + 1}: dhpk-install ${form}: ${error.message}`];
+        }
+      });
+  });
+}
+
+test('dhpk-install accepts each command that a guide gives', () => {
+  const problems = GUIDES.flatMap((rel) => refusedCommands(fs.readFileSync(path.join(__dirname, '..', rel), 'utf8'))
+    .map((problem) => `${rel}:${problem}`));
+  assert.deepStrictEqual(problems, [], problems.join('\n'));
+});
+
+test('a documented command without a required option is reported', () => {
+  assert.deepStrictEqual(refusedCommands('Run `dhpk-install claude <plan\\|status>`.'),
+    ["1: dhpk-install claude plan: --scope is required for 'claude'", "1: dhpk-install claude plan: --scope is required for 'claude'"]);
+});
+
+test('a reset needs no scope, and a write that is not retired does', () => {
+  for (const surface of ['claude', 'codex-native']) {
+    assert.strictEqual(lifecycle.parseRequest([surface, 'update', '--reset', '--yes']).scope, null);
+    assert.throws(() => lifecycle.parseRequest([surface, 'update']), /--scope is required/);
+  }
+});
+
+test('status refuses an option that it does not read', () => {
+  for (const option of [['--yes'], ['--dry-run'], ['--mode', 'copy'], ['--source', '/x'], ['--skill', 'x'], ['--skill=x'], ['--standalone', 'x']]) {
+    assert.throws(() => lifecycle.parseRequest(['claude', 'status', ...option]), new RegExp(`^Error: ${option[0].split('=')[0]} has no effect with status`), option.join(' '));
+  }
+  assert.throws(() => lifecycle.parseRequest(['grok', 'status', '--yes']), /no effect with status/);
+  assert.strictEqual(lifecycle.parseRequest(['cursor', 'status', '--source', '/x']).source, '/x');
+  assert.strictEqual(lifecycle.parseRequest(['claude', 'status', '--scope', 'user', '--strict', '--offline', '--json']).scope, 'user');
+  assert.doesNotMatch(lifecycle.helpFor({ surface: 'claude', action: 'status' }), /--yes|--mode/);
+});
+
+test('surface help names no option that the surface refuses', () => {
+  for (const surface of ['claude', 'codex-native']) assert.doesNotMatch(lifecycle.helpFor({ surface }), /--agent/);
+  assert.match(lifecycle.helpFor({ action: 'status' }), /--scope/);
+});
+
+test('a removed action fails before changing a project', () => {
+  const env = setupPrintedCommands('refuse-rollback');
+  const before = snapshotTree(env.project);
+  const result = runCli(['cursor', 'rollback', '--yes', '--json', '--project-root', env.project], env);
+  assert.strictEqual(result.status, 64, result.stderr);
+  assert.ok(result.stderr.includes("unknown action 'rollback'"), result.stderr);
+  assert.strictEqual(snapshotTree(env.project), before);
+});
+
+// --- codex query identity ---
+
+test('only equivalent Codex plugin lists share the status reply', () => {
+  const { home, project, binDir, codexHome } = setupQueryIdentity('identity');
+  const binary = path.join(binDir, 'launcher.js');
+  const args = ['plugin', 'list', '--json', '--marketplace', 'dhpk'];
+  const env = { HOME: home, CODEX_HOME: codexHome };
+  let calls = 0;
+  const cache = createHostQueryCache((_command, _args, options) =>
+    ({ status: 0, call: ++calls, cwd: options.cwd }));
+  const installer = { HOME: home, DHPK_PROJECT_ROOT: project, DHPK_HARNESS_KIND: 'codex' };
+  const query = (overrides = {}, command = binary) =>
+    cache.spawn(command, args, { env: { ...installer, ...overrides } }, 'codex').call;
+
+  assert.strictEqual(cache.spawn(binary, args, { cwd: project, env }, 'codex').call, 1);
+  assert.strictEqual(query(), 1);
+  assert.strictEqual(query({ CODEX_HOME: path.join(home, 'other') }), 2);
+  assert.strictEqual(query({ DHPK_PROJECT_ROOT: home }), 3);
+  assert.strictEqual(cache.spawn(binary, args, { cwd: home, env }, 'codex').cwd, home);
+  assert.strictEqual(query({ LANG: 'C' }), 4);
+  assert.strictEqual(query({}, path.join(home, 'codex')), 5);
+  const debug = ['debug', 'prompt-input'];
+  const plan = { ...env, DHPK_PLAN: '1' };
+  assert.strictEqual(cache.spawn(binary, debug, { cwd: project, env }, 'codex').call, 6);
+  assert.strictEqual(cache.spawn(binary, debug, { cwd: project, env: plan }, 'codex').call, 7);
+  assert.strictEqual(cache.spawn(binary, args, { cwd: project, env }, 'claude').call, 8);
+  assert.strictEqual(cache.spawn(binary, args, { cwd: project, env: plan }, 'claude').call, 9);
 });
 
 run('dhpk-install-status-remediation');

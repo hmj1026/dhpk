@@ -60,7 +60,6 @@ function makeRepo({ missingSectionCopy = false } = {}) {
   fs.symlinkSync('AGENTS.md', path.join(root, 'CLAUDE.md'));
   put(root, 'rules/execution-policy-kernel.md', KERNEL_MD);
   put(root, 'dist/claude-marketplace/package/rules/execution-policy-kernel.md', KERNEL_MD);
-  put(root, 'dist/plugin/com.cursor/rules/execution-policy-kernel.mdc', KERNEL_MD);
   put(root, 'scripts/hooks/session-start.sh', SESSION_SH);
   put(root, 'dist/claude-marketplace/package/scripts/hooks/session-start.sh', SESSION_SH);
   put(root, IMPLEMENTATION_DISPATCH_PATH, IMPLEMENTATION_DISPATCH_MD);
@@ -74,7 +73,7 @@ function makeRepo({ missingSectionCopy = false } = {}) {
   put(root, `tests/${IMPLEMENTATION_DISPATCH_PATH}`, IMPLEMENTATION_DISPATCH_MD);
   put(root, 'tests/note.md', `${KERNEL_LINES[0]}\n`);
   put(root, 'benchmarks/reachability/answers.txt', 'leak\n');
-  put(root, 'tests/reachability-graders.test.js', 'leak\n');
+  put(root, 'tests/reachability-scoring.test.js', 'leak\n');
   put(root, 'tests/_lib/reachability-fixture.js', 'leak\n');
   put(root, 'changelog.d/feat.reachability-eval.md', 'leak\n');
   git(root, 'init', '-q', '-b', 'develop');

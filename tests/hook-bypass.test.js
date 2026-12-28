@@ -801,14 +801,18 @@ function withCrashingRoot(fn) {
   }
 }
 
-test('pre-bash-dispatch maps a crashed or failing child hook to exit 2', () => {
+test('pre-bash-dispatch without a readable gate result maps a crashed or failing child hook to exit 2', () => {
   for (const [child, body] of [
     ['pre-bash-guard.sh', 'cat >/dev/null; kill -SEGV $$'],
     ['pre-bash-guard.sh', 'cat >/dev/null; exit 1'],
     ['pretool-git-gate.sh', 'cat >/dev/null; exit 3'],
   ]) {
     withCrashingRoot((root) => {
-      fs.writeFileSync(path.join(root, 'scripts', 'hooks', child), `#!/usr/bin/env bash\n${body}\n`);
+      // The dispatcher starts the child hooks only when it cannot read the result of the gate.
+      fs.writeFileSync(path.join(root, 'scripts', 'hooks', '_lib', 'command_gate.py'), "print('other-format|0')\n");
+      for (const hook of ['pre-bash-guard.sh', 'pretool-git-gate.sh']) {
+        fs.writeFileSync(path.join(root, 'scripts', 'hooks', hook), `#!/usr/bin/env bash\n${hook === child ? body : 'cat >/dev/null'}\n`);
+      }
       const res = runHook(path.join(root, 'scripts', 'hooks', 'pre-bash-dispatch.sh'), {
         payload: { tool_input: { command: 'git status' } }, pluginRoot: root,
       });

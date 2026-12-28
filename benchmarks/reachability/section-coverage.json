@@ -89,7 +89,7 @@
         },
         "Batch Ledger and Context Reset": {
           "tasks": ["D4"],
-          "anchors": ["Write the record at two phase boundaries: once every task has been dispatched, and once every task's worker has reported completion and committed."]
+          "anchors": ["Write the record at these phase boundaries: once every task has been dispatched, once every task's worker has reported completion and committed, and, after a Context Reset advisory, once the current step is done."]
         }
       }
     },
@@ -300,7 +300,7 @@
     "skills/laravel/references/5-4.md": {
       "sections": {
         "Signature features": {
-          "untested": "tests/laravel-guidance.test.js states the only option and the void return, and skills/laravel/compatibility.md names the Blade directives. The arm keeps both."
+          "untested": "tests/stack-guidance.test.js states the only option and the void return, and skills/laravel/compatibility.md names the Blade directives. The arm keeps both."
         },
         "Migration traps from 5.3": {
           "tasks": ["L2"],
@@ -419,7 +419,7 @@
           "anchors": ["Custom transports must be reimplemented; tests use `getSymfonyMessage()` not `getSwiftMessage()`."]
         },
         "What changes compared to 10.x+": {
-          "untested": "skills/laravel/references/10.md states the Process facade and return-type changes, tests/laravel-guidance.test.js names both validation rule interfaces, and the arm keeps them."
+          "untested": "skills/laravel/references/10.md states the Process facade and return-type changes, tests/stack-guidance.test.js names both validation rule interfaces, and the arm keeps them."
         },
         "When NOT to Use": {
           "untested": "This is version-selection guidance and adds no Laravel API behavior distinct from the covered sections."

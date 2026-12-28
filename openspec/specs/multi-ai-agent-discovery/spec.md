@@ -34,19 +34,11 @@ Agent discovery SHALL exclude non-invocable navigation, roster, and explanatory 
 - **WHEN** a navigation document contains examples or tables that resemble agent fields
 - **THEN** its excluded basename prevents it from being treated as an invocable definition
 
-### Requirement: Cursor-native agent discovery uses the declared surface
+### Requirement: Skill resources are not agents
 
-Multi-platform discovery SHALL count a Cursor agent only when it is a valid
-Markdown definition under the active Cursor Plugin `agents/` surface and has
-the required `name` and `description` frontmatter. A root Agent Plugins
+A root Agent Plugins
 package SHALL not be counted as providing agents merely because it contains
 skills or arbitrary Markdown resources.
-
-#### Scenario: Valid Cursor agent is discoverable
-
-- **WHEN** a `security-reviewer.md` in the agent directory that the Cursor
-  manifest names has valid Cursor frontmatter
-- **THEN** discovery includes it once in the Cursor-native inventory
 
 #### Scenario: Portable skill resource is not an agent
 

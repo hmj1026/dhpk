@@ -470,6 +470,19 @@ function codexTimeout(layers, roleKey, scopes = []) {
   return { value, source: scopes[index] ? `${scopes[index]}:${key}` : key };
 }
 
+// An AGY Model name holds its effort (`embedded`), so the CLI takes none. A target may
+// repeat the effort that the route lists; any other effort is a reason to block.
+function agyEffortReason(target, targetKey) {
+  if (target.effort === undefined) return null;
+  const listed = DEFAULT_CATALOG.routes
+    .filter((route) => route.target_agent === 'agy' && route.model_id === target.model_id)
+    .flatMap((route) => route.efforts);
+  if (listed.includes(target.effort)) return null;
+  const name = `agy/${target.model_id}`;
+  const valid = listed.length > 0 ? `use ${name} or ${name}:${listed[0]}` : `use ${name} without an effort`;
+  return `${targetKey}: AGY model ${target.model_id} does not take effort ${target.effort}; ${valid}`;
+}
+
 // Per-Role model, effort, and timeout from a flat config or its layers. Model and effort
 // come from the canonical `<role>_target` when it names the Role's Target Agent. The
 // timeout of a Codex role comes from codexTimeout; any other comes from
@@ -493,9 +506,12 @@ function resolveRoleConfig({ role, config = {}, provider, scopes } = {}) {
   const isCodex = entry.prefix.startsWith('codex_') && provider !== 'agy';
   const timeout = isCodex ? codexTimeout(layers, timeoutKey, scopes) : roleConfigEntry(flat[timeoutKey], timeoutKey);
   if (timeout.error) return Object.freeze({ status: 'BLOCKED', reason: timeout.error });
+  const isAgyTarget = applies && target.target_agent === 'agy';
+  const effortReason = isAgyTarget ? agyEffortReason(target, targetKey) : null;
+  if (effortReason) return Object.freeze({ status: 'BLOCKED', reason: effortReason });
   return Object.freeze({
     model: roleConfigEntry(applies ? target.model_id : undefined, targetKey),
-    effort: roleConfigEntry(applies ? target.effort : undefined, targetKey),
+    effort: roleConfigEntry(applies && !isAgyTarget ? target.effort : undefined, targetKey),
     timeout_secs: timeout,
   });
 }

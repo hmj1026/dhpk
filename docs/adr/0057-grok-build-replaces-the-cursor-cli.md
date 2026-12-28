@@ -1,6 +1,6 @@
 # Grok Build replaces the Cursor CLI, and status asks the Host
 
-Status: accepted (#2528)
+Status: accepted (#2528); amended by [ADR-0059](0059-retire-the-cursor-app-form.md)
 
 Amends [ADR-0045](0045-one-portable-core-with-per-host-extensions.md): the
 fourth Host with a native install route is Grok Build, not Cursor. The Portable

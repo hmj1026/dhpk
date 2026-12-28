@@ -22,7 +22,7 @@
 
 安裝或啟用問題先檢查 repository／session 狀態、確認已安裝的 surface，再選擇
 受支援的 Host 路徑。環境已確認時，重用仍有效的證據，直接呼叫已知的任務 owner。
-Claude 用 `/dhpk:<name>`，Cursor 用 plugin 的 skill，Codex 用 `$<name>`
+Claude 用 `/dhpk:<name>`，Grok Build 用 plugin 的 skill，Codex 用 `$<name>`
 （沒有 `/dhpk:*` command）。`flow-guide` 提供可選導覽；`flow-drive` 實作已確認
 任務。依消費專案的 Project Convention 執行，回報證據與下一步。Plugin 管理
 （`claude plugin …`、`codex plugin …`）不會呼叫 skill。
@@ -52,7 +52,6 @@ dhpk 刻意提供多個不同支援等級的 surface：
 | `claude --plugin-dir` | Development-only | Working-tree 迭代，不是 release channel。 |
 | `scripts/install.sh` | Convenience wrapper | 執行 Claude 安裝契約，不是另一個分發管道。 |
 | Codex native plugin | 支援的原生途徑 | Codex 的首選，subagents 以 `$dhpk-setup` 安裝（[指令](#native-routes)）。 |
-| Cursor 本機套件 | 未驗證 | 本版 Cursor 沒有受支援的 native 途徑（[說明](./platform-installation.zh-TW.md#native-cursor)）。 |
 | AGY `agy plugin install` | 支援的原生途徑 | AGY 的首選（[指令](#native-routes)）。 |
 | Grok Build `grok plugin install` | 支援的原生途徑 | Grok Build 的首選（[指令](#native-routes)）。 |
 | OpenAI Public Plugin Directory | Submission candidate（`NOT_PUBLISHED`） | 平台核准並發布後，才是 Codex 與 ChatGPT Work 的預定日常路徑；local/repository marketplace 只供開發與測試。 |
@@ -65,9 +64,9 @@ package；local repository marketplace 不會發布 OpenAI listing。詳見
 [提交準備 SSOT](./openai-submission.zh-TW.md)。
 
 Plugin 管理指令（`claude plugin …`、`codex plugin …`）與 skill invocation 分開。
-Host 的 native 途徑是唯一受支援的安裝途徑；本版 Cursor 沒有。
+Host 的 native 途徑是唯一受支援的安裝途徑；Cursor app 沒有，由 Grok Build 取代。
 Claude workflow 從 `/dhpk:flow-guide`、`/dhpk:flow-drive` 或明確 family skill
-進入；Cursor 使用本機套件的 skill；Codex 從 `$flow-guide`／`$flow-drive` 進入（Codex 沒有
+進入；Codex 從 `$flow-guide`／`$flow-drive` 進入（Codex 沒有
 `/dhpk:*` command）。
 
 ## 安裝
@@ -90,8 +89,8 @@ codex plugin remove dhpk@dhpk && codex plugin marketplace remove dhpk   # 移除
 
 更新後再執行一次 `$dhpk-setup`；移除前先執行 `$dhpk-setup uninstall`。
 
-本版 Cursor 沒有受支援的 native 途徑。未經驗證的本機套件見
-[平台安裝](./platform-installation.zh-TW.md#native-cursor)。
+Cursor app 沒有途徑：它的套件已退役。請用
+[Grok Build](./platform-installation.zh-TW.md#grok-build)。
 
 AGY，**支援的原生途徑**：
 
@@ -248,7 +247,7 @@ sync，見[最後可解除安裝的版本](./platform-installation.zh-TW.md#last
 missing outcome → owning workflow or method → applicable evidence → next action
 ```
 
-當知道目標但尚未決定調度哪項能力時，Claude 使用 `/dhpk:flow-guide`，Codex 使用 `$flow-guide`，Cursor 使用 plugin 的 skill。明確已知特定任務時，可直接呼叫專案技能。
+當知道目標但尚未決定調度哪項能力時，Claude 使用 `/dhpk:flow-guide`，Codex 使用 `$flow-guide`，Grok Build 使用 plugin 的 skill。明確已知特定任務時，可直接呼叫專案技能。
 
 快速查閱清單可參考：[技能與 Slash Command 快速速查（非專業版）](./skill-command-cheat-sheet.zh-TW.md)。
 
@@ -265,7 +264,7 @@ canonical skill directory，並確認其聲明的 Host capability 與必要資�
 
 `flow-guide` 是唯讀建議；`flow-drive` 是 explicit native task/help entry。以下案例都不授
 權 commit、push、merge 或 deploy。Claude 用 `/dhpk:<name>`；Codex 在
-用 `$<name>`；Cursor 用 plugin 的 skill。完整
+用 `$<name>`；Grok Build 用 plugin 的 skill。完整
 Host 語法見 [README — 你會得到什麼](../README.zh-TW.md#你會得到什麼) 與
 [Codex skill 用法](./codex-skill-usage.zh-TW.md)。
 
@@ -505,7 +504,7 @@ Host 語法見 [README — 你會得到什麼](../README.zh-TW.md#你會得到�
 程式碼變更依四階段管線進行：先寫測試（`tdd-workflow`；seam／RED 需要獨立 owner 時派
 `tdd-guide`，再交 `fast-worker`）、簡化（`code-simplify`）、審查（`diff-review`），
 最後修正並重跑測試；只改文件或只改設定的 task 略過前兩階段。dispatch 是自動的，不是
-使用者可見的 selector。
+使用者可見的 selector。若要自己派發角色或使用其他 CLI，見[派發指南](./dispatch-guide.zh-TW.md)。
 
 已確認的規格若拆成兩張以上工單（GitHub issue、本地 Markdown 工單，或 OpenSpec
 `tasks.md` 的編號章節），一次呼叫會依相依順序完成全部工單；在 task 文字中指定部分

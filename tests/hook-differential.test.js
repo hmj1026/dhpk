@@ -16,11 +16,12 @@
 // `echo RAN-GIT`, `.env` for a temp marker file) so the table is anchored to
 // ground truth, and a third section guards the nesting-depth limit.
 
+const { run, assert } = require('./_lib/tinytest');
+const { batchTest: test } = require('./_lib/hookreplay');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const { ROOT, mkRepo, rmRepo, runHook } = require('./_lib/hookharness');
 const { timedScript, parseCpuMs } = require('./_lib/cpu-time');
 
@@ -64,6 +65,7 @@ function repos() {
   });
   return fixtures;
 }
+repos(); // built before the first case, so that each case can run in the batch
 
 const SCRATCH = os.tmpdir();
 

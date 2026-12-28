@@ -54,7 +54,7 @@ const SECTION_FILES = {
 const ROW_FILES = new Set(['anti-rationalization', 'e2e-playwright', 'database-fastapi']);
 // Copy scan skips these top-level trees (tests, docs and specs quote rule text but are not delivered rules).
 const COPY_SKIP_TOP = new Set(['tests', 'docs', 'benchmarks', 'openspec', 'node_modules', '.git']);
-const COPY_EXTENSIONS = new Set(['.md', '.mdc', '.sh', '.toml']);
+const COPY_EXTENSIONS = new Set(['.md', '.sh', '.toml']);
 
 const splitLines = (text) => text.split('\n');
 
@@ -222,12 +222,11 @@ const isAgentFile = (file) => file.startsWith('agents/') && file.endsWith('.md')
 const isTrapFile = (file) => file.startsWith('agent-traps/');
 
 // Which files of a tree hold a copy of the canonical section file, and in which form:
-// 'copy' by path suffix (and the Cursor `.mdc` form of a `rules/` file), 'codex' the Codex
-// agent of an `agents/` file, and 'payload' the dhpk-setup JSON that holds the text of that
-// Codex agent, or of an `agent-traps/` file, as one entry.
+// 'copy' by path suffix, 'codex' the Codex agent of an `agents/` file, and 'payload' the
+// dhpk-setup JSON that holds the text of that Codex agent, or of an `agent-traps/` file, as
+// one entry.
 function sectionCopyKind(file, rel) {
   if (atSuffix(rel, file)) return 'copy';
-  if (file.startsWith('rules/') && file.endsWith('.md') && atSuffix(rel, `${file.slice(0, -3)}.mdc`)) return 'copy';
   if (isAgentFile(file) && rel === `codex/${codexAgentEntry(file)}`) return 'codex';
   return (isAgentFile(file) || isTrapFile(file)) && isAgentPayload(rel) ? 'payload' : null;
 }

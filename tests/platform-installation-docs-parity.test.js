@@ -140,7 +140,7 @@ test('EN and zh-TW platform-installation SSOT share matrix rows, anchors, and co
 
   const enSurfaceRows = extractMatrixRows(en, 'Surface matrix');
   const zhSurfaceRows = extractMatrixRows(zh, 'Surface matrix');
-  assert.strictEqual(enSurfaceRows.length, 13, 'EN Surface matrix should cover all 13 rows including dhpk-lite');
+  assert.strictEqual(enSurfaceRows.length, 12, 'EN Surface matrix should cover all 12 rows including dhpk-lite');
   assert.strictEqual(zhSurfaceRows.length, enSurfaceRows.length, 'zh-TW Surface matrix row count must match EN');
 
   const enHostRows = extractMatrixRows(en, 'Cross-Host installation and verification matrix');
@@ -182,7 +182,7 @@ test('the guides and the surface documents name the last release with the three 
     for (const name of ['dhpk-agent', 'dhpk-cursor', 'dhpk-agy']) {
       assert.ok(section.includes(`\`${name}-<version>.tar.gz\``), `${rel} does not name the ${name} archive`);
     }
-    for (const anchor of ['native-codex', 'native-cursor', 'native-agy']) {
+    for (const anchor of ['native-codex', 'grok-build', 'native-agy']) {
       assert.ok(section.includes(`#${anchor})`), `${rel} does not link #${anchor}`);
     }
   }
@@ -480,16 +480,17 @@ test('both README badges name every Host of the registry', () => {
   }
 });
 
-test('the native-cursor section keeps its commands and says that no release gate verifies them', () => {
-  for (const [rel, unverified, desktop] of [
-    ['docs/platform-installation.md', /not verified by a release gate/, /Cursor desktop app only/],
-    ['docs/platform-installation.zh-TW.md', /未經 release gate 驗證/, /僅適用於 Cursor desktop app/],
+test('the guides offer no route for the Cursor app and name the retired dhpk directory', () => {
+  for (const [rel, retired] of [
+    ['docs/platform-installation.md', /Cursor app has no route/],
+    ['docs/platform-installation.zh-TW.md', /Cursor app 已沒有任何途徑/],
   ]) {
     const markdown = readDoc(rel);
-    const section = markdown.split('<a id="native-cursor"></a>')[1].split('<a id=')[0];
-    assert.match(section, unverified, rel);
-    assert.match(section, desktop, rel);
-    assert.deepStrictEqual(commandBlocks(markdown, 'native-cursor').map((lines) => lines.length), [2, 2], rel);
+    assert.doesNotMatch(markdown, /cp -R dist\/plugin ~\/\.cursor/, rel);
+    const section = markdown.split('<a id="cursor-local-package-upgrade"></a>')[1].split('<a id=')[0];
+    assert.match(section, retired, rel);
+    assert.match(section, /`~\/\.cursor\/plugins\/local\/dhpk`/, rel);
+    assert.match(section, /#grok-build\)/, rel);
   }
 });
 
@@ -498,6 +499,12 @@ test('an evidence record with an unknown Host or result is invalid', () => {
   evidence.hosts.windsurf = evidence.hosts.codex;
   evidence.hosts.agy = { ...evidence.hosts.agy, result: 'OK' };
   assert.deepStrictEqual(validateEvidence(evidence), ['unknown Host: windsurf', 'agy: unknown result OK']);
+});
+
+test('a record that is not PASS still needs a list of checks', () => {
+  const evidence = passingEvidence();
+  evidence.hosts.agy = { result: 'FAIL', reason: 'HOST_FAILED', checks: 'none' };
+  assert.deepStrictEqual(validateEvidence(evidence), ['agy: checks must be a list']);
 });
 
 test('the guide calls a native route supported only when its record is PASS', () => {

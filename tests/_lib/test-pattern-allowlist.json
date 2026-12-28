@@ -2,40 +2,36 @@
   "_lib/cli-adapter-fixture.js": {
     "short-time-limit": { "count": 1, "reason": "expects a kill: 1" }
   },
-  "agent-safety-policy.test.js": {
+  "agent-brief-rules.test.js": {
+    "live-markdown-read": {
+      "count": 1,
+      "reason": "reads the shipped skills/code-simplify/SKILL.md output template so it cannot drift from verifySimplificationPassReport; #2088"
+    }
+  },
+  "agent-content.test.js": {
     "live-markdown-read": {
       "count": 4,
       "reason": "reads shipped docs/agent-safety-policy.md in four tests to assert specification wording; to be replaced by a structural check; #2107"
     }
   },
-  "bounded-child-process.test.js": {
+  "bounded-io.test.js": {
     "fixed-wait": {
       "count": 2,
       "reason": "child scripts that write a late marker (1500, 250 ms) so the kill and cleanup paths are exercised; no wait runs in the test process; #2107"
     },
     "short-time-limit": { "count": 1, "reason": "expects a kill: 1" }
   },
-  "changelog-fragments.test.js": {
+  "changelog.test.js": {
     "live-markdown-read": {
       "count": 1,
       "reason": "reads the shipped CHANGELOG.md to check the release-note format of the real file; replace with a fixture changelog; #2107"
     }
-  },
-  "cli-adapter-fixture.test.js": {
-    "short-time-limit": { "count": 1, "reason": "data: 1" }
   },
   "cli-dispatch-launcher.test.js": {
     "fixed-wait": {
       "count": 2,
       "reason": "stub shell loops that poll for a marker file with sleep 0.001 inside the child; a poll inside the stub, not a wait in the test process; #2107"
     }
-  },
-  "codex-native-probe-timeout.test.js": {
-    "fixed-wait": {
-      "count": 1,
-      "reason": "codex stub that answers after 0.3 s, longer than the short probe budget, so a late answer is pinned as read; no wait in the test process; #2535"
-    },
-    "short-time-limit": { "count": 3, "reason": "expects a kill: 1; data: 2" }
   },
   "command-inspect-copies.test.js": {
     "wall-clock-bound": {
@@ -60,23 +56,14 @@
   },
   "dhpk-install-consumer-probe.test.js": {
     "fixed-wait": {
-      "count": 1,
-      "reason": "fake host body runs exec /bin/sleep 5 so the probe timeout path is exercised; no wait in the test process; #2107"
+      "count": 2,
+      "reason": "fake host body runs exec /bin/sleep 5 so the probe timeout path is exercised; no wait in the test process; #2107 | codex stub that starts 0.3 s late, longer than the first probe limit, so the retry of runUntilKilled is pinned; no wait in the test process; #2536"
     },
     "live-markdown-read": {
       "count": 3,
       "reason": "reads shipped skills/flow-guide/SKILL.md and docs/platform-installation(.zh-TW).md to assert their wording; to be replaced by a structural check; #2107"
     },
-    "short-time-limit": { "count": 1, "reason": "expects a kill: 1" }
-  },
-  "dhpk-install-probe-cache.test.js": {
-    "fixed-wait": {
-      "count": 1,
-      "reason": "codex stub that starts 0.3 s late, longer than the first probe limit, so the retry of runUntilKilled is pinned; no wait in the test process; #2536"
-    }
-  },
-  "dhpk-install-probe-replay.test.js": {
-    "short-time-limit": { "count": 1, "reason": "data: 1" }
+    "short-time-limit": { "count": 2, "reason": "expects a kill: 1, data: 1" }
   },
   "dhpk-install-status-remediation.test.js": {
     "live-markdown-read": {
@@ -91,22 +78,25 @@
     },
     "short-time-limit": { "count": 2, "reason": "data: 2" }
   },
+  "dispatch-settings.test.js": {
+    "live-markdown-read": {
+      "count": 2,
+      "reason": "reads shipped agents/fast-worker.md and docs/subagent-prompt-template.md to assert their wording; to be replaced by a structural check; #2107"
+    }
+  },
   "distribution-inventory-validate.test.js": {
     "live-markdown-read": {
       "count": 1,
       "reason": "reads each shipped skill SKILL.md and matches the dhpk-name-style frontmatter value; metadata check on the real files; #2107"
     }
   },
-  "fast-worker-selection.test.js": {
-    "live-markdown-read": {
-      "count": 2,
-      "reason": "reads shipped agents/fast-worker.md and docs/subagent-prompt-template.md to assert their wording; to be replaced by a structural check; #2107"
-    }
-  },
   "harness-facade-contract.test.js": {
     "short-time-limit": { "count": 1, "reason": "data: 1" }
   },
   "hooks-wiring.test.js": {
+    "short-time-limit": { "count": 1, "reason": "data: 1" }
+  },
+  "host-adapters.test.js": {
     "short-time-limit": { "count": 1, "reason": "data: 1" }
   },
   "host-cli-probe.test.js": {
@@ -116,16 +106,10 @@
     },
     "short-time-limit": { "count": 1, "reason": "data: 1" }
   },
-  "library-doc-family-contract.test.js": {
+  "library-docs.test.js": {
     "live-markdown-read": {
-      "count": 2,
-      "reason": "reads shipped skills/<family>/SKILL.md and skills/doc-maintain/SKILL.md to assert contract wording; to be replaced by a structural check; #2107"
-    }
-  },
-  "library-doc-forwarder-retirement.test.js": {
-    "live-markdown-read": {
-      "count": 1,
-      "reason": "reads shipped agents/agy-worker.md to assert retirement wording; to be replaced by a structural check; #2107"
+      "count": 3,
+      "reason": "reads shipped skills/<family>/SKILL.md and skills/doc-maintain/SKILL.md to assert contract wording; to be replaced by a structural check; #2107 | reads shipped agents/agy-worker.md to assert retirement wording; to be replaced by a structural check; #2107"
     }
   },
   "maintainer-verification-run-overview.test.js": {
@@ -140,12 +124,6 @@
       "reason": "10 and 30 ms poll sleeps in the test while waiting for a ready file or a record status, a preload that blocks the first record rename for 1000 ms (#2500), and a child script that exits after 250 ms; replace with exit or ready events; #2107"
     }
   },
-  "manual-procedure-drift.test.js": {
-    "live-markdown-read": {
-      "count": 2,
-      "reason": "reads shipped skill SKILL.md files and skills/lesson-learn/references/manual-procedure.md to check drift against wording; to be replaced by a structural check; #2107"
-    }
-  },
   "native-route-probe.test.js": {
     "short-time-limit": { "count": 1, "reason": "expects a kill: 1" }
   },
@@ -156,9 +134,6 @@
     },
     "short-time-limit": { "count": 2, "reason": "expects a kill: 1; data: 1" }
   },
-  "poll-until.test.js": {
-    "short-time-limit": { "count": 3, "reason": "data: 3" }
-  },
   "portable-sed-timeout.test.js": {
     "fixed-wait": {
       "count": 2,
@@ -166,13 +141,20 @@
     },
     "short-time-limit": { "count": 7, "reason": "expects a kill: 4; data: 3" }
   },
-  "pretool-agent-model-floor.test.js": {
+  "pretool-hooks.test.js": {
     "live-markdown-read": {
       "count": 1,
       "reason": "reads shipped rules/model-economics.md to assert its wording; to be replaced by a structural check; #2107"
     }
   },
-  "public-plugin-tree.test.js": {
+  "probe-timeouts.test.js": {
+    "fixed-wait": {
+      "count": 1,
+      "reason": "codex stub that answers after 0.3 s, longer than the short probe budget, so a late answer is pinned as read; no wait in the test process; #2535"
+    },
+    "short-time-limit": { "count": 6, "reason": "expects a kill: NaN, data: 3" }
+  },
+  "public-plugin.test.js": {
     "live-markdown-read": {
       "count": 1,
       "reason": "reads shipped skills/flow-guide/SKILL.md to assert public tree content; to be replaced by a structural check; #2107"
@@ -191,7 +173,7 @@
       "reason": "compares each native command of the retirement table with the lines of the native sections of the shipped guide, which #2480 requires to be the same texts"
     }
   },
-  "run-all-case-timing.test.js": {
+  "run-all-records.test.js": {
     "short-time-limit": { "count": 1, "reason": "data: 1" }
   },
   "run-bounded-node-test.test.js": {
@@ -221,19 +203,13 @@
       "reason": "reads shipped rules/model-economics.md and agents/<agent>.md frontmatter to assert agent model settings; to be replaced by a structural check; #2107"
     }
   },
-  "simplification-pass.test.js": {
-    "live-markdown-read": {
-      "count": 1,
-      "reason": "reads the shipped skills/code-simplify/SKILL.md output template so it cannot drift from verifySimplificationPassReport; #2088"
-    }
-  },
   "skill-routing-projection-parity.test.js": {
     "live-markdown-read": {
       "count": 1,
       "reason": "reads each shipped SKILL.md to compare against its routing projection; to be replaced by a structural check; #2107"
     }
   },
-  "skill-usage-contract.test.js": {
+  "skill-usage.test.js": {
     "live-markdown-read": {
       "count": 2,
       "reason": "reads shipped docs/codex-skill-usage.md and skills/flow-drive/SKILL.md to assert wording; to be replaced by a structural check; #2107"
@@ -252,12 +228,18 @@
     },
     "short-time-limit": { "count": 1, "reason": "expects a kill: 1" }
   },
-  "tinytest-tmpdir-leak.test.js": {
+  "tinytest.test.js": {
     "fixed-wait": {
       "count": 2,
       "reason": "fixture test scripts that throw from a timer or sleep 30000 ms on purpose so tinytest leak and abort handling is exercised; #2107"
     },
     "short-time-limit": { "count": 1, "reason": "expects a kill: 1" }
+  },
+  "validate-docs.test.js": {
+    "live-markdown-read": {
+      "count": 2,
+      "reason": "reads shipped skill SKILL.md files and skills/lesson-learn/references/manual-procedure.md to check drift against wording; to be replaced by a structural check; #2107"
+    }
   },
   "validate-plugin.test.js": {
     "live-markdown-read": {

@@ -1,12 +1,26 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
 const {
-  ROOT, CLI, OWNER_REPO, HEAD, VALID_BRIEF, OTHER_HEAD,
-  runCli, runGate, calls, withFixture,
+  ROOT,
+  CLI,
+  OWNER_REPO,
+  HEAD,
+  VALID_BRIEF,
+  OTHER_HEAD,
+  runCli,
+  runGate,
+  calls,
+  withFixture,
+  HEAD_LINE,
+  PLAN_NAME,
+  planJson,
+  blockedOutput,
 } = require('./_lib/delivery-gate-fixture');
+
+// --- review scope ---
 
 const readRule = (fileName) => fs.readFileSync(path.join(ROOT, 'rules', fileName), 'utf8');
 
@@ -46,7 +60,7 @@ Round 1 of 2 · #1942 · feature/1942-brief-lint-failure-modes · 985a3c9162bdca
 - \`gh api --paginate repos/hmj1026/dhpk/issues/1942/comments --jq '.[].body'\` and \`gh api repos/hmj1026/dhpk --jq .default_branch\` — 0 each.
 - \`node tests/maintainer-check-agent-brief.test.js\` — 0 (57/57).
 - \`node tests/maintainer-delivery-gate.test.js\` — 0 (68/68).
-- \`node tests/agent-brief-label-check.test.js\` — 0 (21/21).
+- \`node tests/agent-brief-rules.test.js\` — 0 (21/21).
 - \`node scripts/maintainer/check-agent-brief.js --repo hmj1026/dhpk --issue <n>\` — 1939 → 2, 1940 → 2, 1942 → 0.
 - Node stdin probes — 0 each. Lint subprocesses with \`--file -\` returned 2, 0, 0 in finding 1 order. Finding 2 records validate returns and throws with mocked lookups.
 - \`npm run check:generated\` and \`npm run validate\` — prior receipt 0 each, NOT_RUN independently in this read-only review.
@@ -236,6 +250,92 @@ test('the full gate and --check-report share one report parser', () => {
   assert.strictEqual((sources.match(/Verdict: \(APPROVE\|CHANGES REQUESTED\)/g) || []).length, 1);
   assert.strictEqual((sources.match(/Round \(\\d\+\) of \(\\d\+\)/g) || []).length, 1);
   assert.match(source, /--check-report/);
+});
+
+// --- local scope ---
+
+const RELATED_LOG = `${HEAD_LINE}PASS: 12/12 test file(s) passed\n`;
+
+test('related scope passes when the CI plan at the head ran the full suite', () => withFixture({
+  scope: 'related', plan: 'ok', localLogContent: RELATED_LOG, planEntries: { [PLAN_NAME]: planJson('full') },
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+  const artifact = calls(fixture).map((call) => call[1]).filter((value) => /\/actions\/artifacts\//.test(value));
+  assert.deepStrictEqual(artifact, [`repos/${OWNER_REPO}/actions/artifacts/5001/zip`]);
+}));
+
+test('related scope blocks when the CI plan was light',() => withFixture({
+  scope: 'related', plan: 'ok', localLogContent: RELATED_LOG, planEntries: { [PLAN_NAME]: planJson('light') },
+}, (fixture) => {
+  assert.match(blockedOutput(runGate(fixture)), /mode "light", not "full"/);
+}));
+
+test('related scope blocks when the run published no plan artifact', () => withFixture({
+  scope: 'related', plan: 'no-artifact', localLogContent: RELATED_LOG, planEntries: { [PLAN_NAME]: planJson('full') },
+}, (fixture) => {
+  assert.match(blockedOutput(runGate(fixture)), /dhpk-ci-plan-700-2/);
+}));
+
+test('related scope ignores the plan artifact of an older run attempt', () => withFixture({
+  scope: 'related', plan: 'older-attempt', localLogContent: RELATED_LOG, planEntries: { [PLAN_NAME]: planJson('full') },
+}, (fixture) => {
+  assert.match(blockedOutput(runGate(fixture)), /dhpk-ci-plan-700-2/);
+}));
+
+test('related scope blocks when the plan belongs to another head', () => withFixture({
+  scope: 'related', plan: 'ok', localLogContent: RELATED_LOG, planEntries: { [PLAN_NAME]: planJson('full', OTHER_HEAD) },
+}, (fixture) => {
+  assert.match(blockedOutput(runGate(fixture)), /different head/);
+}));
+
+test('related scope blocks when no successful CI run exists at the head', () => withFixture({
+  scope: 'related', plan: 'no-run', localLogContent: RELATED_LOG, planEntries: { [PLAN_NAME]: planJson('full') },
+}, (fixture) => {
+  assert.match(blockedOutput(runGate(fixture)), /no successful CI workflow run/);
+}));
+
+test('related scope blocks when the CI API calls fail', () => {
+  for (const plan of ['runs-error', 'artifacts-error', 'zip-error']) {
+    withFixture({
+      scope: 'related', plan, localLogContent: RELATED_LOG, planEntries: { [PLAN_NAME]: planJson('full') },
+    }, (fixture) => {
+      assert.match(blockedOutput(runGate(fixture)), /gh command failed/, plan);
+    });
+  }
+});
+
+test('related scope blocks an archive without a readable plan entry', () => {
+  for (const entries of [{ 'other.json': planJson('full') }, { [PLAN_NAME]: 'not json' }]) {
+    withFixture({ scope: 'related', plan: 'ok', localLogContent: RELATED_LOG, planEntries: entries }, (fixture) => {
+      assert.match(blockedOutput(runGate(fixture)), /CI plan archive|CI plan JSON/);
+    });
+  }
+});
+
+test('related scope blocks a VERDICT PASS summary by name', () => withFixture({
+  scope: 'related', plan: 'ok', localLogContent: `${HEAD_LINE}VERDICT: PASS | /tmp/chained.log\n`,
+  planEntries: { [PLAN_NAME]: planJson('full') },
+}, (fixture) => {
+  assert.match(blockedOutput(runGate(fixture)), /scope "related" requires a "PASS: N\/N/);
+}));
+
+test('an unknown scope blocks by name', () => {
+  for (const scope of ['partial', '', 7, null]) {
+    withFixture({ scope }, (fixture) => {
+      assert.match(blockedOutput(runGate(fixture)), /unknown local scope/, String(scope));
+    });
+  }
+});
+
+test('an explicit full scope and an absent scope never consult the CI plan', () => {
+  for (const scope of [undefined, 'full']) {
+    withFixture({ scope }, (fixture) => {
+      const result = runGate(fixture);
+      assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+      assert.ok(!calls(fixture).some((call) => /\/actions\//.test(call[1] || '')));
+    });
+  }
 });
 
 run('maintainer-delivery-gate-review-scope');

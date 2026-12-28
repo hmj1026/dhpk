@@ -1,12 +1,16 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
+const { spawnSync, execFileSync } = require('node:child_process');
 const { execute, parseRequest } = require('../scripts/lib/dhpk-distribution');
+const { validateOpenaiListingAssets } = require('../scripts/lib/openai-submission-assets');
+const { encodeOpenaiSubmissionZip, validateOpenaiSubmissionBytes } = require('../scripts/lib/openai-submission-zip');
+
+// --- cli ---
 
 function fixture() {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'openai-cli-'));
@@ -344,6 +348,305 @@ test('invalid listing and symlink destinations preserve the previously generated
     assert.match(result.error, /symlink/i);
     assert.deepStrictEqual(fs.readFileSync(path.join(f.output, 'package.zip')), bytes);
   } finally { fs.rmSync(f.directory, { recursive: true, force: true }); }
+});
+
+// --- assets ---
+
+const ASSET_PATH = './assets/dhpk-icon.svg';
+const SAFE_SVG = [
+  '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">',
+  '  <rect x="0" y="0" width="48" height="48" fill="#ffffff"/>',
+  '</svg>',
+  '',
+].join('\n');
+
+function listing(overrides = {}) {
+  return {
+    displayName: 'DHPK',
+    shortDescription: 'Developer workflow skills',
+    longDescription: 'A portable collection of developer workflow skills.',
+    developerName: 'DHPK Project',
+    category: 'Developer Tools',
+    ...overrides,
+  };
+}
+
+function assetFiles(svg = SAFE_SVG) {
+  return new Map([[ASSET_PATH.slice(2), Buffer.from(svg, 'utf8')]]);
+}
+
+function errorText(errors) {
+  return Array.isArray(errors) ? errors.join('\n') : String(errors);
+}
+
+test('listing assets remain optional for portable fixtures', () => {
+  assert.deepStrictEqual(validateOpenaiListingAssets(listing(), new Map()), []);
+});
+
+test('contained passive SVG can back both listing icon fields', () => {
+  assert.deepStrictEqual(validateOpenaiListingAssets(
+    listing({ composerIcon: ASSET_PATH, logo: ASSET_PATH }),
+    assetFiles(),
+  ), []);
+});
+
+test('contained passive SVG can back both dark listing icon fields', () => {
+  assert.deepStrictEqual(validateOpenaiListingAssets(
+    listing({ composerIconDark: ASSET_PATH, logoDark: ASSET_PATH }),
+    assetFiles(),
+  ), []);
+});
+
+test('supplied dark listing icon fields must resolve to included SVG assets', () => {
+  for (const field of ['composerIconDark', 'logoDark']) {
+    const errors = validateOpenaiListingAssets(listing({ [field]: ASSET_PATH }), new Map());
+    assert.match(errorText(errors), new RegExp(field));
+    assert.match(errorText(errors), /missing|not found|contained/i);
+  }
+});
+
+test('dark listing icon fields reject escaping package paths', () => {
+  for (const field of ['composerIconDark', 'logoDark']) {
+    const errors = validateOpenaiListingAssets(
+      listing({ [field]: './assets/../../outside.svg' }),
+      assetFiles(),
+    );
+    assert.notStrictEqual(errors.length, 0, field);
+  }
+});
+
+test('dark listing icon fields reject active SVG content', () => {
+  const activeSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><script>alert(1)</script></svg>';
+  for (const field of ['composerIconDark', 'logoDark']) {
+    const errors = validateOpenaiListingAssets(listing({ [field]: ASSET_PATH }), assetFiles(activeSvg));
+    assert.match(errorText(errors), new RegExp(field));
+  }
+});
+
+test('listing icon references require canonical contained relative paths', () => {
+  const unsafePaths = [
+    'assets/dhpk-icon.svg',
+    '/assets/dhpk-icon.svg',
+    '../outside.svg',
+    './assets/../dhpk-icon.svg',
+    './assets/%2e%2e/dhpk-icon.svg',
+    './assets/dhpk-icon.svg?size=large',
+    './assets/dhpk-icon.svg#preview',
+    './assets/dhpk-icon.svg\\alias',
+    'https://example.test/dhpk-icon.svg',
+    './assets/dhpk-icon.svg\u0001',
+  ];
+  for (const unsafePath of unsafePaths) {
+    const errors = validateOpenaiListingAssets(listing({ composerIcon: unsafePath }), assetFiles());
+    assert.notStrictEqual(errors.length, 0, unsafePath);
+  }
+});
+
+test('listing icon references must resolve to an included package file', () => {
+  const errors = validateOpenaiListingAssets(listing({ logo: ASSET_PATH }), new Map());
+  assert.match(errorText(errors), /logo|missing|not found|contained/i);
+});
+
+test('listing icon fields reject non-SVG package bytes', () => {
+  const errors = validateOpenaiListingAssets(listing({ composerIcon: ASSET_PATH }), assetFiles('not an image'));
+  assert.match(errorText(errors), /SVG|XML|image/i);
+});
+
+test('listing icon SVG bytes must be valid UTF-8 and no larger than five MiB', () => {
+  const invalidUtf8 = Buffer.concat([Buffer.from(SAFE_SVG, 'utf8'), Buffer.from([0xff])]);
+  const invalidEncoding = validateOpenaiListingAssets(
+    listing({ composerIcon: ASSET_PATH }),
+    new Map([[ASSET_PATH.slice(2), invalidUtf8]]),
+  );
+  assert.match(errorText(invalidEncoding), /UTF-8|encoding/i);
+
+  const oversized = Buffer.alloc(5 * 1024 * 1024 + 1, 0x20);
+  const overLimit = validateOpenaiListingAssets(
+    listing({ composerIcon: ASSET_PATH }),
+    new Map([[ASSET_PATH.slice(2), oversized]]),
+  );
+  assert.match(errorText(overLimit), /5\s?MiB|5242880|size|large/i);
+});
+
+test('listing icon SVG requires a square viewport with at least 48 pixels', () => {
+  const tooSmall = '<svg xmlns="http://www.w3.org/2000/svg" width="47" height="47"><rect width="47" height="47"/></svg>';
+  const nonsquare = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="48"><rect width="64" height="48"/></svg>';
+  const invalidViewport = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48"><rect width="64" height="48"/></svg>';
+  for (const svg of [tooSmall, nonsquare, invalidViewport]) {
+    const errors = validateOpenaiListingAssets(listing({ logo: ASSET_PATH }), assetFiles(svg));
+    assert.match(errorText(errors), /square|48|dimension|viewBox|viewport/i);
+  }
+
+  const viewBoxOnly = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><circle cx="24" cy="24" r="20"/></svg>';
+  assert.deepStrictEqual(validateOpenaiListingAssets(listing({ logo: ASSET_PATH }), assetFiles(viewBoxOnly)), []);
+});
+
+test('listing icon SVG rejects active content and external resource loading', () => {
+  const hostileSvgs = [
+    '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><script>alert(1)</script></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" onload="alert(1)"/>',
+    '<!DOCTYPE svg [<!ENTITY x "unsafe">]><svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"/>',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><foreignObject/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><handler type="application/ecmascript">evil()</handler></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><image href="https://example.test/a.png"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><style>@import url(https://example.test/a.css);</style></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><style><g>@import "https://example.invalid/x.css";</g></style></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect style="fill:url(https://example.test/a.svg#paint)"/></svg>',
+  ];
+  for (const svg of hostileSvgs) {
+    const errors = validateOpenaiListingAssets(listing({ composerIcon: ASSET_PATH }), assetFiles(svg));
+    assert.notStrictEqual(errors.length, 0, svg);
+  }
+});
+
+test('listing icon SVG rejects malformed XML, duplicate attributes, and multiple roots', () => {
+  const malformedSvgs = [
+    '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="48" width="48" height="48"/>',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"/><svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"/>',
+  ];
+  for (const svg of malformedSvgs) {
+    const errors = validateOpenaiListingAssets(listing({ logo: ASSET_PATH }), assetFiles(svg));
+    assert.match(errorText(errors), /XML|root|well.?formed|duplicate|attribute/i);
+  }
+});
+
+test('listing icon SVG rejects comments ending in a hyphen', () => {
+  const malformedComment = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><!--x---><rect width="48" height="48"/></svg>';
+  const errors = validateOpenaiListingAssets(listing({ logo: ASSET_PATH }), assetFiles(malformedComment));
+  assert.match(errorText(errors), /XML|comment/i);
+});
+
+test('listing icon SVG rejects uppercase X in hexadecimal character references', () => {
+  const uppercaseHexEntity = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><title>&#X41;</title></svg>';
+  const errors = validateOpenaiListingAssets(listing({ logo: ASSET_PATH }), assetFiles(uppercaseHexEntity));
+  assert.match(errorText(errors), /XML|entity|reference/i);
+});
+
+test('listing icon SVG rejects a literal non-breaking space before the root', () => {
+  const errors = validateOpenaiListingAssets(listing({ logo: ASSET_PATH }), assetFiles(`\u00a0${SAFE_SVG}`));
+  assert.match(errorText(errors), /XML|outside|character|text/i);
+});
+
+test('listing icon SVG rejects a literal non-breaking space after the root', () => {
+  const errors = validateOpenaiListingAssets(listing({ logo: ASSET_PATH }), assetFiles(`${SAFE_SVG}\u00a0`));
+  assert.match(errorText(errors), /XML|outside|character|text/i);
+});
+
+test('listing icon SVG rejects a character reference outside the root', () => {
+  const errors = validateOpenaiListingAssets(listing({ logo: ASSET_PATH }), assetFiles(`&#x20;${SAFE_SVG}`));
+  assert.match(errorText(errors), /XML|outside|character|text/i);
+});
+
+test('listing icon SVG preserves the four XML whitespace characters outside the root', () => {
+  for (const whitespace of [' ', '\t', '\r', '\n']) {
+    assert.deepStrictEqual(
+      validateOpenaiListingAssets(listing({ logo: ASSET_PATH }), assetFiles(`${whitespace}${SAFE_SVG}${whitespace}`)),
+      [],
+      `XML whitespace ${JSON.stringify(whitespace)} should remain valid around the root`,
+    );
+  }
+});
+
+test('skills-only listing rejects supplied screenshots', () => {
+  const errors = validateOpenaiListingAssets(
+    listing({ screenshots: ['./assets/preview.png'] }),
+    assetFiles(),
+  );
+  assert.match(errorText(errors), /screenshot|skills.only|unsupported/i);
+});
+
+// --- encoding ---
+
+const SCHEMA = 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json';
+
+function validFiles() {
+  return [
+    {
+      path: 'plugin.json',
+      bytes: Buffer.from(JSON.stringify({
+        $schema: SCHEMA,
+        name: 'dhpk',
+        version: '1.0.0',
+        description: 'Portable workflow skills.',
+        extensions: {
+          'com.openai': {
+            interface: {
+              displayName: 'DHPK Skills',
+              shortDescription: 'Useful workflow skills',
+              longDescription: 'A portable collection of useful workflow skills.',
+              developerName: 'DHPK Project',
+              category: 'Developer Tools',
+            },
+          },
+        },
+      })),
+      mode: 0o644,
+    },
+    {
+      path: 'skills/flow-guide/SKILL.md',
+      bytes: Buffer.from('---\nname: flow-guide\ndescription: Routes workflow requests.\n---\n\nUse the relevant workflow.\n'),
+      mode: 0o644,
+    },
+    {
+      path: 'skills/flow-guide/scripts/run.sh',
+      bytes: Buffer.from('#!/bin/sh\nexit 0\n'),
+      mode: 0o755,
+    },
+    {
+      path: 'docs/caf\u00e9.md',
+      bytes: Buffer.from('UTF-8 path.\n'),
+      mode: 0o644,
+    },
+  ];
+}
+
+function sortedPaths(files) {
+  return files.map(({ path }) => path)
+    .sort((left, right) => Buffer.compare(Buffer.from(left), Buffer.from(right)));
+}
+
+test('submission ZIP encoding is deterministic and readable by Python zipfile', () => {
+  const first = encodeOpenaiSubmissionZip(validFiles());
+  const second = encodeOpenaiSubmissionZip(validFiles());
+  assert.deepStrictEqual(first, second);
+
+  const python = [
+    'import io, json, stat, sys, zipfile',
+    'archive = zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()))',
+    'infos = archive.infolist()',
+    'names = [entry.filename for entry in infos]',
+    'assert names == sorted(names, key=lambda value: value.encode("utf-8"))',
+    'assert all(entry.compress_type == zipfile.ZIP_STORED for entry in infos)',
+    'assert all(entry.date_time == (1980, 1, 1, 0, 0, 0) for entry in infos)',
+    'assert archive.testzip() is None',
+    'modes = {entry.filename: stat.S_IMODE(entry.external_attr >> 16) for entry in infos}',
+    'print(json.dumps({"names": names, "modes": modes}, ensure_ascii=False))',
+  ].join('\n');
+  const report = JSON.parse(execFileSync('python3', ['-c', python], { input: first, encoding: 'utf8' }));
+  assert.deepStrictEqual(report.names, sortedPaths(validFiles()));
+  assert.strictEqual(report.modes['skills/flow-guide/scripts/run.sh'], 0o755);
+  assert.strictEqual(report.modes['docs/caf\u00e9.md'], 0o644);
+});
+
+test('submission ZIP bytes validate through the public bytes API', () => {
+  const bytes = encodeOpenaiSubmissionZip(validFiles());
+  const result = validateOpenaiSubmissionBytes(bytes, { selectedSkillNames: ['flow-guide'] });
+  const expectedDigest = crypto.createHash('sha256').update(bytes).digest('hex');
+  assert.strictEqual(result.ok, true, result.errors.join('\n'));
+  assert.strictEqual(result.archiveDigest, expectedDigest);
+  assert.deepStrictEqual(result.extractedFiles.map((entry) => entry.path), sortedPaths(validFiles()));
+});
+
+test('submission ZIP encoding rejects unsafe and normalized-colliding paths', () => {
+  assert.throws(
+    () => encodeOpenaiSubmissionZip({ '../outside.txt': 'escape' }),
+    /unsafe|path/i,
+  );
+  assert.throws(
+    () => encodeOpenaiSubmissionZip({ 'docs/Guide.md': 'a', 'docs/guide.md': 'b' }),
+    /collid|normaliz/i,
+  );
 });
 
 run('openai-submission-cli');

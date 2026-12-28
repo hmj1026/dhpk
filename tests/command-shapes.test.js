@@ -4,7 +4,8 @@
 // a glob read whose every match is proved safe, a `cd ABS && git grep|ls-files -- PATHSPEC` listing, and a
 // quoted here-document fed to python3, python, or node. Everything else keeps develop's verdict, so each
 // blocked case below must stay blocked through both entry scripts.
-const { test, run, assert } = require('./_lib/tinytest');
+const { run, assert } = require('./_lib/tinytest');
+const { batchTest: test } = require('./_lib/hookreplay');
 const { mkRepo, rmRepo, runHook, ROOT } = require('./_lib/hookharness');
 const { timedScript, parseCpuMs } = require('./_lib/cpu-time');
 const fs = require('node:fs');

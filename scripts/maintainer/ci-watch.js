@@ -97,6 +97,7 @@ function watchRun(run, options) {
 /**
  * 僅觀察指定 PR 與固定 head 的 CI；每次 watch 後重讀 PR 與最新 run，
  * 防止 head 漂移或較新排程出現時誤報舊 run 成功。
+ * @param {{ repo?: string, pr?: number, head?: string, log?: string, waitSeconds?: number, intervalSeconds?: number }} [input]
  */
 async function runCiWatch(input = {}) {
   const options = { waitSeconds: 180, intervalSeconds: 20, ...input };
@@ -114,6 +115,9 @@ async function runCiWatch(input = {}) {
       result.conclusion = run.conclusion;
     }
     if (reason) result.reason = reason;
+    if (status === 'failed' && result.conclusion === 'failure') {
+      result.next = `node scripts/maintainer/verification-run.js ci-failure --repo ${options.repo} --pr ${options.pr} --run ${run.id} --packet <new absolute file>`;
+    }
     transition(result);
     return result;
   };

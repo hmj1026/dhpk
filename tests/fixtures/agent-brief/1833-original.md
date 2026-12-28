@@ -20,7 +20,7 @@
 **Key interfaces:**
 - `.github/actions/setup-dhpk-test-env/action.yml`: the `Install ripgrep` step calls the script; the other steps are unchanged.
 - `scripts/ci/install-ripgrep.sh`: new. `scripts/ci/install-agy-cli.sh` is the nearest example of a CI install script.
-- `tests/install-ripgrep.test.js`: new. It drives the script with stub `sudo`, `apt-get`, and `rg` commands on a private `PATH`; it never calls the real apt.
+- `tests/install-prompts.test.js`: new. It drives the script with stub `sudo`, `apt-get`, and `rg` commands on a private `PATH`; it never calls the real apt.
 - New test files must follow `docs/maintainer/ci-test-selection.md`.
 
 **Acceptance criteria:**
@@ -28,7 +28,7 @@
 - [ ] With the install failing twice and then succeeding, the script exits 0 after three attempts.
 - [ ] With the index update failing once and then succeeding, the script retries and exits 0.
 - [ ] With every attempt failing, the script exits non-zero and the message names ripgrep and the attempt count.
-- [ ] The new tests fail before the implementation and pass after it. Reproduction: `node tests/install-ripgrep.test.js` exits 0.
+- [ ] The new tests fail before the implementation and pass after it. Reproduction: `node tests/install-prompts.test.js` exits 0.
 - [ ] The composite action calls the script and holds no inline apt command.
 - [ ] ShellCheck reports nothing for the new script under the repository's configuration.
 - [ ] `npm run validate` exits 0.

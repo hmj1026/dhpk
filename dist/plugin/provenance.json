@@ -1,26 +1,22 @@
 {
   "schema": "dhpk.portable-core-package.v1",
-  "sourceVersion": "0.109.1",
+  "sourceVersion": "0.110.0",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "22009d8ad836b07bf6fbfb69f839819b8bc66bc0d63aabbeb157d7f7c9756d66"
+      "sha256": "4fd4c1b49aa1d8c0314016b0c72a0d5af464be166427c55d8d5971649df1502d"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "90bc10048a2fc9a0e6a1d81dec77b4a2eb7dd79ca3a6bf4b9432b82ea927eb3c"
+      "sha256": "ba85e55d8f1b8c83646bc0371638c848839e2bf7939cc58352215604dd73e487"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "6346169c23f9845ce45ae4edecc64728662e7233ffaa3c1df752078a6ded6c1e"
-    },
-    {
-      "path": ".cursor-plugin/plugin.json",
-      "sha256": "10a791e84a7ab78b3c473a4849d2d6a63a57d8ffdfcd10c29b4e610c6605c25e"
+      "sha256": "bff7f36f78ae4b6534196c47cf6cc54f82588015785604c2a8a340a7c6ac5650"
     },
     {
       "path": ".grok-plugin/plugin.json",
-      "sha256": "ca85c5e620e1c9a3355a8daea70a16e944e4a3ff9885ae9723831bb8ea1dc5b2"
+      "sha256": "118aa1667435108da3ca66e13153e28dd1e727833f7f36fecc9384502aceac77"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -32,7 +28,7 @@
     },
     {
       "path": "agent-traps/_common/cli-worker-contract.md",
-      "sha256": "b87c2d57dcfc29354fc5f4dd56c6629b29ac37f1d796f7f02fda23268d767733"
+      "sha256": "37affb1bb35165aad23fc1835893fe05543195d52b7b1d8407aafe20e1a10e19"
     },
     {
       "path": "agent-traps/_common/prompt-defense.md",
@@ -76,7 +72,7 @@
     },
     {
       "path": "agents/codex-reasoner.md",
-      "sha256": "cdca4d42a3624b6875afa6941a98fbd76afded27e32c9ee61307d4eb49d99591"
+      "sha256": "b13d88e9d7aba4140844aa454e82279b7f9c809ce557833ba96c58503a50fe84"
     },
     {
       "path": "agents/codex-reviewer.md",
@@ -192,7 +188,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/cli-worker-contract.md",
-      "sha256": "b87c2d57dcfc29354fc5f4dd56c6629b29ac37f1d796f7f02fda23268d767733"
+      "sha256": "37affb1bb35165aad23fc1835893fe05543195d52b7b1d8407aafe20e1a10e19"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/prompt-defense.md",
@@ -300,7 +296,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-reasoner.md",
-      "sha256": "a1e2f2aa02987b5e96aa01ec84b8a4d8731784ca239746ee2b4f597109248b1f"
+      "sha256": "508c2a4be683f7114c6a774b03585895008c3209f663b61e03cd0146308ceb4e"
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-reviewer.md",
@@ -408,11 +404,11 @@
     },
     {
       "path": "com.anthropic.claude-code/hooks.json",
-      "sha256": "3614041e167b3033fe3e473ae421899d55f72491561795942aa830c1173e2518"
+      "sha256": "184a7714c3b2afe68dabb1be01e369a82a3f67d07cf24a44e8ab69b7fc08c7d4"
     },
     {
       "path": "com.anthropic.claude-code/hooks/default-events.json",
-      "sha256": "03f9bd8cf70b121919bcc7f9d4ccfbea4f22ee1c28fa67ca96c5bb71b32ffaae"
+      "sha256": "c7b1954f7dc76eeeb77cc366ee392ea8a2072caab740e1fe2ab3bf7b5a84f6c2"
     },
     {
       "path": "com.anthropic.claude-code/icon.png",
@@ -424,7 +420,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
-      "sha256": "8425f906a2c1bc73ca2059fa36e881e1b417cf7a130111f7050623e194267ae7"
+      "sha256": "8b917759c529d22219798e752bcd3dd20aa52449517611e1a1cb44b8e7ca9c18"
     },
     {
       "path": "com.anthropic.claude-code/manifests/install-profiles.json",
@@ -440,7 +436,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/provider-model-catalog.json",
-      "sha256": "d6a000895e814acb03a4619838e3fa55ad85e97e3d6cec7f9de12534bfd1ecb8"
+      "sha256": "ec4774303743a10a45db7f7df5421bd3c30b712dc41933ea818f64e74283b248"
     },
     {
       "path": "com.anthropic.claude-code/manifests/retired-routes.json",
@@ -465,6 +461,10 @@
     {
       "path": "com.anthropic.claude-code/rules/tool-routing.md",
       "sha256": "fe6d2d459a28d46d86f51ff23895903900a805fd69bfd81426ff42746bbbca84"
+    },
+    {
+      "path": "com.anthropic.claude-code/scripts/batch-ledger.js",
+      "sha256": "72f012fad422c6800f7ba2f758a1225c52d06240aa57a5a7bb48532d91135c86"
     },
     {
       "path": "com.anthropic.claude-code/scripts/ci/_lib/frontmatter.js",
@@ -516,7 +516,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/transport/run-cli-transport.py",
-      "sha256": "3f94f22aeb01157ce42cb5c08b54ff566e539b62600fcff028e0684e3aebd386"
+      "sha256": "d316220ebdcd2991afe432264a74c95441ae21f5184b7347f1219a710f3ff2ba"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/verify-handoff.js",
@@ -556,7 +556,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command-inspect.sh",
-      "sha256": "4bb95f590785adde1a6bf1099adbf5b4f9514d46d8eb4ed69c56d18fe8047e1a"
+      "sha256": "5fa08246f608fa7f8b97ab958dda85f61deae36bb26c439073d44b6f69913b25"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_destructive.py",
@@ -564,11 +564,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_gate.py",
-      "sha256": "c1371fb5b6b148aeac7c2b6c2738b914b3e36ca67f9f6de879536c36854d5cd3"
+      "sha256": "cd4988d66a3c7e1189ae5b2bb5556c2c464bcd9b395f0725a7099efe0fe8e799"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_git_gate.py",
-      "sha256": "1197f911a4a97ec714a0adc9e356b370e759f86e51c63295995547adcc15ed92"
+      "sha256": "99734c02232b5bb273617e0e9f1e743e4d851500d3f43794b01f8f9b14f2e3a7"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_shapes.py",
@@ -592,7 +592,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_git.py",
-      "sha256": "5d5ae19bf9f5e3ead0080ad5f973bacb33d3da1623b4cbdd0a6ba66296714533"
+      "sha256": "656c9dd5dbfac87282b842e0f24dc0be36f90c7598b1927b44ec0d97c5857fcc"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_options.py",
@@ -600,15 +600,15 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_policy.py",
-      "sha256": "c6800036fd840564716a397c9b36262d985bf2df64e9c0fc9e2f2bd46587db48"
+      "sha256": "70c99bad1f11b2db9bfaf62ec45246d7ce79eabb54b0820f68088c11b932d28e"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_reach.py",
-      "sha256": "99412fe99ebdb5fd59209f2b56a0dcb0050137b7eb3c0e2a04a9c5199c91149c"
+      "sha256": "8c155b8e98174b372fbf17277729d4fb848cab1fcd9a28af74a72fa69f2a0400"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_scan.py",
-      "sha256": "cbc7a4d5fe6d4841cb90d0f56ecf14d6c433ab9750d29ad21257d8bd7433080c"
+      "sha256": "a738f191c867b3edb3bc6a085da47698182540dec0a50d4f7ac7f904935e7af3"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_shell.py",
@@ -675,8 +675,12 @@
       "sha256": "96cb1e4bdebe411dea3a5d9c199116fb84c3c10d16e9f695d21715e84ea70614"
     },
     {
+      "path": "com.anthropic.claude-code/scripts/hooks/cli-receipt-gate.js",
+      "sha256": "0788f2940a421c5978655cfca5ee4c3e1016669431bc72b956d85a8ad47090b9"
+    },
+    {
       "path": "com.anthropic.claude-code/scripts/hooks/context-reset-advisory.js",
-      "sha256": "a4e7469942c4167a11fefd3776e4d20221095a8d5193f1510f0d83e21c5f2a84"
+      "sha256": "3b881825f7a25eec5d4af0111fe03fff0b3a05e1b1d9e0deb2282ed55bf86468"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/credential-extract.py",
@@ -687,20 +691,16 @@
       "sha256": "f53e500756548050be179b0927408619dd875a72c0b5fdf947b74be240aa71ac"
     },
     {
-      "path": "com.anthropic.claude-code/scripts/hooks/postcompact-restore.sh",
-      "sha256": "553ba496b7330d6c61854b09b58ba6c112582c930e91f1846cc8cece0fbcb9dd"
-    },
-    {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-agent-warmstart.sh",
       "sha256": "d1290210083700c603326e6c63393ea8e7eeac92e802a2fa2a0270b517fc5a2a"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-bash-dispatch.sh",
-      "sha256": "ffdd7fd72f756513fa1bfd492b1028803e4ae05df9bb9469a60aa985865e19f7"
+      "sha256": "5c97c357be34c041e4a3ad52a25654823778635b426c286489f4a02086a17448"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-bash-guard.sh",
-      "sha256": "52edc544a0892ef928ebff00170467a275e5ecfe8e4c3ee8d95f451a8da98af0"
+      "sha256": "7f8ad67efc61fbbe54feb13dd3c8ac017b25fe803f225d69b0c0677cb4ba3023"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-edit-batch-gate.sh",
@@ -708,19 +708,15 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-edit-guard.sh",
-      "sha256": "0e0465f1d94ddd8ec05cb09595ee9acc5bc650429fe082361dcd73c0a01a73c7"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/hooks/precompact-archive.sh",
-      "sha256": "e93e36fbd3167d360f248f8309d13e43f99dc32eff822b9eb9e3fe6708101b23"
+      "sha256": "dd8d0ab5b15582797fbdd500ba929a83eb998c4e5da1f1bf15fef3843b31a10b"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pretool-agent-model-floor.sh",
-      "sha256": "12ca792d96f2fb87706409d5417f934dea1da6a42b9b4cc05f71dec80a20a2a0"
+      "sha256": "9f4bf7b65711925271a24b6c7da3b96a690ebe22aa0b9b83b2c19cc5cfe877ed"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pretool-git-gate.sh",
-      "sha256": "5d4f4efd6149c473c4dd584df12837784ce2cdcc86ba61e311064525d50dda2d"
+      "sha256": "57d6e8361256e2ec819ebc9520566f31ca38e14c1b2b4c4b3180066679446ca2"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/session-end.sh",
@@ -728,7 +724,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/session-start.sh",
-      "sha256": "407bf7a54d9d686163ae514789865db1ca38e77771dfe5256e76e7828a73f717"
+      "sha256": "eaeec317248821a23b7fdb5fe2ec60922bb80eda39087aa0b8550eb47c2a8f5c"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/stop-advisory-dispatch.sh",
@@ -784,7 +780,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dispatch-config.js",
-      "sha256": "802adbe8d541b70a28d483c0353560c0e0af1354bab8d34f7b5542b86ef7cca5"
+      "sha256": "405bb453c557c964f8ef5c1c0b474be3b048962dac489e1886bb2e339d2f187d"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dispatch-contract.js",
@@ -792,7 +788,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dispatch-engine.js",
-      "sha256": "46439652a3fe8a44e9c40392f6ba25754a2265b29fd4a73ceb6f44fb80268002"
+      "sha256": "24a27a13659f2d51ba065cbe9f6d7bdfdfc42d979e769e2b69fe7ad71066c89d"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/distribution-compiler.js",
@@ -888,7 +884,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/redaction.js",
-      "sha256": "57a14205340fa964b375c42693779b8b29c527c30a603da5c45553d8130cc819"
+      "sha256": "475e4e58688fca2137ad78277498ec8f939357f751a2742ab8748d82060be165"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/resolve-invocation-class.js",
@@ -959,188 +955,12 @@
       "sha256": "aa4b88f7f19c6637fb5b05c20e274e96dee4891459d8f418cbd1b1edf82a9ea5"
     },
     {
-      "path": "com.cursor/agent-traps/_common/build-resolver-skeleton.md",
-      "sha256": "26f4c1e39c0e8d807df882d654bbfb2c1fae70f45ae0399af7a2c5475e468034"
-    },
-    {
-      "path": "com.cursor/agent-traps/_common/cli-prompt-composition.md",
-      "sha256": "ff964326ca247fa595342703364048aabcb6c7839dab92a1212c9e53c4e1710d"
-    },
-    {
-      "path": "com.cursor/agent-traps/_common/cli-worker-contract.md",
-      "sha256": "b87c2d57dcfc29354fc5f4dd56c6629b29ac37f1d796f7f02fda23268d767733"
-    },
-    {
-      "path": "com.cursor/agent-traps/_common/prompt-defense.md",
-      "sha256": "48863a89458a681470a111e4f7088eb4c4f27a2216ad6054c61fd866c2b6e847"
-    },
-    {
-      "path": "com.cursor/agent-traps/_common/trap-sheet-loader.md",
-      "sha256": "623c8ce7fc48bf0bf8171cc90be9814a16f2e6f6db3318e992d7bd4a1688fe28"
-    },
-    {
-      "path": "com.cursor/agent-traps/build-resolver/python.md",
-      "sha256": "9d726e946657c40428ed08335a5ce075eaab38b9818e2cf1bf7be81dd83bc6dc"
-    },
-    {
-      "path": "com.cursor/agent-traps/build-resolver/rust.md",
-      "sha256": "b0b8ae6589e5c6c2c4e7165f395f34e77d7220a3d0a51542b906e5cdcbb4bfbf"
-    },
-    {
-      "path": "com.cursor/agent-traps/build-resolver/swift.md",
-      "sha256": "64f5695c83ac50e3eb4fe4a551340a694421c83c2b5ed9dc6a9b2f05824246e7"
-    },
-    {
-      "path": "com.cursor/agent-traps/e2e-runner/playwright.md",
-      "sha256": "18afd33af9187c940941f1d72ccc73126c13896ed364ffe280c3892dc913cb5f"
-    },
-    {
-      "path": "com.cursor/agents/agy-worker.md",
-      "sha256": "a13df8f06c371fb587c0b746624b3574f713b10f4d820d60a96fc8cef129661d"
-    },
-    {
-      "path": "com.cursor/agents/architect.md",
-      "sha256": "bc8a1300b70b49eeef03e93d1aa62e231954c801d30d7a7493995cfcb8838e1e"
-    },
-    {
-      "path": "com.cursor/agents/build-resolver.md",
-      "sha256": "1cb3568338b53a1786043533f9519ba031c5937c564ca9cc2f69ec7dcb33b3c5"
-    },
-    {
-      "path": "com.cursor/agents/code-reviewer.md",
-      "sha256": "117a91e68e64c1b9da2bf4567e97eb131fde0eab4a6fbed9f50b7fdbf453ffae"
-    },
-    {
-      "path": "com.cursor/agents/codex-reasoner.md",
-      "sha256": "84e96da403e66e27ec1d0c29ffdbc8b9b6a90beff2f59de446ee40c84404f2a4"
-    },
-    {
-      "path": "com.cursor/agents/codex-reviewer.md",
-      "sha256": "be4b666ce44bfd0af3158c4e397f5e54f88293f2e9617359fe4b1819f2aaca2a"
-    },
-    {
-      "path": "com.cursor/agents/codex-worker.md",
-      "sha256": "8d4343b70d0d87c596ef687789e4e8b40e267f8f794bd096e318c95156d44df8"
-    },
-    {
-      "path": "com.cursor/agents/database-reviewer.md",
-      "sha256": "f5797a5f1ea0961eb6423c98d1de28b44a209750ebd20e7633120fb417318a8d"
-    },
-    {
-      "path": "com.cursor/agents/deep-reasoner.md",
-      "sha256": "b616c27f8b11bff3a05a5f3f4729aa178fbdfc04a3ac40a413118724003f50e1"
-    },
-    {
-      "path": "com.cursor/agents/doc-reviewer.md",
-      "sha256": "cd34c87a0b40f5692f9184f50aab6fd9ed4cb76ba4f5e7ef2aee633fbabaa527"
-    },
-    {
-      "path": "com.cursor/agents/doc-updater.md",
-      "sha256": "16e70f6282e042dc511159af4b37f614d81a5404e588b312d3e26b74dad37030"
-    },
-    {
-      "path": "com.cursor/agents/docs-lookup.md",
-      "sha256": "42a5133e35fb91a08f36f6c875c334c380fef6e7097f71b88d7218040bd29d81"
-    },
-    {
-      "path": "com.cursor/agents/docs-writer.md",
-      "sha256": "30aa51f46bd8dc5310d39deacacc6022a64b161ab5e961872fb2c9b3e20143de"
-    },
-    {
-      "path": "com.cursor/agents/e2e-runner.md",
-      "sha256": "0b16e9278444e2a9276b34b1b73075b3641b7e37a71393c51fcbfc433b17f397"
-    },
-    {
-      "path": "com.cursor/agents/fast-worker.md",
-      "sha256": "461d3673037a401829901a36d4ccc83f4a73b8e76de8b47af19faeb5ecd75e45"
-    },
-    {
-      "path": "com.cursor/agents/frontend-reviewer.md",
-      "sha256": "3257a121334945fd97e9ad242bb8609ea72b7e67ca951c9df99988b2a6051994"
-    },
-    {
-      "path": "com.cursor/agents/harness-reviser.md",
-      "sha256": "e3248830789ada52e362f04eb10ec6f38ef31bdd2e0737c96067a6b7dcc48620"
-    },
-    {
-      "path": "com.cursor/agents/migration-reviewer.md",
-      "sha256": "7577de434aed03d916e77e43fae848a7e50183cf2726fdb6babeca384bafada6"
-    },
-    {
-      "path": "com.cursor/agents/performance-analyzer.md",
-      "sha256": "b74064cc9ee6ae57fbe44d41c31caf598253a89114aaa310c7bd17252fb33ce8"
-    },
-    {
-      "path": "com.cursor/agents/planner.md",
-      "sha256": "9a21e74cfdf4aa6b122c21579c3ca7749b969ff1a9a9ac63e4adb0075543a7bd"
-    },
-    {
-      "path": "com.cursor/agents/qa-executor.md",
-      "sha256": "523cb22752569c238fcc6640f7dc51206eb2691ccad482ee56c5a671c0cde97e"
-    },
-    {
-      "path": "com.cursor/agents/quick-worker.md",
-      "sha256": "f75a8bb0cb22142c1894c26a0dc92d1caf881b6e753f48780218a839d6599054"
-    },
-    {
-      "path": "com.cursor/agents/refactor-cleaner.md",
-      "sha256": "12d76a21c6820f31f9d092d238c38cb82dc08a3986883cdc3e7d56e73ceef090"
-    },
-    {
-      "path": "com.cursor/agents/security-reviewer.md",
-      "sha256": "c4d28c6d2fa064b2200d5f3a89ba28533791e909a23d1aba9c8ada30d89801af"
-    },
-    {
-      "path": "com.cursor/agents/silent-failure-hunter.md",
-      "sha256": "649eb4d09cfbb3e08b55dc16e836be70eed52d54fb54da52e44ff57034122e8b"
-    },
-    {
-      "path": "com.cursor/agents/smoke-tester.md",
-      "sha256": "6a294f04c93e370033407753eacbb4cd9df3fb6ae3ac61b50c0df30afa8daf3d"
-    },
-    {
-      "path": "com.cursor/agents/tdd-guide.md",
-      "sha256": "038543b28a98a56b3db26bc00436c82999ceac561ca83d8a8efc0952c577c049"
-    },
-    {
-      "path": "com.cursor/agents/type-design-analyzer.md",
-      "sha256": "42ab4328b021954796aff77e1e090e33dc6f595891bbb36c578b1b374d528b8f"
-    },
-    {
-      "path": "com.cursor/agents/ui-ux-verifier.md",
-      "sha256": "cd835f9bd75a954b2d3781c6e539e93baf2ac998223b03456f98c2cafb67c160"
-    },
-    {
-      "path": "com.cursor/agents/version-matrix-impact-reviewer.md",
-      "sha256": "45069831a3a18a33ede488486fa07c95ad2af9a942fe5b26ad54eaa9fdc6a979"
-    },
-    {
-      "path": "com.cursor/rules/anti-rationalization.mdc",
-      "sha256": "9e62ad6f1ebdebcb9abd68d21ec5872d52db778ee24c6e6ab201b3ca255263fa"
-    },
-    {
-      "path": "com.cursor/rules/execution-policy-kernel.mdc",
-      "sha256": "a8cd9d62294ff456409feb6e3626ec6448699de1c3cf820f44ebabad2ccb16fa"
-    },
-    {
-      "path": "com.cursor/rules/execution-policy.mdc",
-      "sha256": "293e88922fcae89f2c0906d1f57ac07f64215c7b586e0790e2c835e5db3af4b3"
-    },
-    {
-      "path": "com.cursor/rules/model-economics.mdc",
-      "sha256": "d4497836a658f88742717dc3ecd32ea58d3f098c572ff6fc0c1475adbd9bcd21"
-    },
-    {
-      "path": "com.cursor/rules/tool-routing.mdc",
-      "sha256": "1a99ec6da902865fd0b073c8ea63e3e1b59271b6364acc9c1f63ae91582accee"
-    },
-    {
       "path": "manifests/host-profiles.json",
-      "sha256": "8425f906a2c1bc73ca2059fa36e881e1b417cf7a130111f7050623e194267ae7"
+      "sha256": "8b917759c529d22219798e752bcd3dd20aa52449517611e1a1cb44b8e7ca9c18"
     },
     {
       "path": "manifests/provider-model-catalog.json",
-      "sha256": "d6a000895e814acb03a4619838e3fa55ad85e97e3d6cec7f9de12534bfd1ecb8"
+      "sha256": "ec4774303743a10a45db7f7df5421bd3c30b712dc41933ea818f64e74283b248"
     },
     {
       "path": "rules/anti-rationalization.md",
@@ -1196,7 +1016,7 @@
     },
     {
       "path": "scripts/cli-dispatch/transport/run-cli-transport.py",
-      "sha256": "3f94f22aeb01157ce42cb5c08b54ff566e539b62600fcff028e0684e3aebd386"
+      "sha256": "d316220ebdcd2991afe432264a74c95441ae21f5184b7347f1219a710f3ff2ba"
     },
     {
       "path": "scripts/cli-dispatch/verify-handoff.js",
@@ -1216,7 +1036,7 @@
     },
     {
       "path": "scripts/lib/dispatch-config.js",
-      "sha256": "802adbe8d541b70a28d483c0353560c0e0af1354bab8d34f7b5542b86ef7cca5"
+      "sha256": "405bb453c557c964f8ef5c1c0b474be3b048962dac489e1886bb2e339d2f187d"
     },
     {
       "path": "scripts/lib/dispatch-contract.js",
@@ -1224,7 +1044,7 @@
     },
     {
       "path": "scripts/lib/dispatch-engine.js",
-      "sha256": "46439652a3fe8a44e9c40392f6ba25754a2265b29fd4a73ceb6f44fb80268002"
+      "sha256": "24a27a13659f2d51ba065cbe9f6d7bdfdfc42d979e769e2b69fe7ad71066c89d"
     },
     {
       "path": "scripts/lib/host-executable.js",
@@ -1384,7 +1204,7 @@
     },
     {
       "path": "skills/code-trace/references/repo-intake/scripts/intake_cached.js",
-      "sha256": "22756262a400c62d959dcf00e29c95fce2053b5ebdd9440e6c2a536af29e9a9f"
+      "sha256": "7234f7eda51a6cfab1cddeaf7d255bd268ab2461edb8088e109899b1b7616b32"
     },
     {
       "path": "skills/code-trace/references/repo-intake/scripts/lib/runner-utils.js",
@@ -1456,7 +1276,7 @@
     },
     {
       "path": "skills/dhpk-setup/data/codex-agents.json",
-      "sha256": "3e9d42b6ae7aafd490cf318e3d359540ced3e04bf4e7d54727a12bd8f87ed0e0"
+      "sha256": "32fb4eb5c4de84d2bf644c9cb46acd828c3fba5291b71e5f93176f9fd848f94e"
     },
     {
       "path": "skills/dhpk-setup/scripts/codex-agents.js",
@@ -1640,11 +1460,11 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json",
-      "sha256": "8425f906a2c1bc73ca2059fa36e881e1b417cf7a130111f7050623e194267ae7"
+      "sha256": "8b917759c529d22219798e752bcd3dd20aa52449517611e1a1cb44b8e7ca9c18"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/manifests/provider-model-catalog.json",
-      "sha256": "d6a000895e814acb03a4619838e3fa55ad85e97e3d6cec7f9de12534bfd1ecb8"
+      "sha256": "ec4774303743a10a45db7f7df5421bd3c30b712dc41933ea818f64e74283b248"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/anti-rationalization.md",
@@ -1667,6 +1487,10 @@
       "sha256": "fe6d2d459a28d46d86f51ff23895903900a805fd69bfd81426ff42746bbbca84"
     },
     {
+      "path": "skills/flow-guide/references/execution-bundle/scripts/batch-ledger.js",
+      "sha256": "72f012fad422c6800f7ba2f758a1225c52d06240aa57a5a7bb48532d91135c86"
+    },
+    {
       "path": "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",
       "sha256": "2611fccf58c1456cdfba644148bf3ef8b83e3491f6bee454db863abe9badbf7a"
     },
@@ -1684,7 +1508,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-config.js",
-      "sha256": "802adbe8d541b70a28d483c0353560c0e0af1354bab8d34f7b5542b86ef7cca5"
+      "sha256": "405bb453c557c964f8ef5c1c0b474be3b048962dac489e1886bb2e339d2f187d"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-contract.js",
@@ -1692,7 +1516,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-engine.js",
-      "sha256": "46439652a3fe8a44e9c40392f6ba25754a2265b29fd4a73ceb6f44fb80268002"
+      "sha256": "24a27a13659f2d51ba065cbe9f6d7bdfdfc42d979e769e2b69fe7ad71066c89d"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/flow-handoff-contract.js",
@@ -1712,7 +1536,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "7f87ff6654c10bec6e8a32511d7c48ff5aba851821a7445c4e35995bfab22da4"
+      "sha256": "95d232fb4544024bd59e32c6a3de327f65db0d5b711ebee237fa1347b1c0c805"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-precedence.md",
@@ -1724,7 +1548,7 @@
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "7f87ff6654c10bec6e8a32511d7c48ff5aba851821a7445c4e35995bfab22da4"
+      "sha256": "95d232fb4544024bd59e32c6a3de327f65db0d5b711ebee237fa1347b1c0c805"
     },
     {
       "path": "skills/flow-guide/references/invocation-classification.md",
@@ -1792,7 +1616,7 @@
     },
     {
       "path": "skills/flow-guide/references/testing-policy.md",
-      "sha256": "831db795ce557da689d426f5066e7ac467065d8bc31dd0d7f179ea4377574c6c"
+      "sha256": "158f38b3aa024bc890afbd64743524d277262a3cb4b0f4f779a013da1959e8a8"
     },
     {
       "path": "skills/flow-guide/references/work-item-and-gates.md",

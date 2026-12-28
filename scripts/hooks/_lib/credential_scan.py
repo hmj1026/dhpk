@@ -2,7 +2,6 @@
 
 import math
 import os
-from pathlib import Path
 import stat
 import time
 
@@ -50,6 +49,7 @@ def scan_roots(roots, matching_patterns, unresolved, follow, clock=time.monotoni
 
     def examine(logical, physical, root=False):
         nonlocal count
+        from pathlib import Path
         check_time()
         info = os.lstat(physical)
         check_time()

@@ -43,13 +43,13 @@
       "access": {"cursor": {"status": "AVAILABLE", "evidence": "declared Host-native runtime"}, "anthropic": {"status": "NOT_RUN", "evidence": "bounded probe not run"}, "openai": {"status": "NOT_RUN", "evidence": "bounded probe not run"}, "google": {"status": "NOT_RUN", "evidence": "bounded probe not run"}, "xai": {"status": "NOT_RUN", "evidence": "bounded probe not run"}},
       "quota_pools": {"cursor": "cursor", "anthropic": "claude", "openai": "codex", "google": "agy", "xai": "cursor"}, "concurrency_limits": {"cursor": 1, "claude": 1, "codex": 1, "agy": 1},
       "role_defaults": {
-        "planner": {"target_agent": "claude-code", "provider": "anthropic", "model_id": "claude-opus-5-5-high", "effort": "high", "route": "native", "transport": "native-runtime"},
-        "reasoner": {"target_agent": "claude-code", "provider": "anthropic", "model_id": "claude-opus-5-5-high", "effort": "high", "route": "native", "transport": "native-runtime"},
+        "planner": {"target_agent": "cursor", "provider": "cursor", "model_id": "composer-2.5", "effort": "medium", "route": "native", "transport": "native-runtime"},
+        "reasoner": {"target_agent": "cursor", "provider": "cursor", "model_id": "composer-2.5", "effort": "medium", "route": "native", "transport": "native-runtime"},
         "worker": {"target_agent": "cursor", "provider": "cursor", "model_id": "composer-2.5", "effort": "medium", "route": "native", "transport": "native-runtime"},
-        "reviewer": {"target_agent": "codex-cli", "provider": "openai", "model_id": "gpt-5.6-sol-high", "effort": "high", "route": "native", "transport": "native-runtime"}
+        "reviewer": {"target_agent": "cursor", "provider": "cursor", "model_id": "composer-2.5", "effort": "medium", "route": "native", "transport": "native-runtime"}
       },
       "role_fallbacks": {
-        "planner": [], "reasoner": [{"target_agent": "codex-cli", "provider": "openai", "model_id": "gpt-5.6-sol-xhigh", "effort": "max", "route": "native", "transport": "native-runtime"}], "worker": [{"target_agent": "agy", "provider": "google", "model_id": "gemini-3.7-flash-high", "effort": "high", "route": "native", "transport": "native-runtime"}], "reviewer": []
+        "planner": [], "reasoner": [{"target_agent": "codex-cli", "provider": "openai", "model_id": "gpt-5.6-sol-xhigh", "effort": "max", "route": "native", "transport": "native-runtime"}], "worker": [{"target_agent": "agy", "provider": "google", "model_id": "gemini-3.8-flash-high", "effort": "high", "route": "native", "transport": "native-runtime"}], "reviewer": []
       },
       "observed_at": "2026-09-16T00:00:00.000Z"
     },

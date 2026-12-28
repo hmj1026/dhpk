@@ -1,7 +1,7 @@
 'use strict';
 
 // Dedicated coverage for scripts/hooks/pre-edit-guard.sh (PreToolUse
-// Edit|Write|MultiEdit hook). tests/pre-bash-guard-git-and-env.test.js (and
+// Edit|Write|MultiEdit hook). tests/pre-bash-guard-core.test.js (and
 // its sibling tests/pre-bash-guard-core.test.js) covers the sibling
 // Bash-command guard only incidentally overlaps in spirit (env write
 // symmetry) — this file exercises pre-edit-guard.sh directly via its own
@@ -272,5 +272,21 @@ test('tool_input without a file_path key is a silent no-op (exit 0)', () => {
   });
 }
 
+test('an empty line of a path is judged like any other line', () => {
+  const env = { GUARD_EXTRA_PATTERNS: '^$' };
+  for (const filePath of ['a\n\nb', '\na']) {
+    const result = runHookPayload({ tool_input: { file_path: filePath } }, env);
+    assert.strictEqual(result.status, 2, `${JSON.stringify(filePath)}: ${result.stderr}`);
+  }
+  const noEmptyLine = runHookPayload({ tool_input: { file_path: 'a\nb' } }, env);
+  assert.strictEqual(noEmptyLine.status, 0, noEmptyLine.stderr);
+});
+
+test('a glob character in a path is matched as text and is never expanded to file names', () => {
+  const literal = runHookPayload({ tool_input: { file_path: 'a\n*' } }, { GUARD_EXTRA_PATTERNS: '^\\*$' });
+  assert.strictEqual(literal.status, 2, literal.stderr);
+  const expanded = runHookPayload({ tool_input: { file_path: 'a\n*' } }, { GUARD_EXTRA_PATTERNS: '^package\\.json$' });
+  assert.strictEqual(expanded.status, 0, expanded.stderr);
+});
 
 run('pre-edit-guard');
