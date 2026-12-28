@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { mkRepo, rmRepo, runHook } = require('./hookharness');
+const { makeTempDir } = require('./temp-dir');
 
 const ROOT = path.join(__dirname, '..', '..');
 const HOOKS = {
@@ -40,6 +41,15 @@ process.exit(1);
 `);
   fs.chmodSync(file, 0o755);
 }
+
+// The same answers without a Node start, for suites that only count the tool calls.
+function writeShellStub(file, { answersVersion = false } = {}) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const version = answersVersion ? 'case " $* " in *" --version "*) exit 0 ;; esac\n' : '';
+  fs.writeFileSync(file, `#!/bin/bash\n${version}echo '["call"]' >> "$ARGV_LOG"\nexit 1\n`, { mode: 0o755 });
+}
+const NODE_STUBS = { tool: writeStub, python: writePythonStub };
+const SHELL_STUBS = { tool: writeShellStub, python: (file) => writeShellStub(file, { answersVersion: true }) };
 
 function writeRel(repo, rel, content = 'x\n') {
   const abs = path.join(repo, rel);
@@ -102,21 +112,21 @@ function prepareModuleRepo(repo, module) {
   }
 }
 
-function installModuleTools(repo, module, bin, logPath) {
+function installModuleTools(repo, module, bin, logPath, stubs = NODE_STUBS) {
   const env = { ARGV_LOG: logPath, PATH: `${bin}:${process.env.PATH}` };
   switch (module) {
     case 'js':
-      writeStub(path.join(bin, 'npm'));
+      stubs.tool(path.join(bin, 'npm'));
       return env;
     case 'php':
-      writeStub(path.join(repo, 'vendor/bin/php-cs-fixer'));
+      stubs.tool(path.join(repo, 'vendor/bin/php-cs-fixer'));
       return env;
     case 'swift':
-      writeStub(path.join(bin, 'swift'));
+      stubs.tool(path.join(bin, 'swift'));
       env.CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_SKIP_TESTS = 'true';
       return env;
     case 'python':
-      writePythonStub(path.join(bin, 'ruff'));
+      stubs.python(path.join(bin, 'ruff'));
       env.CLAUDE_PLUGIN_OPTION_PYTHON_RUNNER = '';
       env.CLAUDE_PLUGIN_OPTION_PYTHON_TYPECHECKER = 'none';
       return env;
@@ -150,6 +160,32 @@ function runDispatcher(module, repo, logPath, env, command) {
   });
 }
 
+// The repositories of one module, shared by the cases of a suite in the batch lane. The hooks only
+// read them, because each tool is a stub. `toolsIn` names the repositories that get a repo-local tool.
+function sharedModuleFixture(module, toolsIn) {
+  const root = fs.realpathSync(makeTempDir('dhpk-staged-target-'));
+  const repos = {
+    repo: path.join(root, 'repo'),
+    target: path.join(root, 'target'),
+    targetParent: path.join(root, 'parent'),
+    nested: path.join(root, 'parent', 'sub'),
+  };
+  for (const [name, dir] of Object.entries(repos)) {
+    fs.mkdirSync(dir, { recursive: true });
+    const init = spawnSync('git', ['init', '-q'], { cwd: dir, encoding: 'utf8' });
+    if (init.status !== 0) throw new Error(`git init failed: ${init.stderr}`);
+    // The parent stays empty, so a hook that stops at the parent finds nothing to check.
+    if (name !== 'targetParent') prepareModuleRepo(dir, module);
+  }
+  const bin = path.join(root, 'bin');
+  const env = {};
+  for (const name of toolsIn) Object.assign(env, installModuleTools(repos[name], module, bin, '', SHELL_STUBS));
+  delete env.ARGV_LOG;
+  // Each hook call has its own log, because the calls of a batch run at the same time.
+  const logPath = (call) => path.join(root, `${call.replace(/[^\w]+/g, '-')}.log`);
+  return { ...repos, env, logPath };
+}
+
 module.exports = {
   HOOKS,
   writeStub,
@@ -159,6 +195,7 @@ module.exports = {
   withRepo,
   prepareModuleRepo,
   installModuleTools,
+  sharedModuleFixture,
   runModule,
   runDispatcher,
 };

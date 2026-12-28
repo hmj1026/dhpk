@@ -53,7 +53,12 @@ function caseScript(dir, index, call) {
   else lines.push(`export CLAUDE_PLUGIN_ROOT=${shellQuote(pluginRoot)}`);
   if (projectDir !== undefined && projectDir !== null) lines.push(`export CLAUDE_PROJECT_DIR=${shellQuote(projectDir)}`);
   if (profile !== null) lines.push(`export CLAUDE_PLUGIN_OPTION_HOOK_PROFILE=${shellQuote(profile)}`);
-  for (const [name, value] of Object.entries(env)) lines.push(`export ${name}=${shellQuote(value)}`);
+  // A case that puts its own programs in front of PATH keeps the python3 of the batch behind them.
+  const inherited = `${path.delimiter}${process.env.PATH}`;
+  for (const [name, value] of Object.entries(env)) {
+    const tail = name === 'PATH' && String(value).endsWith(inherited);
+    lines.push(`export ${name}=${tail ? `${shellQuote(value.slice(0, 1 - inherited.length))}"$PATH"` : shellQuote(value)}`);
+  }
   lines.push(`cd ${shellQuote(cwd)} || exit 97`);
   lines.push(`export DHPK_BATCH_REPLY=${file('reply')}`);
   const seconds = Math.max(1, Math.ceil(timeout / 1000));
