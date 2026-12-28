@@ -746,10 +746,13 @@ def provider_command_validation(request, workdir, executable):
                     "-c", "approval_policy=never", "--cd", workdir]
         if request.get("requested_model"):
             expected.extend(("-m", request["requested_model"]))
+        # An installed Codex takes the effort in one of two forms.
+        effort_forms = [[]]
         if request.get("requested_effort") and request["requested_effort"] != "ultra":
-            expected.extend(("-c", "model_reasoning_effort=" + request["requested_effort"]))
-        expected.extend(("--output-last-message", "{transport_output}", "-"))
-        if command != [executable] + expected:
+            effort_forms = [["--effort", request["requested_effort"]],
+                            ["-c", "model_reasoning_effort=" + request["requested_effort"]]]
+        tail = ["--output-last-message", "{transport_output}", "-"]
+        if command not in [[executable] + expected + form + tail for form in effort_forms]:
             raise Blocked("Codex command does not match the contained transport contract")
     else:
         expected = ["--dangerously-skip-permissions", "--mode", "accept-edits",

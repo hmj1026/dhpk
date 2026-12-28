@@ -79,7 +79,7 @@ assigned paths only, per the shared contract.
 ```
 RESULT: DONE | PARTIAL | BLOCKED
 ## Codex Fast Worker Report
-Backend: codex exec -m <model> -c model_reasoning_effort=<effort> (workspace-write)
+Backend: codex exec -m <model>, effort <effort> (workspace-write)
 Requested target agent: codex-cli
 Selected target agent: codex-cli | claude-code (only with dispatcher-approved fallback)
 Availability: <codex executable available | missing executable: codex>

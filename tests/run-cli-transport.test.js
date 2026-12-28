@@ -1029,6 +1029,49 @@ test('the transport accepts the effort max of Codex and passes it on', () => {
   });
 });
 
+// Runs a request with `effort` as the requested value and `args` as the effort arguments of the command.
+function effortOutcome(effort, args) {
+  let outcome;
+  withRequest(({ root, request, writeProvider }) => {
+    request.requested_effort = effort;
+    request.command.splice(request.command.indexOf('--output-last-message'), 0, ...args);
+    request.assigned_files.push('argv.txt');
+    writeProvider(SUCCESS.replace('out=""', 'printf "%s\\n" "$@" > argv.txt; out=""'));
+    const result = invoke(root, request);
+    const file = path.join(root, 'argv.txt');
+    outcome = { result, argv: fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null };
+  });
+  return outcome;
+}
+
+const CONFIG_FORM = ['-c', 'model_reasoning_effort=high'];
+const OPTION_FORM = ['--effort', 'high'];
+
+test('the transport accepts both forms of the requested effort', () => {
+  for (const form of [CONFIG_FORM, OPTION_FORM]) {
+    const { result, argv } = effortOutcome('high', form);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.ok(argv.includes(`\n${form.join('\n')}\n`), argv);
+  }
+});
+
+test('the transport refuses any other effort argument', () => {
+  for (const [effort, args] of [
+    ['high', [...CONFIG_FORM, ...OPTION_FORM]],
+    ['high', ['--effort', 'max']],
+    ['high', ['-c', 'model_reasoning_effort=max']],
+    ['high', ['--effort=high']],
+    [null, OPTION_FORM],
+    [null, CONFIG_FORM],
+    ['ultra', ['--effort', 'ultra']],
+  ]) {
+    const { result, argv } = effortOutcome(effort, args);
+    assert.strictEqual(result.status, 65, `${effort} ${args.join(' ')}: ${result.stderr}`);
+    assert.match(result.stderr, /Codex command does not match/);
+    assert.strictEqual(argv, null, 'the CLI must not run');
+  }
+});
+
 const ERROR_HEADING = /dhpk-cli-transport: last stderr of the CLI \(redacted, at most 4096 characters\):\n/;
 const NO_ERROR_TEXT = /dhpk-cli-transport: the CLI wrote no error text on stderr/;
 
@@ -1112,7 +1155,7 @@ test('the error text keeps plain messages', () => {
     'model gpt-x is not supported',
     'quota exceeded, retry in 3 hours',
     'token limit exceeded',
-    'models: gemini-3.8-flash-high gpt-6-astra claude-haiku-4-5-20251001',
+    'models: gemini-4-neon-high gpt-6-astra claude-haiku-4-5-20251001',
     '',
   ].join('\n');
   const { result, text } = runFailing(plain);

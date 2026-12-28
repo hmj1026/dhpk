@@ -102,7 +102,7 @@ target 的格式是 `agent/model[:effort]`，只寫模型名稱會被拒絕。
 - **Codex 沒有設定 target：** 使用你的 Codex CLI 的預設模型。
 - **AGY 沒有設定 target：** 結果是 `BLOCKED`。它必須有模型，寫在設定或任務裡都可以。
 - **Codex 的 effort：** 可用 `low`、`medium`、`high`、`xhigh` 或 `max`，模型必須有列出該值。
-- **AGY 的 effort 寫在模型名稱裡：** 請寫 `agy/gemini-3.8-flash-high`。也接受 `:high`；其他 effort 會是 `BLOCKED`。
+- **AGY 的 effort 寫在模型名稱裡：** 請寫 `agy/gemini-4-neon-high`。也接受 `:high`；其他 effort 會是 `BLOCKED`。
 - **一個 Role 只有一個 target：** `worker_target` 只能放一個 agent。放了 Codex 的 target 時，`agy-worker` 的模型要寫在任務裡。
 
 target 指向另一個 CLI，就代表你決定把這類工作交給它。只有在所有專案都適用時，才寫進 `~/.claude/settings.json`。

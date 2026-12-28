@@ -7,9 +7,20 @@ import errno
 import hashlib
 import json
 import os
+import pwd
 import re
+import select
+import signal
 import stat
+import subprocess
 import sys
+import time
+
+
+HELP_TIMEOUT_SECS = 10
+HELP_OUTPUT_LIMIT = 64 * 1024
+# The line that declares the option; a mention in a description or a longer option name does not count.
+EFFORT_OPTION = re.compile(br"^[ \t]*(?:-[A-Za-z], )?--effort(?![\w-])", re.MULTILINE)
 
 
 class Blocked(Exception):
@@ -259,7 +270,40 @@ def runtime_plan(context, provider):
     return locations, os.pathsep.join(directories), evidence
 
 
-def codex_command(context, args):
+def has_effort_option(executable, runtime_path):
+    """True when `exec --help` of the attested Codex ends well, inside the time and output limits, and declares --effort."""
+    try:
+        process = subprocess.Popen(
+            [executable, "exec", "--help"], cwd=os.sep, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, start_new_session=True,
+            env={"PATH": runtime_path, "HOME": pwd.getpwuid(os.getuid()).pw_dir})
+    except OSError:
+        return False
+    deadline, output, status = time.monotonic() + HELP_TIMEOUT_SECS, b"", None
+    try:
+        while len(output) <= HELP_OUTPUT_LIMIT:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([process.stdout], [], [], remaining)[0]:
+                break
+            chunk = os.read(process.stdout.fileno(), 4096)
+            if not chunk:
+                status = process.wait(timeout=max(deadline - time.monotonic(), 0))
+                break
+            output += chunk
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    finally:
+        if process.returncode is None:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            process.wait()
+        process.stdout.close()
+    return status == 0 and EFFORT_OPTION.search(output) is not None
+
+
+def codex_command(context, args, executable, runtime_path):
     command = [
         "codex", "exec", "--skip-git-repo-check", "--sandbox", context["mode"],
         "-c", "approval_policy=never", "--cd", context["workdir"],
@@ -267,7 +311,10 @@ def codex_command(context, args):
     if args.model:
         command.extend(("-m", args.model))
     if args.effort and args.effort != "ultra":
-        command.extend(("-c", "model_reasoning_effort=" + args.effort))
+        if has_effort_option(executable, runtime_path):
+            command.extend(("--effort", args.effort))
+        else:
+            command.extend(("-c", "model_reasoning_effort=" + args.effort))
     command.extend(("--output-last-message", "{transport_output}", "-"))
     return command, "prompt", "codex-exec", {}
 
@@ -305,7 +352,7 @@ def build(args):
     if bootstrap and os.path.realpath(bootstrap) != executables["python3"]:
         raise Blocked("bootstrap python3 is not the attested runtime entry")
     if args.provider == "codex":
-        command, stdin_mode, transport, metadata = codex_command(context, args)
+        command, stdin_mode, transport, metadata = codex_command(context, args, executables["codex"], runtime_path)
     else:
         if context["mode"] != "workspace-write":
             raise Blocked("AGY accept-edits adapter requires workspace-write context")
