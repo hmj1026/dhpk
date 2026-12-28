@@ -81,28 +81,29 @@ function readResult(dir, index) {
 const GATE = path.join(ROOT, 'scripts', 'hooks', '_lib', 'command_gate.py');
 const GATE_SERVER = path.join(__dirname, 'gate-server.py');
 
-const pythonShim = (python, requests) => `#!/bin/bash
-if [ "$#" -eq 5 ] && [ "$1 $2 $4" = "-I -S --mode" ] && [ "$3" -ef ${shellQuote(GATE)} ]; then
+const pythonShim = (python, requests, gate) => `#!/bin/bash
+if [ "$#" -eq 5 ] && [ "$1 $2 $4" = "-I -S --mode" ] && [ "$3" -ef ${shellQuote(gate)} ]; then
   exec 7<&0 8>&1 9>&2
   printf '%s %s %s\\n' "$$" "$DHPK_BATCH_REPLY" "$5" > ${shellQuote(requests)}
   read -r status < "$DHPK_BATCH_REPLY"
+  case "$status" in ''|*[!0-9]*) echo "no status for $DHPK_BATCH_REPLY" >> ${shellQuote(path.join(path.dirname(requests), 'broken'))} ;; esac
   exit "$status"
 fi
 exec ${shellQuote(python)} "$@"
 `;
 
-function startGateServer(dir, count) {
+function startGateServer(dir, count, gate = GATE) {
   if (process.platform !== 'linux' || process.env.DHPK_BATCH_REAL_GATE === '1') return null;
   const python = spawnSync('bash', ['-c', 'type -P python3'], { encoding: 'utf8' }).stdout.trim();
   const requests = path.join(dir, 'requests');
   const shimDir = path.join(dir, 'bin');
   fs.mkdirSync(shimDir);
-  fs.writeFileSync(path.join(shimDir, 'python3'), pythonShim(python, requests), { mode: 0o755 });
+  fs.writeFileSync(path.join(shimDir, 'python3'), pythonShim(python, requests, gate), { mode: 0o755 });
   // One call makes all pipes, because mkfifo in each case would cost a process.
   const pipes = [requests, ...Array.from({ length: count }, (_, index) => path.join(dir, `${index}.reply`))];
   const made = spawnSync('xargs', ['-0', 'mkfifo'], { input: pipes.join('\0'), encoding: 'utf8' });
   if (made.status !== 0) throw new Error(`mkfifo failed: ${made.stderr}`);
-  const started = spawnSync(python, ['-I', '-S', GATE_SERVER, GATE, requests, shimDir], { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
+  const started = spawnSync(python, ['-I', '-S', GATE_SERVER, gate, requests, shimDir], { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
   if (started.status !== 0) throw new Error(`the gate server did not start: ${started.error || `status ${started.status}`}`);
   return { pid: Number(started.stdout), path: `${shimDir}${path.delimiter}${process.env.PATH}` };
 }
@@ -125,10 +126,13 @@ function executeBatch(calls, jobs) {
       env: { ...process.env, ...(server && { PATH: server.path }) },
     });
     if (res.error) throw res.error;
+    // A hook answers 2 (blocked) for each failed gate, so a fault of the server must not reach a case.
+    const broken = path.join(dir, 'broken');
+    if (fs.existsSync(broken)) throw new Error(`the gate server failed: ${fs.readFileSync(broken, 'utf8')}`);
     return calls.map((_, index) => readResult(dir, index));
   } finally {
-    if (server) process.kill(server.pid);
     fs.rmSync(dir, { recursive: true, force: true });
+    if (server) process.kill(-server.pid);
   }
 }
 
@@ -151,4 +155,4 @@ function createHookBatch({ jobs = defaultJobs() } = {}) {
   };
 }
 
-module.exports = { createHookBatch, defaultJobs };
+module.exports = { createHookBatch, defaultJobs, startGateServer };

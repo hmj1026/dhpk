@@ -10,6 +10,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
+const { startGateServer } = require('./_lib/hookbatch');
 
 const LIB = path.join(__dirname, '_lib');
 
@@ -142,5 +143,77 @@ test('the preloaded gate of a batch gives the answers of a new python3 process',
   assert.deepStrictEqual(preloaded.map((answer) => answer[2]), [2, 0, 2, 2, 2]);
   assert.deepStrictEqual(preloaded, answers('1'));
 });
+
+// A gate with one mode for each way to end. A hook reads each status but 0 as "blocked", so a
+// status that the server invents could hide a gate that fails open.
+const FAKE_GATE = `
+import sys, time
+def main():
+    mode = sys.argv[2]
+    print('out ' + mode)
+    if mode == 'none': return None
+    if mode == 'text': return 'a text'
+    if mode == 'wide': return 258
+    if mode == 'raise': raise ValueError('planted')
+    if mode == 'slow': time.sleep(60)
+    return {'zero': 0, 'two': 2, 'true': True}[mode]
+if __name__ == '__main__':
+    sys.exit(main())
+`;
+
+function withFakeGate(fn) {
+  const dir = makeTempDir('dhpk-fake-gate-');
+  const gate = path.join(dir, 'command_gate.py');
+  fs.writeFileSync(gate, FAKE_GATE);
+  const server = startGateServer(dir, 1, gate);
+  // The streams are files, as in a batch: the server cannot open the sockets of spawnSync.
+  const call = (searchPath, mode, options = {}) => {
+    const [out, err] = ['out', 'err'].map((name) => path.join(dir, name));
+    const streams = [out, err].map((file) => fs.openSync(file, 'w'));
+    const { status } = spawnSync('bash', ['-c', 'exec python3 -I -S "$@" < /dev/null', 'gate', gate, '--mode', mode], {
+      env: { ...process.env, PATH: searchPath, DHPK_BATCH_REPLY: path.join(dir, '0.reply') }, stdio: ['ignore', ...streams], ...options,
+    });
+    streams.forEach((stream) => fs.closeSync(stream));
+    return { status, stdout: fs.readFileSync(out, 'utf8'), stderr: fs.readFileSync(err, 'utf8') };
+  };
+  try {
+    return fn({ dir, server, call });
+  } finally {
+    process.kill(-server.pid);
+  }
+}
+
+if (process.platform === 'linux') {
+  test('the preloaded gate ends with the status of a new python3 process for each kind of result', () => withFakeGate(({ dir, server, call }) => {
+    for (const mode of ['zero', 'two', 'true', 'none', 'text', 'wide', 'raise']) {
+      const [real, preloaded] = [process.env.PATH, server.path].map((searchPath) => {
+        const { status, stdout, stderr } = call(searchPath, mode);
+        return { status, stdout, lastError: stderr.trim().split('\n').pop() };
+      });
+      assert.deepStrictEqual(preloaded, real, mode);
+    }
+    assert.ok(!fs.existsSync(path.join(dir, 'broken')));
+  }));
+
+  test('a call that its time limit ends leaves no process of the gate server after the batch', () => {
+    const pid = withFakeGate(({ server, call }) => {
+      assert.strictEqual(call(server.path, 'slow', { timeout: 500 }).status, null);
+      return server.pid;
+    });
+    const deadline = Date.now() + 10000;
+    const left = () => spawnSync('pgrep', ['-g', String(pid)], { encoding: 'utf8' }).stdout;
+    while (left() && Date.now() < deadline) spawnSync('sleep', ['0.05']);
+    assert.strictEqual(left(), '');
+  });
+
+  test('a fault of the gate server fails the batch and is not a verdict', () => withFakeGate(({ dir, server }) => {
+    // Without PATH in its environment the call cannot be taken over.
+    const shim = path.join(server.path.split(path.delimiter)[0], 'python3');
+    const args = ['-I', '-S', path.join(dir, 'command_gate.py'), '--mode', 'zero'];
+    const result = spawnSync(shim, args, { env: { DHPK_BATCH_REPLY: path.join(dir, '0.reply') }, timeout: 10000 });
+    assert.strictEqual(result.status, 97);
+    assert.match(fs.readFileSync(path.join(dir, 'broken'), 'utf8'), /KeyError/);
+  }));
+}
 
 run('hookreplay');

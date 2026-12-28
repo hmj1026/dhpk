@@ -9,17 +9,18 @@ Goes to the background after the gate is loaded and prints its pid, so a gate th
 fails the start and not each call.
 Request line: <pid of the caller> <reply pipe> <mode>
 """
+import errno
 import os
 import signal
 import sys
+import time
 import traceback
 
 GATE, REQUESTS, SHIM_DIR = sys.argv[1:]
+BATCH_SECONDS = 20 * 60  # The time limit of a batch, for a starter that was killed.
 sys.path[0:0] = [os.path.dirname(GATE)]
 import command_gate  # noqa: E402
 
-# The stderr of the server, which stays open when a child takes the streams of its caller.
-ERRORS = os.dup(2)
 # The caller copies its streams to 7, 8 and 9 first: its own 0 and 1 point to the pipes of this
 # protocol for a moment, while the shell sends the request and reads the reply.
 STREAMS = ((0, 7, os.O_RDONLY), (1, 8, os.O_WRONLY | os.O_APPEND), (2, 9, os.O_WRONLY | os.O_APPEND))
@@ -42,22 +43,56 @@ def become(pid):
         os.close(stream)
 
 
-def serve(pid, reply, mode):
-    status = 97
+def run_gate(mode):
+    """The exit status that `python3 command_gate.py --mode <mode>` would have."""
+    sys.argv = [GATE, '--mode', mode]
     try:
-        become(pid)
-        sys.argv = [GATE, '--mode', mode]
-        status = command_gate.main()
+        sys.exit(command_gate.main())
+    except SystemExit as stop:
+        if stop.code is None or isinstance(stop.code, int):
+            status = (stop.code or 0) & 0xFF
+        else:
+            print(stop.code, file=sys.stderr)
+            status = 1
+    except BaseException:
+        traceback.print_exc()
+        status = 1
+    try:
         sys.stdout.flush()
         sys.stderr.flush()
-    except BaseException:
-        os.write(ERRORS, traceback.format_exc().encode())
-    finally:
+    except OSError:
+        status = 120
+    return status
+
+
+def answer(pid, reply, status):
+    """Send the status, but do not wait for a caller that its time limit has ended."""
+    while os.path.exists('/proc/' + pid):
+        try:
+            pipe = os.open(reply, os.O_WRONLY | os.O_NONBLOCK)
+        except OSError as error:
+            if error.errno != errno.ENXIO:
+                raise
+            time.sleep(0.001)  # The caller has not opened the pipe yet.
+            continue
+        os.write(pipe, b'%d\n' % status)
+        return
+
+
+def serve(pid, reply, mode):
+    try:
+        become(pid)
+        status = run_gate(mode)
         # The caller goes on only after its streams hold the whole output.
         for fd, _copy, _flags in STREAMS:
             os.close(fd)
-        with open(reply, 'w') as handle:
-            handle.write('%d\n' % status)
+        answer(pid, reply, status)
+    except BaseException:
+        # A fault here is not a verdict: the starter fails the whole batch when this file exists.
+        with open(os.path.join(os.path.dirname(REQUESTS), 'broken'), 'a') as handle:
+            handle.write(traceback.format_exc())
+        answer(pid, reply, 97)
+    finally:
         os._exit(0)
 
 
@@ -65,9 +100,10 @@ server = os.fork()
 if server:
     print(server)
     sys.exit(0)
+os.setsid()  # The starter ends this group, with each call that still runs.
 os.dup2(0, 1)  # The starter waits for the end of this stdout.
 signal.signal(signal.SIGCHLD, signal.SIG_IGN)
-signal.alarm(20 * 60)  # The time limit of a batch, for a starter that was killed.
+signal.alarm(BATCH_SECONDS)
 # Open for reading and writing, so the pipe does not end between two callers.
 requests = os.open(REQUESTS, os.O_RDWR)
 pending = b''
@@ -77,4 +113,5 @@ while True:
     for line in lines:
         if os.fork() == 0:
             signal.signal(signal.SIGCHLD, signal.SIG_DFL)
+            signal.alarm(BATCH_SECONDS)
             serve(*line.decode().split())
