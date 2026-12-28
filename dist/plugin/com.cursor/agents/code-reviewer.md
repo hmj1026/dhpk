@@ -1,7 +1,7 @@
 ---
 name: code-reviewer
 description: "Expert code review specialist. Recommended for a completed implementation wave or source snapshot that changes source code, or after modifying .claude/ markdown (rules/agents/skills/commands/hooks/scripts) or any CLAUDE.md file. Reviews quality, security, and maintainability. Stack-aware: detects the project's language/framework at runtime and loads only the matching trap sheet on demand."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: true
 ---
 # Code Reviewer

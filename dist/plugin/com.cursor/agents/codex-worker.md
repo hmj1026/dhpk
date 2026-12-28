@@ -1,7 +1,7 @@
 ---
 name: codex-worker
 description: "Codex CLI variant of `fast-worker` for mechanical edits from an exact spec (target files, change intent, verification command). Use when the shared selector picks the Codex CLI backend; plain `fast-worker` stays the default. Runs verification itself; BLOCKED, never simulated, when the CLI or model is unavailable."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: false
 ---
 # Codex Worker

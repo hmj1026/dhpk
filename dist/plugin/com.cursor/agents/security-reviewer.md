@@ -1,7 +1,7 @@
 ---
 name: security-reviewer
 description: "Read-only security review of a supplied diff after edits, covering input handling, authentication, authorization, uploads, money flows, mobile privacy, and cryptography. code-reviewer covers general quality; silent-failure-hunter covers swallowed outcomes; the change-verdict skill handles an explicit OWASP audit. Findings require a concrete attack path."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: true
 ---
 # Security Reviewer

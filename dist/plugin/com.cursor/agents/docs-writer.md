@@ -1,7 +1,7 @@
 ---
 name: docs-writer
 description: "Use to edit assigned documentation from confirmed sources; not for refreshing docs made stale by a structural change, inventing product behavior, or claiming runtime acceptance."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: false
 ---
 # Docs writer

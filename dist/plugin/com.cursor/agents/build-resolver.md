@@ -1,7 +1,7 @@
 ---
 name: build-resolver
 description: "Use when a Python, Swift, or Rust toolchain command fails. Detects the failing language, loads its focused diagnosis guide, applies the smallest intent-preserving fix, and re-runs the exact failed command. Stops after 3 failed attempts or when redesign or user action is required; hands a green run to `code-reviewer`."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: false
 ---
 # Build Resolver

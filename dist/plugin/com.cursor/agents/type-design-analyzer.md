@@ -1,7 +1,7 @@
 ---
 name: type-design-analyzer
 description: "Read-only analysis of invariant-rich domain types: value objects, enums, structs, and data models. Rates how well each type encodes and enforces its invariants. Use when type design is the question; not a general code-reviewer quality gate and not a logic, style, or security review."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: true
 ---
 # Type Design Analyzer

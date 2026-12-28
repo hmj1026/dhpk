@@ -1,7 +1,7 @@
 ---
 name: refactor-cleaner
 description: "Dead-code removal specialist (language-agnostic). Use when files exceed 800 lines, when user explicitly asks to \"dedupe\" / \"remove dead code\" / \"split file\", or during refactor-pass after large feature work. Removes unused functions, merges duplicate logic, splits oversized files, and consolidates scattered patterns."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: false
 ---
 # Refactor Cleaner

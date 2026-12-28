@@ -1,7 +1,7 @@
 ---
 name: version-matrix-impact-reviewer
 description: "For libraries with a multi-version CI matrix. Use when editing version-specific source dirs, composer.json constraints, or CI matrices, or before tagging a release. Names the matrix cells a diff could break and the minimum local testsuite subset. Not a general code review."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: true
 ---
 # Version Matrix Impact Reviewer

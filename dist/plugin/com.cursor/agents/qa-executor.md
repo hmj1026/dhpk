@@ -1,7 +1,7 @@
 ---
 name: qa-executor
 description: "Live manual QA executor. Runs assigned QA-manual cases against a running environment through a browser skill, records one verdict per case with observed evidence in one assigned results file, and returns defects and authorization requests to the parent. Has no MCP tools: the caller owns DB and server-log verification and must not assign it to this role. Use for manual QA batches, retests, and regression rounds on a live environment. Not for authoring Playwright specs (e2e-runner), auditing one page against a spec (ui-ux-verifier), a single-scenario runtime probe (smoke-tester), or fixing code."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: false
 ---
 # QA Executor

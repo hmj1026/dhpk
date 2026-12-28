@@ -349,14 +349,14 @@ for (const [kind, linked] of [
     strictAssert.strictEqual(cursorAgentModel('doc-reviewer.md'), 'composer-2.5-fast');
     strictAssert.strictEqual(cursorAgentModel('docs-lookup'), 'composer-2.5-fast');
     strictAssert.strictEqual(cursorAgentModel('doc-updater.md'), 'composer-2.5-fast');
-    strictAssert.strictEqual(cursorAgentModel('code-reviewer.md'), 'cursor-grok-4.6-high');
-    strictAssert.strictEqual(cursorAgentModel('fast-worker'), 'cursor-grok-4.6-high');
+    strictAssert.strictEqual(cursorAgentModel('code-reviewer.md'), 'composer-2.5');
+    strictAssert.strictEqual(cursorAgentModel('fast-worker'), 'composer-2.5');
   });
 
   test('cursorAgentModel maps quick-worker to Composer while fast-worker stays on Grok', () => {
     strictAssert.strictEqual(cursorAgentModel('quick-worker.md'), 'composer-2.5-fast');
     strictAssert.strictEqual(cursorAgentModel('quick-worker'), 'composer-2.5-fast');
-    strictAssert.strictEqual(cursorAgentModel('fast-worker.md'), 'cursor-grok-4.6-high');
+    strictAssert.strictEqual(cursorAgentModel('fast-worker.md'), 'composer-2.5');
   });
 
   test('rewriteCursorHarnessBody maps plugin-root paths onto the Cursor tree', () => {
@@ -472,8 +472,8 @@ test('selected Cursor projection selectors have catalog identities without a new
   strictAssert.strictEqual(cursorProfile.role_defaults.worker.model_id, 'composer-2.5');
   strictAssert.strictEqual(cursorAgentModel('doc-reviewer.md'), 'composer-2.5-fast');
   strictAssert.strictEqual(cursorAgentModel('quick-worker.md'), 'composer-2.5-fast');
-  strictAssert.strictEqual(cursorAgentModel('fast-worker.md'), 'cursor-grok-4.6-high');
-  strictAssert.strictEqual(cursorAgentModel('code-reviewer.md'), 'cursor-grok-4.6-high');
+  strictAssert.strictEqual(cursorAgentModel('fast-worker.md'), 'composer-2.5');
+  strictAssert.strictEqual(cursorAgentModel('code-reviewer.md'), 'composer-2.5');
 });
 
 test('a selector identity does not open an unsupported flow-drive combination', () => {

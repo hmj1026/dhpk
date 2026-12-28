@@ -1,7 +1,7 @@
 ---
 name: silent-failure-hunter
 description: "Error-handling specialist — hunts silent failures: empty catch blocks, swallowed exceptions, error-hiding fallbacks, lost stack traces, and missing error handling around I/O / network / DB / transactions. Situational deep-dive that COMPLEMENTS code-reviewer (the broad quality gate) — invoke when a diff touches error-handling / try-catch / Promise chains / async paths, or when the user asks for an error-handling / robustness audit. Not part of the post-edit reviewer batch; not a replacement for code-reviewer or security-reviewer. Read-only."
-model: "cursor-grok-4.6-high"
+model: "composer-2.5"
 readonly: true
 ---
 # Silent Failure Hunter
