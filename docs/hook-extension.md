@@ -5,7 +5,7 @@
 dhpk registers a deliberately small default lifecycle. The complete default
 mapping is [`hooks/hooks.json`](../hooks/hooks.json). The machine-readable
 default event manifest is [`hooks/default-events.json`](../hooks/default-events.json):
-the five event groups listed there are wired by default. Events listed under
+the six event groups listed there are wired by default. Events listed under
 `optionalEvents` remain source assets until a consumer explicitly registers
 them; optional events are not registered by default and are not silently active.
 The one exception is `SessionEnd`: the manifest lists it as optional, and dhpk
@@ -24,6 +24,8 @@ wires it only to remove the state of the Context Reset advisory.
 | `SessionEnd` | `context-reset-advisory.js` | remove the Context Reset advisory state of the ending session |
 | `SubagentStop` | `validation-diagnostics.js` | clean up the stopped subagent's validation-diagnostics state; ignored for the main session |
 | `SubagentStop` | `subagent-stop-verify.sh` | append each subagent's model (last transcript assistant model) and effort (hook-input value, may be session-level) to `.claude/artifacts/sessions/subagent-dispatch.jsonl` with no output |
+| `SubagentStart` | `cli-receipt-gate.js` | only `codex-worker`, `codex-reasoner`, `codex-reviewer`, and `agy-worker`: record the agent and tell it to pass its agent id as `--task-id` |
+| `SubagentStop` | `cli-receipt-gate.js` | same four roles: block the end without a valid receipt of that task id, at most once for a missing receipt and once for a CLI that still runs; then let the agent end with a system message and a `cli_receipt` record in the dispatch log; `RESULT: BLOCKED` and host interruptions are not checked, and a hook error never blocks |
 
 `session-start.sh` prints one fixed core dispatch delta: at
 most 6 static lines that state only the rules that differ from the defaults and

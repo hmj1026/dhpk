@@ -140,6 +140,34 @@
             ]
           }
         ]
+      },
+      {
+        "matcher": "^(dhpk:)?(codex-(worker|reasoner|reviewer)|agy-worker)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/hooks/cli-receipt-gate.js"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "matcher": "^(dhpk:)?(codex-(worker|reasoner|reviewer)|agy-worker)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/hooks/cli-receipt-gate.js"
+            ],
+            "timeout": 10
+          }
+        ]
       }
     ]
   }

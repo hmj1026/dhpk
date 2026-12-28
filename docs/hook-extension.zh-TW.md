@@ -4,7 +4,7 @@
 
 dhpk 刻意只註冊精簡的預設 lifecycle。完整 mapping 以
 [`hooks/hooks.json`](../hooks/hooks.json) 為準。機器可讀的預設事件清單是
-[`hooks/default-events.json`](../hooks/default-events.json)：其中列出的五個事件群組
+[`hooks/default-events.json`](../hooks/default-events.json)：其中列出的六個事件群組
 預設即已接線。列在 `optionalEvents` 的事件仍只是 source assets，直到消費端明確註冊；
 optional events 預設不註冊，也不會悄悄啟用。唯一的例外是 `SessionEnd`：清單將它列為
 optional，dhpk 只為了移除 Context Reset advisory 的 state 而接線。
@@ -22,6 +22,8 @@ optional，dhpk 只為了移除 Context Reset advisory 的 state 而接線。
 | `SessionEnd` | `context-reset-advisory.js` | 移除即將結束 session 的 Context Reset advisory state |
 | `SubagentStop` | `validation-diagnostics.js` | 清理已停止 subagent 的 validation-diagnostics state；主 session 會被忽略 |
 | `SubagentStop` | `subagent-stop-verify.sh` | 將每個 subagent 的 model（transcript 最後一則 assistant 的 model）與 effort（hook 輸入值，可能是 session 層級）附加寫入 `.claude/artifacts/sessions/subagent-dispatch.jsonl`，不產生任何輸出 |
+| `SubagentStart` | `cli-receipt-gate.js` | 僅限 `codex-worker`、`codex-reasoner`、`codex-reviewer`、`agy-worker`：記錄該 agent，並要求它以自己的 agent id 作為 `--task-id` |
+| `SubagentStop` | `cli-receipt-gate.js` | 同樣四個角色：沒有該 task id 的有效 receipt 時阻擋結束，缺 receipt 與 CLI 仍在執行各最多一次；之後放行，並顯示 system message、在 dispatch log 寫入 `cli_receipt` 紀錄；`RESULT: BLOCKED` 與 host 中斷不檢查，hook 本身出錯永不阻擋 |
 
 `session-start.sh` 輸出一段固定的核心 dispatch delta：最多 6 行靜態文字，
 只寫與預設不同的規則並連結 `rules/model-economics.md`，不重述其中的 tier 表。

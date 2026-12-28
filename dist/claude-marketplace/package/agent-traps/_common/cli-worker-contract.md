@@ -34,7 +34,7 @@ it, and runs the adapter itself, so do not call the adapter as well.
      Node script and also needs `node` in an attested directory (in practice `/usr/bin`);
      without that, use the standalone Codex binary.
 3. Fill the options. `--dispatching-agent` is the Host you run in (`claude-code` on Claude
-   Code). `--task-id` is the task id of the request, or a short name you choose.
+   Code). `--task-id` is the agent id that a hook gave in the context; without one, the task id of the request or a short name.
    `--attempt-id` is `attempt-1` and counts up on each retry. `--workdir` is the absolute
    root of the checkout the task names. `--prompt` and `--scope` are the two files above.
    The role file fixes `--execution-provider`, `--requested-role`, and `--mode`.

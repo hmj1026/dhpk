@@ -1,0 +1,277 @@
+#!/usr/bin/env node
+'use strict';
+
+// SubagentStart and SubagentStop hook of the four CLI roles (#2758). Such a
+// role may not end without a receipt of its own CLI run. The start records the
+// agent and gives it its id as the launcher task id. The stop looks for the
+// receipt. One agent run is blocked at most two times (once per reason), and an
+// error of this hook never blocks.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { readBoundedJson } = require('../lib/bounded-filesystem');
+
+const ROLE_PROVIDERS = Object.freeze({
+  'codex-worker': 'codex', 'codex-reasoner': 'codex', 'codex-reviewer': 'codex', 'agy-worker': 'agy',
+});
+const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const MAX_JSON_BYTES = 256 * 1024;
+const MAX_TAIL_BYTES = 1024 * 1024;
+const MAX_NAMED_PATHS = 8;
+// File times have a coarser clock than Date.now().
+const CLOCK_SKEW_MS = 100;
+// A RESULT line. The template "DONE | PARTIAL | BLOCKED" is not a status.
+const STATUS_LINE = /^[ \t>*_`#-]*RESULT:[ \t*_`]*(BLOCKED|PARTIAL|DONE)\b(?![ \t*_`]*\|)/m;
+const NAMED_RECEIPT = /(?:^|[\s=`'"([<])(\/[^\s`'"<>()[\];,]*receipt\.json)/g;
+// The host notices that subagent-stop-verify.sh also knows. A test compares the two.
+const INTERRUPTION_MAX_CHARS = 400;
+const INTERRUPTIONS = Object.freeze([
+  /^You.ve hit your (5-hour |weekly |session )?limit/,
+  /^Please run \/login/,
+  /^API Error: (401|403|429|5[0-9][0-9])/,
+  /^Credit balance is too low/,
+  /^Prompt is too long/,
+]);
+
+const text = (value) => (typeof value === 'string' ? value.trim() : '');
+
+function isInterruption(message) {
+  const value = text(message);
+  if (value.length > INTERRUPTION_MAX_CHARS) return false;
+  return INTERRUPTIONS.some((pattern) => pattern.test(value));
+}
+
+function git(cwd, args) {
+  const result = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', timeout: 2000 });
+  return result.status === 0 ? result.stdout : '';
+}
+
+function projectRoot(input) {
+  const declared = text(process.env.CLAUDE_PROJECT_DIR);
+  if (declared) return declared;
+  const cwd = text(input.cwd) || process.cwd();
+  return git(cwd, ['rev-parse', '--show-toplevel']).trim() || cwd;
+}
+
+const sessionsDir = (root) => path.join(root, '.claude', 'artifacts', 'sessions');
+const stateFile = (root, id) => path.join(sessionsDir(root), 'cli-receipt-gate', `${id}.json`);
+
+function writeState(file, state) {
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const temporary = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(temporary, `${JSON.stringify(state)}\n`, { mode: 0o600 });
+  fs.renameSync(temporary, file);
+}
+
+function readState(file) {
+  const state = readBoundedJson(file, MAX_JSON_BYTES).data;
+  return state && Number.isFinite(state.started_at) && Array.isArray(state.blocked) ? state : null;
+}
+
+const removeState = (file) => fs.rmSync(file, { force: true });
+
+function onStart(agent) {
+  if (!agent.id) return null;
+  writeState(agent.file, { agent_id: agent.id, agent_type: agent.role, started_at: Date.now(), blocked: [] });
+  const context = `dhpk: your agent id is ${agent.id}. Pass it to the CLI launcher as --task-id ${agent.id} `
+    + `(run directory .claude/artifacts/cli-dispatch/${agent.id}-<attempt-id>/). `
+    + 'Without a receipt of your own CLI run, the end of this agent is blocked.';
+  return { hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: context } };
+}
+
+function readTail(file) {
+  if (!file) return '';
+  let descriptor;
+  try {
+    descriptor = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
+  } catch (_) {
+    return ''; // No transcript: only the last message is read.
+  }
+  try {
+    const stat = fs.fstatSync(descriptor);
+    if (!stat.isFile()) return '';
+    const buffer = Buffer.alloc(Math.min(stat.size, MAX_TAIL_BYTES));
+    const length = fs.readSync(descriptor, buffer, 0, buffer.length, stat.size - buffer.length);
+    return buffer.toString('utf8', 0, length);
+  } finally {
+    fs.closeSync(descriptor);
+  }
+}
+
+function assistantEntries(input) {
+  const file = text(input.agent_transcript_path) || text(input.transcript_path);
+  return readTail(file).split('\n').flatMap((line) => {
+    try {
+      const entry = JSON.parse(line);
+      return entry && entry.type === 'assistant' && entry.message ? [entry] : [];
+    } catch (_) {
+      return []; // A cut or damaged line.
+    }
+  });
+}
+
+const blocksOf = (entry) => (Array.isArray(entry.message.content) ? entry.message.content.filter(Boolean) : []);
+
+function syntheticInterruption(entries) {
+  const last = entries[entries.length - 1];
+  if (!last || last.message.model !== '<synthetic>') return false;
+  const content = typeof last.message.content === 'string'
+    ? last.message.content : blocksOf(last).map((block) => text(block.text)).join(' ');
+  return isInterruption(content);
+}
+
+// The report that this run handed back through a tool call, if there is one.
+function handback(entries, since) {
+  const messages = entries
+    .filter((entry) => !(Date.parse(entry.timestamp) < since))
+    .flatMap(blocksOf)
+    .filter((block) => block.type === 'tool_use' && block.name === 'SubagentHandback')
+    .map((block) => text(block.input && block.input.message));
+  return messages.length ? messages[messages.length - 1] : '';
+}
+
+// Regular file only; the content is data and is never executed.
+function readRunFile(file) {
+  let stat;
+  try {
+    stat = fs.lstatSync(file);
+  } catch (_) {
+    return null; // Absent is the normal case.
+  }
+  if (!stat.isFile() || stat.size > MAX_JSON_BYTES) return null;
+  const data = readBoundedJson(file, MAX_JSON_BYTES).data;
+  return data && typeof data === 'object' ? { data, stat } : null;
+}
+
+function readReceipt(file, agent, since) {
+  const found = readRunFile(file);
+  if (!found) return null;
+  const { data, stat } = found;
+  const owned = typeof process.getuid !== 'function' || stat.uid === process.getuid();
+  if (!owned || (stat.mode & 0o777) !== 0o600 || stat.mtimeMs < since - CLOCK_SKEW_MS) return null;
+  if (data.schema !== 'dhpk.cli.receipt.v1' || data.provider !== ROLE_PROVIDERS[agent.role]) return null;
+  return data.effective_role === agent.role && data.requested_role === agent.role ? data : null;
+}
+
+function worktreeRoots(input, root) {
+  const listed = git(root, ['worktree', 'list', '--porcelain']).split('\n')
+    .filter((line) => line.startsWith('worktree '))
+    .map((line) => line.slice('worktree '.length));
+  return [...new Set([root, text(input.cwd), ...listed].filter(Boolean))];
+}
+
+// Run directories of this task id: <task-id>-<attempt-id>.
+function runDirectories(roots, id) {
+  return roots.flatMap((root) => {
+    const base = path.join(root, '.claude', 'artifacts', 'cli-dispatch');
+    try {
+      return fs.readdirSync(base).filter((name) => name.startsWith(`${id}-`)).map((name) => path.join(base, name));
+    } catch (_) {
+      return []; // This worktree has no CLI run.
+    }
+  });
+}
+
+function stillRunning(directory, id) {
+  if (fs.existsSync(path.join(directory, 'receipt.json'))) return false;
+  const context = readRunFile(path.join(directory, 'context.json'));
+  if (!context || context.data.task_id !== id) return false;
+  const limit = context.data.timeout_secs;
+  if (!Number.isInteger(limit)) return false;
+  return limit === 0 || context.stat.mtimeMs + limit * 1000 > Date.now();
+}
+
+const namedPaths = (reports) => [...new Set(
+  reports.flatMap((report) => [...report.matchAll(NAMED_RECEIPT)].map((match) => match[1])),
+)].slice(0, MAX_NAMED_PATHS);
+
+// 'valid', 'unbound' (a context of the dispatcher), 'running' or 'missing'.
+function judge(input, agent, state, reports, status) {
+  const directories = runDirectories(worktreeRoots(input, agent.root), agent.id);
+  const read = (file) => readReceipt(file, agent, state.started_at);
+  const named = namedPaths(reports).map(read).filter(Boolean);
+  const searched = directories.map((directory) => read(path.join(directory, 'receipt.json'))).filter(Boolean);
+  const accepted = (data) => data.task_id === agent.id
+    && (status === 'PARTIAL' || (data.status === 'SUCCEEDED' && data.exit_code === 0));
+  if ([...searched, ...named].some(accepted)) return 'valid';
+  if (named.some((data) => data.task_id !== agent.id)) return 'unbound';
+  return directories.some((directory) => stillRunning(directory, agent.id)) ? 'running' : 'missing';
+}
+
+function blockReason(verdict, id) {
+  if (verdict === 'running') {
+    return `[cli-receipt-gate] The CLI still runs for task id ${id}. Wait for the launcher to end, then report from its result.`;
+  }
+  return `[cli-receipt-gate] There is no valid receipt of your CLI run. Run the launcher of your role with --task-id ${id}, `
+    + 'or return "RESULT: BLOCKED" with the reason. Do not do the task yourself.';
+}
+
+// The agent ends. The record goes to the dispatch log of subagent-stop-verify.sh.
+function endWithoutReceipt(agent, receipt, why) {
+  removeState(agent.file);
+  const record = {
+    ts: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
+    agent_type: agent.type, agent_id: agent.id, cli_receipt: receipt, cli_receipt_reason: why,
+  };
+  fs.mkdirSync(sessionsDir(agent.root), { recursive: true });
+  fs.appendFileSync(path.join(sessionsDir(agent.root), 'subagent-dispatch.jsonl'), `${JSON.stringify(record)}\n`);
+  return {
+    systemMessage: `dhpk: ${agent.type} (${agent.id || 'unknown'}) ended with no CLI receipt of its own (${why}); `
+      + 'do not take its result as a verified CLI run.',
+  };
+}
+
+function onStop(input, agent) {
+  const entries = assistantEntries(input);
+  const state = agent.id ? readState(agent.file) : null;
+  const last = text(input.last_assistant_message);
+  const reports = [handback(entries, state ? state.started_at : 0), last].filter(Boolean);
+  const status = reports.map((report) => STATUS_LINE.exec(report)).find(Boolean)?.[1];
+  if (isInterruption(last) || syntheticInterruption(entries) || status === 'BLOCKED') {
+    if (agent.id) removeState(agent.file);
+    return null;
+  }
+  if (!state) return endWithoutReceipt(agent, 'none', 'no start record');
+  const verdict = judge(input, agent, state, reports, status);
+  if (verdict === 'valid') {
+    removeState(agent.file);
+    return null;
+  }
+  if (verdict === 'unbound') return endWithoutReceipt(agent, 'unbound', 'the named receipt has another task id');
+  if (state.blocked.includes(verdict)) return endWithoutReceipt(agent, 'none', 'still none after a block');
+  // Record the reason first: if the write fails, the agent is not blocked.
+  writeState(agent.file, { ...state, blocked: [...state.blocked, verdict] });
+  return { decision: 'block', reason: blockReason(verdict, agent.id) };
+}
+
+function processEvent(input) {
+  const type = text(input.agent_type);
+  const role = type.replace(/^dhpk:/, '');
+  if (!Object.hasOwn(ROLE_PROVIDERS, role)) return null;
+  const event = text(input.hook_event_name);
+  if (event !== 'SubagentStart' && event !== 'SubagentStop') return null;
+  const id = SAFE_ID.test(text(input.agent_id)) ? text(input.agent_id) : '';
+  const root = projectRoot(input);
+  const agent = { id, role, type, root, file: stateFile(root, id) };
+  return event === 'SubagentStart' ? onStart(agent) : onStop(input, agent);
+}
+
+function main() {
+  let input = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (chunk) => { input += chunk; });
+  process.stdin.on('end', () => {
+    try {
+      const output = processEvent(JSON.parse(input || '{}'));
+      if (output) process.stdout.write(`${JSON.stringify(output)}\n`);
+    } catch (error) {
+      // An error of this hook never blocks an agent.
+      process.stderr.write(`[cli-receipt-gate] skipped: ${error.code || error.name}\n`);
+    }
+  });
+}
+
+module.exports = { processEvent };
+
+if (require.main === module) main();
