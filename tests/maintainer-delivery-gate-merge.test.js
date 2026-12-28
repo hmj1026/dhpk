@@ -1,9 +1,22 @@
 'use strict';
 
-const fs = require('node:fs');
 const { test, run, assert } = require('./_lib/tinytest');
-const { OWNER_REPO, PR, HEAD, OTHER_HEAD, runGate, calls, withFixture } = require('./_lib/delivery-gate-fixture');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  OWNER_REPO,
+  PR,
+  HEAD,
+  OTHER_HEAD,
+  runGate,
+  calls,
+  withFixture,
+  BODY,
+  VALID_BRIEF,
+} = require('./_lib/delivery-gate-fixture');
 const { deleteMergedBranch } = require('../scripts/maintainer/delivery-gate');
+
+// --- merge ---
 
 const deletes = (fixture) => calls(fixture).filter((args) => args.includes('DELETE'));
 
@@ -171,5 +184,214 @@ test('merge command success without independently observed merged state stays bl
   assert.ok(fs.existsSync(fixture.mergeMarker));
   assert.deepStrictEqual(deletes(fixture), [], 'an unconfirmed merge must not delete a branch');
 }));
+
+// --- required checks ---
+
+test('missing, pending, failed, stale, and wrong-app required checks block without merging', () => {
+  for (const scenario of [
+    'missing-check', 'pending-check', 'failed-check', 'stale-check', 'wrong-app', 'older-green-newer-pending',
+    'pending-status', 'failed-status',
+  ]) {
+    withFixture({ scenario }, (fixture) => {
+      const result = runGate(fixture);
+      assert.notStrictEqual(result.status, 0, `${scenario} should block`);
+      assert.match(`${result.stdout}${result.stderr}`, /required|check|status/i, `${scenario}: ${result.stdout}${result.stderr}`);
+      assert.ok(!calls(fixture).some((args) => args[0] === 'pr' && args[1] === 'merge'), `${scenario} must not merge`);
+    });
+  }
+});
+
+test('without live develop rules the project baseline check and an up-to-date base still apply (#1275)', () => {
+  for (const scenario of ['missing-rules', 'protection-404']) {
+    withFixture({ scenario }, (fixture) => {
+      const result = runGate(fixture);
+      assert.strictEqual(result.status, 0, scenario + result.stderr + result.stdout);
+      const endpoints = calls(fixture).filter((args) => args[0] === 'api').map((args) => args[1]);
+      assert.ok(endpoints.some((endpoint) => endpoint.includes(`/compare/develop...${HEAD}`)), `${scenario} must verify the branch is current with develop`);
+      assert.ok(endpoints.some((endpoint) => endpoint.includes(`/commits/${HEAD}/check-runs`)), `${scenario} must still verify the baseline check`);
+    });
+  }
+});
+
+test('without live rules, a branch behind develop or a failing baseline check blocks', () => {
+  for (const [scenario, reason] of [['no-rules-behind', /behind develop/], ['no-rules-failed-check', /required check not successful/]]) {
+    withFixture({ scenario }, (fixture) => {
+      const result = runGate(fixture, ['--execute']);
+      assert.notStrictEqual(result.status, 0, scenario);
+      assert.match(`${result.stdout}${result.stderr}`, reason, scenario);
+      assert.ok(!fs.existsSync(fixture.mergeMarker), `${scenario} must not merge`);
+    });
+  }
+});
+
+test('live rules that omit the harness check still block closed', () => withFixture({ scenario: 'modern-rules-other-check' }, (fixture) => {
+  const result = runGate(fixture);
+  assert.notStrictEqual(result.status, 0);
+  assert.match(`${result.stdout}${result.stderr}`, /Validate harness assets rule missing/);
+  assert.ok(!fs.existsSync(fixture.mergeMarker));
+}));
+
+test('any live rule, even without a status check, disables the baseline and blocks closed', () => {
+  for (const scenario of ['reviews-only-protection', 'rules-pull-request-only']) {
+    withFixture({ scenario }, (fixture) => {
+      const result = runGate(fixture, ['--execute']);
+      assert.notStrictEqual(result.status, 0, scenario);
+      assert.match(`${result.stdout}${result.stderr}`, /required|rule|protection/i, scenario);
+      const endpoints = calls(fixture).filter((args) => args[0] === 'api').map((args) => args[1]);
+      assert.ok(!endpoints.some((endpoint) => endpoint.includes('/compare/')), `${scenario} must not take the baseline path`);
+      assert.ok(!fs.existsSync(fixture.mergeMarker), scenario);
+    });
+  }
+});
+
+test('a malformed develop comparison blocks in baseline mode', () => withFixture({ scenario: 'no-rules-bad-compare' }, (fixture) => {
+  const result = runGate(fixture);
+  assert.notStrictEqual(result.status, 0);
+  assert.match(`${result.stdout}${result.stderr}`, /develop comparison unavailable/);
+}));
+
+test('production check-run reruns, pagination, and effective modern rules are accepted', () => {
+  for (const scenario of ['older-failed-newer-green', 'paginated-checks', 'modern-rules', 'empty-review']) {
+    withFixture({ scenario }, (fixture) => {
+      const result = runGate(fixture);
+      assert.strictEqual(result.status, 0, scenario + result.stderr);
+    });
+  }
+});
+
+// --- brief ---
+
+test('feature PRs into develop require a trusted passing brief for every Closes issue', () => {
+  const pullBody = 'Closes #501\nCloses #502';
+  withFixture({ pullBody }, (fixture) => {
+    const result = runGate(fixture);
+    assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+    const commentEndpoints = calls(fixture).filter((args) => args[0] === 'api' && args.some((arg) =>
+      arg.includes('/issues/') && arg.includes('/comments'))).flatMap((args) => args);
+    assert.ok(commentEndpoints.some((value) => value.includes('/issues/501/comments')));
+    assert.ok(commentEndpoints.some((value) => value.includes('/issues/502/comments')));
+  });
+});
+
+test('Closes #501, fixes #502 refuses the unbriefed second issue', () => {
+  withFixture({ scenario: 'brief-missing-502', pullBody: 'Closes #501, fixes #502' }, (fixture) => {
+    const result = runGate(fixture);
+    assert.strictEqual(result.status, 2, result.stderr);
+    assert.match(result.stderr, /issue 502.*Agent Brief/i);
+  });
+});
+
+test('feature PRs into develop block when a Closes issue has no trusted passing brief', () => {
+  withFixture({ scenario: 'brief-missing', pullBody: 'Closes #501' }, (fixture) => {
+    const result = runGate(fixture);
+    assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+    assert.match(`${result.stdout}${result.stderr}`, /issue 501.*Agent Brief/i);
+  });
+});
+
+test('a passing correction cannot hide a defective full brief from the gate', () => {
+  withFixture({ pullBody: 'Closes #501' }, (fixture) => {
+    const result = runGate(fixture, [], {
+      GH_BRIEF: VALID_BRIEF.replace('**Failure modes:**', ''),
+      GH_CORRECTION: fs.readFileSync(path.join(__dirname, 'fixtures/agent-brief/1833-correction.md'), 'utf8'),
+    });
+    assert.strictEqual(result.status, 2, result.stderr);
+    assert.match(result.stderr, /issue 501[\s\S]*Failure modes/i);
+  });
+});
+
+test('feature PRs refuse untrusted comments and trusted briefs missing Failure modes', () => {
+  withFixture({ pullBody: 'Closes #501' }, (fixture) => {
+    const untrusted = runGate(fixture, [], { GH_SCENARIO: 'brief-untrusted' });
+    assert.strictEqual(untrusted.status, 2, untrusted.stderr);
+    assert.match(untrusted.stderr, /issue 501.*ignored/i);
+    const invalid = runGate(fixture, [], { GH_BRIEF: VALID_BRIEF.replace('**Failure modes:**', '') });
+    assert.strictEqual(invalid.status, 2, invalid.stderr);
+    assert.match(invalid.stderr, /issue 501[\s\S]*Failure modes/i);
+  });
+});
+
+test('feature PRs into develop accept a future Brief-exempt line and print it', () => {
+  const exemption = 'Brief-exempt: one-time migration exception (expires 2099-01-01)';
+  withFixture({ legacy: true, pullBody: `Closes #501\n${exemption}` }, (fixture) => {
+    const result = runGate(fixture);
+    assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+    assert.ok(result.stdout.includes(exemption), result.stdout);
+    assert.ok(!calls(fixture).some((args) => args.some((arg) => arg.includes('/issues/501/comments'))));
+  });
+});
+
+test('feature PRs into develop reject expired and malformed Brief-exempt lines', () => {
+  for (const line of [
+    'Brief-exempt: expired exception (expires 2000-01-01)',
+    'Brief-exempt: missing expiration date',
+    'Brief-exempt: invalid calendar date (expires 2099-02-30)',
+  ]) {
+    withFixture({ pullBody: `Closes #501\n${line}` }, (fixture) => {
+      const result = runGate(fixture);
+      assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+      assert.match(`${result.stdout}${result.stderr}`, /Brief-exempt/i);
+    });
+  }
+});
+
+test('feature PRs into develop fail operationally when GitHub cannot fetch issue comments', () => {
+  withFixture({ scenario: 'brief-fetch-error', pullBody: 'Closes #501' }, (fixture) => {
+    const result = runGate(fixture);
+    assert.strictEqual(result.status, 3, result.stderr + result.stdout);
+    assert.match(`${result.stdout}${result.stderr}`, /gh failed|comment|issue/i);
+  });
+});
+
+test('release and sync branches into develop do not invoke the brief check', () => {
+  for (const branch of ['release/0.84.0', 'sync-develop']) {
+    withFixture({ legacy: true, branch, pullBody: 'Closes #501' }, (fixture) => {
+      const result = runGate(fixture);
+      assert.strictEqual(result.status, 0, `${branch}: ${result.stderr}${result.stdout}`);
+      assert.ok(!calls(fixture).some((args) => args.some((arg) => arg.includes('/issues/501/comments'))));
+    });
+  }
+});
+
+for (const [branch, pullBody, issue] of [
+  ['feature/1920-chained-git-hook', 'Part of #1920', '1920'],
+  ['fix/1833-regression', BODY, '1833'],
+  ['docs/guide', 'Resolves: #123', '123'],
+]) {
+  test(branch + ' blocks an unbriefed issue ' + issue, () => {
+    withFixture({ branch, pullBody, scenario: 'brief-missing', reviewIssue: issue }, (fixture) => {
+      const result = runGate(fixture);
+      assert.strictEqual(result.status, 2, result.stdout + result.stderr);
+      assert.match(result.stderr, new RegExp('issue ' + issue + '.*Agent Brief', 'i'));
+    });
+  });
+}
+
+test('unnumbered branches without a local issue require an exemption', () => {
+  for (const pullBody of [BODY, 'Closes other/repo#999', 'Part of #123']) {
+    withFixture({ branch: 'docs/guide', pullBody }, (fixture) => {
+      const result = runGate(fixture);
+      assert.strictEqual(result.status, 2, result.stdout + result.stderr);
+      assert.strictEqual(result.stderr.trim(), 'BLOCKED: PR 41 names no issue in its branch or body; name the branch <type>/<issue>-<slug> or add a Brief-exempt line');
+    });
+  }
+});
+
+test('unsafe integer issue numbers are named and blocked', () => {
+  withFixture({ pullBody: 'Closes #501 and #9007199254740992' }, (fixture) => {
+    const result = runGate(fixture);
+    assert.strictEqual(result.status, 2, result.stdout + result.stderr);
+    assert.match(result.stderr, /9007199254740992/);
+  });
+});
+
+test('release and sync PRs pass without any issue reference', () => {
+  for (const branch of ['release/0.84.0', 'sync-develop']) {
+    withFixture({ branch, legacy: true }, (fixture) => {
+      const result = runGate(fixture);
+      assert.strictEqual(result.status, 0, result.stderr);
+    });
+  }
+});
 
 run('maintainer-delivery-gate-merge');
