@@ -10,12 +10,14 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
+const { startGateServer } = require('./_lib/hookbatch');
+const { pollUntil, processGroupGone } = require('./_lib/poll-until');
 
 const LIB = path.join(__dirname, '_lib');
 
 // Runs a throwaway suite in its own process and returns its output and the
 // hookreplay statistics line.
-function runSuite(source) {
+function runSuite(source, env = {}) {
   const dir = makeTempDir('dhpk-hookreplay-');
   fs.writeFileSync(path.join(dir, '.env'), 'synthetic');
   fs.writeFileSync(path.join(dir, 'ordinary'), 'synthetic');
@@ -32,7 +34,7 @@ function runSuite(source) {
   fs.writeFileSync(file, `${header}\n${source}\nrun('fixture');\n`);
   const result = spawnSync(process.execPath, [file], {
     encoding: 'utf8',
-    env: { ...process.env, DHPK_HOOKREPLAY_STATS: '1' },
+    env: { ...process.env, DHPK_HOOKREPLAY_STATS: '1', ...env },
   });
   const stats = /hookreplay: (\{.*\})/.exec(result.stderr);
   return { ...result, stats: stats ? JSON.parse(stats[1]) : null };
@@ -111,5 +113,105 @@ test('hookreplay runs a call the recording could not predict directly', () => {
   assert.strictEqual(result.stats.batched, 1);
   assert.strictEqual(result.stats.fallbackCalls, 1);
 });
+
+test('the preloaded gate of a batch gives the answers of a new python3 process', () => {
+  const calls = [
+    ['pre-bash-guard.sh', 'cat .env'],
+    ['pre-bash-guard.sh', 'cat ordinary'],
+    ['pretool-git-gate.sh', 'git commit -m x'],
+    ['pre-bash-dispatch.sh', 'cat .env'],
+    ['pre-bash-dispatch.sh', 'git commit -m x'],
+  ];
+  const answers = (real) => {
+    const result = runSuite(`
+      const { mkBranchRepo } = require(${JSON.stringify(path.join(LIB, 'hookbypass'))});
+      const { unguarded } = require(${JSON.stringify(path.join(LIB, 'hookreplay'))});
+      const repo = unguarded(() => mkBranchRepo('main'));
+      process.on('exit', () => fs.rmSync(repo, { recursive: true, force: true }));
+      const calls = ${JSON.stringify(calls)};
+      for (const [hook, command] of calls) test(hook + command, () => {
+        const { status, stdout, stderr } = runHook(hook, { cwd: repo, payload: { tool_input: { command } }, env: { DHPK_BRANCH_SAFETY: 'block' } });
+        assert.ok(status === 0 || status === 2);
+        console.log('ANSWER ' + JSON.stringify([hook, command, status, stdout, stderr]));
+      });
+    `, { DHPK_BATCH_REAL_GATE: real });
+    assert.strictEqual(result.status, 0, result.stdout + result.stderr);
+    assert.strictEqual(result.stats.batched, calls.length);
+    // The body also prints while the calls are recorded; only the last run has real answers.
+    return result.stdout.split('\n').filter((line) => line.startsWith('ANSWER ')).slice(-calls.length).map((line) => JSON.parse(line.slice(7)));
+  };
+  const preloaded = answers('');
+  assert.deepStrictEqual(preloaded.map((answer) => answer[2]), [2, 0, 2, 2, 2]);
+  assert.deepStrictEqual(preloaded, answers('1'));
+});
+
+// A gate with one mode for each way to end. A hook reads each status but 0 as "blocked", so a
+// status that the server invents could hide a gate that fails open.
+const FAKE_GATE = `
+import os, sys
+def main():
+    mode = sys.argv[2]
+    print('out ' + mode)
+    if mode == 'none': return None
+    if mode == 'text': return 'a text'
+    if mode == 'wide': return 258
+    if mode == 'raise': raise ValueError('planted')
+    if mode == 'endless': os.read(os.pipe()[0], 1)
+    return {'zero': 0, 'two': 2, 'true': True}[mode]
+if __name__ == '__main__':
+    sys.exit(main())
+`;
+
+function withFakeGate(fn) {
+  const dir = makeTempDir('dhpk-fake-gate-');
+  const gate = path.join(dir, 'command_gate.py');
+  fs.writeFileSync(gate, FAKE_GATE);
+  const server = startGateServer(dir, 1, gate);
+  // The streams are files, as in a batch: the server cannot open the sockets of spawnSync.
+  const call = (searchPath, mode, options = {}) => {
+    const [out, err] = ['out', 'err'].map((name) => path.join(dir, name));
+    const streams = [out, err].map((file) => fs.openSync(file, 'w'));
+    const { status } = spawnSync('bash', ['-c', 'exec python3 -I -S "$@" < /dev/null', 'gate', gate, '--mode', mode], {
+      env: { ...process.env, PATH: searchPath, DHPK_BATCH_REPLY: path.join(dir, '0.reply') }, stdio: ['ignore', ...streams], ...options,
+    });
+    streams.forEach((stream) => fs.closeSync(stream));
+    return { status, stdout: fs.readFileSync(out, 'utf8'), stderr: fs.readFileSync(err, 'utf8') };
+  };
+  try {
+    return fn({ dir, server, call });
+  } finally {
+    server.stop();
+  }
+}
+
+if (process.platform === 'linux') {
+  test('the preloaded gate ends with the status of a new python3 process for each kind of result', () => withFakeGate(({ dir, server, call }) => {
+    for (const mode of ['zero', 'two', 'true', 'none', 'text', 'wide', 'raise']) {
+      const [real, preloaded] = [process.env.PATH, server.path].map((searchPath) => {
+        const { status, stdout, stderr } = call(searchPath, mode);
+        return { status, stdout, lastError: stderr.trim().split('\n').pop() };
+      });
+      assert.deepStrictEqual(preloaded, real, mode);
+    }
+    assert.ok(!fs.existsSync(path.join(dir, 'broken')));
+  }));
+
+  test('a call that its time limit ends leaves no process of the gate server after the batch', () => {
+    const pid = withFakeGate(({ server, call }) => {
+      assert.strictEqual(call(server.path, 'endless', { timeout: 500 }).status, null);
+      return server.pid;
+    });
+    assert.ok(pollUntil(() => processGroupGone(pid)));
+  });
+
+  test('a fault of the gate server fails the batch and is not a verdict', () => withFakeGate(({ dir, server }) => {
+    // Without PATH in its environment the call cannot be taken over.
+    const shim = path.join(server.path.split(path.delimiter)[0], 'python3');
+    const args = ['-I', '-S', path.join(dir, 'command_gate.py'), '--mode', 'zero'];
+    const result = spawnSync(shim, args, { env: { DHPK_BATCH_REPLY: path.join(dir, '0.reply') }, timeout: 10000 });
+    assert.strictEqual(result.status, 97);
+    assert.match(fs.readFileSync(path.join(dir, 'broken'), 'utf8'), /KeyError/);
+  }));
+}
 
 run('hookreplay');
