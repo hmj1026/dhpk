@@ -2,8 +2,7 @@
   "schema": "dhpk.hooks.default-events.v1",
   "events": ["PreToolUse", "PostToolUse", "PostToolUseFailure", "SessionStart", "SubagentStop"],
   "optionalEvents": [
-    "UserPromptSubmit", "Stop", "StopFailure", "SessionEnd", "PreCompact",
-    "PostCompact", "Notification"
+    "UserPromptSubmit", "Stop", "StopFailure", "SessionEnd", "Notification"
   ],
   "note": "Optional events are source assets only until a consumer explicitly registers them."
 }
