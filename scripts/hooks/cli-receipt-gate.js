@@ -4,8 +4,8 @@
 // SubagentStart, SubagentStop and file-write PreToolUse hook of the four CLI
 // roles (#2758). Such a role may not end without a receipt of its own CLI run.
 // The start records the agent and gives it its id as the launcher task id. The
-// stop looks for the receipt. One agent run is blocked at most two times (once
-// per reason). A file write tool of such a role is refused in a work tree,
+// stop looks for the receipt. One agent id is blocked at most two times (once
+// per reason), also when the Host starts it again to continue. A file write tool of such a role is refused in a work tree,
 // except below .claude/artifacts/. An error of this hook never blocks.
 
 const fs = require('node:fs');
@@ -25,7 +25,12 @@ const MAX_LINK_DEPTH = 40;
 const CLOCK_SKEW_MS = 100;
 // A RESULT line. The template "DONE | PARTIAL | BLOCKED" is not a status.
 const STATUS_LINE = /^[ \t>*_`#-]*RESULT:[ \t*_`]*(BLOCKED|PARTIAL|DONE)\b(?![ \t*_`]*\|)/m;
-const NAMED_RECEIPT = /(?:^|[\s=`'"([<])(\/[^\s`'"<>()[\];,]*receipt\.json)/g;
+// A receipt path in a report: a plain word, between quotes, or after "receipt=".
+const NAMED_RECEIPTS = Object.freeze([
+  /(?:^|[\s=`'"([<])(?<file>\/[^\s`'"<>()[\];,]*receipt\.json)/g,
+  /(?<quote>[`'"])(?<file>\/(?:(?!\k<quote>)[^\n])*receipt\.json)\k<quote>/g,
+  /receipt=(?<file>\/[^\n]*?receipt\.json)/g,
+]);
 // The host notices that subagent-stop-verify.sh also knows. A test compares the two.
 const INTERRUPTION_MAX_CHARS = 400;
 const INTERRUPTIONS = Object.freeze([
@@ -71,11 +76,15 @@ function readState(file) {
   return state && Number.isFinite(state.started_at) && Array.isArray(state.blocked) ? state : null;
 }
 
-const removeState = (file) => fs.rmSync(file, { force: true });
-
+// A Host starts the same id again when a stopped agent continues. The first
+// start and the reasons already used stay, so an earlier receipt stays valid.
 function onStart(agent) {
   if (!agent.id) return null;
-  writeState(agent.file, { agent_id: agent.id, agent_type: agent.role, started_at: Date.now(), blocked: [] });
+  const now = Date.now();
+  const earlier = readState(agent.file);
+  writeState(agent.file, {
+    agent_id: agent.id, agent_type: agent.role, started_at: now, blocked: [], ...earlier, continued_at: now,
+  });
   const context = `dhpk: your agent id is ${agent.id}. Pass it to the CLI launcher as --task-id ${agent.id} `
     + `(run directory .claude/artifacts/cli-dispatch/${agent.id}-<attempt-id>/). `
     + 'Without a receipt of your own CLI run, the end of this agent is blocked.';
@@ -185,7 +194,7 @@ function stillRunning(directory, id) {
 }
 
 const namedPaths = (reports) => [...new Set(
-  reports.flatMap((report) => [...report.matchAll(NAMED_RECEIPT)].map((match) => match[1])),
+  reports.flatMap((report) => NAMED_RECEIPTS.flatMap((form) => [...report.matchAll(form)].map((match) => match.groups.file))),
 )].slice(0, MAX_NAMED_PATHS);
 
 // 'valid', 'unbound' (a context of the dispatcher), 'running' or 'missing'.
@@ -205,13 +214,14 @@ function blockReason(verdict, id) {
   if (verdict === 'running') {
     return `[cli-receipt-gate] The CLI still runs for task id ${id}. Wait for the launcher to end, then report from its result.`;
   }
-  return `[cli-receipt-gate] There is no valid receipt of your CLI run. Run the launcher of your role with --task-id ${id}, `
+  return '[cli-receipt-gate] There is no valid receipt of your CLI run. If the CLI already ran, do not run it again: '
+    + 'name the absolute path of its receipt.json in the report, and use "RESULT: PARTIAL" when the run did not succeed. '
+    + `If it did not run, run the launcher of your role with --task-id ${id}, `
     + 'or return "RESULT: BLOCKED" with the reason. Do not do the task yourself.';
 }
 
 // The agent ends. The record goes to the dispatch log of subagent-stop-verify.sh.
 function endWithoutReceipt(agent, receipt, why) {
-  removeState(agent.file);
   const record = {
     ts: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
     agent_type: agent.type, agent_id: agent.id, cli_receipt: receipt, cli_receipt_reason: why,
@@ -228,18 +238,12 @@ function onStop(input, agent) {
   const entries = assistantEntries(input);
   const state = agent.id ? readState(agent.file) : null;
   const last = text(input.last_assistant_message);
-  const reports = [handback(entries, state ? state.started_at : 0), last].filter(Boolean);
+  const reports = [handback(entries, state ? state.continued_at : 0), last].filter(Boolean);
   const status = reports.map((report) => STATUS_LINE.exec(report)).find(Boolean)?.[1];
-  if (isInterruption(last) || syntheticInterruption(entries) || status === 'BLOCKED') {
-    if (agent.id) removeState(agent.file);
-    return null;
-  }
+  if (isInterruption(last) || syntheticInterruption(entries) || status === 'BLOCKED') return null;
   if (!state) return endWithoutReceipt(agent, 'none', 'no start record');
   const verdict = judge(input, agent, state, reports, status);
-  if (verdict === 'valid') {
-    removeState(agent.file);
-    return null;
-  }
+  if (verdict === 'valid') return null;
   if (verdict === 'unbound') return endWithoutReceipt(agent, 'unbound', 'the named receipt has another task id');
   if (state.blocked.includes(verdict)) return endWithoutReceipt(agent, 'none', 'still none after a block');
   // Record the reason first: if the write fails, the agent is not blocked.

@@ -38,9 +38,12 @@ it, and runs the adapter itself, so do not call the adapter as well.
    `--attempt-id` is `attempt-1` and counts up on each retry. `--workdir` is the absolute
    root of the checkout the task names. `--prompt` and `--scope` are the two files above.
    The role file fixes `--execution-provider`, `--requested-role`, and `--mode`.
-4. Always run the launcher in the background: the deadline can come from the settings,
-   and a foreground Bash call can end before it. `<run-dir>/context.json` shows
-   `timeout_secs`.
+4. Always run the launcher with the background option of the shell tool: the deadline can
+   come from the settings, and a foreground call can end before it. Do not use `&` or
+   `nohup`: some Hosts kill such a process shortly after the call returns, and no receipt
+   is written. `<run-dir>/context.json` shows `timeout_secs`.
+5. Name the absolute path of `receipt.json` in the report, also with a dispatcher context.
+   Do not run the CLI again only because a check did not find the receipt.
 
 `CLAUDE_PROJECT_DIR="<session-project-root>"` in the command names the project whose
 settings apply: the primary working directory of the session, not the work directory of
@@ -87,9 +90,10 @@ schema `dhpk.cli.receipt.v1` and terminal status `TIMEOUT`. It is never completi
 independent verification evidence. For multi-file dispatches, follow the mid-batch timeout
 state machine in `skills/flow-guide/references/implementation-dispatch.md`; do not copy it
 here. A single-file Codex writer may report `TIMEOUT_SALVAGED` only when an independent,
-path-scoped diff confirms attributable edits; otherwise report `BLOCKED` and request
-explicit reconciliation while retaining the contained receipt. Agy timeout retries are separate from verification attempts;
-agy's internal verification iterations count as one dispatch-and-verify cycle.
+path-scoped diff confirms attributable edits, with the line `RESULT: PARTIAL`; otherwise
+report `BLOCKED` and request explicit reconciliation while retaining the contained
+receipt. Agy timeout retries are separate from verification attempts; agy's internal
+verification iterations count as one dispatch-and-verify cycle.
 
 ## Writer verification and edited files
 

@@ -183,7 +183,6 @@ eachForm('DONE without a receipt is blocked once, then ends with a message and a
   assert.ok(first.reason.includes(`--task-id ${world.id}`) && first.reason.includes('RESULT: BLOCKED'));
   const second = stop(world, 'RESULT: DONE');
   assert.ok(isNotice(second), JSON.stringify(second));
-  assert.deepStrictEqual(stateFiles(world), []);
   const records = logRecords(world);
   assert.strictEqual(records.length, 1);
   assert.strictEqual(records[0].cli_receipt, 'none');
@@ -194,8 +193,35 @@ eachForm('a reviewer report without a RESULT line and without a receipt is block
   assert.ok(isBlock(stop(world, 'Verdict: APPROVE\nNo findings.')));
 }, { role: 'codex-reviewer' });
 
-eachForm('a new start for the same agent id starts a new record', (world) => {
+// A Host starts the same agent id again when a stopped agent continues, for
+// example after its background launcher ended.
+
+function startedAnHourAgo(world) {
+  const file = path.join(sessionsDir(world.repo), 'cli-receipt-gate', `${world.id}.json`);
+  const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, JSON.stringify({ ...state, started_at: Date.now() - 3600000 }));
+}
+
+eachForm('an agent that continues is not blocked a second time for the same reason', (world) => {
   assert.ok(isBlock(stop(world, 'RESULT: DONE')));
+  for (let turn = 0; turn < 3; turn += 1) {
+    assert.ok(start(world).hookSpecificOutput);
+    assert.ok(isNotice(stop(world, 'RESULT: DONE')));
+  }
+});
+
+eachForm('a receipt from before the agent continued stays valid, also for a later answer', (world) => {
+  startedAnHourAgo(world);
+  age(writeReceipt(world), 1800);
+  start(world);
+  assert.strictEqual(stop(world, 'RESULT: DONE'), null);
+  start(world);
+  assert.strictEqual(stop(world, 'The change is in add.js.'), null);
+});
+
+eachForm('a handback from before the agent continued is not read', (world) => {
+  startedAnHourAgo(world);
+  writeHandback(world, 'RESULT: BLOCKED', new Date(Date.now() - 1800000).toISOString());
   start(world);
   assert.ok(isBlock(stop(world, 'RESULT: DONE')));
 });
@@ -207,10 +233,9 @@ eachForm('a stop without a start record is not blocked', (world) => {
 
 // --- valid and invalid receipts ---
 
-eachForm('a valid receipt is silent and removes the state', (world) => {
+eachForm('a valid receipt is silent', (world) => {
   writeReceipt(world);
   assert.strictEqual(stop(world, 'RESULT: DONE'), null);
-  assert.deepStrictEqual(stateFiles(world), []);
 });
 
 eachForm('a valid receipt in another worktree is silent', (world) => {
@@ -277,11 +302,33 @@ eachForm('a named path of the own task id outside every worktree is accepted', (
   }
 });
 
+eachForm('the block tells how to report a CLI run that the gate did not find', (world) => {
+  const { reason } = stop(world, 'RESULT: DONE');
+  assert.match(reason, /already ran, do not run it again/);
+  assert.match(reason, /absolute path of its receipt\.json/);
+  assert.match(reason, /RESULT: PARTIAL/);
+});
+
+const NAMED_FORMS = {
+  'after receipt=': (file) => `receipt=${file}`,
+  'after receipt= with text behind it': (file) => `Timeout budget: 360s; receipt=${file} (mode 0600)`,
+  'between backticks': (file) => `Receipt: \`${file}\`, done`,
+  'between double quotes': (file) => `Receipt: "${file}"`,
+};
+for (const [label, line] of Object.entries(NAMED_FORMS)) {
+  eachForm(`a named path with spaces, commas and brackets is read ${label}`, (world) => {
+    withOutside((outside) => {
+      const other = path.join(outside, 'my repo, [a] (b); c');
+      const file = writeReceipt(world, {}, other);
+      assert.strictEqual(stop(world, `RESULT: DONE\n${line(file)}`), null);
+    });
+  });
+}
+
 // --- report status ---
 
 eachForm('RESULT: BLOCKED ends without a check', (world) => {
   assert.strictEqual(stop(world, 'RESULT: BLOCKED\ncodex is missing'), null);
-  assert.deepStrictEqual(stateFiles(world), []);
 });
 
 eachForm('the template line with all statuses is not a BLOCKED report', (world) => {
@@ -536,7 +583,6 @@ test('the receipt that the real launcher writes with a fake CLI is accepted', ()
     ], { env, encoding: 'utf8' });
     assert.strictEqual(res.status, 0, res.stdout + res.stderr);
     assert.strictEqual(stop(world, 'RESULT: DONE'), null);
-    assert.deepStrictEqual(stateFiles(world), []);
   } finally {
     rmRepo(bin);
     rmRepo(world.repo);

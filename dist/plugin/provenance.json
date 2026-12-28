@@ -28,7 +28,7 @@
     },
     {
       "path": "agent-traps/_common/cli-worker-contract.md",
-      "sha256": "7af59ebd2b7105cdf3fe60cfa4688996de23ce119d2a313248c50fb45ba1138c"
+      "sha256": "db7dfc870605b05da48f14557f95f8502eb06f36e1f151f91696a0d8e9143aba"
     },
     {
       "path": "agent-traps/_common/prompt-defense.md",
@@ -188,7 +188,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/cli-worker-contract.md",
-      "sha256": "7af59ebd2b7105cdf3fe60cfa4688996de23ce119d2a313248c50fb45ba1138c"
+      "sha256": "db7dfc870605b05da48f14557f95f8502eb06f36e1f151f91696a0d8e9143aba"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/prompt-defense.md",
@@ -676,7 +676,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/cli-receipt-gate.js",
-      "sha256": "701c21d8f9d8e710c8b34e9294a9cba87e1caf5c90aa9d4265490ddb6c610086"
+      "sha256": "06b2875d7efd7dbb2d4d0f1a0fc1b6fb658b56001c86fe1b014f4f80d1bbbec8"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/context-reset-advisory.js",
@@ -1276,7 +1276,7 @@
     },
     {
       "path": "skills/dhpk-setup/data/codex-agents.json",
-      "sha256": "824d6b4a00f176a58941fe9b4b73de5575f0c56f9b9f293659740ffe5cc0d4b8"
+      "sha256": "889fcbb20c07902f11ade0b1187f72f8b8d7e7e7b2e79f3ef5bf99e7b8485ba7"
     },
     {
       "path": "skills/dhpk-setup/scripts/codex-agents.js",
