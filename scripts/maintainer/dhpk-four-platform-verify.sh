@@ -27,6 +27,8 @@
 # Exit codes: 0 no FAIL and no UNAVAILABLE, 1 any FAIL, 2 any UNAVAILABLE.
 set -u
 unset CDPATH
+# A reader that closes stdout early makes a report line fail, not the run.
+trap : PIPE
 
 PROJECT_ROOT="${PROJECT_ROOT:-$PWD}"
 PROJECT_ROOT="$(cd "$PROJECT_ROOT" && pwd)" || exit 1
