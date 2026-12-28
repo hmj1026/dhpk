@@ -255,7 +255,7 @@ test('runs with no args, exits 0, and emits valid JSON', () => {
 // Former suite: feature-resolver
 {
 // Unit coverage for scripts/lib/feature-resolver.js — the pure resolver module
-// itself (as opposed to resolve-feature-cli.test.js / resolve-feature.test.js,
+// itself (as opposed to the cases above,
 // which cover the CLI/bash wrappers). Exercises isValidSlug, classifyDoc, and
 // resolveFeature's doc-inventory / canonical-doc scan directly against a
 // scratch docs/features/<key>/ tree (via opts.cwd), no git required.

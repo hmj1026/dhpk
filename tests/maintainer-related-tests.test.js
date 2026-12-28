@@ -339,7 +339,7 @@ test('repository modules select their consumers', () => {
     `scripts/lib/${support}.js`, `scripts/lib/${status}-remediation.js`,
   ]);
   assert.strictEqual(result.status, 0, result.stderr);
-  for (const name of [support, status]) {
+  for (const name of ['agy-plugin-install', status]) {
     assert.ok(result.stdout.split('\n').includes(`tests/${name}.test.js`), name);
   }
 });

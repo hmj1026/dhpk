@@ -13,7 +13,6 @@ const { recoverSharedProjection } = require('../scripts/lib/shared-projection-li
 // --- project agent provider adapters ---
 
 {
-  // Source suite: tests/project-agent-provider-adapters.test.js
   const {
     AGY_PROJECT_PROBE_ADAPTER,
     AGY_PROJECT_PROBE_CLAIMS,
@@ -280,7 +279,6 @@ const { recoverSharedProjection } = require('../scripts/lib/shared-projection-li
 }
 
 {
-  // Source suite: tests/project-agent-host-binding-policy.test.js
   const policy = require('../scripts/lib/shared-projection-bindings');
   const {
     createProjectAgentProviderAdapters,

@@ -221,7 +221,7 @@ test('checkCoverage fails when a user-visible file changed with no fragment', ()
 });
 
 test('checkCoverage passes when only test-only files changed with no fragment', () => {
-  const result = checkCoverage({ changedFiles: ['tests/changelog-fragments.test.js'], fragments: [], markers: [] });
+  const result = checkCoverage({ changedFiles: ['tests/changelog.test.js'], fragments: [], markers: [] });
   assert.strictEqual(result.ok, true);
 });
 

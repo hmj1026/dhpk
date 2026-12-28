@@ -104,7 +104,7 @@ function trackedFiles(root) {
 function forbiddenClaims(root, hits) {
   const files = trackedFiles(root) ?? recursiveFiles(root);
   for (const relative of files) {
-    if (relative === 'tests/nextjs-guidance.test.js') continue;
+    if (relative === 'tests/stack-guidance.test.js') continue;
     const full = path.join(root, relative);
     let stat;
     try {

@@ -585,8 +585,8 @@ test('no test file reads the history of the dhpk checkout unless its allowlist e
 });
 
 test('an allowlist entry for a file that no longer reads history fails', () => {
-  const { stale } = readers({ ...ALLOWLIST, 'platform-provenance.test.js': 'this file never reads history' });
-  assert.deepStrictEqual(stale, ['platform-provenance.test.js']);
+  const { stale } = readers({ ...ALLOWLIST, 'release-provenance.test.js': 'this file never reads history' });
+  assert.deepStrictEqual(stale, ['release-provenance.test.js']);
 });
 
 const ROOT_LINE = "const ROOT = path.join(__dirname, '..');\n";

@@ -44,7 +44,7 @@ function writeRepo(matrix, files = {}) {
     'skills/code-simplify/SKILL.md': 'Review reuse in the current change\n',
     'skills/diff-review/SKILL.md': 'Report findings with a concrete failure scenario\nRun the same read-only change review as the code-review skill\n',
     'agents/security-reviewer.md': 'Report injection with an exploit scenario\n',
-    'tests/validate-review-capability-matrix.test.js': 'fixture\n',
+    'tests/review-routing.test.js': 'fixture\n',
     'scripts/ci/validate-review-capability-matrix.js': 'fixture\n',
   };
   for (const [rel, text] of Object.entries({ ...defaults, ...files })) {
@@ -196,7 +196,7 @@ test('a blockquote line fails and names the line', () => {
 
 test('a gap-absorbed row fails when the absorbed capability is missing from the counterpart', () => {
   const rows = passingRows();
-  rows[0] = row(['/simplify', 'bundled-skill', 'When the resolved diff is small, review all four angles in one pass', 'skills/code-simplify/SKILL.md', 'gap-absorbed', '`skills/code-simplify/SKILL.md`', '`tests/validate-review-capability-matrix.test.js`']);
+  rows[0] = row(['/simplify', 'bundled-skill', 'When the resolved diff is small, review all four angles in one pass', 'skills/code-simplify/SKILL.md', 'gap-absorbed', '`skills/code-simplify/SKILL.md`', '`tests/review-routing.test.js`']);
   withRepo(matrixText({ rows }), {
     'skills/code-simplify/SKILL.md': 'Review reuse in the current change\n',
   }, (result) => {
