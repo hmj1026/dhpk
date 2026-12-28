@@ -53,7 +53,7 @@ PROVIDER_ROLES = {
     "codex": frozenset(("codex-worker", "codex-reasoner", "codex-reviewer")),
     "agy": frozenset(("agy-worker",)),
 }
-REDACTION = re.compile(r"(?i)(bearer\s+|basic\s+|api[_-]?key[=:]\s*|token[=:]\s*|access_token[=:]\s*|refresh_token[=:]\s*|oauth_token[=:]\s*|password[=:]\s*|secret[=:]\s*|client_secret[=:]\s*|credential[=:]\s*|authorization[=:]\s*(?:(?:bearer|basic)\s+)?|aws_secret_access_key[=:]\s*|cookie[=:]\s*)(?:([\"'])(?:\\.|(?!\2)[^\\\n])*\2|([^\s]+))")
+REDACTION = re.compile(r"(?i)(bearer\s+|basic\s+|api[_-]?key[=:]\s*|token[=:]\s*|access_token[=:]\s*|refresh_token[=:]\s*|oauth_token[=:]\s*|password[=:]\s*|secret[=:]\s*|client_secret[=:]\s*|credential[=:]\s*|authorization[=:]\s*(?:(?:bearer|basic)\s+)?|aws_secret_access_key[=:]\s*|cookie[=:]\s*)(?:([\"'])(?:\\.|(?!\2)[^\\\n])*\\?\2|([^\s]+))")
 JSON_REDACTION = re.compile(r'(?i)("(?:api[_-]?key|token|access_token|refresh_token|oauth_token|password|secret|client_secret|credential|authorization|aws_secret_access_key|cookie)"\s*:\s*)"(?:\\.|[^"\\])*"')
 TOKEN_REDACTION = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b")
 PEM_REDACTION = re.compile(r"-----BEGIN [^-]+-----.*?-----END [^-]+-----", re.DOTALL)

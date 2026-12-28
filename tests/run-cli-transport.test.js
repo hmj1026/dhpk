@@ -812,6 +812,16 @@ test('runner timeout is terminal and quoted JSON-like secrets are redacted', () 
   });
 });
 
+test('a report hides a quoted secret that ends with a backslash', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    fs.writeFileSync(path.join(root, 'report.txt'), 'found password="correct horse canary\\" in the file\n');
+    writeProvider(SUCCESS.replace("printf 'ok\\n' > \"$out\"", 'cat report.txt > "$out"'));
+    const result = invoke(root, request);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(result.stdout, 'found password=[REDACTED] in the file\n');
+  });
+});
+
 test('transport receipts classify timeout without changing the requested provider', () => {
   withRequest(({ root, request, writeProvider }) => {
     request.timeout_secs = 1;
