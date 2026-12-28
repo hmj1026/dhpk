@@ -25,8 +25,6 @@ const MAX_LINK_DEPTH = 40;
 const CLOCK_SKEW_MS = 100;
 // A RESULT line. The template "DONE | PARTIAL | BLOCKED" is not a status.
 const STATUS_LINE = /^[ \t>*_`#-]*RESULT:[ \t*_`]*(BLOCKED|PARTIAL|DONE)\b(?![ \t*_`]*\|)/m;
-// The statuses that a later answer of the same agent may rely on.
-const KEPT_STATUSES = Object.freeze(['BLOCKED', 'PARTIAL']);
 // A receipt path in a report: a plain word, between quotes, or after "receipt=".
 const NAMED_RECEIPTS = Object.freeze([
   /(?:^|[\s=`'"([<])(?<file>\/[^\s`'"<>()[\];,]*receipt\.json)/g,
@@ -237,40 +235,34 @@ function endWithoutReceipt(agent, receipt, why) {
   };
 }
 
-// The status of an accepted end that needs no successful receipt. It also holds
-// for a later answer without a RESULT line. A failed write changes nothing.
-function keepStatus(agent, state, status) {
-  if (!state || !KEPT_STATUSES.includes(status) || state.accepted === status) return;
+// The last RESULT line of an agent id also holds for a later answer without one.
+function lastStatus(agent, state, reported) {
+  if (!state || !reported || state.status === reported) return reported || state?.status;
   try {
-    writeState(agent.file, { ...state, accepted: status });
+    writeState(agent.file, { ...state, status: reported });
   } catch (_) {
-    // The later answer is then checked like the first one.
+    // A later answer without a RESULT line is then checked like the first one.
   }
+  return reported;
 }
 
 function onStop(input, agent) {
   const entries = assistantEntries(input);
-  const state = agent.id ? readState(agent.file) : null;
+  const earlier = agent.id ? readState(agent.file) : null;
   const last = text(input.last_assistant_message);
-  const reports = [handback(entries, state ? state.continued_at : 0), last].filter(Boolean);
+  const reports = [handback(entries, earlier ? earlier.continued_at : 0), last].filter(Boolean);
   const reported = reports.map((report) => STATUS_LINE.exec(report)).find(Boolean)?.[1];
-  const status = reported || KEPT_STATUSES.find((kept) => state && state.accepted === kept);
   if (isInterruption(last) || syntheticInterruption(entries)) return null;
-  if (status === 'BLOCKED') {
-    keepStatus(agent, state, status);
-    return null;
-  }
+  const status = lastStatus(agent, earlier, reported);
+  if (status === 'BLOCKED') return null;
+  const state = earlier && { ...earlier, status };
   if (!state) return endWithoutReceipt(agent, 'none', 'no start record');
   const verdict = judge(input, agent, state, reports, status);
-  if (verdict === 'valid') {
-    keepStatus(agent, state, status);
-    return null;
-  }
+  if (verdict === 'valid') return null;
   if (verdict === 'unbound') return endWithoutReceipt(agent, 'unbound', 'the named receipt has another task id');
   if (state.blocked.includes(verdict)) return endWithoutReceipt(agent, 'none', 'still none after a block');
-  // Record the reason first: if the write fails, the agent is not blocked. A
-  // refused end also drops the status of an earlier one.
-  writeState(agent.file, { ...state, accepted: undefined, blocked: [...state.blocked, verdict] });
+  // Record the reason first: if the write fails, the agent is not blocked.
+  writeState(agent.file, { ...state, blocked: [...state.blocked, verdict] });
   return { decision: 'block', reason: blockReason(verdict, agent.id) };
 }
 

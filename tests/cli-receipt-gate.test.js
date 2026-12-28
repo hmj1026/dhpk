@@ -240,11 +240,21 @@ eachForm('a new RESULT line wins over the status of the earlier end', (world) =>
   assert.ok(isNotice(stop(world, 'The change is done.')));
 });
 
-eachForm('a kept status that is not BLOCKED or PARTIAL is ignored', (world) => {
-  const file = path.join(sessionsDir(world.repo), 'cli-receipt-gate', `${world.id}.json`);
-  const state = JSON.parse(fs.readFileSync(file, 'utf8'));
-  fs.writeFileSync(file, JSON.stringify({ ...state, accepted: 'OTHER' }));
-  assert.ok(isBlock(stop(world, 'An answer.')));
+eachForm('a DONE that ends with a message also replaces an earlier BLOCKED', (world) => {
+  assert.ok(isBlock(stop(world, 'RESULT: DONE')));
+  assert.strictEqual(stop(world, 'RESULT: BLOCKED'), null);
+  assert.ok(isNotice(stop(world, 'RESULT: DONE')));
+  assert.ok(isNotice(stop(world, 'All done.')));
+});
+
+eachForm('a status that cannot be kept does not change the end', (world) => {
+  const gate = path.join(sessionsDir(world.repo), 'cli-receipt-gate');
+  fs.chmodSync(gate, 0o500);
+  try {
+    if (process.getuid() !== 0) assert.strictEqual(stop(world, 'RESULT: BLOCKED'), null);
+  } finally {
+    fs.chmodSync(gate, 0o700);
+  }
 });
 
 eachForm('a handback from before the agent continued is not read', (world) => {
