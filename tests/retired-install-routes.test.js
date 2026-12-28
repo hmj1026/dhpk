@@ -37,9 +37,9 @@ const { observeAgyInstallCandidate } = require('../scripts/lib/agy-plugin-instal
 const ROOT = path.join(__dirname, '..');
 const REFUSING_SURFACES = ['cursor', 'agy-plugin', 'agent-plugin'];
 const TABLE_ROWS = () => [...Object.values(ROUTES), ...Object.values(RETIRED_PACKAGES)];
-// #2542: Cursor has no supported native route, so its rows print one step without a command.
-const NO_CURSOR_ROUTE = 'This release has no supported native route for Cursor: '
-  + 'docs/platform-installation.md#native-cursor describes the local package, which is not verified.';
+// ADR-0059: the package for the Cursor app is retired, so its rows print one step without a command.
+const NO_CURSOR_ROUTE = 'This release has no supported native route for Cursor: the package for the '
+  + 'Cursor app is retired. Use Grok Build, see docs/platform-installation.md#grok-build.';
 const CURSOR_COPY = /cp -R|rm -rf|plugins\/local/;
 const OPERATIONS = require('../manifests/distribution-inventory.json').installation_contract.operations;
 const GUIDE = fs.readFileSync(path.join(ROOT, 'docs', 'platform-installation.md'), 'utf8');
@@ -74,8 +74,11 @@ test('the table holds the retired surfaces, their kept actions and the Cursor pa
   assert.deepStrictEqual(Object.values(ROUTES).map((route) => [...route.keptActions]),
     [[], ['status'], ['status'], ['status']]);
   assert.deepStrictEqual(Object.values(ROUTES).map((route) => route.host), ['codex', 'cursor', 'agy', 'cursor']);
-  assert.deepStrictEqual(Object.entries(RETIRED_PACKAGES).map(([name, row]) => [name, row.host]),
-    [['dhpk-agent', 'cursor'], ['dhpk-cursor', 'cursor']]);
+  assert.deepStrictEqual(
+    Object.entries(RETIRED_PACKAGES).map(([name, row]) => [name, row.host, row.severity, [...row.surfaces]]),
+    [['dhpk', 'cursor', 'notice', ['cursor']],
+      ['dhpk-agent', 'cursor', 'drift', ['cursor', 'agent-plugin']],
+      ['dhpk-cursor', 'cursor', 'drift', ['cursor', 'agent-plugin']]]);
   assert.ok([ROUTES, RETIRED_PACKAGES].every(Object.isFrozen));
 });
 
@@ -141,8 +144,10 @@ test('every Host of the table has a PASS record, and the check names a Host with
 
 test('every native command of the table is a line of the native section of the guide', () => {
   for (const route of Object.values(ROUTES)) {
-    const lines = guideLines(route.host);
     const commands = [...route.steps.map((step) => step.command), route.updateCommand].filter(Boolean);
+    // A Host without a command has no native section (ADR-0059).
+    if (commands.length === 0) continue;
+    const lines = guideLines(route.host);
     for (const command of commands) {
       for (const part of command.split(' && ')) {
         assert.ok(lines.includes(part.replace('<source>/', '')), `${route.host}: ${part}`);
@@ -248,20 +253,17 @@ test('update --all updates a Claude plugin beside leftover receipts', () => {
   }
 });
 
-test('status reports the native Cursor package and points its drift to the guide', () => {
-  const env = setup('retired-native-cursor');
+test('status reports the local dhpk package as retired at any version, with no copy command', () => {
+  const env = setup('retired-cursor-local');
   const manifest = path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk', '.cursor-plugin', 'plugin.json');
-  const status = () => parseJson(runCli(['cursor', 'status', '--offline', '--project-root', env.project, '--json'], env), 'native').surfaces.cursor;
-  writeFile(manifest, JSON.stringify({ name: 'dhpk', version: SOURCE_VERSION }));
-  const current = status();
-  assert.deepStrictEqual([current.scopes.user.installed, current.scopes.user.installedVersion], [true, SOURCE_VERSION]);
-  assert.ok(!current.diagnostics.some((item) => item.code === 'VERSION_DRIFT'));
-  writeFile(manifest, JSON.stringify({ name: 'dhpk', version: '0.0.1' }));
-  const drifted = status();
-  assert.ok(drifted.diagnostics.some((item) => item.code === 'VERSION_DRIFT'));
-  assert.ok(drifted.remediation.some((entry) => /docs\/platform-installation\.md#native-cursor/.test(entry.summary)),
-    JSON.stringify(drifted.remediation));
-  assert.doesNotMatch(drifted.remediation.map((entry) => entry.command || '').join('\n'), CURSOR_COPY);
+  for (const version of [SOURCE_VERSION, '0.0.1']) {
+    writeFile(manifest, JSON.stringify({ name: 'dhpk', version }));
+    const report = parseJson(runCli(['cursor', 'status', '--offline', '--project-root', env.project, '--json'], env), 'native').surfaces.cursor;
+    assert.deepStrictEqual([report.scopes.user.installed, report.scopes.user.installedVersion], [true, version]);
+    assert.deepStrictEqual(report.diagnostics.map((item) => [item.code, item.severity]), [['RETIRED_ROUTE', 'notice']]);
+    assert.ok(report.remediation.some((entry) => entry.summary === NO_CURSOR_ROUTE), JSON.stringify(report.remediation));
+    assert.doesNotMatch(report.remediation.map((entry) => entry.command || '').join('\n'), CURSOR_COPY);
+  }
 });
 
 // --- package entries ---
@@ -571,7 +573,7 @@ test('the retired Cursor packages are named for removal by hand, then the Cursor
     for (const directory of directories) assert.ok(report.remediation[0].summary.includes(directory), directory);
     assert.deepStrictEqual(commandsOf(report.remediation), []);
     assert.strictEqual(report.remediation.at(-1).summary, CURSOR_STEP);
-    assert.doesNotMatch(JSON.stringify([report.diagnostics, report.remediation]), /\bbuild|release archive|rm -/i);
+    assert.doesNotMatch(JSON.stringify([report.diagnostics, report.remediation]), /(?<!grok[ -])\bbuild|release archive|rm -/i);
     assert.doesNotMatch(report.diagnostics[0].message, /takes dhpk through its native route/);
     assert.strictEqual(snapshotTree(env.home), before);
   }

@@ -598,7 +598,7 @@ test('a stale Cursor marketplace cache alone is a notice that status --strict ac
   for (const { userVersion, state, exit } of [
     { userVersion: null, state: 'ABSENT', exit: 0 },
     { userVersion: SOURCE_VERSION, state: 'CURRENT', exit: 0 },
-    { userVersion: '0.0.2', state: 'DRIFT', exit: 1 },
+    { userVersion: '0.0.2', state: 'CURRENT', exit: 0 },
   ]) {
     const env = setupCleanEnv(`cursor-cache-notice-${state}`);
     cursorCacheFile(env.home, 'stalehash', { name: 'dhpk', version: '0.0.1' });
@@ -620,6 +620,52 @@ test('a stale Cursor marketplace cache alone is a notice that status --strict ac
     assert.strictEqual(text.status, exit, `${state}: ${text.stderr}\n${text.stdout}`);
     assert.match(text.stdout, /\[CACHE_DRIFT\] \(notice\)/);
     assert.match(text.stdout, /Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins\/Marketplace UI/);
+  }
+});
+
+function statusAllStrict(env, extra = ['--json']) {
+  return runInstallCli(['status', '--all', '--project-root', env.project, '--offline', '--strict', ...extra], {
+    home: env.home, codexHome: env.codexHome, binDir: env.binDir,
+  });
+}
+
+const localPackage = (env, name) => path.join(env.home, '.cursor', 'plugins', 'local', name);
+
+test('a local dhpk package of the Cursor app alone is a retired notice that status --strict accepts', () => {
+  for (const manifest of [{ name: 'dhpk', version: SOURCE_VERSION }, { name: 'dhpk', version: '0.0.1' }, '{ not json']) {
+    const env = setupCleanEnv('cursor-retired-dhpk');
+    writeJson(path.join(localPackage(env, 'dhpk'), '.cursor-plugin', 'plugin.json'), manifest);
+
+    const res = statusAllStrict(env);
+    assert.strictEqual(res.status, 0, `${res.stderr}\n${res.stdout}`);
+    const report = parseJson(res, 'retired dhpk');
+    const { cursor, 'agent-plugin': agentPlugin } = report.surfaces;
+    assert.deepStrictEqual([cursor.state, cursor.installed], ['CURRENT', true], JSON.stringify(cursor.diagnostics));
+    assert.deepStrictEqual(cursor.diagnostics.map((d) => [d.code, d.severity]), [['RETIRED_ROUTE', 'notice']]);
+    assert.deepStrictEqual(cursor.diagnostics[0].affectedPaths, [localPackage(env, 'dhpk')]);
+    assert.ok(cursor.remediation.some((entry) => /#grok-build/.test(entry.summary)), JSON.stringify(cursor.remediation));
+    assert.deepStrictEqual(cursor.remediation.filter((entry) => entry.command && !/ status /.test(entry.command)), []);
+    assert.deepStrictEqual([agentPlugin.state, agentPlugin.diagnostics], ['ABSENT', []]);
+
+    const text = statusAllStrict(env, []);
+    assert.strictEqual(text.status, 0, text.stderr);
+    assert.match(text.stdout, /\[RETIRED_ROUTE\] \(notice\)/);
+    assert.match(text.stdout, /#grok-build/);
+  }
+});
+
+test('a retired dhpk-cursor or dhpk-agent package beside dhpk stays drift', () => {
+  for (const [name, manifest] of [['dhpk-cursor', ['.cursor-plugin', 'plugin.json']], ['dhpk-agent', ['plugin.json']]]) {
+    const env = setupCleanEnv(`cursor-retired-beside-${name}`);
+    writeJson(path.join(localPackage(env, 'dhpk'), '.cursor-plugin', 'plugin.json'), { name: 'dhpk', version: SOURCE_VERSION });
+    writeJson(path.join(localPackage(env, name), ...manifest), { name, version: '0.0.1' });
+
+    const res = statusAllStrict(env);
+    assert.strictEqual(res.status, 1, `${res.stderr}\n${res.stdout}`);
+    const { cursor, 'agent-plugin': agentPlugin } = parseJson(res, name).surfaces;
+    assert.deepStrictEqual(cursor.diagnostics.map((d) => [d.code, d.severity]), [['RETIRED_ROUTE', 'drift']]);
+    assert.deepStrictEqual(cursor.diagnostics[0].affectedPaths, [localPackage(env, 'dhpk'), localPackage(env, name)]);
+    assert.deepStrictEqual(agentPlugin.diagnostics[0].affectedPaths, [localPackage(env, name)]);
   }
 });
 
@@ -1077,6 +1123,16 @@ test('a stale marketplace cache does not make Cursor an installed package beside
   assert.strictEqual(exit, 0, JSON.stringify(report.diagnostics));
   assert.deepStrictEqual(projectionFindings(report, 'cursor').map((d) => [d.code, d.severity]), [['PROJECTION_PRESENT', 'notice']]);
   assert.strictEqual(report.surfaces.cursor.state, 'ABSENT');
+});
+
+test('a retired dhpk directory without a manifest is no package beside a projection', () => {
+  const env = setupCleanEnv('projection-retired-empty');
+  fs.mkdirSync(localPackage(env, 'dhpk'), { recursive: true });
+  writeProjectionReceipt(env.project, ['cursor']);
+  const { exit, report } = projectionStatus(env);
+  assert.strictEqual(exit, 0, JSON.stringify(report.diagnostics));
+  assert.deepStrictEqual(report.surfaces.cursor.diagnostics.map((d) => [d.code, d.severity]),
+    [['RETIRED_ROUTE', 'notice'], ['PROJECTION_PRESENT', 'notice']]);
 });
 
 test('no receipt, or no binding for the Host, gives no projection diagnostic', () => {

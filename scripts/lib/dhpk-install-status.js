@@ -1117,7 +1117,7 @@ function cursorCacheDrift(home, sourceVersion) {
       path: manifest,
       cache_version: version,
       ssot_versions: [...expected].sort(),
-      message: 'Cursor marketplace hash cache is not SSOT; the local packages are. Disable/remove the '
+      message: 'Cursor marketplace hash cache is not SSOT. Disable/remove the '
         + 'marketplace dhpk plugin in Cursor UI. Do not hand-delete the hash cache unless Cursor has '
         + 'already uninstalled that marketplace plugin.',
     }];
@@ -1147,41 +1147,29 @@ function inspectCursorSurface({ projectRoot, home, sourceVersion, sourceCommitSh
   const leftover = leftoverReceiptDiagnostic(surface, projectRoot, '.cursor');
   if (leftover) diagnostics.push(leftover);
 
-  let userInstalled = false;
+  let hasManifest = false;
   let userVersion = null;
   const retiredDirectories = [];
-  for (const { name, manifest, retired } of CURSOR_LOCAL_PACKAGES) {
+  for (const { name, manifest } of CURSOR_LOCAL_PACKAGES) {
     const packageDir = path.join(home, '.cursor', 'plugins', 'local', name);
     const read = readBoundedJsonFollow(path.join(packageDir, ...manifest));
-    if (retired) retiredDirectories.push(...presentDirectories([packageDir]));
+    retiredDirectories.push(...presentDirectories([packageDir]));
     if (!read.present) continue;
-    userInstalled = true;
+    hasManifest = true;
     const declared = read.valid && read.data && read.data.version;
-    const version = typeof declared === 'string' && declared ? declared : null;
-    userVersion = userVersion || version;
-    if (retired || !sourceVersion || version === sourceVersion) continue;
-    diagnostics.push({
-      surface,
-      scope: 'user',
-      code: 'VERSION_DRIFT',
-      severity: 'drift',
-      message: `${surface} user package ${name} version ${version || 'unknown'} differs from source version ${sourceVersion} (${packageDir})`,
-      affectedPaths: [packageDir],
-      packageName: name,
-    });
+    userVersion = userVersion || (typeof declared === 'string' && declared ? declared : null);
   }
-  if (retiredDirectories.length > 0) {
-    userInstalled = true;
-    diagnostics.push(retiredPackageDiagnostic(surface, retiredDirectories));
-  }
+  const userInstalled = retiredDirectories.length > 0;
+  if (userInstalled) diagnostics.push(retiredPackageDiagnostic(surface, retiredDirectories));
 
-  diagnostics.push(...sharedProjectionDiagnostics(projection, surface, userInstalled));
+  // A directory without a manifest delivers nothing to the Host.
+  diagnostics.push(...sharedProjectionDiagnostics(projection, surface, userInstalled, hasManifest));
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
   const driftDiagnostics = diagnostics.filter((d) => d.severity === 'drift');
   // Drift that the user's own packages own is not a stale install,
   // and neither is a shared projection beside a package.
   const isHostOwned = (d) => d.code === 'PROJECTION_BESIDE_NATIVE'
-    || (d.scope === 'user' && ('packageName' in d || 'retiredPackages' in d));
+    || (d.scope === 'user' && 'retiredPackages' in d);
   const onlyHostOwnedDrift = userInstalled && driftDiagnostics.length > 0 && driftDiagnostics.every(isHostOwned);
   let state = userInstalled ? 'CURRENT' : 'ABSENT';
   if (driftDiagnostics.length > 0) state = onlyHostOwnedDrift ? 'DRIFT' : 'STALE';
@@ -1549,7 +1537,8 @@ function inspectAgentPluginSurface({ home, sourceVersion, sourceCommitSha }) {
   diagnostics.push(...collectLinkDiagnostics(effectivePaths, 'agent-plugin'));
 
   const retiredDirectories = presentDirectories([
-    ...Object.keys(RETIRED_PACKAGES).map((name) => path.join(home, '.cursor', 'plugins', 'local', name)),
+    ...Object.entries(RETIRED_PACKAGES).filter(([, row]) => row.surfaces.includes('agent-plugin'))
+      .map(([name]) => path.join(home, '.cursor', 'plugins', 'local', name)),
     homeAgentsPluginDir,
   ]);
   const installed = retiredDirectories.length > 0;
@@ -1724,12 +1713,14 @@ function presentDirectories(directories) {
 }
 
 function retiredPackageDiagnostic(surface, directories) {
+  // The strongest severity of the packages that are present.
+  const drift = directories.some((directory) => RETIRED_PACKAGES[path.basename(directory)].severity === 'drift');
   return {
     surface,
     scope: 'user',
     code: 'RETIRED_ROUTE',
-    severity: 'drift',
-    message: `Retired Cursor packages are installed (ADR-0045): ${directories.join(', ')}. `
+    severity: drift ? 'drift' : 'notice',
+    message: `Retired Cursor packages are installed (ADR-0059): ${directories.join(', ')}. `
       + 'This release has no supported native route for Cursor.',
     affectedPaths: directories,
     retiredPackages: true,

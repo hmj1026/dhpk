@@ -532,7 +532,7 @@ test('update --all --yes keeps the stale Cursor cache host-owned', () => {
   const report = updateAll(env, { mode: '--yes' });
   const row = report.rows.find((item) => item.surface === 'cursor');
 
-  assert.strictEqual(row.result, 'HOST_OWNED', JSON.stringify(row));
+  assert.strictEqual(row.result, 'RETIRED', JSON.stringify(row));
   assert.ok(!report.skipped.includes('cursor'));
   assert.ok(fs.existsSync(stale), stale);
 });
@@ -551,8 +551,25 @@ test('update --all prints the stale cache step and ignores the cache otherwise',
     assert.deepStrictEqual(report.reasonCodes, without.reasonCodes);
     assert.match(cursorActions(report), /Plugins\/Marketplace UI/);
     assert.strictEqual(report.skipped.includes('cursor'), !userPackage);
-    if (userPackage) assert.deepStrictEqual([row.result, row.reasonCode], ['HOST_OWNED', null], JSON.stringify(row));
+    if (userPackage) assert.deepStrictEqual([row.result, row.reasonCode], ['RETIRED', 'RETIRED_ROUTE'], JSON.stringify(row));
     else assert.strictEqual(row, undefined);
+  }
+});
+
+test('update --all accepts a home that holds only the retired dhpk package', () => {
+  for (const mode of ['--dry-run', '--yes']) {
+    const env = setup('cursor-retired-dhpk');
+    writeJson(path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk', '.cursor-plugin', 'plugin.json'), {
+      name: 'dhpk', version: '0.0.1',
+    });
+
+    const report = updateAll(env, { mode });
+    const row = report.rows.find((item) => item.surface === 'cursor');
+
+    assert.strictEqual(report.exitCode, 0, JSON.stringify(report.rows));
+    assert.deepStrictEqual([row.result, row.reasonCode], ['RETIRED', 'RETIRED_ROUTE'], JSON.stringify(row));
+    assert.ok(row.remediation.some((entry) => /#grok-build/.test(entry.summary)), JSON.stringify(row));
+    assert.strictEqual(report.rows.find((item) => item.surface === 'agent-plugin'), undefined);
   }
 });
 

@@ -97,7 +97,7 @@ Names are deliberately different across host surfaces:
 |---|---|---|
 | Claude plugin skill (no `commands/` directory) | `/dhpk:<public-skill-name>` | `/dhpk:change-verdict` (display label: `DHPK Change Verdict`) |
 | Codex skill | `$<public-skill-name>` after discovery | Select the discovered `DHPK Change Verdict` row, then use `$change-verdict --mode code` |
-| Cursor plugin skill | The skill of the [unverified local Cursor package](platform-installation.md#native-cursor) | Select the discovered `change-verdict` skill in Cursor's chooser; keep the public name unchanged |
+| Cursor plugin skill | Retired: the package for the Cursor app has no route | Use [Grok Build](platform-installation.md#grok-build); keep the public name `change-verdict` unchanged |
 | Codex guidance entry | `$flow-guide <help\|route\|rules\|next\|close> [--go] [query]` after discovery | `$flow-guide help flow-drive` |
 | Codex implementation entry | `$flow-drive <task-text\|task-file\|confirmed-spec-or-change-id> [--help]` after discovery | `$flow-drive "Fix the receipt total and verify it."` |
 

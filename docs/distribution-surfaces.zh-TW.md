@@ -144,8 +144,8 @@ runtime support，也不能讓 experimental surface 自動畢業。Evidence verd
 較早版本的資產不變。已安裝的複本在它的版本上照常運作，但不會再收到更新。
 本機安裝已退役（ADR-0045）：只保留 status 與移除。請使用你的 Host 的 native 途徑：
 [Codex](platform-installation.zh-TW.md#native-codex) 或
-[AGY](platform-installation.zh-TW.md#native-agy)。Cursor 沒有受支援的 native 途徑，見
-[未驗證的本機套件](platform-installation.zh-TW.md#native-cursor)。
+[AGY](platform-installation.zh-TW.md#native-agy)。Cursor app 沒有途徑，請用
+[Grok Build](platform-installation.zh-TW.md#grok-build)。
 
 ### Portable Core 套件（維護者）
 

@@ -27,7 +27,6 @@ OpenSpec 是**可選的外部整合**——若需要 OpenSpec 工作流指令，
 | `jq` | 選用（有 python3 後援） | 較快的 JSON payload 擷取 |
 | `docker` | 選用 | 僅由 consumer 明確註冊的 Docker workflow 使用（見 `docs/docker-setup.md`） |
 | Codex CLI 執行檔 | 選用 | 只有使用 CLI-backed role/review、`codex exec` 第二意見，或 native Codex plugin 時才需要 |
-| Cursor | 選用 | 僅在希望 Cursor 載入 native dhpk 套件時才需要 |
 | `cx` CLI | 選用 | 語意化程式碼導覽。`rules/tool-routing.md` 將 `cx overview` / `cx definition` / `cx references` 列為首選工具；reviewer agent 與 `code-trace` family 會引用。未安裝時 → 降級為 `Grep` / `Read`。 |
 | `gitnexus` MCP server | 選用 | 透過 MCP 或 `.gitnexus/run.cjs` 直接做 impact、query、context、detect-changes；不再內附六份 wrapper skills。缺少或無法解析的 graph evidence 維持 unresolved，依專案規則用來源證據補足。 |
 | `claude-mem` | 選用 | 跨 session 記憶搜尋（`mem-search`）。`rules/tool-routing.md` 用於查找過往決策。未安裝時 → 直接略過。 |
@@ -46,7 +45,7 @@ OpenSpec 是**可選的外部整合**——若需要 OpenSpec 工作流指令，
 |---|---|---|---|
 | Claude Code | `/plugin marketplace add hmj1026/dhpk`，再 `/plugin install dhpk@dhpk`；需要技術棧模組時另執行 `/plugin install dhpk-stacks@dhpk` | 重開 session 後執行 `/dhpk:flow-guide help` | 預設選擇以 install-profile SSOT 為準；詳細路徑與 receipt 行為見[平台安裝指南](./docs/platform-installation.zh-TW.md) |
 | Codex CLI | `codex plugin marketplace add hmj1026/dhpk`、`codex plugin add dhpk@dhpk`，再執行 `$dhpk-setup`（[指令](#codexagygrok-build-的-native-途徑)） | `$flow-guide help` | Codex 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
-| Cursor | 本版沒有受支援的 native 途徑（[未驗證的本機套件](./docs/platform-installation.zh-TW.md#native-cursor)） | 無 | 未經 release gate 驗證 |
+| Cursor app | 沒有途徑：它的套件已退役。請用 Grok Build（[步驟](./docs/platform-installation.zh-TW.md#grok-build)） | 無 | 已退役（[ADR-0059](./docs/adr/0059-retire-the-cursor-app-form.md)） |
 | AGY | `agy plugin install dist/plugin`（[指令](#codexagygrok-build-的-native-途徑)） | 在新 session 詢問 dhpk agents | AGY 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
 | Grok Build | `grok plugin marketplace add hmj1026/dhpk`，再 `grok plugin install dhpk --trust`（[指令](#codexagygrok-build-的-native-途徑)） | `grok inspect` | Grok Build 支援的原生途徑；紀錄於 `manifests/native-route-evidence.json` |
 
@@ -85,7 +84,7 @@ grok plugin uninstall dhpk
 Grok Build 的 subagents 需要 0.107.0 之後的版本。stack modules（`dhpk-stacks`）以及 Grok Build
 同樣會找到的 Claude Code plugin，見 [Grok Build](./docs/platform-installation.zh-TW.md#grok-build)。
 
-這些是 Codex、AGY 與 Grok Build 僅有的受支援安裝途徑；本版 Cursor 沒有。project sync 與自訂的 AGY installer
+這些是 Codex、AGY 與 Grok Build 僅有的受支援安裝途徑；Cursor app 沒有，由 Grok Build 取代。project sync 與自訂的 AGY installer
 已移除（[ADR-0045](./docs/adr/0045-one-portable-core-with-per-host-extensions.md)）。
 若你仍有它們的安裝，見
 [最後可解除安裝的版本](./docs/platform-installation.zh-TW.md#last-release-with-uninstall)。
@@ -127,8 +126,8 @@ skill，每個已移除的 command 對應哪個 skill 見 BREAKING changelog 條
 `/plugin install dhpk@dhpk` 重新安裝。
 
 `dhpk-agent`、`dhpk-cursor` 與 `dhpk-agy` 的本機安裝已退役（ADR-0045）。請改用
-[AGY](./docs/platform-installation.zh-TW.md#native-agy) 的 native 途徑；Cursor 沒有，見
-[未驗證的本機套件](./docs/platform-installation.zh-TW.md#native-cursor)。0.105.0 之後的版本
+[AGY](./docs/platform-installation.zh-TW.md#native-agy) 的 native 途徑。Cursor app 沒有途徑，請用
+[Grok Build](./docs/platform-installation.zh-TW.md#grok-build)。0.105.0 之後的版本
 不附上這些套件的封存檔。已安裝的副本在其版本上繼續運作，但不再取得更新。見
 [最後附有封存檔的版本](./docs/platform-installation.zh-TW.md#last-release-with-archives)。
 

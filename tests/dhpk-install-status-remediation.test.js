@@ -299,28 +299,6 @@ test('a retired dhpk-cursor package is RETIRED_ROUTE with removal by hand and fa
   assert.notStrictEqual(strict.status, 0, strict.stdout);
 });
 
-test('a native Cursor package manifest without a version string is drift with an unknown version', () => {
-  for (const manifest of [{}, { version: '' }, { version: 7 }, { version: { text: 'x' } }]) {
-    const env = setup('cursor-package-no-version');
-    writeCursorPackage(env, 'dhpk', manifest);
-    const cursor = cursorStatus(env);
-    const drift = packageDrift(cursor);
-    assert.strictEqual(drift.length, 1, JSON.stringify(manifest));
-    assert.match(drift[0].message, /version unknown/);
-    assert.strictEqual(cursor.scopes.user.installedVersion, null, JSON.stringify(manifest));
-  }
-});
-
-// #2542: no release gate verifies a Cursor command, so the drift names the guide.
-test('a drifted native Cursor package points to the native-cursor section without a command', () => {
-  const item = diag('VERSION_DRIFT', 'cursor', { packageName: 'dhpk' });
-  assertRemediationJson(completed('cursor', [item]).remediation, [{
-    summary: 'Replace the local `dhpk` package by hand; no release gate verifies its commands. See docs/platform-installation.md#native-cursor.',
-    command: null,
-    kind: 'manual-inspection',
-  }, statusVerify('cursor')]);
-});
-
 test('CANONICAL_CHECKOUT_OVERLAP is in WARNING_ONLY_CODES', () => {
   assert.ok(WARNING_ONLY_CODES.includes('CANONICAL_CHECKOUT_OVERLAP'));
 });
