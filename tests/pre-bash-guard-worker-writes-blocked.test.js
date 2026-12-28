@@ -1,10 +1,10 @@
 'use strict';
 
+const { run, assert } = require('./_lib/tinytest');
 const { batchTest: test } = require('./_lib/hookreplay');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { run, assert } = require('./_lib/tinytest');
 const { mkRepo, rmRepo } = require('./_lib/hookharness');
 const { runRoleHook } = require('./_lib/pre-bash-guard-helpers');
 
