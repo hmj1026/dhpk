@@ -9,6 +9,53 @@ const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 
+// Built at load time: the batch lane runs a case on its own when its body changes files.
+const FIXTURES = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-credential-roots-')));
+process.on('exit', () => fs.rmSync(FIXTURES, { recursive: true, force: true }));
+
+// A directory with the named files: a text, a symlink { link: target }, or null for an empty directory.
+function tree(name, files) {
+  const root = path.join(FIXTURES, name);
+  fs.mkdirSync(root);
+  for (const [relative, content] of Object.entries(files)) {
+    const file = path.join(root, relative);
+    fs.mkdirSync(content === null ? file : path.dirname(file), { recursive: true });
+    if (typeof content === 'string') fs.writeFileSync(file, content);
+    else if (content) fs.symlinkSync(content.link, file);
+  }
+  return root;
+}
+
+const HEREDOC_DIR = tree('heredoc', { 'ordinary.js': 'ordinary', '.env': 'synthetic' });
+const DOTDOT_DIR = path.join(tree('dotdot', {
+  'outside/child': null,
+  'outside/safe-dir': null,
+  'outside/secrets/.env': 'synthetic',
+  'outside/.env': 'synthetic',
+  'outside/safe': 'synthetic',
+  'outside/alias': { link: path.join(FIXTURES, 'dotdot/outside/.env') },
+  'clean/secrets': null,
+  'clean/safe-dir': null,
+  'clean/alias': 'synthetic',
+  'clean/safe': 'synthetic',
+  'clean/ordinary.js': 'synthetic',
+  'clean/link': { link: path.join(FIXTURES, 'dotdot/outside/child') },
+}), 'clean');
+const BOUNDARY_DIR = tree('boundary', {
+  'other/.env': 'synthetic',
+  'clean/ordinary.js': 'synthetic',
+  'aliased/ordinary.js': 'synthetic',
+  'aliased/alias': { link: path.join(FIXTURES, 'boundary/other/.env') },
+  'looped/ordinary.js': 'synthetic',
+  'looped/loop': { link: 'loop' },
+});
+const ABSENT_DIR = tree('absent', { '.env.example': 'synthetic', 'ordinary.js': 'synthetic' });
+const PRESENT_DIR = tree('present', { '.env.example': 'synthetic', 'ordinary.js': 'synthetic', '.env': 'synthetic' });
+const GIT_READS_DIR = tree('git-reads', { '.env': 'synthetic', 'ordinary.js': 'synthetic' });
+for (const args of [['init', '-q'], ['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '-q', '-m', 'init']]) {
+  execFileSync('git', args, { cwd: GIT_READS_DIR, stdio: 'pipe' });
+}
+
 for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
   test(`${hook} blocks reading .env`, () => {
     const result = runHook(hook, { payload: { tool_input: { command: 'cat .env' } } });
@@ -90,39 +137,34 @@ for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
     });
   }
   test(`${hook} handles fixed strings and heredoc boundaries`, () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-heredoc-'));
-    try {
-      fs.writeFileSync(path.join(dir, 'ordinary.js'), 'ordinary');
-      fs.writeFileSync(path.join(dir, '.env'), 'synthetic');
-      const check = (command, status, reason) => {
-        const result = runHook(hook, {cwd: dir, payload: {tool_input: {command}}});
-        assert.strictEqual(result.status, status, `${command}: ${result.stderr}`);
-        if (reason) assert.match(result.stderr, reason);
-      };
-      for (const option of ['-F', '--fixed-strings']) check(`rg ${option} needle ordinary.js`, 0);
-      check('rg -n -F needle .', 2, /recursive read/);
-      for (const delimiter of ["'EOF'", '"EOF"', "E'O'F", "''EOF", 'E\\OF']) {
-        check(`cat > out.txt <<${delimiter}\nrg -l needle dir\n$(cat .env)\nEOF\n`, 0);
-      }
-      check('cat > out.txt <<EOF\n$(cat .env)\nEOF\n', 2, /protected path/);
-      check('cat > out.txt <<EOF\n`cat .env`\nEOF\n', 2, /protected path/);
-      check("cat > out.txt <<EOF\n'$(cat .env)'\nEOF\n", 2, /protected path/);
-      check('cat > out.txt <<EOF\n# $(cat .env)\nEOF\n', 2, /protected path/);
-      check('cat > out.txt <<EOF\n\\\\$(cat .env)\nEOF\n', 2, /protected path/);
-      check('cat > out.txt <<EOF\n$(printf "%s" "$(cat .env)")\nEOF\n', 2, /protected path/);
-      check('cat > out.txt <<EOF\n\\$(cat .env)\nEOF\n', 0);
-      check('cat > out.txt <<EOF\nrg needle dir\nEOF\n', 0);
-      check("cat > out.txt <<'EOF'\ndata\nEOF\ncat .env", 2, /protected path/);
-      check("cat > out.txt <<'EOF'; cat .env\ndata\nEOF", 2, /protected path/);
-      check("cat .env; cat > out.txt <<'EOF'\ndata\nEOF", 2, /protected path/);
-      check("cat > .env <<'EOF'\ndata\nEOF", 2);
-      check("cat > out.txt <<'EOF'\ncat .env", 2);
-      check("cat > out.txt <<'EOF'\n$(cat .env)\nEOF\r\n", 2);
-      check("cat > out.txt <<'EOF'\ndata\u2028$(cat .env)\nEOF\n", 0);
-      check("bash <<'EOF'\ncat .env\nEOF", 2);
-      check("cat <<'EOF' | bash\ncat .env\nEOF", 2);
-      check("source /dev/stdin <<'EOF'\ncat .env\nEOF", 2);
-    } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+    const check = (command, status, reason) => {
+      const result = runHook(hook, {cwd: HEREDOC_DIR, payload: {tool_input: {command}}});
+      assert.strictEqual(result.status, status, `${command}: ${result.stderr}`);
+      if (reason) assert.match(result.stderr, reason);
+    };
+    for (const option of ['-F', '--fixed-strings']) check(`rg ${option} needle ordinary.js`, 0);
+    check('rg -n -F needle .', 2, /recursive read/);
+    for (const delimiter of ["'EOF'", '"EOF"', "E'O'F", "''EOF", 'E\\OF']) {
+      check(`cat > out.txt <<${delimiter}\nrg -l needle dir\n$(cat .env)\nEOF\n`, 0);
+    }
+    check('cat > out.txt <<EOF\n$(cat .env)\nEOF\n', 2, /protected path/);
+    check('cat > out.txt <<EOF\n`cat .env`\nEOF\n', 2, /protected path/);
+    check("cat > out.txt <<EOF\n'$(cat .env)'\nEOF\n", 2, /protected path/);
+    check('cat > out.txt <<EOF\n# $(cat .env)\nEOF\n', 2, /protected path/);
+    check('cat > out.txt <<EOF\n\\\\$(cat .env)\nEOF\n', 2, /protected path/);
+    check('cat > out.txt <<EOF\n$(printf "%s" "$(cat .env)")\nEOF\n', 2, /protected path/);
+    check('cat > out.txt <<EOF\n\\$(cat .env)\nEOF\n', 0);
+    check('cat > out.txt <<EOF\nrg needle dir\nEOF\n', 0);
+    check("cat > out.txt <<'EOF'\ndata\nEOF\ncat .env", 2, /protected path/);
+    check("cat > out.txt <<'EOF'; cat .env\ndata\nEOF", 2, /protected path/);
+    check("cat .env; cat > out.txt <<'EOF'\ndata\nEOF", 2, /protected path/);
+    check("cat > .env <<'EOF'\ndata\nEOF", 2);
+    check("cat > out.txt <<'EOF'\ncat .env", 2);
+    check("cat > out.txt <<'EOF'\n$(cat .env)\nEOF\r\n", 2);
+    check("cat > out.txt <<'EOF'\ndata\u2028$(cat .env)\nEOF\n", 0);
+    check("bash <<'EOF'\ncat .env\nEOF", 2);
+    check("cat <<'EOF' | bash\ncat .env\nEOF", 2);
+    check("source /dev/stdin <<'EOF'\ncat .env\nEOF", 2);
   });
   test(`${hook} offers reader-specific recovery without assuming tools`, () => {
     for (const [command, example] of [['rg needle .', /--glob/], ['grep -r needle .', /--exclude/], ['rg -Z needle .', /--glob/]]) {
@@ -204,35 +246,25 @@ function slowGitPath(delaySeconds) {
 }
 
 function assertGitReadsJudged(hookEnv, label) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-git-reader-')));
-  const env = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@e', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@e' };
-  const git = (...args) => execFileSync('git', args, { cwd: dir, env: { ...process.env, ...env }, stdio: 'pipe' });
-  try {
-    git('init', '-q');
-    fs.writeFileSync(path.join(dir, '.env'), 'synthetic');
-    fs.writeFileSync(path.join(dir, 'ordinary.js'), 'synthetic');
-    git('add', '-A');
-    git('commit', '-q', '-m', 'init');
-    for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
-      const invoke = (command) => runHook(hook, { cwd: dir, env: hookEnv, timeout: 60000, payload: { tool_input: { command } } });
-      for (const [command, reason] of [
-        ['git grep -n x', /recursive read without credential exclusions: patterns '\.env'/],
-        ['git grep -n x -- \'*\'', /ambiguous read target/],
-        ['git grep -n x -- \'*.env\'', /ambiguous read target/],
-        ['git show HEAD:.env', /protected path/],
-        ['git cat-file -p HEAD:.env', /protected path/],
-        ['git log -p -- .env', /protected path/],
-        ['git diff HEAD -- .env', /protected path/],
-        ['git show HEAD', /recursive read without credential exclusions/],
-      ]) {
-        const result = invoke(command);
-        assert.strictEqual(result.status, 2, `${label}${hook} ${command}: ${result.stderr}`);
-        assert.match(result.stderr, reason, `${label}${hook} ${command}`);
-        assert.doesNotMatch(result.stderr, /--glob|--exclude/, `${hook} ${command}`);
-      }
-      expectAll(invoke, ['git status', 'git diff --stat', 'git log --oneline', 'git grep -n x -- ordinary.js', 'git show HEAD:ordinary.js'], 0);
+  for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
+    const invoke = (command) => runHook(hook, { cwd: GIT_READS_DIR, env: hookEnv, timeout: 60000, payload: { tool_input: { command } } });
+    for (const [command, reason] of [
+      ['git grep -n x', /recursive read without credential exclusions: patterns '\.env'/],
+      ['git grep -n x -- \'*\'', /ambiguous read target/],
+      ['git grep -n x -- \'*.env\'', /ambiguous read target/],
+      ['git show HEAD:.env', /protected path/],
+      ['git cat-file -p HEAD:.env', /protected path/],
+      ['git log -p -- .env', /protected path/],
+      ['git diff HEAD -- .env', /protected path/],
+      ['git show HEAD', /recursive read without credential exclusions/],
+    ]) {
+      const result = invoke(command);
+      assert.strictEqual(result.status, 2, `${label}${hook} ${command}: ${result.stderr}`);
+      assert.match(result.stderr, reason, `${label}${hook} ${command}`);
+      assert.doesNotMatch(result.stderr, /--glob|--exclude/, `${hook} ${command}`);
     }
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    expectAll(invoke, ['git status', 'git diff --stat', 'git log --oneline', 'git grep -n x -- ordinary.js', 'git show HEAD:ordinary.js'], 0);
+  }
 }
 
 test('git reads are judged through both hook entrypoints (#1262)', () => {
@@ -414,94 +446,56 @@ for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
 
 for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
   test(`${hook} resolves dot-dot after symlinks for recursive roots and auxiliary files`, () => {
-    const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-symlink-dotdot-'));
-    const dir = path.join(parent, 'clean');
-    const outside = path.join(parent, 'outside');
-    fs.mkdirSync(dir);
-    fs.mkdirSync(outside);
-    fs.mkdirSync(path.join(outside, 'child'));
-    fs.mkdirSync(path.join(outside, 'secrets'));
-    fs.mkdirSync(path.join(outside, 'safe-dir'));
-    fs.mkdirSync(path.join(dir, 'secrets'));
-    fs.mkdirSync(path.join(dir, 'safe-dir'));
-    fs.writeFileSync(path.join(outside, 'secrets', '.env'), 'synthetic');
-    fs.writeFileSync(path.join(outside, '.env'), 'synthetic');
-    fs.writeFileSync(path.join(dir, 'alias'), 'synthetic');
-    fs.writeFileSync(path.join(dir, 'safe'), 'synthetic');
-    fs.writeFileSync(path.join(outside, 'safe'), 'synthetic');
-    fs.writeFileSync(path.join(dir, 'ordinary.js'), 'synthetic');
-    fs.symlinkSync(path.join(outside, 'child'), path.join(dir, 'link'));
-    fs.symlinkSync(path.join(outside, '.env'), path.join(outside, 'alias'));
-    const invoke = (command) => runHook(hook, {cwd: dir, payload: {tool_input: {command}}});
-    try {
-      const failures = [];
-      for (const [command, status] of [
-        ['rg foo link/../secrets', 2],
-        ['rg --ignore-file link/../alias foo ordinary.js', 2],
-        ['rg foo link/../safe-dir', 0],
-        ['rg --ignore-file link/../safe foo ordinary.js', 0],
-      ]) {
-        const result = invoke(command);
-        if (result.status !== status) failures.push(`${command}: ${result.status}, expected ${status}: ${result.stderr}`);
-      }
-      assert.deepStrictEqual(failures, []);
-    } finally { fs.rmSync(parent, {recursive: true, force: true}); }
+    const failures = [];
+    for (const [command, status] of [
+      ['rg foo link/../secrets', 2],
+      ['rg --ignore-file link/../alias foo ordinary.js', 2],
+      ['rg foo link/../safe-dir', 0],
+      ['rg --ignore-file link/../safe foo ordinary.js', 0],
+    ]) {
+      const result = runHook(hook, {cwd: DOTDOT_DIR, payload: {tool_input: {command}}});
+      if (result.status !== status) failures.push(`${command}: ${result.status}, expected ${status}: ${result.stderr}`);
+    }
+    assert.deepStrictEqual(failures, []);
   });
   test(`${hook} validates nested cwd and auxiliary file aliases`, () => {
-    const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-proof-boundary-'));
-    const dir = path.join(parent, 'clean');
-    const other = path.join(parent, 'other');
-    fs.mkdirSync(dir);
-    fs.mkdirSync(other);
-    fs.writeFileSync(path.join(other, '.env'), 'synthetic');
-    fs.writeFileSync(path.join(dir, 'ordinary.js'), 'synthetic');
-    const invoke = (command) => runHook(hook, {cwd: dir, payload: {tool_input: {command}}});
-    try {
-      const failures = [];
-      for (const command of ["c''d ../other; echo \"$(rg foo .)\"", 'c\\d ../other; echo "$(rg foo .)"',
-        'command cd ../other; echo "$(rg foo .)"', 'pushd ../other; echo "$(rg foo .)"',
-        'source ordinary.js; echo "$(rg foo .)"', '$CMD ../other; echo "$(rg foo .)"']) {
-        if (invoke(command).status !== 2) failures.push(command);
-      }
-      fs.symlinkSync(path.join(other, '.env'), path.join(dir, 'alias'));
-      for (const command of ['rg --ignore-file alias foo ordinary.js', 'grep --exclude-from alias foo ordinary.js',
-        'grep -f alias ordinary.js', 'rg --ignore-file "$VAR" foo ordinary.js',
-        "rg --glob '!*' --ignore-file alias foo .", 'grep -f missing ordinary.js']) {
-        if (invoke(command).status !== 2) failures.push(command);
-      }
-      fs.unlinkSync(path.join(dir, 'alias'));
-      assert.strictEqual(invoke('grep -f ordinary.js ordinary.js').status, 0);
-      assert.strictEqual(invoke('rg --ignore-file ordinary.js foo .').status, 0);
-      fs.symlinkSync('loop', path.join(dir, 'loop'));
-      assert.strictEqual(invoke('grep -f loop ordinary.js').status, 2);
-      fs.unlinkSync(path.join(dir, 'loop'));
-      const result = invoke("cat <<'EOF'\ncd elsewhere\nEOF\nrg foo .");
-      if (result.status !== 0) failures.push('inert heredoc cd');
-      assert.deepStrictEqual(failures, []);
-    } finally { fs.rmSync(parent, {recursive: true, force: true}); }
+    const invoke = (name, command) => runHook(hook, {cwd: path.join(BOUNDARY_DIR, name), payload: {tool_input: {command}}});
+    const failures = [];
+    for (const command of ["c''d ../other; echo \"$(rg foo .)\"", 'c\\d ../other; echo "$(rg foo .)"',
+      'command cd ../other; echo "$(rg foo .)"', 'pushd ../other; echo "$(rg foo .)"',
+      'source ordinary.js; echo "$(rg foo .)"', '$CMD ../other; echo "$(rg foo .)"']) {
+      if (invoke('clean', command).status !== 2) failures.push(command);
+    }
+    for (const command of ['rg --ignore-file alias foo ordinary.js', 'grep --exclude-from alias foo ordinary.js',
+      'grep -f alias ordinary.js', 'rg --ignore-file "$VAR" foo ordinary.js',
+      "rg --glob '!*' --ignore-file alias foo .", 'grep -f missing ordinary.js']) {
+      if (invoke('aliased', command).status !== 2) failures.push(command);
+    }
+    assert.strictEqual(invoke('clean', 'grep -f ordinary.js ordinary.js').status, 0);
+    assert.strictEqual(invoke('clean', 'rg --ignore-file ordinary.js foo .').status, 0);
+    assert.strictEqual(invoke('looped', 'grep -f loop ordinary.js').status, 2);
+    const result = invoke('clean', "cat <<'EOF'\ncd elsewhere\nEOF\nrg foo .");
+    if (result.status !== 0) failures.push('inert heredoc cd');
+    assert.deepStrictEqual(failures, []);
   });
   test(`${hook} proves absence across local recursive roots`, () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-absence-'));
-    const invoke = (command, env = {}) => runHook(hook, { cwd: dir, payload: { tool_input: { command } }, env });
-    try {
-      fs.writeFileSync(path.join(dir, '.env.example'), 'synthetic');
-      fs.writeFileSync(path.join(dir, 'ordinary.js'), 'synthetic');
-      expectAll(invoke, ['rg -l foo .', 'rg --no-ignore-parent foo .', 'grep -rn --include=*.js foo .'], 0);
-      const customTemplate = invoke('rg foo .', {CLAUDE_PLUGIN_OPTION_CREDENTIAL_READ_PATHS: '[".env.example"]'});
-      assert.strictEqual(customTemplate.status, 2, customTemplate.stderr);
-      expectAll(invoke, ['cd . && rg foo .', 'echo $(cd .; rg foo .)', 'rg -L foo .', 'rg foo "$ROOT"', 'env rg foo .', 'ssh example "rg foo ."'], 2);
-      expectAll(invoke, ['rg --pre tool foo ordinary.js', 'rg --files-from list foo ordinary.js', 'rg -L foo ordinary.js', "rg -L --glob '!*' foo ."], 2);
-      fs.writeFileSync(path.join(dir, '.env'), 'synthetic');
-      let result = invoke('rg foo .');
-      assert.strictEqual(result.status, 2, result.stderr);
-      assert.match(result.stderr, /\.env/);
-      result = invoke("rg --glob '!.env' foo .");
-      assert.strictEqual(result.status, 0, result.stderr);
-      for (const command of ['ssh example "rg foo ."', 'env rg foo .', 'rg --pre x foo .', 'rg --files-from x foo .']) {
-        result = invoke(command);
-        assert.strictEqual(result.status, 2, `${command}: ${result.stderr}`);
-      }
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    const invokeIn = (cwd) => (command, env = {}) => runHook(hook, { cwd, payload: { tool_input: { command } }, env });
+    const absent = invokeIn(ABSENT_DIR);
+    expectAll(absent, ['rg -l foo .', 'rg --no-ignore-parent foo .', 'grep -rn --include=*.js foo .'], 0);
+    const customTemplate = absent('rg foo .', {CLAUDE_PLUGIN_OPTION_CREDENTIAL_READ_PATHS: '[".env.example"]'});
+    assert.strictEqual(customTemplate.status, 2, customTemplate.stderr);
+    expectAll(absent, ['cd . && rg foo .', 'echo $(cd .; rg foo .)', 'rg -L foo .', 'rg foo "$ROOT"', 'env rg foo .', 'ssh example "rg foo ."'], 2);
+    expectAll(absent, ['rg --pre tool foo ordinary.js', 'rg --files-from list foo ordinary.js', 'rg -L foo ordinary.js', "rg -L --glob '!*' foo ."], 2);
+    const present = invokeIn(PRESENT_DIR);
+    let result = present('rg foo .');
+    assert.strictEqual(result.status, 2, result.stderr);
+    assert.match(result.stderr, /\.env/);
+    result = present("rg --glob '!.env' foo .");
+    assert.strictEqual(result.status, 0, result.stderr);
+    for (const command of ['ssh example "rg foo ."', 'env rg foo .', 'rg --pre x foo .', 'rg --files-from x foo .']) {
+      result = present(command);
+      assert.strictEqual(result.status, 2, `${command}: ${result.stderr}`);
+    }
   });
   test(`${hook} reports up to three paths and scans clean symlink roots`, () => {
     const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-proof-diagnostics-'));

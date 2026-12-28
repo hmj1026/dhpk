@@ -1,6 +1,7 @@
 'use strict';
 
-const { run, assert, test: plainTest } = require('./_lib/tinytest');
+const { run, assert } = require('./_lib/tinytest');
+const { batchTest: test } = require('./_lib/hookreplay');
 const { runHook: runHookAt } = require('./_lib/hookharness');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -12,20 +13,18 @@ const { execFileSync } = require('node:child_process');
 const DEFAULT_PATTERNS = ['.env', '.env.*', 'my.cnf', 'debian.cnf', '*.pem', 'id_rsa*', 'credentials*'];
 const HINT_CWD = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-credential-hint-')));
 process.on('exit', () => fs.rmSync(HINT_CWD, { recursive: true, force: true }));
-let hintFixtures;
-function hintTrees() {
-  if (hintFixtures) return hintFixtures;
-  const small = path.join(HINT_CWD, 'small');
-  fs.mkdirSync(small);
-  fs.writeFileSync(path.join(small, 'spec.md'), 'synthetic');
-  const big = path.join(HINT_CWD, 'big');
+// Built at load time: the batch lane runs a case on its own when its body changes files.
+function bigTree(root) {
   for (let d = 0; d < 21; d += 1) {
-    const dir = path.join(big, `d${d}`);
+    const dir = path.join(root, 'big', `d${d}`);
     fs.mkdirSync(dir, { recursive: true });
     for (let f = 0; f < 1000; f += 1) fs.writeFileSync(path.join(dir, `f${f}.md`), '');
   }
-  hintFixtures = { small, big };
-  return hintFixtures;
+}
+bigTree(HINT_CWD);
+for (const file of ['small/spec.md', 'withssh/.ssh/known', 'dotcase/a']) {
+  fs.mkdirSync(path.join(HINT_CWD, path.dirname(file)), { recursive: true });
+  fs.writeFileSync(path.join(HINT_CWD, file), 'synthetic');
 }
 const hintBash = (command, patterns) => runHookAt('pre-bash-guard.sh', {
   cwd: HINT_CWD,
@@ -40,8 +39,7 @@ const pasteable = (stderr) => {
   return match[1];
 };
 
-plainTest('rg block on an unscannable tree lists the default exclusion arguments and the pasted command is allowed (#1812)', () => {
-  hintTrees();
+test('rg block on an unscannable tree lists the default exclusion arguments and the pasted command is allowed (#1812)', () => {
   const blockedRun = hintBash('rg -n -l foo big');
   assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
   assert.match(blockedRun.stderr, /entry limit|time limit/);
@@ -50,8 +48,7 @@ plainTest('rg block on an unscannable tree lists the default exclusion arguments
   assert.strictEqual(rebuilt.status, 0, rebuilt.stderr);
 });
 
-plainTest('rg block lists custom patterns and the pasted command is allowed (#1812)', () => {
-  hintTrees();
+test('rg block lists custom patterns and the pasted command is allowed (#1812)', () => {
   for (const patterns of [['*.secret'], ['**/*.key'], ['a)b'], ['.ssh/']]) {
     const blockedRun = hintBash('rg -n -l foo big', patterns);
     assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
@@ -64,8 +61,7 @@ plainTest('rg block lists custom patterns and the pasted command is allowed (#18
   }
 });
 
-plainTest('grep block uses the --exclude form and the pasted command is allowed (#1812)', () => {
-  hintTrees();
+test('grep block uses the --exclude form and the pasted command is allowed (#1812)', () => {
   const blockedRun = hintBash('grep -rn foo big', ['*.secret']);
   assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
   const args = pasteable(blockedRun.stderr);
@@ -75,8 +71,7 @@ plainTest('grep block uses the --exclude form and the pasted command is allowed 
   assert.strictEqual(rebuilt.status, 0, rebuilt.stderr);
 });
 
-plainTest('a small tree without protected files stays allowed with and without custom patterns (#1812, #1219)', () => {
-  hintTrees();
+test('a small tree without protected files stays allowed with and without custom patterns (#1812, #1219)', () => {
   for (const patterns of [null, ['*.secret'], ['secrets/**']]) {
     for (const command of ['rg -n foo small', 'grep -rn foo small']) {
       const result = hintBash(command, patterns);
@@ -85,8 +80,7 @@ plainTest('a small tree without protected files stays allowed with and without c
   }
 });
 
-plainTest('a wildcard-only final segment omits the pasteable list and names the unexpressible pattern (#1812)', () => {
-  hintTrees();
+test('a wildcard-only final segment omits the pasteable list and names the unexpressible pattern (#1812)', () => {
   for (const patterns of [['secrets/**'], ['dir/*'], ['x/??']]) {
     for (const command of ['rg -n -l foo big', 'grep -rn foo big']) {
       const blockedRun = hintBash(command, patterns);
@@ -100,8 +94,7 @@ plainTest('a wildcard-only final segment omits the pasteable list and names the 
   }
 });
 
-plainTest('a trailing-slash custom pattern is excluded by its name and the pasted command is allowed (#1812)', () => {
-  hintTrees();
+test('a trailing-slash custom pattern is excluded by its name and the pasted command is allowed (#1812)', () => {
   for (const [command, flag] of [['rg -n -l foo', '--glob "!.ssh"'], ['grep -rn foo', '--exclude=".ssh"']]) {
     const blockedRun = hintBash(`${command} big`, ['.ssh/']);
     assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
@@ -110,17 +103,13 @@ plainTest('a trailing-slash custom pattern is excluded by its name and the paste
     const rebuilt = hintBash(`${command} ${args} big`, ['.ssh/']);
     assert.strictEqual(rebuilt.status, 0, rebuilt.stderr);
   }
-  const tree = path.join(HINT_CWD, 'withssh');
-  fs.mkdirSync(path.join(tree, '.ssh'), { recursive: true });
-  fs.writeFileSync(path.join(tree, '.ssh', 'known'), 'synthetic');
   for (const command of ['rg -n foo withssh', 'grep -rn foo withssh']) {
     const result = hintBash(command, ['.ssh/']);
     assert.strictEqual(result.status, 2, `${command}: ${result.stderr}`);
   }
 });
 
-plainTest('a pattern with control characters is not echoed raw and falls back to the generic clause (#1812)', () => {
-  hintTrees();
+test('a pattern with control characters is not echoed raw and falls back to the generic clause (#1812)', () => {
   const blockedRun = hintBash('rg -n -l foo big', ['bad\u0007name']);
   assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
   assert.ok(!blockedRun.stderr.includes('\u0007'), JSON.stringify(blockedRun.stderr));
@@ -128,8 +117,7 @@ plainTest('a pattern with control characters is not echoed raw and falls back to
   assert.ok(blockedRun.stderr.includes('cannot be expressed as an exclusion argument'), blockedRun.stderr);
 });
 
-plainTest('a pattern with shell metacharacters is quoted and the pasted command is allowed (#1812)', () => {
-  hintTrees();
+test('a pattern with shell metacharacters is quoted and the pasted command is allowed (#1812)', () => {
   const patterns = ['a"b$c`d'];
   const blockedRun = hintBash('rg -n -l foo big', patterns);
   assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
@@ -139,26 +127,9 @@ plainTest('a pattern with shell metacharacters is quoted and the pasted command 
   assert.strictEqual(rebuilt.status, 0, rebuilt.stderr);
 });
 
-plainTest('dot-segment and root-only patterns cannot be bypassed by dot or empty exclusions (#1812)', () => {
-  hintTrees();
+test('dot-segment and root-only patterns cannot be bypassed by dot or empty exclusions (#1812)', () => {
   const defaultGlobs = DEFAULT_PATTERNS.map((p) => `--glob "!${p}"`).join(' ');
   const defaultExcludes = DEFAULT_PATTERNS.map((p) => `--exclude="${p}"`).join(' ');
-  const dotTree = path.join(HINT_CWD, 'dotcase');
-  fs.mkdirSync(dotTree, { recursive: true });
-  fs.writeFileSync(path.join(dotTree, 'a'), 'synthetic');
-
-  for (const pat of ['a/.', 'a/./']) {
-    const blockedRun = hintBash('rg -n -l foo big', [pat]);
-    assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
-    const args = pasteable(blockedRun.stderr);
-    assert.ok(args.includes('--glob "!a"'), `${pat}: ${args}`);
-    assert.ok(!args.includes('--glob "!."'), `${pat}: ${args}`);
-    const dotBypass = hintBash(`rg -n foo ${defaultGlobs} --glob "!." dotcase`, [pat]);
-    assert.strictEqual(dotBypass.status, 2, `${pat} dot bypass: ${dotBypass.stderr}`);
-    const rebuilt = hintBash(`rg -n foo ${args} dotcase`, [pat]);
-    assert.strictEqual(rebuilt.status, 0, `${pat}: ${rebuilt.stderr}`);
-  }
-
   for (const pat of ['a/..', 'a/../', './', '..', '/', '//']) {
     const blockedRun = hintBash('env rg -n -l foo dotcase', [pat]);
     assert.strictEqual(blockedRun.status, 2, `${pat}: ${blockedRun.stderr}`);
@@ -178,17 +149,24 @@ plainTest('dot-segment and root-only patterns cannot be bypassed by dot or empty
   assert.strictEqual(bigRootBlock.status, 2, bigRootBlock.stderr);
   assert.ok(!bigRootBlock.stderr.includes('(pasteable'), bigRootBlock.stderr);
   assert.ok(bigRootBlock.stderr.includes("'/'"), bigRootBlock.stderr);
+
+  for (const pat of ['a/.', 'a/./']) {
+    const blockedRun = hintBash('rg -n -l foo big', [pat]);
+    assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
+    const args = pasteable(blockedRun.stderr);
+    assert.ok(args.includes('--glob "!a"'), `${pat}: ${args}`);
+    assert.ok(!args.includes('--glob "!."'), `${pat}: ${args}`);
+    const dotBypass = hintBash(`rg -n foo ${defaultGlobs} --glob "!." dotcase`, [pat]);
+    assert.strictEqual(dotBypass.status, 2, `${pat} dot bypass: ${dotBypass.stderr}`);
+    const rebuilt = hintBash(`rg -n foo ${args} dotcase`, [pat]);
+    assert.strictEqual(rebuilt.status, 0, `${pat}: ${rebuilt.stderr}`);
+  }
 });
 
-plainTest('an omitted list does not claim the exclusion arguments were shown (#1812)', () => {
+test('an omitted list does not claim the exclusion arguments were shown (#1812)', () => {
   const gitRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-credential-git-hint-')));
   try {
-    const big = path.join(gitRoot, 'big');
-    for (let d = 0; d < 21; d += 1) {
-      const dir = path.join(big, `d${d}`);
-      fs.mkdirSync(dir, { recursive: true });
-      for (let f = 0; f < 1000; f += 1) fs.writeFileSync(path.join(dir, `f${f}.md`), '');
-    }
+    bigTree(gitRoot);
     const cleanEnv = { ...process.env };
     for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES']) {
       delete cleanEnv[key];
