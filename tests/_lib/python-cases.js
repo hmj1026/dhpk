@@ -2,7 +2,9 @@
 
 // python-cases - runs many small Python snippets without a new interpreter for
 // each one. One python3 process imports the modules once, then forks a child
-// for each snippet, so no snippet sees the state that another one left.
+// for each snippet, so no snippet sees the state that another one left. It is not
+// `python3 -c`: a snippet has no __main__, sys.stdin has no buffer, sys.exit fails
+// the case, and the environment and directory are those of the first call.
 
 const assert = require('node:assert');
 const { spawn, spawnSync } = require('node:child_process');
@@ -31,6 +33,8 @@ def run_child(request, out, err):
     try:
         sys.stdout.flush()
         sys.stderr.flush()
+    except BaseException:
+        status = 1
     finally:
         os._exit(status)
 

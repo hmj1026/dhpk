@@ -11,12 +11,14 @@ Request line: <pid of the caller> <reply pipe> <mode>
 """
 import errno
 import os
+import select
 import signal
 import sys
 import time
 import traceback
 
 GATE, REQUESTS, SHIM_DIR = sys.argv[1:]
+STARTER = os.getppid()
 BATCH_SECONDS = 20 * 60  # The time limit of a batch, for a starter that was killed.
 sys.path[0:0] = [os.path.dirname(GATE)]
 import command_gate  # noqa: E402
@@ -76,6 +78,7 @@ def answer(pid, reply, status):
             time.sleep(0.001)  # The caller has not opened the pipe yet.
             continue
         os.write(pipe, b'%d\n' % status)
+        os.close(pipe)  # A later call of the same hook reads the same pipe.
         return
 
 
@@ -108,6 +111,10 @@ signal.alarm(BATCH_SECONDS)
 requests = os.open(REQUESTS, os.O_RDWR)
 pending = b''
 while True:
+    # A starter that was killed cannot end this group, so look for it between two requests.
+    while not select.select([requests], [], [], 1)[0]:
+        if not os.path.exists('/proc/%d' % STARTER):
+            os.killpg(0, signal.SIGKILL)
     pending += os.read(requests, 65536)
     *lines, pending = pending.split(b'\n')
     for line in lines:

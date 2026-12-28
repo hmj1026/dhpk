@@ -7,11 +7,11 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
-const { startGateServer } = require('./_lib/hookbatch');
-const { pollUntil, processGroupGone } = require('./_lib/poll-until');
+const { createHookBatch, startGateServer } = require('./_lib/hookbatch');
+const { hasContent, pollUntil, processGroupGone } = require('./_lib/poll-until');
 
 const LIB = path.join(__dirname, '_lib');
 
@@ -156,7 +156,9 @@ def main():
     if mode == 'text': return 'a text'
     if mode == 'wide': return 258
     if mode == 'raise': raise ValueError('planted')
-    if mode == 'endless': os.read(os.pipe()[0], 1)
+    if mode == 'endless':
+        with open(os.path.join(os.path.dirname(sys.argv[0]), 'group'), 'w') as handle: handle.write(str(os.getpgrp()))
+        os.read(os.pipe()[0], 1)
     return {'zero': 0, 'two': 2, 'true': True}[mode]
 if __name__ == '__main__':
     sys.exit(main())
@@ -184,7 +186,19 @@ function withFakeGate(fn) {
   }
 }
 
-if (process.platform === 'linux') {
+// Runs `body` as the hook of a batch of one call with the fake gate; $GATE is its path.
+function fakeBatch(dir, body, timeout) {
+  const gate = path.join(dir, 'command_gate.py');
+  fs.writeFileSync(gate, FAKE_GATE);
+  const hook = path.join(dir, 'hook.sh');
+  fs.writeFileSync(hook, `GATE='${gate}'\n${body}\n`);
+  const batch = createHookBatch({ gate });
+  return batch.result(batch.add({ hook, payload: '{}', timeout }));
+}
+const ENDLESS = 'python3 -I -S "$GATE" --mode endless';
+const groupOf = (dir) => Number(fs.readFileSync(path.join(dir, 'group'), 'utf8'));
+
+if (process.platform === 'linux' && process.env.DHPK_BATCH_REAL_GATE !== '1') {
   test('the preloaded gate ends with the status of a new python3 process for each kind of result', () => withFakeGate(({ dir, server, call }) => {
     for (const mode of ['zero', 'two', 'true', 'none', 'text', 'wide', 'raise']) {
       const [real, preloaded] = [process.env.PATH, server.path].map((searchPath) => {
@@ -196,22 +210,43 @@ if (process.platform === 'linux') {
     assert.ok(!fs.existsSync(path.join(dir, 'broken')));
   }));
 
-  test('a call that its time limit ends leaves no process of the gate server after the batch', () => {
-    const pid = withFakeGate(({ server, call }) => {
-      assert.strictEqual(call(server.path, 'endless', { timeout: 500 }).status, null);
-      return server.pid;
-    });
-    assert.ok(pollUntil(() => processGroupGone(pid)));
+  test('a call that its time limit ends leaves no process of the gate server after the batch', async () => {
+    const dir = makeTempDir('dhpk-fake-gate-');
+    const { status } = await fakeBatch(dir, ENDLESS, 1000);
+    assert.ok(status !== 0 && status !== 2, `status ${status}`);
+    assert.ok(pollUntil(() => processGroupGone(groupOf(dir))));
   });
 
-  test('a fault of the gate server fails the batch and is not a verdict', () => withFakeGate(({ dir, server }) => {
-    // Without PATH in its environment the call cannot be taken over.
-    const shim = path.join(server.path.split(path.delimiter)[0], 'python3');
-    const args = ['-I', '-S', path.join(dir, 'command_gate.py'), '--mode', 'zero'];
-    const result = spawnSync(shim, args, { env: { DHPK_BATCH_REPLY: path.join(dir, '0.reply') }, timeout: 10000 });
-    assert.strictEqual(result.status, 97);
-    assert.match(fs.readFileSync(path.join(dir, 'broken'), 'utf8'), /KeyError/);
-  }));
+  test('a gate server ends when the test process that started it was killed', async () => {
+    const dir = makeTempDir('dhpk-fake-gate-');
+    const source = `const { createHookBatch } = require(${JSON.stringify(path.join(LIB, 'hookbatch'))});
+      const batch = createHookBatch({ gate: process.argv[1] });
+      batch.result(batch.add({ hook: process.argv[2], payload: '{}', timeout: 20000 }));`;
+    const [gate, hook] = ['command_gate.py', 'hook.sh'].map((name) => path.join(dir, name));
+    fs.writeFileSync(gate, FAKE_GATE);
+    fs.writeFileSync(hook, `GATE='${gate}'\n${ENDLESS}\n`);
+    const starter = spawn(process.execPath, ['-e', source, gate, hook], { stdio: 'ignore', detached: true, env: { ...process.env, TMPDIR: dir } });
+    assert.ok(pollUntil(() => hasContent(path.join(dir, 'group'))));
+    const ended = new Promise((resolve) => { starter.on('exit', resolve); });
+    process.kill(-starter.pid, 'SIGKILL');
+    await ended;
+    assert.ok(pollUntil(() => processGroupGone(groupOf(dir))));
+  });
+
+  const FAULTS = [
+    ['a call that cannot be taken over', 'env -i DHPK_BATCH_REPLY="$DHPK_BATCH_REPLY" "$(command -v python3)" -I -S "$GATE" --mode zero; exit 2', /KeyError/],
+    ['a reply without a status', 'DHPK_BATCH_REPLY=/dev/null python3 -I -S "$GATE" --mode zero; exit 2', /no status/],
+  ];
+  for (const [name, body, message] of FAULTS) {
+    test(`a fault of the gate server fails the batch and is not a verdict: ${name}`, async () => {
+      await assert.rejects(fakeBatch(makeTempDir('dhpk-fake-gate-'), body, 10000), message);
+    });
+  }
+
+  test('a hook gets the status of each of its gate calls', async () => {
+    const body = 'for mode in two zero two zero two; do python3 -I -S "$GATE" --mode "$mode" >/dev/null; echo "$?"; done';
+    assert.strictEqual((await fakeBatch(makeTempDir('dhpk-fake-gate-'), body, 10000)).stdout, '2\n0\n2\n0\n2\n');
+  });
 }
 
 run('hookreplay');
