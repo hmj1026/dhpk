@@ -60,6 +60,22 @@ test('the run goes on when the CLI works, when it is not required, and for other
   }
 });
 
+// The preflight passes for this CLI, so only the guard of the suite itself can stop a silent skip.
+test('frontmatter fails when a required CLI answers --version and then cannot run', () => {
+  const bin = fs.realpathSync(makeTempDir('dhpk-frontmatter-claude-cli-'));
+  for (const [required, status] of [['1', 1], ['', 0]]) {
+    fs.writeFileSync(path.join(bin, 'claude'), '#!/bin/sh\n[ "$1" = --version ] && /bin/rm "$0"\n', { mode: 0o755 });
+    const result = spawnSync(process.execPath, [path.join(__dirname, 'frontmatter.test.js')], {
+      cwd: REPO,
+      encoding: 'utf8',
+      env: { ...process.env, PATH: bin, DHPK_REQUIRE_CLAUDE_CLI: required },
+    });
+    const output = `${result.stdout}\n${result.stderr}`;
+    assert.strictEqual(result.status, status, output);
+    assert.match(output, required ? /'claude plugin validate --strict' is required here/ : /skipping official strict validation: 'claude plugin validate --strict'/);
+  }
+});
+
 test('--needs-claude-cli prints one output line for a shard, and some CI shards need the CLI', () => {
   const answers = Array.from({ length: FULL_SHARD_COUNT }, (_, index) => {
     const result = spawnSync(process.execPath, [
