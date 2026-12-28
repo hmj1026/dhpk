@@ -83,13 +83,16 @@ test('without a Claude Code process the check prints the prompt and leaves no ma
 for (const [label, content, message] of [
   ['no task row', ledger({ rows: '' }), /Tasks has no row/],
   ['a row without a next step', ledger({ rows: '| #1 | - | - | - | - |\n' }), /has no next step/],
+  ['a row without a task', ledger({ rows: '| | - | - | - | go |\n' }), /has no task/],
+  ['a revision expression as branch', ledger({ rows: '| #1 | - | HEAD~0 | - | go |\n' }), /branch "HEAD~0" does not exist/],
+  ['a backtick code fence', ledger({ resume: '```\ngo\n```' }), /code fence/],
   ['a row with too few cells', ledger({ rows: '| #1 | - | - |\n' }), /needs 5 cells/],
   ['other table columns', ledger().replace('| worker |', '| owner |'), /needs a table with the columns/],
   ['an extra heading', ledger({ extra: '\n## History\n\nold\n' }), /headings must be exactly/],
   ['an empty Open decisions section', ledger({ decisions: '' }), /Open decisions is empty/],
   ['an empty Resume section', ledger({ resume: '' }), /Resume is empty/],
   ['a missing branch', ledger({ rows: '| #1 | - | feat/gone | - | go |\n' }), /branch "feat\/gone" does not exist/],
-  ['an unknown worktree', ledger({ rows: '| #1 | - | - | /nowhere/wt | go |\n' }), /is not a worktree path/],
+  ['an unknown worktree', ledger({ rows: '| #1 | - | - | /nowhere/wt | go |\n' }), /is not the absolute path of a worktree/],
   ['more than 10000 bytes', ledger({ resume: 'x'.repeat(10000) }), /the limit is 10000/],
   ['a session scratch path', ledger({ resume: 'See /tmp/claude-1000/a.md' }), /a reboot removes/],
   ['a code fence', ledger({ resume: '~~~\ngo\n~~~' }), /code fence/],
@@ -112,8 +115,40 @@ test('a live branch in its own worktree passes, and a worktree with another bran
     fs.writeFileSync(file, ledger({ rows: `| #1 | - | \`feat/live\` | \`${worktree}\` | go |\n` }));
     const passed = check();
     assert.strictEqual(passed.status, 0, passed.stderr);
+    fs.writeFileSync(file, ledger({ rows: `| #1 | - | feat/live | ${worktree}/ | run a \\| b |\n` }));
+    const variant = check();
+    assert.strictEqual(variant.status, 0, variant.stderr);
     fs.writeFileSync(file, ledger({ rows: `| #1 | - | feat/other | ${worktree} | go |\n` }));
     assert.match(check().stderr, /does not have branch "feat\/other" checked out/);
+  });
+});
+
+test('a remote-tracking branch and CRLF line ends pass', () => {
+  withLedger(ledger({ rows: '| #1 | - | feat/remote | - | go |\n' }).replace(/\n/g, '\r\n'), ({ check, scratch }) => {
+    git(scratch, ['update-ref', 'refs/remotes/origin/feat/remote', 'HEAD']);
+    const result = check();
+    assert.strictEqual(result.status, 0, result.stderr);
+  });
+});
+
+test('a failed check takes back the marker of an earlier pass', () => {
+  withLedger(ledger(), ({ check, file, marker }) => {
+    assert.strictEqual(check().status, 0);
+    fs.writeFileSync(file, ledger({ rows: '' }));
+    assert.strictEqual(check({ pid: '99' }).status, 1);
+    assert.ok(fs.existsSync(marker), 'another session must not remove the marker');
+    assert.strictEqual(check().status, 1);
+    assert.ok(!fs.existsSync(marker));
+  });
+});
+
+test('a ledger outside the checkpoints directory is refused', () => {
+  withLedger(ledger(), ({ file, scratch }) => {
+    const outside = path.join(scratch, path.basename(file));
+    fs.copyFileSync(file, outside);
+    const result = launch(process.execPath, [SCRIPT, 'check', outside], scratch);
+    assert.strictEqual(result.status, 2);
+    assert.match(result.stderr, /reads ledgers only from/);
   });
 });
 
@@ -172,6 +207,7 @@ for (const [label, text] of [
   test(`a marker with ${label} falls back to the usual listing`, () => {
     withLedger(ledger(), ({ file, marker, start }) => {
       fs.writeFileSync(marker, text);
+      fs.writeFileSync(path.join(path.dirname(marker), '..', 'batch-ledger-x.md'), ledger());
       assert.deepStrictEqual(start('clear'), [`[dhpk dispatch] Batch Ledger: ${file}`]);
     });
   });

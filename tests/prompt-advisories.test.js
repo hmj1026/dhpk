@@ -195,6 +195,9 @@ test('advisory text guides a phase boundary with Batch Ledger and Context Reset 
   assert.match(result.hookSpecificOutput.additionalContext, /Context Reset/);
   assert.doesNotMatch(result.systemMessage + result.hookSpecificOutput.additionalContext, /handoff/i);
   assert.match(result.hookSpecificOutput.additionalContext, /phase boundary/i);
+  assert.match(result.hookSpecificOutput.additionalContext, /Do not suggest compaction/);
+  const script = result.hookSpecificOutput.additionalContext.match(/`node "([^"]+)" check <ledger>`/);
+  assert.ok(script && fs.existsSync(script[1]), 'the advisory names a script that exists');
 });
 
 test('hook default and telemetry oversized prompt-token thresholds remain separate', () => {

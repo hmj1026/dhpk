@@ -281,7 +281,7 @@ function advisoryResult(measured, threshold) {
   const additionalContext = [
     `The latest prompt proxy is ${formatTokens(measured)} tokens, above the configured ${formatTokens(threshold)}-token threshold.`,
     'Do not interrupt the current step. Act at the next phase boundary.',
-    'There, commit the current step and write the remaining work, also a single task, to .claude/artifacts/checkpoints/batch-ledger-<slug>.md, following the Batch Ledger and Context Reset rule.',
+    'There, write the remaining work, also a single task, to .claude/artifacts/checkpoints/batch-ledger-<slug>.md, following the Batch Ledger and Context Reset rule.',
     `Then run \`node "${LEDGER_SCRIPT}" check <ledger>\`, correct each FAIL line, and ask the user for a Context Reset as it prints. Do not suggest compaction, because it loses detail.`,
   ].join(' ');
   return {

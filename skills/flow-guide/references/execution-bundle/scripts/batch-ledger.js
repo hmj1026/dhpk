@@ -14,6 +14,7 @@ const MAX_LEDGER_BYTES = 10000;
 const HEADINGS = ['Tasks', 'Open decisions', 'Resume'];
 const COLUMNS = ['task', 'worker', 'branch', 'worktree', 'next step'];
 const LEDGER_NAME = /^batch-ledger-[A-Za-z0-9._-]+\.md$/;
+const LEDGER_DIRECTORY = path.join('.claude', 'artifacts', 'checkpoints');
 const MARKER_NAME = 'next-ledger.json';
 const NONE = '-';
 
@@ -38,7 +39,7 @@ function sectionsOf(text) {
 }
 
 function cellsOf(line) {
-  return line.replace(/^\|/, '').replace(/\|$/, '').split('|')
+  return line.replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/)
     .map((cell) => cell.trim().replace(/^`(.*)`$/, '$1').trim());
 }
 
@@ -51,6 +52,14 @@ function rowsOf(body, problems) {
   const rows = lines.slice(1).filter((line) => !/^[\s|:-]*$/.test(line)).map(cellsOf);
   if (rows.length === 0) problems.push('Tasks has no row: add the remaining work, or delete the file when none remains');
   return rows;
+}
+
+function branchesOf(cwd) {
+  const refs = (git(cwd, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes']) || '').split('\n');
+  return new Set(refs.flatMap((ref) => {
+    const [, kind, ...name] = ref.split('/');
+    return kind === 'remotes' ? [name.join('/'), name.slice(1).join('/')] : [name.join('/')];
+  }));
 }
 
 /** @param {string} cwd */
@@ -67,17 +76,17 @@ function checkRow(row, repository, problems) {
     problems.push(`Tasks row "${row[0]}" needs ${COLUMNS.length} cells`);
     return;
   }
-  const [task, worker, branch, worktree, next] = row;
+  const [task, worker, branch, worktreeCell, next] = row;
+  const worktree = worktreeCell.replace(/(?<=.)\/+$/, '');
   for (const [name, value] of [['task', task], ['worker', worker], ['next step', next]]) {
     if (value === '' || (name !== 'worker' && value === NONE)) problems.push(`Tasks row "${task}" has no ${name}`);
   }
-  const refs = ['heads', 'remotes', 'remotes/origin'].map((kind) => `refs/${kind}/${branch}`);
-  if (branch !== NONE && !refs.some((ref) => git(repository.cwd, ['rev-parse', '--verify', '--quiet', ref]) !== null)) {
+  if (branch !== NONE && !repository.branches.has(branch)) {
     problems.push(`Tasks row "${task}": branch "${branch}" does not exist; write ${NONE} when there is none`);
   }
   if (worktree === NONE) return;
   if (!repository.worktrees.has(worktree)) {
-    problems.push(`Tasks row "${task}": "${worktree}" is not a worktree path of this repository; write ${NONE} when there is none`);
+    problems.push(`Tasks row "${task}": "${worktree}" is not the absolute path of a worktree of this repository; write ${NONE} when there is none`);
   } else if (branch !== NONE && repository.worktrees.get(worktree) !== branch) {
     problems.push(`Tasks row "${task}": worktree "${worktree}" does not have branch "${branch}" checked out`);
   }
@@ -102,7 +111,7 @@ function problemsOf(file) {
   if (decisions.body === '') problems.push('Open decisions is empty; write None. when there is none');
   if (resume.body === '') problems.push('Resume is empty; write the first step of the next session');
   const cwd = path.dirname(file);
-  const repository = { cwd, worktrees: worktreesOf(cwd) };
+  const repository = { branches: branchesOf(cwd), worktrees: worktreesOf(cwd) };
   for (const row of rowsOf(tasks.body, problems)) checkRow(row, repository, problems);
   return problems;
 }
@@ -113,8 +122,7 @@ function dirtyWorktrees(cwd) {
 
 const digestOf = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
-function writeMarker(file, pid) {
-  const marker = path.join(path.dirname(file), MARKER_NAME);
+function writeMarker(marker, file, pid) {
   const temporary = `${marker}.${process.pid}.tmp`;
   fs.writeFileSync(temporary, `${JSON.stringify({ ledger: path.basename(file), sha256: digestOf(file), pid })}\n`, { flag: 'wx', mode: 0o600 });
   fs.renameSync(temporary, marker);
@@ -128,6 +136,13 @@ function check(argument) {
     console.error(`not a regular file named batch-ledger-<slug>.md: ${file}`);
     return 2;
   }
+  if (!path.dirname(file).endsWith(path.sep + LEDGER_DIRECTORY)) {
+    console.error(`SessionStart reads ledgers only from ${LEDGER_DIRECTORY}: ${file}`);
+    return 2;
+  }
+  const pid = process.env.CLAUDE_PID;
+  const marker = path.join(path.dirname(file), MARKER_NAME);
+  if (pid && readMarker(marker)?.pid === pid) fs.rmSync(marker, { force: true }); // an earlier pass of this session
   const problems = problemsOf(file);
   if (problems.length > 0) {
     console.error(problems.map((problem) => `FAIL ${problem}`).join('\n'));
@@ -137,9 +152,8 @@ function check(argument) {
   for (const worktree of dirtyWorktrees(path.dirname(file))) {
     console.log(`NOTE uncommitted changes in ${worktree}: make sure the ledger covers them if they are yours`);
   }
-  const pid = process.env.CLAUDE_PID;
   if (pid) {
-    writeMarker(file, pid);
+    writeMarker(marker, file, pid);
     console.log('Ask the user to type /clear and then any word: SessionStart names this ledger to the fresh session.');
   }
   console.log(`Resume prompt: ${resumeOrder(file)}`);
@@ -167,7 +181,9 @@ function claim(directory) {
   return 0;
 }
 
-function main([command, argument, ...rest]) {
+/** @param {string[]} argv */
+function main(argv) {
+  const [command, argument, ...rest] = argv;
   if (command === '--help') {
     console.log(HELP);
     return 0;
