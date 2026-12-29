@@ -1,7 +1,27 @@
 {
   "name": "dhpk",
+  "displayName": "DHPK",
   "version": "0.110.1",
-  "description": "dhpk native Antigravity CLI plugin",
+  "description": "Development harness for Antigravity CLI: workflow skills and role-based agents to plan, implement, review, and verify software changes.",
+  "author": {
+    "name": "hmj1026",
+    "url": "https://github.com/hmj1026"
+  },
+  "homepage": "https://github.com/hmj1026/dhpk",
+  "repository": "https://github.com/hmj1026/dhpk",
+  "license": "MIT",
+  "keywords": [
+    "harness",
+    "code-review",
+    "testing",
+    "agents",
+    "skills"
+  ],
+  "suggestedPrompts": [
+    "Plan a software change in this repository.",
+    "Review this code change for risks.",
+    "Trace this error to its likely cause."
+  ],
   "skills": [
     "./skills/"
   ],

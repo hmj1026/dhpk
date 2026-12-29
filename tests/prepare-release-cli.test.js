@@ -33,7 +33,7 @@ function seedPackageSources(root) {
     fs.copyFileSync(path.join(ROOT, relative), path.join(root, relative));
   };
   for (const relative of [
-    'distribution/directory-plugin/README.md', 'LICENSE', 'docs/contracts/artifact-contract.md',
+    'distribution/directory-plugin/README.md', 'distribution/plugin/README.md', 'LICENSE', 'docs/contracts/artifact-contract.md',
     // Portable Core build inputs (scripts/build/): listing metadata and the
     // execution-policy kernel embedded into Cursor subagents, which names the full policy.
     'manifests/listing-metadata.json', 'rules/execution-policy-kernel.md', 'rules/execution-policy.md',
