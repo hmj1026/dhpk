@@ -4,6 +4,7 @@
 // custom installer is retired: a root counts as owned only when its receipt and
 // every file that the receipt names still match.
 
+const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { PACKAGE_RECEIPT_SURFACES, readPackageProvenance } = require('./platform-provenance');
@@ -124,8 +125,28 @@ function inspectReceiptOwnership(root, receipt) {
   return { changed, unsafe };
 }
 
-function resolveAgyInstallCandidates(homeDirectory = os.homedir(), contract = loadAgyPathContract()) {
-  return resolveAgyInstallPaths(homeDirectory, contract);
+function realPathOrNull(target) {
+  try {
+    return fs.realpathSync(target);
+  } catch (_) {
+    return null;
+  }
+}
+
+// The canonical root and each legacy root. AGY 1.6.4 moves the legacy `plugins`
+// directory to the canonical one and leaves a symlink, so a legacy root can be
+// the canonical directory under its old name. `aliasOf` marks that root.
+function listAgyInstallCandidates(homeDirectory = os.homedir(), contract = loadAgyPathContract()) {
+  const paths = resolveAgyInstallPaths(homeDirectory, contract);
+  const canonicalReal = realPathOrNull(paths.canonical);
+  return [
+    { role: 'canonical', root: paths.canonical },
+    ...paths.legacy.map((root, index) => {
+      const candidate = { role: `legacy-${index + 1}`, root };
+      const isAlias = canonicalReal !== null && realPathOrNull(root) === canonicalReal;
+      return isAlias ? { ...candidate, aliasOf: paths.canonical } : candidate;
+    }),
+  ];
 }
 
 function observeAgyInstallCandidate(candidate) {
@@ -138,6 +159,8 @@ function observeAgyInstallCandidate(candidate) {
     classification: 'ABSENT',
   };
   if (!stat) return base;
+  // The canonical candidate reports this directory; it is not a second install.
+  if (candidate.aliasOf) return { ...base, classification: 'CANONICAL_ALIAS', aliasOf: candidate.aliasOf };
   if (stat.isSymbolicLink() || !stat.isDirectory()) {
     return { ...base, installed: true, classification: 'FOREIGN_CHECKOUT', reason: 'candidate root is not a physical directory' };
   }
@@ -210,11 +233,7 @@ function readNativeAgyPackage(root) {
 
 // The roots that hold anything, custom or native.
 function installedAgyRoots(homeDirectory = os.homedir(), contract = loadAgyPathContract()) {
-  const paths = resolveAgyInstallCandidates(path.resolve(homeDirectory), contract);
-  return [
-    { role: 'canonical', root: paths.canonical },
-    ...paths.legacy.map((root, index) => ({ role: `legacy-${index + 1}`, root })),
-  ]
+  return listAgyInstallCandidates(path.resolve(homeDirectory), contract)
     .map(observeAgyInstallCandidate)
     .filter((candidate) => candidate.installed)
     .map((candidate) => candidate.root);
@@ -266,7 +285,7 @@ function agyNativeSteps(roots) {
 }
 
 module.exports = {
-  resolveAgyInstallCandidates,
+  listAgyInstallCandidates,
   observeAgyInstallCandidate,
   readNativeAgyPackage,
   installedAgyRoots,

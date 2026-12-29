@@ -33,7 +33,7 @@ const { inspectClaudeSkillsAliasTracking } = require('./claude-skills-alias');
 const { findMissingRoleFiles } = require('./codex-config-roles');
 const { agyPathMatchers, loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
 const {
-  resolveAgyInstallCandidates,
+  listAgyInstallCandidates,
   observeAgyInstallCandidate,
   readNativeAgyPackage,
 } = require('./agy-plugin-install');
@@ -1590,11 +1590,7 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha, project
   const effectivePaths = [];
   const contract = loadAgyPathContract(root);
   const paths = resolveAgyInstallPaths(home, contract);
-  const candidates = resolveAgyInstallCandidates(home, contract);
-  const observations = [
-    { role: 'canonical', root: candidates.canonical },
-    ...candidates.legacy.map((legacyRoot, index) => ({ role: `legacy-${index + 1}`, root: legacyRoot })),
-  ].map((candidate) => ({
+  const observations = listAgyInstallCandidates(home, contract).map((candidate) => ({
     ...observeAgyTarget(candidate),
     linkHealth: inspectLink(candidate.root, { label: `agy:${candidate.role}`, scope: 'user' }),
   }));

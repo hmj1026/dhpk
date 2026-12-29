@@ -1272,6 +1272,8 @@ Legacy path（agy 1.6.4）：若 `~/.gemini/config/.migrated` 不存在，第一
 
 `status` 是唯讀操作。receipt-owned legacy installation 會回報 `LEGACY_OWNED`；
 canonical 與 legacy 同時存在時回報 `BLOCKED`／`AMBIGUOUS_TARGETS`，請逐一處理各 root。
+若 legacy path 解析後就是 canonical 目錄（例如 AGY 1.6.4 留下的 symlink），兩者是同一份安裝：
+`status` 將它列為 `CANONICAL_ALIAS`，不計為第二份。
 
 若 target 有 foreign file 或 changed owned file，視為 collision 並保持原檔。若 physical
 Git checkout 沒有相符的 AGY receipt，分類為 `FOREIGN_CHECKOUT` 並回傳 `BLOCKED`。
