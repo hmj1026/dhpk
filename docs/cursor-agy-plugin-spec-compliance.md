@@ -83,7 +83,7 @@ Status column: PASS, GAP, UNVERIFIED (spec silent or package intent unclear). "C
 | A-14 | Rules: `rules/AGENTS.md` or `rules/GEMINI.md` always on without frontmatter; named rule files use `trigger` of `always_on`, `model_decision`, `glob`, `manual`; `globs` a comma-separated string. | S5 | 5 rule files: 1 `always_on`, 4 `model_decision`, all with `description` | PASS | `trigger` in the four-item set; if `glob`, `globs` is a string |
 | A-15 | Hooks in root `hooks.json`; commands run with the plugin root as working directory, so use `./scripts/...`. | S5 | no `hooks.json` | PASS (optional component absent) | if present, validate per S5 event shapes |
 | A-16 | MCP in `mcp_config.json` with `mcpServers`; `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` expand in `args`, `cwd`, `env`. | S5 | none | PASS (absent) | n/a |
-| A-17 | Install path: S5 "~/.gemini/config/plugins/<plugin-name>"; S7 "Global level: Place your plugin folder in `~/.gemini/config/plugins/`" and workspace `.agents/plugins/`. | S5, S7 | `scripts/lib/agy-path-contract.js` sets canonical `~/.gemini/config/plugins/dhpk/` (observed on AGY 1.5.32). `~/.gemini/antigravity-cli/plugins/dhpk/` is the legacy candidate observed on AGY 1.4.12. | PASS | path contract equals the S5/S7 global path; `observed_agy_versions` records 1.5.32 and 1.4.12 |
+| A-17 | Install path: S5 "~/.gemini/config/plugins/<plugin-name>"; S7 "Global level: Place your plugin folder in `~/.gemini/config/plugins/`" and workspace `.agents/plugins/`. | S5, S7 | `scripts/lib/agy-path-contract.js` sets canonical `~/.gemini/config/plugins/dhpk/` (observed on AGY 1.6.4). `~/.gemini/antigravity-cli/plugins/dhpk/` is the legacy candidate observed on AGY 1.4.12. | PASS | path contract equals the S5/S7 global path; `observed_agy_versions` records 1.6.4 and 1.4.12 |
 | A-18 | Placeholder tokens in prose: S5 documents only `${PLUGIN_ROOT}` and `${PLUGIN_DATA}`, and only for `mcp_config.json`. | S5 | `${CLAUDE_PLUGIN_ROOT}` appears in `agent-traps/_common/build-resolver-skeleton.md` and `trap-sheet-loader.md` | GAP (Claude token in an AGY package; inference) | grep the package for `CLAUDE_PLUGIN_ROOT`; expect zero |
 | A-19 | Extra content: `manifests/`, `scripts/`, `agent-traps/`, `fingerprints.json`, `provenance.json`, per-skill `distribution.yaml`, `references/`, `scripts/`. The spec restricts `additionalProperties` on `plugin.json` only. | S5, S6 | present | UNVERIFIED (no file-level restriction found) | informational |
 | A-20 | Submission channel: partner intake form (https://forms.gle/2EX5RFYPoJe1UgxR9) per S5. | S5 | n/a | UNVERIFIED how review runs; no public-repository requirement found | n/a |
@@ -99,7 +99,7 @@ Unverifiable: A-08, A-09, A-12, A-13, A-19, A-20.
 
 ## Open questions for the maintainer
 
-1. The `antigravity-cli/plugins` path was observed on AGY 1.4.12 and is the legacy candidate. The canonical path matches S5/S7 and was observed on AGY 1.5.32 (`observed_agy_versions` on the path contract).
+1. The `antigravity-cli/plugins` path was observed on AGY 1.4.12 and is the legacy candidate. The canonical path matches S5/S7 and was observed on AGY 1.6.4 (`observed_agy_versions` on the path contract).
 2. Is a Marketplace listing for either host a goal? C-15, A-04 and A-05 only matter if yes.
 3. Should the Cursor package carry skills itself (C-06)?
 

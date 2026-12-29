@@ -3518,7 +3518,7 @@
       ],
       "sandbox_home": "/home/agy",
       "observed_agy_versions": {
-        ".gemini/config/plugins/dhpk": "1.5.32",
+        ".gemini/config/plugins/dhpk": "1.6.4",
         ".gemini/antigravity-cli/plugins/dhpk": "1.4.12"
       }
     }

@@ -15,7 +15,7 @@ const DEFAULT_PATH_CONTRACT = Object.freeze({
   legacy_relatives: Object.freeze([LEGACY_RELATIVE]),
   sandbox_home: '/home/agy',
   observed_agy_versions: Object.freeze({
-    [CANONICAL_RELATIVE]: '1.5.32',
+    [CANONICAL_RELATIVE]: '1.6.4',
     [LEGACY_RELATIVE]: '1.4.12',
   }),
 });
