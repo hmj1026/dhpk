@@ -15,6 +15,11 @@ Parent: #1491. Consumer: #1512 (conformance checks). Research date: 2026-11-18.
 > Update 2026-12-28: the Cursor app form is removed from the build and the
 > package ([ADR-0059](adr/0059-retire-the-cursor-app-form.md)). Every Cursor row,
 > gap and build fix below is history.
+>
+> Update 2026-12-29: A-04, A-05 and A-06 are closed. The AGY manifest carries
+> every field that the Marketplace requires, `dist/plugin/README.md` ships, and
+> CI runs `agy plugin validate --strict`. Their rows and the AGY gap list are
+> the 2026-11-18 record.
 
 Scope: `dist/on-demand/dhpk-cursor` (Cursor Plugin) and `dist/on-demand/dhpk-agy` (AGY / Antigravity CLI plugin) at the
 head of `feature/1491-published-packages` (package version 0.78.0). Both packages are retired; the one package in `dist/plugin/` holds the AGY form.
@@ -102,6 +107,9 @@ Unverifiable: A-08, A-09, A-12, A-13, A-19, A-20.
 1. The `antigravity-cli/plugins` path was observed on AGY 1.4.12 and is the legacy candidate. The canonical path matches S5/S7 and was observed on AGY 1.5.32 (`observed_agy_versions` on the path contract).
 2. Is a Marketplace listing for either host a goal? C-15, A-04 and A-05 only matter if yes.
 3. Should the Cursor package carry skills itself (C-06)?
+
+Question 2 was answered on 2026-12-29: the package is kept ready for an Antigravity Marketplace listing, but no
+submission is made for now. A submission needs a new decision of the maintainer.
 
 ## Conformance coverage (#1512)
 

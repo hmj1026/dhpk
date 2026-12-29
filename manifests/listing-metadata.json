@@ -26,6 +26,16 @@
       "description": "Stack modules and stack skills for the dhpk harness: PHP, Yii, PHPUnit, Laravel, JavaScript, Python, React, Next.js, and iOS/Swift hooks, references, reviewers, and skills. Requires the dhpk core plugin.",
       "keywords": ["harness", "stacks", "php", "yii", "phpunit", "laravel", "vue", "swift", "ios", "swiftui", "python", "javascript"]
     },
+    "agy": {
+      "displayName": "DHPK",
+      "description": "Development harness for Antigravity CLI: workflow skills and role-based agents to plan, implement, review, and verify software changes.",
+      "keywords": ["harness", "code-review", "testing", "agents", "skills"],
+      "suggestedPrompts": [
+        "Plan a software change in this repository.",
+        "Review this code change for risks.",
+        "Trace this error to its likely cause."
+      ]
+    },
     "claude-marketplace": {
       "description": "Reusable Claude Code dev harness.",
       "plugins": {

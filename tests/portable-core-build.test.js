@@ -138,6 +138,18 @@ test('manifests: AGY manifest names dhpk, carries the version, and points at ./s
   assert.deepStrictEqual(agy.skills, ['./skills/']);
 });
 
+test('manifests: AGY manifest and README carry what the Antigravity Marketplace requires', () => {
+  const manifests = buildManifests({ root: ROOT });
+  const agy = JSON.parse(manifests.get('.antigravity-plugin/plugin.json').content.toString('utf8'));
+  for (const field of ['name', 'displayName', 'description', 'version', 'logo', 'author']) {
+    assert.ok(agy[field], `${field} is required for a listing`);
+  }
+  assert.ok(agy.description.length >= 120 && agy.description.length <= 160, `description has ${agy.description.length} characters`);
+  assert.ok(agy.suggestedPrompts.length >= 1 && agy.suggestedPrompts.length <= 3);
+  assert.ok(agy.suggestedPrompts.every((prompt) => prompt.trim().length > 0));
+  assert.match(manifests.get('README.md').content.toString('utf8'), /^# dhpk\n/);
+});
+
 test('manifests: AGY manifest logo names an asset the package ships', () => {
   const manifests = buildManifests({ root: ROOT });
   const agy = JSON.parse(manifests.get('.antigravity-plugin/plugin.json').content.toString('utf8'));

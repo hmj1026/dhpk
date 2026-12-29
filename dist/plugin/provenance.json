@@ -4,7 +4,7 @@
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "c8ce5958536eaf2038f5791c88cfab64d2eb5cf86a8a594fb5de35adbda241b9"
+      "sha256": "1503c50533d30a07a197da5a13bca113c80c20408067b012bb0bd67d74244e27"
     },
     {
       "path": ".claude-plugin/plugin.json",
@@ -17,6 +17,10 @@
     {
       "path": ".grok-plugin/plugin.json",
       "sha256": "9dd3b496038fcbc1cbb4eea298a7fc95a66869b4009236f380f1a08c456f02c8"
+    },
+    {
+      "path": "README.md",
+      "sha256": "5c8281892b19e78939b19561ec05897a2cbd01ff0f784494920e554210e480b9"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
