@@ -1570,7 +1570,9 @@ generated package drops every MCP tool whose server it does not declare.
 
 `status` is read-only. A receipt-owned legacy installation is reported as
 `LEGACY_OWNED`; if both canonical and legacy candidates exist, the result is
-`BLOCKED` with `AMBIGUOUS_TARGETS`. Handle each root on its own.
+`BLOCKED` with `AMBIGUOUS_TARGETS`. Handle each root on its own. A legacy path that
+resolves to the canonical directory, such as the symlink that AGY 1.6.4 leaves, is the same
+install: `status` lists it as `CANONICAL_ALIAS` and does not count it.
 
 A target containing a foreign file or a changed owned file is a collision and
 is left untouched. A physical Git checkout without a matching AGY receipt is
