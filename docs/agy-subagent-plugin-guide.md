@@ -29,7 +29,7 @@ npm run build -- --check
 自訂的 AGY installer 已移除。安裝請使用
 [native AGY 途徑](platform-installation.zh-TW.md#native-agy)。
 
-Canonical target 為 `~/.gemini/config/plugins/dhpk/`（AGY 1.5.32 實測會載入 skills）。
+Canonical target 為 `~/.gemini/config/plugins/dhpk/`（AGY 1.6.4 實測可安裝並列出全部 agent）。
 Legacy candidate `~/.gemini/antigravity-cli/plugins/dhpk/`（AGY 1.4.12 實測）僅供唯讀診斷。
 `dhpk-install agy-plugin status` 偵測既有 receipt，不修改 installation。
 舊的自訂安裝見[最後可解除安裝的版本](platform-installation.zh-TW.md#last-release-with-uninstall)。

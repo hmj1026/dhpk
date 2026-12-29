@@ -154,7 +154,7 @@ test('loads the inventory-owned canonical and legacy AGY paths', () => {
   assert.strictEqual(contract.canonical_relative, '.gemini/config/plugins/dhpk');
   assert.deepStrictEqual(contract.legacy_relatives, ['.gemini/antigravity-cli/plugins/dhpk']);
   assert.deepStrictEqual(contract.observed_agy_versions, {
-    '.gemini/config/plugins/dhpk': '1.5.32',
+    '.gemini/config/plugins/dhpk': '1.6.4',
     '.gemini/antigravity-cli/plugins/dhpk': '1.4.12',
   });
 });

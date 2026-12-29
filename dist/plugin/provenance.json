@@ -420,7 +420,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "639181867705d9691fc7bef8cb222bb188257ea0371d6f010ef2a50f870811ef"
+      "sha256": "8dac9405890731dd1b0460cb8db11c46f8a5239ff404c0e6c28aabe7eaa6163b"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -752,7 +752,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/agy-path-contract.js",
-      "sha256": "419b28afc888d3816c59e4199a6d679b05bf8bf4aff25af0fbfddc648b2b0ba9"
+      "sha256": "8b1f5b5e1aab644abf6f137fcf516defb2a467965dfd2a92c036c243c54db5fd"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/asset-inventory.js",
