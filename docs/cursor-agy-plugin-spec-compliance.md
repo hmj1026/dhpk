@@ -105,8 +105,11 @@ Unverifiable: A-08, A-09, A-12, A-13, A-19, A-20.
 ## Open questions for the maintainer
 
 1. The `antigravity-cli/plugins` path was observed on AGY 1.4.12 and is the legacy candidate. The canonical path matches S5/S7 and was observed on AGY 1.5.32 (`observed_agy_versions` on the path contract).
-2. Answered 2026-12-29: the package is kept ready for an Antigravity Marketplace listing, but no submission is made for now. A submission needs a new decision of the maintainer.
+2. Is a Marketplace listing for either host a goal? C-15, A-04 and A-05 only matter if yes.
 3. Should the Cursor package carry skills itself (C-06)?
+
+Question 2 was answered on 2026-12-29: the package is kept ready for an Antigravity Marketplace listing, but no
+submission is made for now. A submission needs a new decision of the maintainer.
 
 ## Conformance coverage (#1512)
 
