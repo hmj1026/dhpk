@@ -1,7 +1,8 @@
 'use strict';
 
 // Host manifests of dist/plugin/ that carry no extension content:
-// .codex-plugin/plugin.json (native Codex form) and .antigravity-plugin/plugin.json.
+// .codex-plugin/plugin.json (native Codex form) and .antigravity-plugin/plugin.json,
+// plus the README and the icon that a marketplace shows for the package.
 // The package root never carries a plugin.json; AGY strict validation rejects
 // one beside .antigravity-plugin/plugin.json.
 
@@ -11,6 +12,7 @@ const { buildCoreSkills } = require('./core-skills');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ICON_DESTINATION = 'assets/dhpk-icon.svg';
+const README_SOURCE = 'distribution/plugin/README.md';
 
 function readJson(root, relative) {
   return JSON.parse(fs.readFileSync(path.join(root, relative), 'utf8'));
@@ -55,8 +57,10 @@ function buildManifests({ root = ROOT, skills, version = readJson(root, 'package
   const listing = readJson(root, 'manifests/listing-metadata.json');
   const base = listing.extensions['com.openai'].interface;
   const { listing: codexListing, iconSource } = codexInterface(root, base, skills || buildCoreSkills({ root, version }));
+  const { agy } = listing.packages;
   const files = new Map();
 
+  files.set('README.md', { content: fs.readFileSync(path.join(root, README_SOURCE)), mode: 0o644 });
   files.set('.codex-plugin/plugin.json', jsonFile({
     description: listing.description,
     interface: codexListing,
@@ -67,8 +71,15 @@ function buildManifests({ root = ROOT, skills, version = readJson(root, 'package
   }));
   files.set('.antigravity-plugin/plugin.json', jsonFile({
     name: 'dhpk',
+    displayName: agy.displayName,
     version,
-    description: 'dhpk native Antigravity CLI plugin',
+    description: agy.description,
+    author: listing.author,
+    homepage: listing.homepage,
+    repository: listing.homepage,
+    license: listing.license,
+    keywords: agy.keywords,
+    suggestedPrompts: agy.suggestedPrompts,
     skills: ['./skills/'],
     ...(iconSource ? { logo: ICON_DESTINATION } : {}),
   }));

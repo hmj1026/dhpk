@@ -84,7 +84,7 @@ result; do not infer a runtime `PASS` from a package check.
 | Codex Public Plugin (native) | Codex CLI with marketplace/plugin commands; run `codex --version`; minimum Codex CLI 0.159.0 (roles use `gpt-6.1-terra`, which requires 0.159.0+; probed on 0.166.0, 2026-11-01) | Linux, macOS, or WSL shell for the documented route; no leftover project sync in the same project | `codex`, marketplace access, `git` | Execute the marketplace route and record CLI output; absent CLI/route is `UNAVAILABLE` or `BLOCKED` |
 | OpenAI Public Plugin Directory | Codex or ChatGPT Work with the public plugin manager; minimum client version not established | Product-supported client or web surface | Published DHPK listing and account access | `NOT_PUBLISHED` until the approved listing is visible; record client version and fresh-session discovery separately |
 | Standard Agent Plugin | Agent Plugins 1.0.0 schema consumer; minimum client version not established | Client-supported OS; package validation is performed from a POSIX shell | A verified Agent Plugin loader; Node.js for structural validation | Run both package commands, then record client discovery evidence |
-| AGY native plugin | `agy` version and supported AGY model/tool enum are not pinned; record `agy --version` when available; AGY 1.5.32 has been observed loading the canonical path `~/.gemini/config/plugins/dhpk/`, and AGY 1.4.12 loaded the legacy path `~/.gemini/antigravity-cli/plugins/dhpk/` | Linux, macOS, or WSL POSIX shell; install root is user-scoped | Node.js, `git`, generated package, and optional `agy` CLI | Run structural validation first; `agy plugins list` is import-only and isolated `agy agents` is native load; runtime remains `NOT_RUN` without an applicable explicitly requested native probe |
+| AGY native plugin | `agy` version and supported AGY model/tool enum are not pinned; record `agy --version` when available; AGY 1.6.4 has been observed loading the canonical path `~/.gemini/config/plugins/dhpk/`, and AGY 1.4.12 loaded the legacy path `~/.gemini/antigravity-cli/plugins/dhpk/` | Linux, macOS, or WSL POSIX shell; install root is user-scoped | Node.js, `git`, generated package, and optional `agy` CLI | Run structural validation first; `agy plugins list` is import-only and isolated `agy agents` is native load; runtime remains `NOT_RUN` without an applicable explicitly requested native probe |
 
 The Claude Bash gate requires `python3`; if it is unavailable, the gate blocks with
 exit 2. See [credential read protection](./hook-extension.md#credential-read-protection)
@@ -371,7 +371,8 @@ agy plugin uninstall dhpk
 
 The probe runs the install command
 with the absolute path of `dist/plugin`. Not run by the probe: the update and
-remove commands. AGY does not list explicit-only skills to the model.
+remove commands. Outside of the probe, both worked on agy 1.6.4 on 2026-12-29
+([evidence](#agy-install-path-contract)). AGY does not list explicit-only skills to the model.
 
 <a id="grok-build"></a>
 <a id="native-grok"></a>
@@ -1530,11 +1531,27 @@ separate AGY archive. See
 ### AGY install-path contract
 
 The path contract is versioned in `manifests/distribution-inventory.json`.
-The canonical path, observed on AGY 1.5.32, is
+The canonical path, observed on AGY 1.6.4, is
 `$HOME/.gemini/config/plugins/dhpk/`; the earlier
 `$HOME/.gemini/antigravity-cli/plugins/dhpk/` path, observed on AGY 1.4.12,
 is retained as a legacy candidate for read-only detection. A custom install on
 either path is reported with `RETIRED_ROUTE`.
+
+Evidence (agy 1.6.4, Linux, package 0.110.1, 2026-12-29, new homes, no login):
+- `agy plugin validate --strict dist/plugin` passes, and `agy plugin install dist/plugin`
+  installs 21 skills, 30 agents and 5 rules at `~/.gemini/config/plugins/dhpk/`.
+  The installed files equal `dist/plugin`. `agy plugin list` reports version 0.110.1
+  as enabled, and `agy agents` lists all 30 agents.
+- A second install replaces the directory without a prompt. The update and remove
+  commands of the [native route](#native-agy) work, and `agy agents` is empty after the removal.
+- Not run without a login: whether a session lists the skills of 0.110.1. The recorded probe of
+  package 0.110.0 on agy 1.6.4 (2026-12-28, logged in) passed that check.
+
+Legacy path (agy 1.6.4): if `~/.gemini/config/.migrated` does not exist, the first
+`agy agents` moves `~/.gemini/antigravity-cli/plugins` to `~/.gemini/config/plugins` and
+leaves a symlink at the old path. If the move did not happen, for example because the
+canonical directory was already there, `agy agents` also lists the agents of the legacy
+copy. Remove an old copy, so that AGY does not read two.
 
 Evidence (agy 1.5.32): `agy plugin list` reports the receipt-owned install at
 `~/.gemini/config/plugins/dhpk/`, and a new session loads dhpk skills from
@@ -1545,7 +1562,7 @@ Evidence (agy 1.4.12, probed 2026-11-01): `agy agents` listed all 29
 agents of the receipt-owned copy installed at that time, which predates
 `qa-executor` and `docs-writer`, from `~/.gemini/antigravity-cli/plugins/dhpk/`, while
 `agy plugin list` returned `[]`. That empty list describes AGY 1.4.12 agent
-discovery, not skill loading on AGY 1.5.32.
+discovery, not skill loading on later versions.
 An agent declaring `model: flash_lite` ran successfully at runtime even though
 the vendor subagent page lists only `inherit`, `flash`, and `pro`. Agents that
 declare MCP tools whose server is not registered in agy fail to start, so the
@@ -1553,7 +1570,9 @@ generated package drops every MCP tool whose server it does not declare.
 
 `status` is read-only. A receipt-owned legacy installation is reported as
 `LEGACY_OWNED`; if both canonical and legacy candidates exist, the result is
-`BLOCKED` with `AMBIGUOUS_TARGETS`. Handle each root on its own.
+`BLOCKED` with `AMBIGUOUS_TARGETS`. Handle each root on its own. A legacy path that
+resolves to the canonical directory, such as the symlink that AGY 1.6.4 leaves, is the same
+install: `status` lists it as `CANONICAL_ALIAS` and does not count it.
 
 A target containing a foreign file or a changed owned file is a collision and
 is left untouched. A physical Git checkout without a matching AGY receipt is

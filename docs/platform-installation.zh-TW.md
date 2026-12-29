@@ -80,7 +80,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 | Codex Public Plugin（native） | 支援 marketplace/plugin 命令的 Codex CLI；執行 `codex --version`；最低 Codex CLI 0.159.0（role 使用 `gpt-6.1-terra`，需 0.159.0+；2026-11-01 於 0.166.0 探測） | Linux、macOS 或 WSL shell；同一專案沒有殘留的 project sync | `codex`、marketplace access、`git` | 執行 marketplace route 並記錄 CLI 輸出；CLI/route 缺少時為 `UNAVAILABLE` 或 `BLOCKED` |
 | OpenAI Public Plugin Directory | Codex 或 ChatGPT Work 的 public plugin manager；最低 client version 尚未建立 | 產品支援的 client 或 web surface | 已發布的 DHPK listing 與 account access | 公開 listing 核准並可見前維持 `NOT_PUBLISHED`；分別記錄 client version 與 fresh-session discovery |
 | Standard Agent Plugin | 實作 Agent Plugins 1.0.0 schema 的 consumer；最低 client version 尚未建立 | client 支援的 OS；package validation 從 POSIX shell 執行 | 已驗證的 Agent Plugin loader；Node.js 僅供結構驗證 | 執行兩個 package 命令，再記錄 client discovery evidence |
-| AGY native plugin | `agy` version 與 AGY model/tool enum 尚未鎖定；可用時記錄 `agy --version`；已觀察 AGY 1.5.32 從 canonical path `~/.gemini/config/plugins/dhpk/` 載入，AGY 1.4.12 從 legacy path `~/.gemini/antigravity-cli/plugins/dhpk/` 載入 | Linux、macOS 或 WSL POSIX shell；install root 為 user scope | Node.js、`git`、generated package，以及 optional `agy` CLI | 先做 structural validation；`agy plugins list` 只列 import，隔離 HOME 的 `agy agents` 才是 native load；未執行適用且明確請求的 native probe 時，runtime 保持 `NOT_RUN` |
+| AGY native plugin | `agy` version 與 AGY model/tool enum 尚未鎖定；可用時記錄 `agy --version`；已觀察 AGY 1.6.4 從 canonical path `~/.gemini/config/plugins/dhpk/` 載入，AGY 1.4.12 從 legacy path `~/.gemini/antigravity-cli/plugins/dhpk/` 載入 | Linux、macOS 或 WSL POSIX shell；install root 為 user scope | Node.js、`git`、generated package，以及 optional `agy` CLI | 先做 structural validation；`agy plugins list` 只列 import，隔離 HOME 的 `agy agents` 才是 native load；未執行適用且明確請求的 native probe 時，runtime 保持 `NOT_RUN` |
 
 Claude Bash gate 需要 `python3`；缺少時 gate 以 exit 2 阻擋。範圍與受控擷取見
 [credential read 保護](./hook-extension.zh-TW.md#credential-read-保護)。
@@ -334,7 +334,8 @@ agy plugin uninstall dhpk
 ```
 
 probe 以 `dist/plugin` 的絕對路徑執行安裝指令。
-probe 未執行：更新與移除指令。AGY 不會把 explicit-only skill 列給模型。
+probe 未執行：更新與移除指令。2026-12-29 在 agy 1.6.4 另行手動執行，兩者皆可用
+（[證據](#agy-install-path-contract)）。AGY 不會把 explicit-only skill 列給模型。
 
 <a id="grok-build"></a>
 <a id="native-grok"></a>
@@ -1239,9 +1240,24 @@ repository build 寫入該套件的 AGY 檔案，不改 canonical `agents/`。�
 ### AGY install-path contract
 
 path contract 版本固定在 `manifests/distribution-inventory.json`，並記錄每條路徑的實測 AGY 版本。
-AGY 1.5.32 實測的 canonical path 是 `$HOME/.gemini/config/plugins/dhpk/`；較早的
+AGY 1.6.4 實測的 canonical path 是 `$HOME/.gemini/config/plugins/dhpk/`；較早的
 `$HOME/.gemini/antigravity-cli/plugins/dhpk/`（AGY 1.4.12 實測）仍保留為 legacy candidate，供唯讀偵測。
 任一路徑上的自訂安裝回報 `RETIRED_ROUTE`。
+
+證據（agy 1.6.4，Linux，套件 0.110.1，2026-12-29，全新 HOME，未登入）：
+- `agy plugin validate --strict dist/plugin` 通過；`agy plugin install dist/plugin` 把
+  21 個 skill、30 個 agent 與 5 個 rule 安裝到 `~/.gemini/config/plugins/dhpk/`，
+  安裝後的檔案與 `dist/plugin` 相同。`agy plugin list` 顯示版本 0.110.1 且為啟用，
+  `agy agents` 列出全部 30 個 agent。
+- 再次安裝會不經詢問就取代該目錄。[native 途徑](#native-agy)的更新與移除指令可用，
+  移除後 `agy agents` 沒有任何項目。
+- 未登入所以未執行：session 是否列出 0.110.1 的 skill。套件 0.110.0 在 agy 1.6.4 的
+  probe 紀錄（2026-12-28，已登入）通過該項檢查。
+
+Legacy path（agy 1.6.4）：若 `~/.gemini/config/.migrated` 不存在，第一次執行 `agy agents` 會把
+`~/.gemini/antigravity-cli/plugins` 移到 `~/.gemini/config/plugins`，並在舊路徑留下 symlink。
+若沒有搬移，例如 canonical 目錄已經存在，`agy agents` 也會列出 legacy 副本的 agent。
+請移除舊副本，避免 AGY 同時讀取兩份。
 
 證據（agy 1.5.32）：`agy plugin list` 列出安裝於
 `~/.gemini/config/plugins/dhpk/` 的 receipt-owned 套件，新 session 會從該目錄載入 dhpk skills。
@@ -1249,13 +1265,15 @@ AGY 1.5.32 實測的 canonical path 是 `$HOME/.gemini/config/plugins/dhpk/`；�
 
 證據（agy 1.4.12，2026-11-01 探測）：`agy agents` 列出當時以 receipt-owned 方式安裝於
 `~/.gemini/antigravity-cli/plugins/dhpk/` 的全部 agent（該安裝早於 `qa-executor` 與 `docs-writer`），而 `agy plugin list`
-回傳 `[]`。這個空清單描述的是 AGY 1.4.12 的 agent discovery，不是 AGY 1.5.32 的 skill 載入。宣告 `model: flash_lite` 的 agent
+回傳 `[]`。這個空清單描述的是 AGY 1.4.12 的 agent discovery，不是後續版本的 skill 載入。宣告 `model: flash_lite` 的 agent
 在 runtime 成功執行，儘管 vendor subagent 頁面只列出 `inherit`、`flash`、`pro`。
 宣告 MCP tool 但其 server 未在 agy 註冊的 agent 會無法啟動，因此產生的 package
 會移除所有 server 未在 package 內宣告的 MCP tool。
 
 `status` 是唯讀操作。receipt-owned legacy installation 會回報 `LEGACY_OWNED`；
 canonical 與 legacy 同時存在時回報 `BLOCKED`／`AMBIGUOUS_TARGETS`，請逐一處理各 root。
+若 legacy path 解析後就是 canonical 目錄（例如 AGY 1.6.4 留下的 symlink），兩者是同一份安裝：
+`status` 將它列為 `CANONICAL_ALIAS`，不計為第二份。
 
 若 target 有 foreign file 或 changed owned file，視為 collision 並保持原檔。若 physical
 Git checkout 沒有相符的 AGY receipt，分類為 `FOREIGN_CHECKOUT` 並回傳 `BLOCKED`。

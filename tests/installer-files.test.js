@@ -381,10 +381,10 @@ test('the AGY install library exports only what status and dhpk-install read', (
     'agyNativeSteps',
     'agyRemovalRemediation',
     'installedAgyRoots',
+    'listAgyInstallCandidates',
     'observeAgyInstallCandidate',
     'ownedAgyRemovals',
     'readNativeAgyPackage',
-    'resolveAgyInstallCandidates',
   ]);
 });
 

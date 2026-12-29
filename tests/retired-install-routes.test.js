@@ -428,6 +428,52 @@ test('the native AGY package is CURRENT', () => {
   assert.deepStrictEqual(report.diagnostics, []);
 });
 
+// AGY 1.6.4 moves the legacy `plugins` directory to `config/plugins` and links
+// the old path to it. The link can also name only the package directory.
+function linkLegacyToCanonical(env, level) {
+  const [link, target] = [LEGACY, CANONICAL]
+    .map((relative) => path.join(env.home, level === 'plugins' ? path.dirname(relative) : relative));
+  fs.mkdirSync(path.dirname(link), { recursive: true });
+  fs.symlinkSync(target, link);
+}
+
+test('a legacy AGY path that links to the canonical one is the same install', () => {
+  for (const level of ['plugins', 'package']) {
+    const env = setup('retired-agy-migrated');
+    const target = nativeInstall(env);
+    linkLegacyToCanonical(env, level);
+    const report = statusOf(env, 'agy-plugin');
+    assert.deepStrictEqual([report.state, report.classification, report.diagnostics], ['CURRENT', 'NATIVE_PACKAGE', []], level);
+    assert.strictEqual(report.scopes.user.installedVersion, SOURCE_VERSION, level);
+    assert.deepStrictEqual(report.candidates.map((item) => [item.classification, item.installed]),
+      [['NATIVE_PACKAGE', true], ['CANONICAL_ALIAS', false]], level);
+    assert.strictEqual(report.candidates[1].aliasOf, target, level);
+    const { remediation } = runLifecycle(env, ['agy-plugin', 'uninstall']);
+    assert.deepStrictEqual(commandsOf(remediation), ['agy plugin uninstall dhpk'], level);
+  }
+});
+
+test('a migrated custom AGY install stays retired and names its canonical root only', () => {
+  const env = setup('retired-agy-migrated-owned');
+  const target = ownedInstall(env);
+  linkLegacyToCanonical(env, 'plugins');
+  const report = statusOf(env, 'agy-plugin');
+  assert.deepStrictEqual([report.state, driftCodes(report)], ['STALE', ['RETIRED_ROUTE']]);
+  assert.deepStrictEqual(report.diagnostics[0].affectedPaths, [target]);
+});
+
+test('a legacy AGY link to a third directory is still a second target', () => {
+  const env = setup('retired-agy-foreign-link');
+  nativeInstall(env);
+  const other = path.join(env.home, 'other', 'dhpk');
+  writeFile(path.join(other, 'note.md'), 'x\n');
+  const link = path.join(env.home, LEGACY);
+  fs.mkdirSync(path.dirname(link), { recursive: true });
+  fs.symlinkSync(other, link);
+  const report = statusOf(env, 'agy-plugin');
+  assert.deepStrictEqual([report.state, report.classification], ['BLOCKED', 'AMBIGUOUS_TARGETS']);
+});
+
 test('an older native AGY package drifts with the native replacement step', () => {
   for (const [version, shown] of [['0.0.1', '0.0.1'], [null, 'unknown']]) {
     const env = setup('retired-agy-native-drift');

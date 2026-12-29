@@ -8,7 +8,7 @@ const { spawnSync } = require('node:child_process');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const { writeOwnedAgyInstall } = require('./_lib/agy-owned-install-fixture');
 const {
-  resolveAgyInstallCandidates,
+  listAgyInstallCandidates,
   observeAgyInstallCandidate,
   installedAgyRoots,
 } = require('../scripts/lib/agy-plugin-install');
@@ -48,7 +48,7 @@ const ownedInstall = (home, relative = CANONICAL) => writeOwnedAgyInstall(path.j
 const observe = (root) => observeAgyInstallCandidate({ role: 'target', root });
 
 test('resolves the documented user AGY install location', () => {
-  assert.strictEqual(resolveAgyInstallCandidates('/tmp/demo-home').canonical, '/tmp/demo-home/.gemini/config/plugins/dhpk');
+  assert.strictEqual(listAgyInstallCandidates('/tmp/demo-home')[0].root, '/tmp/demo-home/.gemini/config/plugins/dhpk');
 });
 
 rt('lifecycle observation distinguishes invalid receipts and modified managed content', (root) => {
@@ -154,7 +154,7 @@ test('loads the inventory-owned canonical and legacy AGY paths', () => {
   assert.strictEqual(contract.canonical_relative, '.gemini/config/plugins/dhpk');
   assert.deepStrictEqual(contract.legacy_relatives, ['.gemini/antigravity-cli/plugins/dhpk']);
   assert.deepStrictEqual(contract.observed_agy_versions, {
-    '.gemini/config/plugins/dhpk': '1.5.32',
+    '.gemini/config/plugins/dhpk': '1.6.4',
     '.gemini/antigravity-cli/plugins/dhpk': '1.4.12',
   });
 });
