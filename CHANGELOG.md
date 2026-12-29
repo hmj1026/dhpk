@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## 0.111.0 — 2026-12-29 — Install status counts a plugin directory that AGY 1.6.4 moved once, and the AGY package has the Marketplace listing fields
+
+- **feat(distribution)** — The AGY manifest now has a display name, author, full description, keywords and suggested prompts, and `dist/plugin/` ships a README, so the package has every field the Antigravity Marketplace requires.
+- **fix(install)** — `dhpk-install agy-plugin status` no longer reports `AMBIGUOUS_TARGETS` when the legacy AGY path is the symlink that AGY 1.6.4 leaves after it moves the plugins; two separate installs stay `BLOCKED`.
+- **docs(docs)** — The installation evidence and the AGY path contract now name AGY 1.6.4 for the canonical path, and the docs describe how AGY 1.6.4 treats a plugin at the legacy path.
+
 ## 0.110.1 — 2026-12-29 — AGY dispatch names models that the current AGY client accepts, and Codex gets its effort through the supported option
 
 - **fix(dispatch)** — The AGY routes of Claude Code, Codex and AGY now name models that agy 1.6.4 accepts (`gemini-4-neon-high` and `claude-opus-5-5-high`), and the AGY native route probe fails when `agy models` does not list a catalog model.
