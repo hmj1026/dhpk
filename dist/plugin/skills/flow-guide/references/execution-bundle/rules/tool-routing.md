@@ -27,3 +27,4 @@ External navigation tools (`cx`, `gitnexus`, `claude-mem`) are optional; fall ba
 - Start from the named file/path first; expand to callers only when needed. Cap parallel `Explore` dispatches at 3.
 - Verify four trust properties on every graph result: **Fresh** (not stale), **Right target** (matched intended symbol/file), **Covered** (not `risk: UNKNOWN`), and **Complete** (neither `partial: true` nor `truncated: true`).
 - Treat `cx [missing]` or CJK/non-ASCII misses as inconclusive and confirm with `Grep` + `Read`.
+- When `cx` reports `failed to open database` (a sandbox that cannot write outside the workspace blocks the index write that a missing or stale index needs), treat `cx` as unavailable for the rest of the task and use the Fallback column at the first failure. Do not retry, do not ask for more sandbox access, and do not count it as a failed attempt.

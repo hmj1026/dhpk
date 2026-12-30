@@ -22,6 +22,10 @@ needs (GPT-5.x or Gemini, never both).
   changes named by the task spec. Report shape: conclusion first, then supporting
   evidence, then next action. Skip the prose for whichever half a CLI flag already
   enforces (see above) — don't state both.
+- **Unopenable `cx` index**: in each prompt that names `cx`, state that on
+  `failed to open database` the recipient treats `cx` as unavailable and uses `rg`
+  plus file reads, with no retry, no request for more sandbox access, and no
+  failed attempt counted, because a sandbox that cannot write outside the workspace cannot update the index.
 - **No `--ask-for-approval` in `codex exec` and no `--cwd` in `agy`.** Codex
   `--ask-for-approval` is TUI-only (use exec approval config); `agy` uses
   `--add-dir` rather than `--cwd`.

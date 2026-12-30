@@ -390,8 +390,8 @@
       "id": "codex-supporting-agent-traps-_common-cli-prompt-composition-md",
       "source": "codex/supporting/agent-traps/_common/cli-prompt-composition.md",
       "canonical_source": "agent-traps/_common/cli-prompt-composition.md",
-      "canonical_digest": "2c9dcb06988dab940e126ce76ad01fc7d9c1e22cdb768e3f1d839a4af50d21bf",
-      "projection_digest": "b01d305a7de63f2880da86413074cfbe5be2aeab0d2e52dea16cb4617c391f86",
+      "canonical_digest": "3e005552aad539d95777e0d18bb3fe736529d72c7a099bfb8f5bcf507950005b",
+      "projection_digest": "39e6dee3f6a5ec440ee5a826836f7907711125501b9487386b36697c942bb383",
       "destination": "dhpk/agent-traps/_common/cli-prompt-composition.md"
     },
     {

@@ -22,6 +22,10 @@ per-model section the current surface needs.
   changes named by the task spec. Report shape: conclusion first, then supporting
   evidence, then next action. Skip the prose for whichever half a CLI flag already
   enforces.
+- **Unopenable `cx` index**: in each prompt that names `cx`, state that on
+  `failed to open database` the recipient treats `cx` as unavailable and uses `rg`
+  plus file reads, with no retry, no request for more sandbox access, and no
+  failed attempt counted, because a sandbox that cannot write outside the workspace cannot update the index.
 
 ### Official-docs drift re-check (2026-08-17)
 
