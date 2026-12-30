@@ -28,7 +28,7 @@
     },
     {
       "path": "agent-traps/_common/cli-prompt-composition.md",
-      "sha256": "2c9dcb06988dab940e126ce76ad01fc7d9c1e22cdb768e3f1d839a4af50d21bf"
+      "sha256": "3e005552aad539d95777e0d18bb3fe736529d72c7a099bfb8f5bcf507950005b"
     },
     {
       "path": "agent-traps/_common/cli-worker-contract.md",
@@ -188,7 +188,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/cli-prompt-composition.md",
-      "sha256": "2c9dcb06988dab940e126ce76ad01fc7d9c1e22cdb768e3f1d839a4af50d21bf"
+      "sha256": "3e005552aad539d95777e0d18bb3fe736529d72c7a099bfb8f5bcf507950005b"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/cli-worker-contract.md",
@@ -420,7 +420,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "8dac9405890731dd1b0460cb8db11c46f8a5239ff404c0e6c28aabe7eaa6163b"
+      "sha256": "eb912f301571e57b5fed0f1db537a02757a3a9bc7726ebceb80593797bc304b2"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -464,7 +464,7 @@
     },
     {
       "path": "com.anthropic.claude-code/rules/tool-routing.md",
-      "sha256": "fe6d2d459a28d46d86f51ff23895903900a805fd69bfd81426ff42746bbbca84"
+      "sha256": "21aa76d5a93dd193c388078f579d1859790aa2d908879ae68f42ecff447e2386"
     },
     {
       "path": "com.anthropic.claude-code/scripts/batch-ledger.js",
@@ -984,7 +984,7 @@
     },
     {
       "path": "rules/tool-routing.md",
-      "sha256": "5b3c07aa11330ac407d553cf811f79a8712cde27d3c98307557d44f4f04eea14"
+      "sha256": "5d97755e31e6356b808a894c11354e334dad80bab1cfcb75222fe98ff6dcd86b"
     },
     {
       "path": "scripts/cli-dispatch/adapters/run-agy.sh",
@@ -1280,7 +1280,7 @@
     },
     {
       "path": "skills/dhpk-setup/data/codex-agents.json",
-      "sha256": "a8304453915bfc018367ace4302a318603316358b7c3281f0258fb398e585bb1"
+      "sha256": "9d908f367965dd20f18599a1b193616ae4d88634d7fbe128eaa062dad0354053"
     },
     {
       "path": "skills/dhpk-setup/scripts/codex-agents.js",
@@ -1408,7 +1408,7 @@
     },
     {
       "path": "skills/flow-guide/references/_dependencies/docs/subagent-prompt-template.md",
-      "sha256": "4e92297b3f6a888b3b5b988c462918de45296c1b630c9bfcd52be2cc3b23d8a2"
+      "sha256": "e740bf154746d278dc4ede01e7a503f3f6968896251e0df8b1f062489bd837c9"
     },
     {
       "path": "skills/flow-guide/references/_dependencies/rules/execution-policy-kernel.md",
@@ -1460,7 +1460,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
-      "sha256": "4e92297b3f6a888b3b5b988c462918de45296c1b630c9bfcd52be2cc3b23d8a2"
+      "sha256": "e740bf154746d278dc4ede01e7a503f3f6968896251e0df8b1f062489bd837c9"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json",
@@ -1488,7 +1488,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/tool-routing.md",
-      "sha256": "fe6d2d459a28d46d86f51ff23895903900a805fd69bfd81426ff42746bbbca84"
+      "sha256": "21aa76d5a93dd193c388078f579d1859790aa2d908879ae68f42ecff447e2386"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/batch-ledger.js",

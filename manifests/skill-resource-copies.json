@@ -22,7 +22,7 @@
     "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md": {
       "skill_id": "flow-guide",
       "source": "docs/subagent-prompt-template.md",
-      "sha256": "sha256:4e92297b3f6a888b3b5b988c462918de45296c1b630c9bfcd52be2cc3b23d8a2",
+      "sha256": "sha256:e740bf154746d278dc4ede01e7a503f3f6968896251e0df8b1f062489bd837c9",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json": {
@@ -64,7 +64,7 @@
     "skills/flow-guide/references/execution-bundle/rules/tool-routing.md": {
       "skill_id": "flow-guide",
       "source": "rules/tool-routing.md",
-      "sha256": "sha256:fe6d2d459a28d46d86f51ff23895903900a805fd69bfd81426ff42746bbbca84",
+      "sha256": "sha256:21aa76d5a93dd193c388078f579d1859790aa2d908879ae68f42ecff447e2386",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/batch-ledger.js": {

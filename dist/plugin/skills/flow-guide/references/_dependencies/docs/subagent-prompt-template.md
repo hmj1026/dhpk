@@ -148,6 +148,9 @@ Use only the repository-inspection tools listed for this dispatch and allowed by
 - When `cx` is available, prefer `cx overview <file>`,
   `cx definition --name X --from <file>`, and `cx references --name X` for
   symbol-level source inspection.
+- When `cx` reports `failed to open database`, treat it as unavailable for the
+  rest of the task and use `rg` plus file reads at the first failure. Do not
+  retry, ask for more sandbox access, or count it as a failed attempt.
 - When GitNexus is available and project policy requires graph analysis, run
   `impact({target, direction: "upstream"})` before editing an existing symbol.
   The packet supplies the result when the recipient cannot run it; preserve an
