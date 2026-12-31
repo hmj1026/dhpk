@@ -229,10 +229,11 @@ for (const hook of HOOKS) {
 const envSplit1468Blocked = [
   'env --split-string=cat .env', 'env --split-str=cat .env', "env --split-str='cat .env'", "env --s='cat .env'",
   'env -Scat .env', "env -iS 'cat .env'", "env -vS 'cat .env'", 'env -iScat .env', "env -iS 'cat\\_.env'",
-  "echo .env | env -iS 'xargs cat'", 'env -S "$X"', 'env -iS "cat $X"',
+  "echo .env | env -iS 'xargs cat'", 'env -S "$X" .env',
   "find . -name .env | env -uFOOa -S 'xargs cat'", "find . -name .env | env -iuFOO -S 'xargs cat'", "env -uFOOa -S 'cat .env'",
 ];
-const envSplit1468Allowed = ["env -S 'cat ordinary'", "env -iS 'cat ordinary'", 'env --split-string=cat ordinary', 'env ls -S', `X='cat ordinary'; env -S "$X"`, "env -uFOOa -S 'cat ordinary'"];
+// (#2783) A split string known only at run time is no evidence.
+const envSplit1468Allowed = ['env -S "$X"', 'env -iS "cat $X"',"env -S 'cat ordinary'", "env -iS 'cat ordinary'", 'env --split-string=cat ordinary', 'env ls -S', `X='cat ordinary'; env -S "$X"`, "env -uFOOa -S 'cat ordinary'"];
 const wrapperValue1468Blocked = [
   'sudo -nu root find . -name .env -exec cat {} \\;', 'sudo -Eu root find . -name .env -exec cat {} \\;', "sudo -nu root bash -c 'cat .env'",
   'stdbuf --output L find . -name .env -exec cat {} \\;', "stdbuf --output L bash -c 'cat .env'",
@@ -279,7 +280,7 @@ for (const hook of HOOKS) {
     });
   }
   test(`${hook} reports an ambiguous env split string for a dynamic source (#1468)`, () => {
-    const result = decide(hook, 'env -S "$X"');
+    const result = decide(hook, 'env -S "$X" .env');
     assert.strictEqual(result.status, 2, result.stderr);
     assert.match(result.stderr, /ambiguous read target: env split string/);
   });
@@ -422,7 +423,7 @@ const ambiguousTarCp = [
   'cp *.pem out', 'cp $(echo .env) out', 'cp -t out *.pem', 'cp `echo .env` out',
 ];
 const unsupported = [
-  'cp --bogus ordinary out', 'cp -Q ordinary out', 'cp -t', 'cp --target-directory',
+  'cp -r --bogus ordinary out', 'cp -Qa ordinary out', 'cp --bogus .env out',
   'tar --bogus ordinary', 'tar -Z ordinary', 'tar cf', 'tar ordinary', 'tar cxf out ordinary',
   'tar cf out -T list ordinary', 'tar cf out --files-from list', 'tar -I cat -cf out ordinary', 'tar cf out --to-command=cat ordinary',
   'tar cf out --checkpoint-action=exec=cat ordinary',
@@ -458,7 +459,11 @@ for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
       assert.doesNotMatch(result.stderr, /git grep/, command);
     });
   });
-  test(`${hook} fails closed on tar and cp syntax it does not model (#1429)`, () => expectBlock(unsupported, /unsupported reader syntax/));
+  test(`${hook} fails closed on tar and recursive cp syntax it does not model (#1429)`, () => {
+    expectBlock(unsupported, /unsupported reader syntax/);
+    // (#2783) A cp that does not recurse and names no protected file has no evidence.
+    expectAllow(['cp --bogus ordinary out', 'cp -Q ordinary out', 'cp -t', 'cp --target-directory']);
+  });
 }
 
 run('credential-find');

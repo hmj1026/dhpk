@@ -22,17 +22,22 @@ The plugin SHALL ship `agent-traps/_common/cli-prompt-composition.md`, an on-dem
 
 ### Requirement: Every CLI-backed prompt-composition surface loads the baseline
 
-Each surface that composes a prompt for an external model SHALL carry a load directive naming the baseline's Shared section **and its applicable per-model section**. Shared SHALL always be loaded — only the per-model half is a choice — because Shared carries the discipline (state each instruction once; a flag beats prose) that the per-model sections depend on and do not restate. The surfaces SHALL be `agents/codex-worker.md`, `agents/codex-reasoner.md`, and `agents/agy-worker.md`. Retired compatibility files `agents/codex-fast-worker.md`, `agents/codex-deep-reasoner.md`, and `agents/agy-fast-worker.md` SHALL NOT remain as prompt-composition surfaces. The directive SHALL be placed at the prompt-composition step, not the agent preamble, so the load happens when needed. REQ-7.
+Each surface that composes a prompt for an external model SHALL carry a load directive naming the baseline's Shared section **and its applicable per-model section**. Shared SHALL always be loaded — only the per-model half is a choice — because Shared carries the discipline (state each instruction once; a flag beats prose) that the per-model sections depend on and do not restate. The surfaces SHALL be `agents/cli-worker.md`, `agents/cli-reasoner.md`, and `agents/cli-reviewer.md`. The deprecated aliases `agents/codex-worker.md`, `agents/agy-worker.md`, `agents/codex-reasoner.md`, and `agents/codex-reviewer.md` SHALL carry no directive of their own, because each follows its `cli-*` file. The vendor of the model, not the CLI, SHALL select the per-model section: GPT-5.x for an OpenAI model, Gemini for a Google model, and the Shared section only for a model of another vendor. Retired compatibility files `agents/codex-fast-worker.md`, `agents/codex-deep-reasoner.md`, and `agents/agy-fast-worker.md` SHALL NOT remain as prompt-composition surfaces. The directive SHALL be placed at the prompt-composition step, not the agent preamble, so the load happens when needed. REQ-7.
 
-#### Scenario: Codex-family surfaces name the Shared and GPT-5.x sections
+#### Scenario: OpenAI model gets the Shared and GPT-5.x sections
 
-- **WHEN** `codex-worker` or `codex-reasoner` reaches its prompt-composition step
+- **WHEN** `cli-worker`, `cli-reasoner`, or `cli-reviewer` with an OpenAI model reaches its prompt-composition step
 - **THEN** the directive loads the baseline's Shared and GPT-5.x sections and not the Gemini section
 
-#### Scenario: Agy surface names the Shared and Gemini sections
+#### Scenario: Google model gets the Shared and Gemini sections
 
-- **WHEN** `agy-worker` reaches its prompt-composition step
+- **WHEN** `cli-worker` with a Google model reaches its prompt-composition step
 - **THEN** the directive loads the baseline's Shared and Gemini sections and not the GPT-5.x section
+
+#### Scenario: Model of another vendor gets the Shared section only
+
+- **WHEN** `cli-worker`, `cli-reasoner`, or `cli-reviewer` with a model of a vendor other than OpenAI or Google reaches its prompt-composition step
+- **THEN** the directive loads the baseline's Shared section and no per-model section
 
 #### Scenario: The retired codex-bridge composition route stays absent
 
@@ -50,12 +55,12 @@ A composed prompt SHALL state the autonomy boundary matching the backend's sandb
 
 #### Scenario: Read-only backend receives an inspect-and-report boundary
 
-- **WHEN** `codex-reasoner` composes a prompt for a read-only sandbox run
+- **WHEN** `cli-reasoner` composes a prompt for a read-only sandbox run
 - **THEN** the prompt states that the request authorizes inspection and reporting, not modification
 
 #### Scenario: Write-enabled backend receives an in-scope-changes boundary
 
-- **WHEN** `codex-worker` composes a prompt for a workspace-write run
+- **WHEN** `cli-worker` composes a prompt for a workspace-write run
 - **THEN** the prompt authorizes the in-scope local changes named by the task spec and no others
 
 #### Scenario: A flag supersedes prompt text

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define the Codex and AGY mechanical-worker contracts while routing all external
+Define the Codex, AGY and Grok Build mechanical-worker contracts while routing all external
 CLI execution through one immutable, contained transport boundary.
 
 ## Requirements
@@ -10,8 +10,8 @@ CLI execution through one immutable, contained transport boundary.
 ### Requirement: CLI-backed fast-worker agents preserve the mechanical contract
 
 The plugin SHALL expose a mechanically equivalent `worker` contract for every
-supported Provider Adapter. The Codex and AGY worker definitions, Claude Code,
-and Host-native workers use the same Provider-neutral Role contract. Each worker SHALL require
+supported Provider Adapter. The `cli-worker` definition, which serves Codex, AGY and Grok Build,
+and the Claude Code and Host-native workers use the same Provider-neutral Role contract. Each worker SHALL require
 a precise task spec, make surgical edits only, independently run verification,
 derive its edited-file list from the working tree, and escalate after three
 failed verification attempts instead of guessing.
@@ -73,6 +73,21 @@ verification and no receipt uses `PARTIAL` as launch status.
 - **THEN** the wrapper returns `124` and a contained `0600` terminal `TIMEOUT`
   receipt exists without a shell timeout binary
 
+#### Scenario: A signal ends the run
+
+- **WHEN** the launcher or the runner receives `SIGTERM`, `SIGHUP` or `SIGINT`
+  while the provider works
+- **THEN** the runner ends the provider process group, removes its private
+  files, and writes a terminal `FAILED` receipt with the failure class
+  `TIMEOUT_OR_INTERRUPTION`; the exit status is 128 plus the signal number
+
+#### Scenario: A child of the ended CLI holds its output
+
+- **WHEN** the CLI ended and a process that it left behind still holds an output
+  stream after the bounded wait
+- **THEN** the runner ends the provider process group, says so on stderr, keeps
+  the result of the CLI, and exits without a further wait
+
 ### Requirement: Backend failure cannot silently widen or substitute work
 
 Missing executable, authentication, authorization, rejected model, context, or verification errors SHALL be reported as `BLOCKED`; configured fallback may
@@ -88,35 +103,73 @@ after an auth, model, execution, or timeout failure.
 
 ### Requirement: CLI Role Agents are explicit targets, not Role Aliases
 
-`codex-worker`, `codex-reasoner`, `codex-reviewer`, and `agy-worker` SHALL be
-treated as CLI Role Agents: each is bound to exactly one Target Agent through
-that agent's headless CLI. They SHALL NOT appear in the Model Catalog's
-`role_aliases`. Selecting one SHALL resolve as an explicit target
-(`codex-cli/<model>` or `agy/<model>`) validated by the Dispatch Engine, and
-the CLI role resolver SHALL continue to reject a Provider other than the
-agent's own. The CLI role resolver SHALL own only role and mode authority checks
-and `role_contract` evidence.
+`cli-worker`, `cli-reasoner`, and `cli-reviewer` SHALL be treated as CLI
+Role Agents: each dispatch runs through the headless CLI of exactly one Target
+Agent. `manifests/cli-registry.json` SHALL name the CLIs of each role:
+`cli-worker` is a role of Codex, of AGY and of Grok Build, and the request names
+which one; the two others are roles of Codex and of Grok Build, because AGY has no
+option that enforces a read-only run. The CLI `grok` SHALL have the Target Agent
+`cursor`, and the launcher SHALL block it when the detected Host is `cursor`. `codex-worker` and `agy-worker` SHALL be deprecated aliases of
+`cli-worker`, `codex-reasoner` of `cli-reasoner`, and `codex-reviewer` of
+`cli-reviewer`: each resolves to that effective role, pins its own CLI, and is
+never an effective role. No CLI Role Agent or alias of one SHALL appear in the
+Model Catalog's `role_aliases`.
+Selecting one SHALL resolve as an explicit target (`codex-cli/<model>`,
+`agy/<model>` or `grok/<model>`) validated by the Dispatch Engine, and the CLI role resolver
+SHALL reject a Provider that the role or the alias does not permit. The CLI
+role resolver SHALL own only role and mode authority checks and
+`role_contract` evidence.
 
 #### Scenario: Provider pin is legitimate
 
 - **WHEN** the CLI role resolver is asked for `codex-worker` with Provider `agy`
 - **THEN** it reports `BLOCKED` stating the role is not bound to that Provider
 
+#### Scenario: The request names the CLI of the worker
+
+- **WHEN** the CLI role resolver is asked for `cli-worker` with Provider `codex`,
+  `agy` or `grok`
+- **THEN** it resolves the effective role `cli-worker` with that CLI as the
+  Provider constraint
+
+#### Scenario: Worker request without a CLI
+
+- **WHEN** a `cli-worker` request names no CLI, or a CLI that the registry does
+  not list for the role
+- **THEN** the agent returns `RESULT: BLOCKED`, edits nothing, and chooses no CLI
+
+#### Scenario: Read-only role refuses AGY
+
+- **WHEN** the CLI role resolver is asked for `cli-reasoner` or `cli-reviewer`,
+  or an alias of one, with Provider `agy`
+- **THEN** it reports `BLOCKED` and no `role_contract` is issued
+
+#### Scenario: Grok Build does not dispatch to itself
+
+- **WHEN** the launcher gets the CLI `grok` and the detected Host is `cursor`
+- **THEN** it reports `BLOCKED`, writes no context and starts no CLI
+
+#### Scenario: Deprecated alias resolves to its role
+
+- **WHEN** the CLI role resolver is asked for a deprecated alias with its own CLI
+- **THEN** it resolves the effective role of that alias, keeps the requested name
+  in `requested_role`, and gives one deprecation warning
+
 #### Scenario: CLI Role Agent is absent from the alias table
 
 - **WHEN** the catalog `role_aliases` is loaded
-- **THEN** it contains no entry for any CLI Role Agent
+- **THEN** it contains no entry for any CLI Role Agent or alias of one
 
 #### Scenario: Retired role names stay blocked
 
 - **WHEN** a caller requests `codex-fast-worker`, `codex-deep-reasoner`, or
   `agy-fast-worker`
 - **THEN** resolution fails closed with retirement guidance naming the
-  successor CLI Role Agent
+  successor CLI Role Agent, or the alias of one
 
 #### Scenario: Role and mode authority still enforced
 
-- **WHEN** `codex-worker` is requested with mode `read-only`
+- **WHEN** `cli-worker` or an alias of it is requested with mode `read-only`
 - **THEN** the resolver reports `BLOCKED` because the role requires
   `workspace-write`, and no `role_contract` is issued
 

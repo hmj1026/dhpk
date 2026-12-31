@@ -13,13 +13,12 @@ import sys
 from credential_shell import ASSIGNMENT, EXEC_SHELLS, RESERVED_WORDS, Token, lex, xargs_command
 from credential_expand import expand_variants, function_names
 from credential_code import RELOCATING_WRAPPERS, WRAPPERS, cluster_takes_next, code_strings, command_head, expand_aliases, option_keeps_directory
-from credential_options import ADAPTERS, INERT_HEADS, READERS, WEAK_READERS, ReadPlan, exclusion_syntax
+from credential_options import ADAPTERS, INERT_HEADS, READERS, WEAK_READERS, ReadPlan, exclusion_syntax, may_recurse
 from credential_git import GIT_ADAPTER, RELOCATING_VARIABLES, exec_strings, git_pages, is_command_key
 from credential_scan import MAX_SECONDS, budget_seconds
 import time
-from credential_scan import scan_roots
+from credential_scan import glob_protects, scan_roots
 from credential_find import find_spec, selection_verdict
-import credential_reach
 import credential_verdict as verdict
 
 TEMPLATES = {'.env.example', '.env.sample', '.env.dist', '.env.template'}
@@ -91,11 +90,46 @@ def opaque_expansion_verdict(token, patterns, cwd):
     return None
 
 
+def glob_verdict(token, patterns, cwd, unproven):
+    """(#2783) `unproven`, the Verdict of a glob, as evidence when a match in a known directory is protected.
+
+    None when every match is proved safe.
+    """
+    if cwd is None or token.dynamic or token.substitution or token.unresolved or token.residue:
+        return unproven
+    found = glob_protects(os.path.expanduser(token.value), cwd, lambda path: protected(path, patterns, cwd))
+    if found is None:
+        return unproven
+    return dataclasses.replace(unproven, evidence=True) if found else None
+
+
+# What separates words in raw text: white space, quotes, operators, `=`, `:`, `,`, `!` and a variable name.
+WORD_BREAK = re.compile(r'''\$\w*|[\s;|&()<>{}`"'=:,!]+''')
+# What the shell takes out of a word: a parameter expansion, a quote, and a backslash before a letter.
+WORD_NOISE = re.compile(r'''\$(?:\{[^{}]*\}|[0-9@*#?$!-]|\w+)|["']|\\(?=\w)''')
+
+
+def text_words(command):
+    """(#2783) The words of raw command text, also those inside quotes, code strings and here-documents.
+
+    The text is split as written and again without its noise: `.e${x}nv` and `.e'n'v` spell a name too.
+    """
+    pieces = WORD_BREAK.split(command) + WORD_BREAK.split(WORD_NOISE.sub('', command))
+    return [word for word in (piece.rstrip('\\') for piece in pieces) if word]
+
+
+def names_protected(command, patterns, cwd):
+    """(#2783) True when a word of the text names a protected file, also with a wildcard at its start or end (`.env*`)."""
+    names = dict.fromkeys(name for word in text_words(command) for name in (word, word.strip('*?')) if name)
+    return any(protected(name, patterns, cwd) for name in names)
+
+
 def auxiliary_verdict(aux, patterns, cwd):
     """Judge one auxiliary input; None when its actual target is proved safe."""
     path, token = aux.value, aux.token
     if token.dynamic or token.glob:
-        return verdict.ambiguous('auxiliary input %s' % ascii(token.value))
+        unproven = verdict.ambiguous('auxiliary input %s' % ascii(token.value))
+        return glob_verdict(dataclasses.replace(token, value=path), patterns, cwd, unproven)
     # 未知 cwd 時，絕對路徑規則會比對任何相對路徑；先回報無法驗證，避免誤稱受保護。
     if cwd is None:
         return verdict.unsupported(None, 'auxiliary input needs a known working directory')
@@ -158,67 +192,52 @@ def _pattern_covered(pattern, exclusions):
     return any('/' not in ex and (ex == '*' or (seg and ex == seg)) for ex in exclusions)
 
 
-def judge(plan, patterns, cwd, wrapped, disclose_glob=True, reach=None):
-    """Judge one Read Plan: auxiliary inputs, then targets, then recursion.
+@verdict.decided
+def judge(plan, patterns, cwd, wrapped, remote=False):
+    """Judge one Read Plan: auxiliary inputs, then targets, then the listing, then recursion.
 
     `wrapped` is True when the Reader is not the segment's first word (for
     example `env rg`), so its root may not be the local working directory.
-    `reach` is `(directories, memo)` of the command, or None when unknown.
+    `remote` is True when the command runs where the local filesystem does not apply.
     """
     if plan.location_unknown:
         cwd = None
-    recovery = plan.recovery
     for aux in plan.auxiliary_inputs:
-        found = auxiliary_verdict(aux, patterns, cwd)
-        if found is not None:
-            return found
-    # (#2475) A git read that is not a filesystem read cannot print a name that no reachable repository holds.
-    # The answer costs git calls, so it is asked only where the verdict would be a block.
-    answer = []
-
-    def in_clean_reach():
-        if not answer:
-            answer.append(bool(
-                reach and plan.reader == 'git' and not (wrapped or plan.recursive or plan.location_unknown)
-                and credential_reach.clean(reach[0], plan, patterns, budget_seconds(default=MAX_SECONDS), reach[1])))
-        return answer[0]
-
+        yield auxiliary_verdict(aux, patterns, cwd)
     for token in plan.targets:
-        # 命令替換的輸出在執行前無法得知，可能就是受保護路徑。
-        if token.substitution:
-            return verdict.ambiguous('command substitution %s' % ascii(token.substitution),
-                                     (recovery and recovery.ambiguous) or verdict.TARGET_SEARCH)
-        if token.glob and not in_clean_reach():
-            glob_target = None
-            glob_cwd = None
-            if (disclose_glob and plan.reader not in ('git', 'dd') and not plan.relocated and
-                    not wrapped and cwd is not None and not token.dynamic and
-                    not token.substitution and not token.bare and token.parts is None and
-                    not token.unresolved and not token.residue):
-                glob_target, glob_cwd = token.value, cwd
-                import command_shapes
-                if command_shapes.validated_glob_paths(token.value, cwd, patterns):
-                    continue
-            return verdict.ambiguous('target %s' % ascii(token.value),
-                                     (recovery and recovery.ambiguous) or verdict.TARGET_SEARCH,
-                                     glob_target=glob_target, glob_cwd=glob_cwd)
-        if protected(token.value, patterns, cwd):
-            return verdict.protected()
-        found = opaque_expansion_verdict(token, patterns, cwd)
-        if found is not None:
-            return found
+        found = target_verdict(plan, token, patterns, cwd, wrapped)
+        # (#2783) An unproven root of a recursive read on disk is evidence.
+        yield dataclasses.replace(found, evidence=True) if found and plan.recursive else found
     if plan.listing is not None:
-        if answer == [True]:
-            # Without a directory the plan runs no git; it still names the literal `<rev>:<path>` operands.
-            if any(protected(path, patterns, cwd) for path in plan.listing.resolve(None, 0).targets):
-                return verdict.protected()
-        else:
-            found = listing_verdict(plan, patterns, None if wrapped else cwd)
-            # A literal Protected Path stays a block in every reach.
-            if found is not None and (found.kind == verdict.PROTECTED or not in_clean_reach()):
-                return found
-    if not plan.recursive:
-        return verdict.allow()
+        # After a `cd` the directory is unknown, but an absolute `-C` does not need it.
+        absolute = plan.listing.absolute and not (remote or plan.location_unknown)
+        yield listing_verdict(plan, patterns, None if wrapped else cwd or ('/' if absolute else None))
+    if plan.recursive:
+        yield recursive_verdict(plan, patterns, cwd, wrapped)
+
+
+def target_verdict(plan, token, patterns, cwd, wrapped):
+    """Judge one target of a Read Plan; None when it is not a Protected Path."""
+    hint = (plan.recovery and plan.recovery.ambiguous) or verdict.TARGET_SEARCH
+    # 命令替換的輸出在執行前無法得知，可能就是受保護路徑。
+    if token.substitution:
+        return verdict.ambiguous('command substitution %s' % ascii(token.substitution), hint)
+    if token.glob:
+        unproven = verdict.ambiguous('target %s' % ascii(token.value), hint)
+        # A glob in a git operand is no file of the working directory.
+        if plan.listing is not None:
+            return unproven
+        found = glob_verdict(token, patterns, cwd, unproven)
+        # A safe expansion here proves nothing for a Reader that can run in another directory.
+        return unproven if found is None and (wrapped or plan.relocated) else found
+    if protected(token.value, patterns, cwd):
+        return verdict.protected()
+    return opaque_expansion_verdict(token, patterns, cwd)
+
+
+def recursive_verdict(plan, patterns, cwd, wrapped):
+    """Judge the roots of a recursive read: a stated Exclusion Proof, then a bounded scan."""
+    recovery = plan.recovery
     syntax = exclusion_syntax(plan.reader)
     # rg, tar and cp only escape recursive scope for explicit, known regular local files.
     if plan.reader in ('rg', 'tar', 'cp') and plan.targets and cwd is not None and not wrapped and not any(t.dynamic for t in plan.targets):
@@ -263,26 +282,28 @@ def _hit_details(hits, paths):
     return details
 
 
+@verdict.decided
 def listing_verdict(plan, patterns, cwd):
     """Judge a Reader's listing (ADR 0034): literal targets, then every listed path.
 
-    None means the listing proves no Protected Path; the caller continues.
+    A listing that cannot run or complete has no evidence (#2783).
     """
     recovery = plan.recovery
     result = plan.listing.resolve(cwd, time.monotonic() + budget_seconds(default=MAX_SECONDS))
     for path in result.targets:
         if protected(path, patterns, cwd):
-            return verdict.protected()
+            yield verdict.protected()
     if result.ambiguous:
-        return verdict.ambiguous(result.ambiguous, recovery and recovery.ambiguous)
+        yield verdict.ambiguous(result.ambiguous, recovery and recovery.ambiguous)
     if result.failure == 'unknown':
-        return verdict.recursive_unproven(None, result.detail, recovery and (recovery.unknown_cwd or recovery.recursive))
-    if result.failure == 'limit':
-        return verdict.recursive_unproven(None, result.detail, recovery and recovery.recursive)
-    if result.failure == 'unsupported':
-        return verdict.unsupported(None, result.detail)
-    if result.failure is not None:
-        return verdict.inspection_failure(result.detail)
+        yield verdict.recursive_unproven(None, result.detail, recovery and (recovery.unknown_cwd or recovery.recursive),
+                                         evidence=False)
+    elif result.failure == 'limit':
+        yield verdict.recursive_unproven(None, result.detail, recovery and recovery.recursive, evidence=False)
+    elif result.failure == 'unsupported':
+        yield verdict.unsupported(None, result.detail)
+    elif result.failure is not None:
+        yield verdict.inspection_failure(result.detail, evidence=False)
     hits, paths = set(), []
     for path in result.listed:
         found = matching_patterns(path, patterns, cwd)
@@ -291,8 +312,7 @@ def listing_verdict(plan, patterns, cwd):
             if path not in paths and len(paths) < 3:
                 paths.append(path)
     if hits:
-        return verdict.recursive_unproven(None, '; '.join(_hit_details(hits, paths)), recovery and recovery.recursive)
-    return None
+        yield verdict.recursive_unproven(None, '; '.join(_hit_details(hits, paths)), recovery and recovery.recursive)
 
 
 def _invokes_reader(names, i):
@@ -355,31 +375,26 @@ def _split_target(targets):
     return next((t for t in targets if t.value == '!' or (t.substitution and t.substitution not in t.value)), None)
 
 
-def _recursive_verdict(adapter, plan, args, inputs, outputs, tokens, patterns, cwd, wrapped, disclose_glob=True):
+def _bare_verdict(adapter, plan, args, inputs, outputs, tokens, patterns, cwd, wrapped):
     """Judge a recursive Reader again without the redirects that could stand in for its search root; None when they cannot."""
     split = _split_target(outputs)
     if split is not None:
-        return verdict.ambiguous('redirect target %s' % ascii(split.value))
+        return verdict.ambiguous('redirect target %s' % ascii(split.value), evidence=True)
     if not inputs or (plan.reader == 'rg' and _stdin_file(tokens, cwd)):
         return None
     bare = adapter.plan(_without(args, inputs))
     if not isinstance(bare, ReadPlan):
-        return verdict.unsupported(adapter.exclusion_syntax, bare.detail, bare.recovery)
-    found = judge(bare, patterns, cwd, wrapped, disclose_glob)
-    return None if found.allowed else found
+        return verdict.unsupported(adapter.exclusion_syntax, bare.detail, bare.recovery, evidence=True)
+    return judge(bare, patterns, cwd, wrapped)
 
 
-def _output_verdict(targets, patterns, cwd):
-    """Judge the files a segment's output redirects open; None when none is protected."""
-    for target in targets:
-        if target.glob:
-            return verdict.ambiguous('output redirect %s' % ascii(target.value))
-        if protected(target.value, patterns, cwd):
-            return verdict.protected()
-        found = opaque_expansion_verdict(target, patterns, cwd)
-        if found is not None:
-            return found
-    return None
+def _redirect_verdict(target, label, patterns, cwd):
+    """Judge the file one redirect opens; None when it is not protected."""
+    if target.glob:
+        return glob_verdict(target, patterns, cwd, verdict.ambiguous('%s redirect %s' % (label, ascii(target.value))))
+    if protected(target.value, patterns, cwd):
+        return verdict.protected()
+    return opaque_expansion_verdict(target, patterns, cwd)
 
 
 def _entrance_index(tokens):
@@ -420,9 +435,10 @@ def _entrance_operands(tokens):
 def executed_file_verdict(token, patterns, cwd):
     """Judge the file an execution entrance runs by its visible name only; its content is never read."""
     if token.substitution or token.glob:
-        return verdict.ambiguous('execution entrance operand %s' % ascii(token.substitution or token.value),
-                                 'name the script to run as an explicit literal path without wildcards or command substitutions; '
-                                 'a Protected Path cannot be executed through source or a dot.')
+        unproven = verdict.ambiguous('execution entrance operand %s' % ascii(token.substitution or token.value),
+                                     'name the script to run as an explicit literal path without wildcards or command substitutions; '
+                                     'a Protected Path cannot be executed through source or a dot.')
+        return glob_verdict(token, patterns, cwd, unproven) or verdict.allow()
     if protected(token.value, patterns, cwd):
         return verdict.protected('execution entrance operand')
     return opaque_expansion_verdict(token, patterns, cwd) or verdict.allow()
@@ -455,15 +471,11 @@ def _entrance_part_verdict(tokens, patterns, cwd):
     return executed_file_verdict(first, patterns, cwd)
 
 
+@verdict.decided
 def script_entrance_verdict(tokens, patterns, cwd):
-    """Judge every source or dot in a segment; None when the segment has no execution entrance."""
-    found = None
+    """Judge every source or dot in a segment."""
     for part in _background_parts(tokens):
-        result = _entrance_part_verdict(part, patterns, cwd)
-        if result is not None and not result.allowed:
-            return result
-        found = found or result
-    return found
+        yield _entrance_part_verdict(part, patterns, cwd)
 
 
 # (#1451) A shell startup file is run as shell code, so the variables and options that name one are execution
@@ -489,6 +501,7 @@ def _plain_words(tokens):
     return words
 
 
+@verdict.decided
 def _startup_assignment_verdict(words, patterns, cwd):
     """BASH_ENV= or ENV= in a prefix assignment, or after export, env and declaration builtins."""
     carried = False
@@ -496,88 +509,67 @@ def _startup_assignment_verdict(words, patterns, cwd):
         name = posixpath.basename(word.value)
         match = STARTUP_VARIABLES.match(word.value)
         if match and match.group(2):
-            found = executed_file_verdict(dataclasses.replace(word, value=match.group(2), parts=None, residue=word.residue[len(match.group(1)) + 1:]), patterns, cwd)
-            if not found.allowed:
-                return found
+            yield executed_file_verdict(dataclasses.replace(word, value=match.group(2), parts=None, residue=word.residue[len(match.group(1)) + 1:]), patterns, cwd)
         if name in ASSIGNMENT_CARRIERS:
             carried = True
         elif not (carried or ASSIGNMENT.match(word.value) or name in ENTRANCE_PREFIXES):
-            return None
-    return None
+            return
 
 
+@verdict.decided
 def _startup_option_verdict(words, patterns, cwd):
     """--rcfile FILE and --init-file FILE among the options of a shell; the first operand ends the options."""
     head = next((w for w in words if not (ASSIGNMENT.match(w.value) or w.value in ENTRANCE_PREFIXES)), None)
     if head is None or posixpath.basename(head.value) in DATA_HEADS:
-        return None
+        return
     shell = next((i for i, w in enumerate(words) if posixpath.basename(w.value) in STARTUP_SHELLS), None)
     if shell is None:
-        return None
+        return
     i = shell + 1
     while i < len(words) and words[i].value.startswith(('-', '+')) and words[i].value not in ('-', '--'):
         option = words[i].value
         if option in STARTUP_OPTIONS and i + 1 < len(words):
-            found = executed_file_verdict(words[i + 1], patterns, cwd)
-            if not found.allowed:
-                return found
+            yield executed_file_verdict(words[i + 1], patterns, cwd)
             i += 2
         elif option in SHELL_VALUE_OPTIONS or option in STARTUP_OPTIONS:
             i += 2
         else:
             i += 1
-    return None
 
 
+@verdict.decided
 def startup_file_verdict(tokens, patterns, cwd):
-    """Judge startup files named in a segment; None when it names none."""
+    """Judge startup files named in a segment."""
     for part in _background_parts(tokens):
         words = _plain_words(part)
-        for check in (_startup_assignment_verdict, _startup_option_verdict):
-            found = check(words, patterns, cwd)
-            if found is not None:
-                return found
-    return None
+        yield _startup_assignment_verdict(words, patterns, cwd)
+        yield _startup_option_verdict(words, patterns, cwd)
 
 
-def segment_verdict(tokens, patterns, cwd, git_relocated=False, disclose_glob=True, reach=None):
+@verdict.decided
+def segment_verdict(tokens, patterns, cwd, git_relocated=False, remote=False):
     """Judge one command segment between separators."""
     words = [t for t in tokens if not t.operator]
     if not words:
-        return verdict.allow()
+        return
     names = [posixpath.basename(t.value) for t in words]
     # Redirects open the target before any command runs, including metadata commands.
     for i, token in enumerate(tokens[:-1]):
         if token.operator and token.value in ('<', '<>'):
-            target = tokens[i + 1]
-            if target.glob:
-                return verdict.ambiguous('input redirect %s' % ascii(target.value))
-            if protected(target.value, patterns, cwd):
-                return verdict.protected()
-            found = opaque_expansion_verdict(target, patterns, cwd)
-            if found is not None:
-                return found
+            yield _redirect_verdict(tokens[i + 1], 'input', patterns, cwd)
     if any(name.endswith('credential-extract.py') for name in names):
-        return verdict.protected()
-    entrance = script_entrance_verdict(tokens, patterns, cwd)
-    if entrance is not None and not entrance.allowed:
-        return entrance
-    startup = startup_file_verdict(tokens, patterns, cwd)
-    if startup is not None:
-        return startup
-    found = exec_entrance_verdict(words, names, patterns, cwd)
-    if found is not None:
-        return found
+        yield verdict.protected()
+    yield script_entrance_verdict(tokens, patterns, cwd)
+    yield startup_file_verdict(tokens, patterns, cwd)
+    yield exec_entrance_verdict(words, names, patterns, cwd)
     words, dynamic = _env_split(words)
     if dynamic is not None:
-        return verdict.ambiguous('env split string %s' % ascii(dynamic.value), verdict.TRANSFORMED_COMMAND_RECOVERY)
+        yield verdict.ambiguous('env split string %s' % ascii(dynamic.value), verdict.TRANSFORMED_COMMAND_RECOVERY)
     names = [posixpath.basename(t.value) for t in words]
     head = next((i for i, t in enumerate(words) if t.value not in RESERVED_WORDS and not ASSIGNMENT.match(t.value)), None)
     if head is not None and words[head].unresolved and _transformed(words[head]):
-        return verdict.ambiguous(verdict.TRANSFORMED_COMMAND % ascii(words[head].value), verdict.TRANSFORMED_COMMAND_RECOVERY)
-    found = _find_exec_verdict(words, patterns, cwd)
-    if found is not None:
-        return found
+        yield verdict.ambiguous(verdict.TRANSFORMED_COMMAND % ascii(words[head].value), verdict.TRANSFORMED_COMMAND_RECOVERY)
+    yield _find_exec_verdict(words, patterns, cwd)
     # Known readers in wrappers are still inspected; a wrapper never grants an exception.
     index = next((i for i, name in enumerate(names) if _invokes_reader(names, i) or name == 'ssh'), None)
     git_index = next((i for i, name in enumerate(names) if name == 'git'), None)
@@ -589,27 +581,37 @@ def segment_verdict(tokens, patterns, cwd, git_relocated=False, disclose_glob=Tr
         # 不是 git 讀取時仍要判定後面的 Reader：`git bisect run cat .env`、`git submodule foreach`
         # 與 `sudo -u git cat .env` 都會執行後面的指令。
         if plan is not None:
+            for target in outputs:
+                yield _redirect_verdict(target, 'output', patterns, cwd)
             if not isinstance(plan, ReadPlan):
-                return verdict.unsupported(None, plan.detail, plan.recovery)
+                yield _unsupported_verdict(None, plan, words[git_index:])
+                return
             split = _split_target(outputs + inputs)
             if split is not None:
-                return verdict.ambiguous('redirect target %s' % ascii(split.value))
-            return (_output_verdict(outputs, patterns, cwd)
-                    or judge(plan, patterns, cwd, bool(before), disclose_glob, reach))
+                yield verdict.ambiguous('redirect target %s' % ascii(split.value))
+            yield judge(plan, patterns, cwd, bool(before), remote)
+            return
     if index is None:
-        return verdict.allow()
+        return
     if names[index] == 'ssh':
-        return remote_wrapper_verdict(words[index + 1:], patterns, cwd)
+        yield remote_wrapper_verdict(words[index + 1:], patterns, cwd)
+        return
     adapter = ADAPTERS[names[index]]
     args = _without(words[index + 1:], descriptors, outputs)
     plan = adapter.plan(args)
+    for target in outputs:
+        yield _redirect_verdict(target, 'output', patterns, cwd)
     if not isinstance(plan, ReadPlan):
-        return verdict.unsupported(adapter.exclusion_syntax, plan.detail, plan.recovery)
-    found = _output_verdict(outputs, patterns, cwd) or judge(plan, patterns, cwd, index != 0, disclose_glob)
-    if not found.allowed or not plan.recursive:
-        return found
-    return _recursive_verdict(adapter, plan, args, inputs, outputs, tokens, patterns, cwd,
-                              index != 0, disclose_glob) or found
+        yield _unsupported_verdict(adapter.exclusion_syntax, plan, words[index:])
+        return
+    yield judge(plan, patterns, cwd, index != 0)
+    if plan.recursive:
+        yield _bare_verdict(adapter, plan, args, inputs, outputs, tokens, patterns, cwd, index != 0)
+
+
+def _unsupported_verdict(syntax, plan, words):
+    """The Verdict of syntax that gives no Read Plan; evidence when the Reader may recurse (#2783)."""
+    return verdict.unsupported(syntax, plan.detail, plan.recovery, may_recurse([word.value for word in words]))
 
 
 TRANSFORM_MARKS = tuple('@/#%:^,~')
@@ -720,14 +722,9 @@ def _find_selection(words):
 def _find_exec_verdict(words, patterns, cwd):
     """(#1456) find -exec READER ... {} reads every path find selects."""
     spec, index, words = _find_selection(words)
-    if spec is None:
+    if spec is None or not any(any('{}' in t.value for t in clause) and _consumes_selection(clause) for clause in spec.clauses):
         return None
-    for clause in spec.clauses:
-        if any('{}' in t.value for t in clause) and _consumes_selection(clause):
-            found = selection_verdict(spec, patterns, cwd, _relocated(words, index), matching_patterns, protected, DEFAULTS + patterns)
-            if not found.allowed:
-                return found
-    return None
+    return selection_verdict(spec, patterns, cwd, _relocated(words, index), matching_patterns, protected, DEFAULTS + patterns)
 
 
 SSH_COMMAND_VARIABLE = 'GIT_SSH_COMMAND='
@@ -744,25 +741,21 @@ CONFIG_RECOVERY = ('set the command with an explicit `git -c key=value` option n
                    'or write the command directly instead of passing it through git configuration.')
 
 
+@verdict.decided
 def _program_verdict(value, patterns, cwd):
     """(#1454) GIT_SSH=<program>: the path is judged by name, a visible command line is judged as text."""
-    if not value.strip():
-        return verdict.allow()
-    found = executed_file_verdict(Token(value), patterns, cwd)
-    if not found.allowed:
-        return found
-    return analyze(value, patterns, None, True)
+    if value.strip():
+        yield executed_file_verdict(Token(value), patterns, cwd)
+        yield text_verdict(value, patterns, None, True)
 
 
+@verdict.decided
 def command_text_verdict(command, patterns, cwd):
     """(#1455) A command string a config key or variable names: the program path by name, the text recursively."""
-    if not command.strip():
-        return verdict.allow()
     if len(command.split()) == 1:
-        found = executed_file_verdict(Token(command), patterns, cwd)
-        if not found.allowed:
-            return found
-    return analyze(command, patterns, None, True)
+        yield executed_file_verdict(Token(command), patterns, cwd)
+    if command.strip():
+        yield text_verdict(command, patterns, None, True)
 
 
 def _pager_runs(words, names):
@@ -771,25 +764,19 @@ def _pager_runs(words, names):
     return git_pages(words[git_index + 1:]) if git_index is not None else True
 
 
+@verdict.decided
 def _variable_commands(words, names, patterns, cwd):
-    """(#1454, #1455) Verdict for GIT_SSH, pager and command-valued variables in one segment; None when fine."""
+    """(#1454, #1455) Verdict for GIT_SSH, pager and command-valued variables in one segment."""
     for word in words:
         program = PROGRAM_VARIABLE.match(word.value)
         if program:
-            found = _program_verdict(program.group(1), patterns, cwd)
-            if not found.allowed:
-                return found
+            yield _program_verdict(program.group(1), patterns, cwd)
         pager = PAGER_VARIABLE.match(word.value)
         if pager and pager.group(1).strip() and _pager_runs(words, names):
-            found = analyze(pager.group(1), patterns, None, True)
-            if not found.allowed:
-                return found
+            yield text_verdict(pager.group(1), patterns, None, True)
         command = COMMAND_VARIABLE.match(word.value)
         if command:
-            found = command_text_verdict(command.group(1), patterns, cwd)
-            if not found.allowed:
-                return found
-    return None
+            yield command_text_verdict(command.group(1), patterns, cwd)
 
 
 def _assignments(words):
@@ -849,15 +836,15 @@ def _env_split_strings(words, names):
     return found
 
 
+@verdict.decided
 def exec_entrance_verdict(words, names, patterns, cwd=None):
-    """(#1431) Judge command strings Git or its SSH variable will execute; None when the segment has none.
+    """(#1431) Judge command strings Git or its SSH variable will execute.
 
     The string runs in a directory this text does not know, so it is judged like a Remote Wrapper command.
     """
     assigned = any('=' in w.value for w in words)
-    found = _variable_commands(words, names, patterns, cwd) if assigned else None
-    if found is not None:
-        return found
+    if assigned:
+        yield _variable_commands(words, names, patterns, cwd)
     commands = [w.value[len(SSH_COMMAND_VARIABLE):] for w in words if w.value.startswith(SSH_COMMAND_VARIABLE)]
     injected, problems = _injected_settings(words) if assigned else ([], [])
     git_index = next((i for i, name in enumerate(names) if name == 'git'), None)
@@ -870,43 +857,39 @@ def exec_entrance_verdict(words, names, patterns, cwd=None):
         # 只匯出設定（export、declare 的每個 NAME=VALUE）：之後跑什麼不知道，每個值都當命令判定。
         commands += exec_strings([], None, injected)[0]
     for command in commands:
-        found = command_text_verdict(command, patterns, cwd) if command.strip() else verdict.allow()
-        if not found.allowed:
-            return found
+        yield command_text_verdict(command, patterns, cwd)
     if 'env' in names:
         for string in _env_split_strings(words, names):
-            found = analyze(string, patterns, cwd, False, True) if string.strip() else verdict.allow()
-            if not found.allowed:
-                return found
+            if string.strip():
+                yield text_verdict(string, patterns, cwd, False, True)
     if problems and git_index is not None:
-        return verdict.ambiguous('git configuration %s' % ascii(problems[0]), CONFIG_RECOVERY)
-    return None
+        yield verdict.ambiguous('git configuration %s' % ascii(problems[0]), CONFIG_RECOVERY)
 
 
 CODE_DEPTH_LIMIT = 6
 _code_depth = [0]
 
 
+@verdict.decided
 def code_string_verdict(tokens, patterns, cwd, remote, checked):
     """(#1450) Judge every command string the text runs through eval, a shell, trap, an alias or arithmetic.
 
-    Each string goes through `analyze` again, so a string follows the same policy as the same text typed directly.
+    Each string goes through `text_verdict` again, so a string follows the same policy as the same text typed directly.
     """
     for command in code_strings(tokens):
         if command in checked:
             continue
         checked.add(command)
         if _code_depth[0] >= CODE_DEPTH_LIMIT:
-            return verdict.ambiguous('shell code string nesting', 'run each nested shell code string as its own command, '
-                                     'or write the command directly instead of nesting it more than %d levels.' % CODE_DEPTH_LIMIT)
+            yield verdict.ambiguous('shell code string nesting', 'run each nested shell code string as its own command, '
+                                    'or write the command directly instead of nesting it more than %d levels.' % CODE_DEPTH_LIMIT)
+            continue
         _code_depth[0] += 1
         try:
-            found = analyze(command, patterns, cwd, remote, True)
+            found = text_verdict(command, patterns, cwd, remote, True)
         finally:
             _code_depth[0] -= 1
-        if not found.allowed:
-            return found
-    return verdict.allow()
+        yield found
 
 
 PROXY_COMMAND = re.compile(r'^\s*(?:proxycommand|localcommand|knownhostscommand)(?:\s*=\s*|\s+)(.*)$', re.I | re.S)
@@ -922,7 +905,7 @@ def proxy_command_verdict(command, patterns):
     """(#1454) A ProxyCommand runs through a shell in a directory this text does not know."""
     if not command.strip():
         return verdict.allow()
-    return analyze(command, patterns, None, True)
+    return text_verdict(command, patterns, None, True)
 
 
 SSH_VALUE_LETTERS = 'BbcDEeFIiJLlmOopQRSWw'
@@ -939,12 +922,12 @@ def _ssh_option_verdict(token, value, letter, patterns, cwd):
 
 
 def _ssh_options(args, patterns, cwd):
-    """(#1454) Walk ssh short-option clusters (`-vo`, `-4oProxyCommand=..`); (index after the options, verdict)."""
-    i = 0
+    """(#1454) Walk ssh short-option clusters (`-vo`, `-4oProxyCommand=..`); (index after the options, verdicts)."""
+    i, found = 0, []
     while i < len(args):
         arg = args[i].value
         if arg == '--':
-            return i + 1, verdict.allow()
+            return i + 1, found
         if not arg.startswith('-') or arg == '-':
             break
         for position, letter in enumerate(arg[1:], 1):
@@ -958,27 +941,25 @@ def _ssh_options(args, patterns, cwd):
                 value, token = args[i].value, args[i]
             else:
                 value, token = '', args[i]
-            found = _ssh_option_verdict(token, value, letter, patterns, cwd)
-            if not found.allowed:
-                return i, found
+            found.append(_ssh_option_verdict(token, value, letter, patterns, cwd))
             break
         i += 1
-    return i, verdict.allow()
+    return i, found
 
 
+@verdict.decided
 def remote_wrapper_verdict(args, patterns, cwd=None):
     """`ssh` is a Remote Wrapper: its command is judged with no local knowledge."""
     i, found = _ssh_options(args, patterns, cwd)
-    if not found.allowed:
-        return found
+    yield from found
     i += 1  # host
     if i >= len(args):
-        return verdict.allow()
+        return
     unknown = next((t for t in args[i:] if t.dynamic or t.glob), None)
     if unknown is not None:
-        return verdict.ambiguous('remote operand %s' % ascii(unknown.value),
-                                 'name each remote operand as an explicit literal path or value without wildcards or shell expansions.')
-    return analyze(' '.join(t.value for t in args[i:]), patterns, None, True)
+        yield verdict.ambiguous('remote operand %s' % ascii(unknown.value),
+                                'name each remote operand as an explicit literal path or value without wildcards or shell expansions.')
+    yield text_verdict(' '.join(t.value for t in args[i:]), patterns, None, True)
 
 
 # (#1432) command a trusted `$(...)` shortcut runs; a visible function of that name voids the shortcut.
@@ -1003,40 +984,35 @@ def distrust_shadowed(tokens, shadowed):
     return result
 
 
-def analyze(command, patterns, cwd, remote=False, nested=False, executed=False, shadowed=frozenset()):
+def analyze(command, patterns, cwd):
     """Return the Credential Verdict for one agent command."""
+    return verdict.settle(text_verdict(command, patterns, cwd), lambda: names_protected(command, patterns, cwd))
+
+
+@verdict.decided
+def text_verdict(command, patterns, cwd, remote=False, nested=False, executed=False, shadowed=frozenset()):
+    """Judge one command text, also a body or a code string inside another one."""
     try:
         # 一次詞法分析取得字詞、命令替換與 heredoc 展開，三者共用同一個引號狀態機。
         lexed = lex(command, executed)
     except ValueError as error:
         # scanner 以固定字串拒絕有歧義的 shell 語法；這是語法不支援，不是檢查失敗。
-        return verdict.with_heredoc_hint(verdict.unsupported(None, 'shell syntax: %s' % error), command)
-    disclose_glob = not nested and not any(
-        token.dynamic or token.substitution or token.parts or token.unresolved
-        for token in lexed.tokens if not token.operator
-    )
+        # (#2783) Without tokens, a word that names a recursive Reader is the evidence.
+        found = verdict.unsupported(None, 'shell syntax: %s' % error, evidence=may_recurse(text_words(command)))
+        yield verdict.with_heredoc_hint(found, command)
+        return
     # 同一段文字可見的函式若重新定義 pwd 或 git，受信任的替換捷徑就不再可信（#1432）。
     shadowed = shadowed | shadowed_commands(lexed.tokens)
     tokens, bodies = distrust_shadowed(lexed.tokens, shadowed), lexed.bodies
     # 原始字串會漏掉引號或跳脫後的 cd，也會誤判 heredoc 資料；先以正規化 token 判斷範圍。
     command_head = True
-    # (#2475) Every directory the command can be in; None when one of them is unknown.
-    reach = None if cwd is None or remote else (cwd,)
-    # The reach also looks past reserved words: `then pushd` moves the shell.
-    reach_head = True
-    for position, token in enumerate(tokens):
+    for token in tokens:
         if token.operator:
             if token.value in SEPARATORS:
-                command_head = reach_head = True
+                command_head = True
             continue
         name = posixpath.basename(token.value)
-        moves = token.dynamic or name in ('pushd', 'popd', 'source', 'eval', '.')
-        if name == 'cd':
-            reach = credential_reach.add_target(reach, tokens[position + 1:])
-        elif reach_head and moves:
-            reach = None
-        reach_head = reach_head and (token.value in ENTRANCE_PREFIXES or bool(ASSIGNMENT.match(token.value)))
-        if name == 'cd' or (command_head and moves):
+        if name == 'cd' or (command_head and (token.dynamic or name in ('pushd', 'popd', 'source', 'eval', '.'))):
             cwd = None
         if command_head and (name in ('command', 'builtin') or re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', token.value)):
             continue
@@ -1044,31 +1020,22 @@ def analyze(command, patterns, cwd, remote=False, nested=False, executed=False, 
     if remote:
         cwd = None
     for body in bodies:
-        found = analyze(body, patterns, cwd, remote, True, lexed.executed, shadowed)
-        if not found.allowed:
-            return found
+        yield text_verdict(body, patterns, cwd, remote, True, lexed.executed, shadowed)
     for body in lexed.executed_bodies:
-        found = analyze(body, patterns, cwd, remote, True, True, shadowed)
-        if not found.allowed:
-            return verdict.with_heredoc_hint(found, command)
+        yield verdict.with_heredoc_hint(text_verdict(body, patterns, cwd, remote, True, True, shadowed), command)
     if not nested and safe_extraction(tokens, remote):
-        return verdict.allow()
+        return
     # 任何一段（例如先前的 `export GIT_DIR=…`）設定了搬移 repository 的 GIT_* 變數，
     # 後面的 git 讀取就無法用本機列舉證明，比照 cd 的不確定規則。
     git_relocated = any(not t.operator and (RELOCATING_VARIABLES.match(t.value) or RELOCATING_VARIABLES.match(t.value + '='))
                         for t in tokens)
-    reach = None if reach is None or git_relocated else (reach, {})
     # 同一段文字可見的大括號、參數預設值與先前指派，先解成可能的詞再逐一判斷（#1427）。
-    checked = set()
+    checked, judged = set(), set()
     for variant in expand_variants(tokens) or [tokens]:
         # 先套用可見的 alias 改綁，再判斷 eval 等價的程式碼字串與各段讀取（#1450）。
         variant = expand_aliases(variant)
-        found = code_string_verdict(variant, patterns, cwd, remote, checked)
-        if found.allowed:
-            found = _judge_segments(variant, patterns, cwd, git_relocated, disclose_glob, reach)
-        if not found.allowed:
-            return found
-    return verdict.allow()
+        yield code_string_verdict(variant, patterns, cwd, remote, checked)
+        yield _judge_segments(variant, patterns, cwd, git_relocated, remote, judged)
 
 
 PIPES = ('|', '|&')
@@ -1144,8 +1111,8 @@ def _xargs_consumer(segment):
     return None if index is None else (words, index)
 
 
-def _stdin_ambiguous(detail, recovery=STDIN_RECOVERY):
-    return verdict.ambiguous('xargs stdin %s' % detail, recovery)
+def _stdin_ambiguous(detail, recovery=STDIN_RECOVERY, evidence=False):
+    return verdict.ambiguous('xargs stdin %s' % detail, recovery, evidence)
 
 
 def _stdin_candidates(command, replace, stdin):
@@ -1157,7 +1124,8 @@ def _stdin_candidates(command, replace, stdin):
              for w in command] for item in stdin]
 
 
-def xargs_stdin_verdict(segment, producers, patterns, cwd, git_relocated):
+@verdict.decided
+def xargs_stdin_verdict(segment, producers, patterns, cwd, git_relocated, remote):
     """Judge an `xargs` that reads the visible output of text producers earlier in the pipeline (#1433).
 
     The words a producer prints become operands of the command xargs runs, so
@@ -1175,27 +1143,26 @@ def xargs_stdin_verdict(segment, producers, patterns, cwd, git_relocated):
                     result = selection_verdict(spec, patterns, cwd, _relocated(words, index), matching_patterns, protected, DEFAULTS + patterns)
                     if not result.allowed:
                         # (#1468) An xargs option the guard cannot parse hides what the command consumes.
-                        return result if parsed is not None else _stdin_ambiguous('option is not understood')
+                        yield result if parsed is not None else _stdin_ambiguous('option is not understood', evidence=True)
     stdin = [piece for producer in producers for piece in _produced_words(producer)]
     if found is None or not stdin:
-        return verdict.allow()
+        return
     words, head = found
     parsed = xargs_command(words, head)
-    named = any(t.glob or t.substitution or protected(t.value, patterns, cwd) for t in stdin)
     if parsed is None:
-        return _stdin_ambiguous('option is not understood') if named else verdict.allow()
+        if any(t.glob or t.substitution or protected(t.value, patterns, cwd) for t in stdin):
+            yield _stdin_ambiguous('option is not understood')
+        return
     command, replace = parsed
     if not command or command[0].dynamic:
-        return verdict.allow()
+        return
     if posixpath.basename(command[0].value) in EXEC_SHELLS - set(READERS) and any(protected(t.value, patterns, cwd) for t in stdin):
-        return _stdin_ambiguous('names a protected path for a shell command', STDIN_SHELL_RECOVERY)
+        yield _stdin_ambiguous('names a protected path for a shell command', STDIN_SHELL_RECOVERY, evidence=True)
     for line in _stdin_candidates(command, replace, stdin):
-        result = segment_verdict(line, patterns, cwd, git_relocated)
+        result = segment_verdict(line, patterns, cwd, git_relocated, remote)
         if result.kind == verdict.AMBIGUOUS_TARGET:
-            return _stdin_ambiguous('target: ' + result.detail, result.hint)
-        if not result.allowed:
-            return result
-    return verdict.allow()
+            result = _stdin_ambiguous('target: ' + result.detail, result.hint, result.evidence)
+        yield result
 
 
 class _Feeders:
@@ -1233,8 +1200,12 @@ class _Feeders:
             self.producers, self.closed = [], []
 
 
-def _judge_segments(tokens, patterns, cwd, git_relocated, disclose_glob=True, reach=None):
-    """Judge each separator-delimited segment of one resolved token list."""
+@verdict.decided
+def _judge_segments(tokens, patterns, cwd, git_relocated, remote, judged):
+    """Judge each separator-delimited segment of one resolved token list.
+
+    `judged` holds the segments of earlier variants: most are equal, and one can cost a listing or a scan.
+    """
     segment = []
     uncertain_cwd = cwd
     feeders = _Feeders()
@@ -1246,11 +1217,11 @@ def _judge_segments(tokens, patterns, cwd, git_relocated, disclose_glob=True, re
             # when the outer command ends; judging every prefix again is quadratic.
             opens_substitution = not depth and token.value == '(' and segment and segment[-1].substitution
             if not opens_substitution:
-                found = segment_verdict(segment, patterns, uncertain_cwd, git_relocated, disclose_glob, reach)
-                if found.allowed:
-                    found = xargs_stdin_verdict(segment, feeders.producers, patterns, uncertain_cwd, git_relocated)
-                if not found.allowed:
-                    return found
+                key = repr((segment, feeders.producers, uncertain_cwd))
+                if key not in judged:
+                    judged.add(key)
+                    yield segment_verdict(segment, patterns, uncertain_cwd, git_relocated, remote)
+                    yield xargs_stdin_verdict(segment, feeders.producers, patterns, uncertain_cwd, git_relocated, remote)
                 if any(not t.operator and posixpath.basename(t.value) == 'cd' for t in segment):
                     uncertain_cwd = None
             continued = None
@@ -1265,4 +1236,3 @@ def _judge_segments(tokens, patterns, cwd, git_relocated, disclose_glob=True, re
             segment = list(continued) if continued else []
         else:
             segment.append(token)
-    return verdict.allow()

@@ -37,7 +37,7 @@ function withRequest(fn) {
     const runtimePath = [...new Set([binDir, path.dirname(python), path.dirname(bash)])].join(path.delimiter);
     const request = {
       schema: 'dhpk.cli.request.v1', provider: 'codex', transport: 'codex-exec',
-      requested_role: 'codex-worker', effective_role: 'codex-worker', role_contract: roleContract('codex-worker', 'workspace-write'),
+      requested_role: 'codex-worker', effective_role: 'cli-worker', role_contract: roleContract('cli-worker', 'workspace-write', 'codex-worker'),
       mode: 'workspace-write', workdir: root, prompt_file: promptFile, prompt_evidence: promptEvidence(promptFile),
       artifact_root: artifactRoot, receipt_path: path.join(artifactRoot, 'receipt.json'), assigned_files: ['allowed.txt'],
       report_only: true, timeout_secs: ANSWER_LIMIT_MS / 1000, task_id: 'task-test', attempt_id: 'attempt-test', requested_model: null, requested_effort: null,
@@ -168,8 +168,8 @@ test('--consume-request reports an unlink failure on stderr without changing the
 
 test('read-only role cannot be widened and blocks before provider launch', () => {
   withRequest(({ root, request }) => {
-    request.requested_role = request.effective_role = 'codex-reasoner';
-    request.role_contract = roleContract('codex-reasoner', 'read-only');
+    request.requested_role = request.effective_role = 'cli-reasoner';
+    request.role_contract = roleContract('cli-reasoner', 'read-only');
     const result = invoke(root, request);
     assert.strictEqual(result.status, 65, result.stderr);
     assert.ok(!fs.existsSync(path.join(root, 'allowed.txt')));
@@ -183,6 +183,142 @@ test('a Codex request labelled agy-worker blocks before provider launch', () => 
     const result = invoke(root, request);
     assert.strictEqual(result.status, 65, result.stderr);
     assert.ok(!fs.existsSync(path.join(root, 'allowed.txt')));
+  });
+});
+
+test('an unknown provider, or the transport of another one, is refused and never handled as AGY', () => {
+  for (const [change, reason] of [
+    [{ provider: 'other' }, /provider is invalid/],
+    [{ provider: ['agy'] }, /provider is invalid/],
+    [{ provider: 'constructor' }, /provider is invalid/],
+    [{ transport: 'other-print' }, /transport is invalid/],
+    [{ transport: 'agy-print' }, /transport does not match provider/],
+  ]) {
+    withRequest(({ root, request }) => {
+      const result = invoke(root, Object.assign(request, change));
+      assert.strictEqual(result.status, 65, result.stderr);
+      assert.match(result.stderr, reason);
+      assert.ok(!fs.existsSync(path.join(root, 'allowed.txt')));
+    });
+  }
+});
+
+// Calls require_enforced_sandbox with patched temporary roots, Grok home and system.
+function sandboxVerdicts(cases) {
+  const program = [
+    'import json, runpy, sys',
+    'module = runpy.run_path(sys.argv[1])',
+    'check = module["require_enforced_sandbox"]',
+    'def verdict(case):',
+    '    check.__globals__["grok_writable_roots"] = lambda: case["roots"]',
+    '    sys.platform = case.get("platform", "linux")',
+    '    try:',
+    '        check({"provider": case.get("provider", "grok"), "mode": case.get("mode", "read-only")}, case["workdir"])',
+    '    except module["Blocked"] as error:',
+    '        return str(error)',
+    '    return "OK"',
+    'print(json.dumps([verdict(case) for case in json.load(sys.stdin)]))',
+  ].join('\n');
+  const result = spawnSync(commandPath('python3'), ['-I', '-c', program, RUNNER], { input: JSON.stringify(cases), encoding: 'utf8' });
+  assert.strictEqual(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+test('a read-only Grok run is refused at, below or above a directory that its sandbox lets it write', () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-grok-roots-')));
+  try {
+    const [writable, project] = ['writable', 'project'].map((name) => path.join(base, name));
+    fs.mkdirSync(path.join(writable, 'inner'), { recursive: true });
+    fs.mkdirSync(project);
+    fs.symlinkSync(path.join(writable, 'inner'), path.join(base, 'link'));
+    const roots = [writable, path.join(base, 'absent')];
+    const apart = /apart from the temporary directories/;
+    const cases = [
+      [{ workdir: project }, /^OK$/],
+      [{ workdir: writable }, apart],
+      [{ workdir: path.join(writable, 'inner') }, apart],
+      [{ workdir: path.join(base, 'link') }, apart],
+      [{ workdir: base }, apart],
+      [{ workdir: writable, mode: 'workspace-write' }, /^OK$/],
+      [{ workdir: writable, provider: 'codex' }, /^OK$/],
+      [{ workdir: project, platform: 'win32' }, /no sandbox profile on this system/],
+      [{ workdir: project, platform: 'cygwin', mode: 'workspace-write' }, /no sandbox profile on this system/],
+    ];
+    const verdicts = sandboxVerdicts(cases.map(([entry]) => ({ roots, ...entry })));
+    cases.forEach(([entry, expected], index) => assert.match(verdicts[index], expected, JSON.stringify(entry)));
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+// The verdict of role_validation alone for each request: "OK" or the reason.
+function roleVerdicts(requests) {
+  const program = [
+    'import json, runpy, sys',
+    'module = runpy.run_path(sys.argv[1])',
+    'def verdict(request):',
+    '    try:',
+    '        module["role_validation"](request)',
+    '    except module["Blocked"] as error:',
+    '        return str(error)',
+    '    return "OK"',
+    'print(json.dumps([verdict(request) for request in json.load(sys.stdin)]))',
+  ].join('\n');
+  const result = spawnSync(commandPath('python3'), ['-I', '-c', program, RUNNER], { input: JSON.stringify(requests), encoding: 'utf8' });
+  assert.strictEqual(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+const roleRequest = (provider, requested, effective, mode = 'workspace-write') => ({
+  provider, mode, requested_role: requested, effective_role: effective,
+  role_contract: roleContract(effective, mode, requested),
+});
+
+test('cli-worker is accepted for each CLI and an alias for its own CLI only', () => {
+  const cases = [
+    ['codex', 'cli-worker', 'cli-worker', /^OK$/],
+    ['agy', 'cli-worker', 'cli-worker', /^OK$/],
+    ['codex', 'codex-worker', 'cli-worker', /^OK$/],
+    ['agy', 'agy-worker', 'cli-worker', /^OK$/],
+    ['agy', 'codex-worker', 'cli-worker', /not bound to provider/],
+    ['codex', 'agy-worker', 'cli-worker', /not bound to provider/],
+    ['codex', 'codex-worker', 'codex-worker', /canonicalized/],
+    ['agy', 'agy-worker', 'agy-worker', /canonicalized/],
+    ['codex', 'cli-worker', 'codex-worker', /canonicalized/],
+    ['claude', 'cli-worker', 'cli-worker', /not bound to provider/],
+    ['codex', 'worker', 'worker', /role is unknown/],
+    ['codex', 'constructor', 'constructor', /role is unknown/],
+  ];
+  const verdicts = roleVerdicts(cases.map(([provider, requested, effective]) => roleRequest(provider, requested, effective)));
+  cases.forEach(([provider, requested, effective, expected], index) => {
+    assert.match(verdicts[index], expected, `${provider} ${requested} ${effective}`);
+  });
+});
+
+test('the read-only CLI roles and their aliases are accepted for codex, read-only, only', () => {
+  const cases = [];
+  for (const [role, alias] of [['cli-reasoner', 'codex-reasoner'], ['cli-reviewer', 'codex-reviewer']]) {
+    for (const requested of [role, alias]) {
+      cases.push(['codex', requested, role, 'read-only', /^OK$/]);
+      cases.push(['agy', requested, role, 'read-only', /not bound to provider/]);
+      cases.push(['codex', requested, role, 'workspace-write', /contradicts mode/]);
+    }
+    cases.push(['codex', alias, alias, 'read-only', /canonicalized/]);
+    cases.push(['codex', role, alias, 'read-only', /canonicalized/]);
+  }
+  const verdicts = roleVerdicts(cases.map(([provider, requested, effective, mode]) => roleRequest(provider, requested, effective, mode)));
+  cases.forEach(([provider, requested, effective, mode, expected], index) => {
+    assert.match(verdicts[index], expected, `${provider} ${requested} ${effective} ${mode}`);
+  });
+});
+
+test('a cli-worker request launches the provider', () => {
+  withRequest(({ root, request }) => {
+    request.requested_role = 'cli-worker';
+    request.role_contract = roleContract('cli-worker', 'workspace-write');
+    const result = invoke(root, request);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.ok(fs.existsSync(path.join(root, 'allowed.txt')));
   });
 });
 
@@ -822,6 +958,188 @@ test('a report hides a quoted secret that ends with a backslash', () => {
   });
 });
 
+// Each row: a report line, with ROOT for the work directory, and what the report shows.
+test('a report keeps a path below the work directory as a relative path and hides any other absolute path (#2807)', () => {
+  const rows = [
+    ['failed to write ROOT/src/a.js', 'failed to write src/a.js'],
+    ['ROOT/src/a.js:12: and `ROOT/src/__tests__/b.js`.', 'src/a.js:12: and `src/__tests__/b.js`.'],
+    ['ROOT/app/(group)/[id]/page.tsx', 'app/(group)/[id]/page.tsx'],
+    ['in ROOT, "ROOT/" and ROOT/src/.', 'in [PRIVATE_PATH], "[PRIVATE_PATH]" and src/.'],
+    ['src/__tests__/a.js ./src/a.js', 'src/__tests__/a.js ./src/a.js'],
+    ['/etc/passwd ROOT-old/a.js ROOT.bak/a.js', '[PRIVATE_PATH] [PRIVATE_PATH] [PRIVATE_PATH]'],
+    ['ROOT/../other/a.js ../other ~/key', '[PRIVATE_PATH] ..[PRIVATE_PATH] ~[PRIVATE_PATH]'],
+    ['ROOT/a.js:/etc/passwd ROOT/a.js,ROOT/b.js', 'a.js:[PRIVATE_PATH] a.js,b.js'],
+    ['(ROOT/a.js)(/etc/passwd)', '(a.js)([PRIVATE_PATH]'],
+    ['ROOT/a.js)/etc/x ROOT/a.js]/etc/x ROOT/a.js&&/etc/x ROOT/a.js，/etc/x', 'a.js)[PRIVATE_PATH] a.js][PRIVATE_PATH] a.js&&[PRIVATE_PATH] a.js，[PRIVATE_PATH]'],
+    ['ROOT/a.js\\n/etc/x ROOT/a.js\x1b[0m/etc/x', 'a.js\\n[PRIVATE_PATH] a.js\x1b[0m[PRIVATE_PATH]'],
+    ['ROOT/a/..)/etc/x', '[PRIVATE_PATH]'],
+    ['\x1b[32mROOT/a.js\x1b[0m failed\\nROOT/a.js -IROOT/include', '\x1b[32ma.js\x1b[0m failed\\na.js -Iinclude'],
+    ['xROOT-old/a.js', 'x[PRIVATE_PATH]-old/a.js'],
+    ['./app/[id]/(group)/page.tsx app/[...slug]/a.js src/../../etc/x', './app/[id]/(group)/page.tsx app/[...slug]/a.js src/..[PRIVATE_PATH]'],
+    ['__/etc/x__ x-/etc/x logs./etc/x a(x)/etc/x u@/etc/x', '__[PRIVATE_PATH] x-[PRIVATE_PATH] logs.[PRIVATE_PATH] a(x)[PRIVATE_PATH] u@[PRIVATE_PATH]'],
+    ['ROOT/a.js+/etc/x ROOT/a.js.../etc/x ROOT//etc/x', 'a.js+[PRIVATE_PATH] a.js...[PRIVATE_PATH] [PRIVATE_PATH][PRIVATE_PATH]'],
+    ['ROOT/a.js和/etc/x 金鑰abc在/etc/x a__/etc/x ROOT/__init__/a.py', 'a.js和[PRIVATE_PATH] 金鑰abc在[PRIVATE_PATH] a__[PRIVATE_PATH] __init__/a.py'],
+    ['_/etc/x_ key_/etc/x (x)/etc/x 見/etc/x', '_[PRIVATE_PATH] key_[PRIVATE_PATH] (x)[PRIVATE_PATH] 見[PRIVATE_PATH]'],
+    ['/mnt/-ROOT/a.js', '[PRIVATE_PATH]'],
+    ['ROOT/token=abcdef ROOT/a.js', 'token=[REDACTED] a.js'],
+  ];
+  withRequest(({ root, request, writeProvider }) => {
+    fs.writeFileSync(path.join(root, 'report.txt'), rows.map(([line]) => `${line.replaceAll('ROOT', root)}\n`).join(''));
+    writeProvider(SUCCESS.replace("printf 'ok\\n' > \"$out\"", 'cat report.txt > "$out"'));
+    const result = invoke(root, request);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.deepStrictEqual(result.stdout.trimEnd().split('\n'), rows.map(([, shown]) => shown));
+  });
+});
+
+test('hiding the paths of a long line without a space takes bounded time', () => {
+  const program = [
+    'import runpy, sys, time',
+    'hide = runpy.run_path(sys.argv[1])["hide_paths"]',
+    'started = time.monotonic()',
+    'for unit in ("/w/a,", "/w/(", "[a", "a_/", "(a", "/w/a)", "a.", "/w"):',
+    '    hide(unit * (65536 // len(unit)), "/w")',
+    'print(time.monotonic() - started < 10)',
+  ].join('\n');
+  const result = spawnSync(commandPath('python3'), ['-I', '-c', program, RUNNER], { encoding: 'utf8', timeout: OUTER_LIMIT_MS });
+  assert.strictEqual(result.stdout, 'True\n', result.stderr);
+});
+
+test('a signal gives a FAILED receipt also when nobody reads the output of the runner (#2806)', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    writeProvider(`#!/bin/sh\nkill -HUP "$PPID"\nexec sleep ${CHILD_LIFETIME_MS / 1000}\n`);
+    const program = [
+      'import os, subprocess, sys',
+      'reader, writer = os.pipe()',
+      'os.close(reader)',
+      'print(subprocess.call(sys.argv[1:], stdout=writer, stderr=writer))',
+    ].join('\n');
+    const python = commandPath('python3');
+    const result = spawnSync(python, ['-I', '-c', program, python, RUNNER, '--request', writeRequest(root, request)],
+      { cwd: root, encoding: 'utf8', timeout: OUTER_LIMIT_MS });
+    assert.strictEqual(result.stdout, '129\n', result.stderr);
+    assert.strictEqual(readReceipt(request).failure_class, 'TIMEOUT_OR_INTERRUPTION');
+  });
+});
+
+test('a CLI that exits with the signal is an interrupted run, and its children end too (#2806)', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-transport-group-'));
+    const pids = path.join(scratch, 'pids');
+    writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt",
+      `sleep ${CHILD_LIFETIME_MS / 1000} >/dev/null 2>&1 &\necho $! > '${pids}'\nkill -TERM "$PPID"`));
+    try {
+      const result = invoke(root, request);
+      assert.strictEqual(result.status, 143, result.stderr);
+      assert.strictEqual(readReceipt(request).status, 'FAILED');
+      assert.strictEqual(pollUntil(() => processGone(Number(fs.readFileSync(pids, 'utf8')))), true, 'a child survived');
+    } finally {
+      killRecorded(pids);
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+});
+
+test('a signal while a child of the ended CLI holds its output ends that child (#2806)', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-transport-group-'));
+    const pids = path.join(scratch, 'pids');
+    // The child sends the signal only after its parent, the CLI, ended.
+    writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt",
+      `cli=$$; runner=$PPID\n( while kill -0 "$cli" 2>/dev/null; do :; done; kill -TERM "$runner"; exec sleep ${CHILD_LIFETIME_MS / 1000} ) &\necho $! > '${pids}'`));
+    try {
+      const result = invoke(root, request);
+      assert.strictEqual(result.status, 143, result.stderr);
+      const receipt = readReceipt(request);
+      assert.deepStrictEqual([receipt.status, receipt.failure_class], ['FAILED', 'TIMEOUT_OR_INTERRUPTION']);
+      assert.strictEqual(pollUntil(() => processGone(Number(fs.readFileSync(pids, 'utf8')))), true, 'the child survived');
+    } finally {
+      killRecorded(pids);
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+});
+
+// The CLI ends with success and leaves a child, which holds its output. `child` starts the child, and
+// the CLI goes on when the child wrote its pid to $PIDS.
+function runWithHeldOutput({ child, report }, check) {
+  withRequest(({ root, request, writeProvider }) => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-transport-held-'));
+    const pids = path.join(scratch, 'pids');
+    writeProvider(SUCCESS.replace("printf 'ok\\n' > \"$out\"",
+      () => `PIDS='${pids}'; export PIDS\n${child} &\nwhile [ ! -s "$PIDS" ]; do :; done\n${report}`));
+    try {
+      const result = invokeWithRunnerPatch(root, request, 'module.STREAM_WAIT_SECS = 0.5');
+      check({ result, receipt: readReceipt(request), childGone: () => processGone(Number(fs.readFileSync(pids, 'utf8'))) });
+    } finally {
+      killRecorded(pids);
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+}
+
+const HOLDER = `exec sleep ${CHILD_LIFETIME_MS / 1000}`;
+const TO_FIFO = 'printf \'ok\\n\' > "$out"';
+const ENDED = /processes that the CLI left behind held its output, and were ended/;
+const NOT_ENDED = /a process outside the group of the CLI still holds its output, and was not ended/;
+
+for (const [label, child] of [
+  ['the output', `sh -c 'echo $$ > "$PIDS"; ${HOLDER}'`],
+  ['only the report stream', `sh -c 'exec 3> "$1"; echo $$ > "$PIDS"; ${HOLDER}' sh "$out" > /dev/null 2>&1`],
+]) {
+  test(`a child that still holds ${label} of the ended CLI after the wait is ended, and the result of the CLI stays (#2809)`, () => {
+    runWithHeldOutput({ child, report: TO_FIFO }, ({ result, receipt, childGone }) => {
+      assert.strictEqual(result.status, 0, result.stderr);
+      assert.deepStrictEqual([receipt.status, result.stdout], ['SUCCEEDED', 'ok\n']);
+      assert.match(result.stderr, ENDED);
+      assert.strictEqual(pollUntil(childGone), true, 'the child survived');
+    });
+  });
+}
+
+const ESCAPED = `'${commandPath('python3')}' -c '${[
+  'import os, sys', 'os.setsid()', 'os.execvp("sh", ["sh", "-c", sys.argv[1]])',
+].join('; ')}' 'echo $$ > "$PIDS"; ${HOLDER}'`;
+
+test('a child in a session of its own that holds the output does not keep the runner alive (#2809)', () => {
+  runWithHeldOutput({ child: ESCAPED, report: TO_FIFO }, ({ result, receipt, childGone }) => {
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(receipt.status, 'SUCCEEDED');
+    assert.match(result.stderr, NOT_ENDED);
+    assert.strictEqual(childGone(), false);
+  });
+});
+
+test('a short error text arrives although a child in a session of its own holds stderr (#2809)', () => {
+  runWithHeldOutput({ child: ESCAPED, report: 'echo short-error-text >&2; exit 3' }, ({ result, receipt }) => {
+    assert.strictEqual(result.status, 3, result.stderr);
+    assert.strictEqual(receipt.status, 'FAILED');
+    assert.match(result.stderr, /short-error-text/);
+  });
+});
+
+test('a work directory with a space in its name is hidden as one path', () => {
+  const program = [
+    'import runpy, sys',
+    'hide = runpy.run_path(sys.argv[1])["hide_paths"]',
+    'print(hide("/srv/my work/src/a.js /srv/my", "/srv/my work"))',
+    'print(hide("/srv/a.js", "/"))',
+  ].join('\n');
+  const result = spawnSync(commandPath('python3'), ['-I', '-c', program, RUNNER], { encoding: 'utf8', timeout: OUTER_LIMIT_MS });
+  assert.strictEqual(result.stdout, 'src/a.js [PRIVATE_PATH]\n[PRIVATE_PATH]\n', result.stderr);
+});
+
+test('a blank report gives FAILED and a message that says so (#2807)', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    writeProvider(SUCCESS.replace("printf 'ok\\n'", "printf ' \\n\\n'"));
+    const result = invoke(root, request);
+    assert.strictEqual(result.status, 1, result.stderr);
+    assert.match(result.stderr, /the report is blank/);
+    assert.doesNotMatch(result.stderr, /no complete line/);
+    assert.strictEqual(readReceipt(request).status, 'FAILED');
+  });
+});
+
 test('transport receipts classify timeout without changing the requested provider', () => {
   withRequest(({ root, request, writeProvider }) => {
     request.timeout_secs = 1;
@@ -910,8 +1228,8 @@ function readReceipt(request) {
 }
 
 function makeReadOnly(request) {
-  request.requested_role = request.effective_role = 'codex-reasoner';
-  request.role_contract = roleContract('codex-reasoner', 'read-only');
+  request.requested_role = request.effective_role = 'cli-reasoner';
+  request.role_contract = roleContract('cli-reasoner', 'read-only');
   request.mode = 'read-only';
   request.assigned_files = [];
   request.command = request.command.map((value) => (value === 'workspace-write' ? 'read-only' : value));

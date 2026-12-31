@@ -117,7 +117,7 @@ Discovery 與實際呼叫要分開記錄。套件或選取列只算 discovery
 DHPK 提供兩種 Claude Code 發布版本。請只安裝其中**一種**（切勿同時啟用 `dhpk` 與 `dhpk-lite`，因為兩者的 skill 與 agent 名稱重疊）：
 
 1. **Full Plugin（`dhpk`，Repository Marketplace — 本機開發推薦）：**包含執行期 hooks、guardrails、helper scripts、`userConfig`、技術棧模組（`dhpk-stacks`）與 `/dhpk:<skill>` 入口。
-2. **Directory Plugin（`dhpk-lite`，純指引版；目前為 `NOT_PUBLISHED`，無法從官方 Claude Plugin Directory 安裝，找不到上架項目時請改裝 Full Plugin：`/plugin marketplace add hmj1026/dhpk`，再執行 `/plugin install dhpk@dhpk`）：**隨附每個 catalog skill 與不需外部 CLI 的 agents，省略 hooks、scripts、`manifests/`、`userConfig`、`agents/INDEX.md` 與 3 個外部 CLI agent（`codex-worker`、`codex-reasoner`、`agy-worker`）。6 個 script-backed skill（`flow-guide`、`git-smart-commit`、`harness-setup`、`precommit`、`release-creator`、`opsx-apply-resume`）透過各自的 `references/manual-procedure.md`（`mode: manual`）執行，`skill-next-map.json` 置於套件根目錄供 `/dhpk-lite:<skill>` 純指引路由使用。若要從 `dhpk-lite` 升級為 Full Plugin，請先執行 `/plugin uninstall dhpk-lite`，再依下方 marketplace 步驟安裝。
+2. **Directory Plugin（`dhpk-lite`，純指引版；目前為 `NOT_PUBLISHED`，無法從官方 Claude Plugin Directory 安裝，找不到上架項目時請改裝 Full Plugin：`/plugin marketplace add hmj1026/dhpk`，再執行 `/plugin install dhpk@dhpk`）：**隨附每個 catalog skill 與不需外部 CLI 的 agents，省略 hooks、scripts、`manifests/`、`userConfig`、`agents/INDEX.md` 與外部 CLI agent（`cli-worker`、`cli-reasoner`、`cli-reviewer`，以及已棄用別名 `codex-worker`、`agy-worker`、`codex-reasoner`、`codex-reviewer`）。6 個 script-backed skill（`flow-guide`、`git-smart-commit`、`harness-setup`、`precommit`、`release-creator`、`opsx-apply-resume`）透過各自的 `references/manual-procedure.md`（`mode: manual`）執行，`skill-next-map.json` 置於套件根目錄供 `/dhpk-lite:<skill>` 純指引路由使用。若要從 `dhpk-lite` 升級為 Full Plugin，請先執行 `/plugin uninstall dhpk-lite`，再依下方 marketplace 步驟安裝。
 
 ## Claude Code marketplace 安裝（推薦）
 

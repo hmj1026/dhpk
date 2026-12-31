@@ -9,56 +9,31 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  AGENT_PROVIDER, SCHEMAS, createDispatchRequest, retirementGuidance,
+  SCHEMAS, createDispatchRequest, retirementGuidance, targetVendor,
 } = require('./lib/dispatch-contract');
 const { resolveTarget } = require('./lib/dispatch-engine');
 const { parseTarget } = require('./lib/dispatch-config');
+const { CLIS, ROLES } = require('./lib/cli-registry');
+const { detectHost } = require('./lib/host-detection');
 
 const DEFAULT_CATALOG = require('../manifests/provider-model-catalog.json');
 const HOST_PROFILES = require('../manifests/host-profiles.json');
 
-// Host signals, one entry per Host. A Host matches when its predicate holds.
-// claude-code: observed (CLAUDECODE). codex-cli: observed codex-cli 0.177.4 2026-12-14
-// (CODEX_THREAD_ID). cursor: observed cursor-agent shim grok 2.0.21 2026-12-14
-// (CURSOR_AGENT). agy: observed agy 1.5.30 2026-12-14 (ANTIGRAVITY_CONVERSATION_ID).
-// Set DHPK_HOST to override when detection is wrong or ambiguous.
-const HOST_SIGNALS = Object.freeze([
-  Object.freeze({ host: 'claude-code', signal: 'CLAUDECODE', matches: (env) => env.CLAUDECODE === '1' }),
-  Object.freeze({ host: 'codex-cli', signal: 'CODEX_THREAD_ID', matches: (env) => Boolean(env.CODEX_THREAD_ID) }),
-  Object.freeze({ host: 'cursor', signal: 'CURSOR_AGENT', matches: (env) => Boolean(env.CURSOR_AGENT) }),
-  Object.freeze({ host: 'agy', signal: 'ANTIGRAVITY_CONVERSATION_ID', matches: (env) => Boolean(env.ANTIGRAVITY_CONVERSATION_ID) }),
-]);
-
-const OVERRIDE = 'DHPK_HOST';
-const SIGNALS_CHECKED = [OVERRIDE, ...HOST_SIGNALS.map((entry) => entry.signal)].join(', ');
-
 const REMOVED_ARGUMENTS = Object.freeze(['--backend', '--order', '--fallback', '--failure', '--cross-provider']);
 
-// Presentation only: the Claude Code subagent that fronts a resolved target.
-const SUBAGENT_FOR_TARGET_AGENT = Object.freeze({
-  'claude-code': 'dhpk:fast-worker',
-  'codex-cli': 'dhpk:codex-worker',
-  agy: 'dhpk:agy-worker',
+// Presentation only: the Claude Code subagent that fronts a resolved target, by route.
+// A CLI is fronted by its role agent for the Role `worker`; another Host's own runtime has none.
+const SUBAGENT_FOR_ROUTE = Object.freeze({
+  native: Object.freeze({ 'claude-code': 'dhpk:fast-worker' }),
+  'headless-cli': Object.freeze(Object.fromEntries(Object.entries(ROLES)
+    .filter(([, { role }]) => role === 'worker')
+    .flatMap(([name, { clis }]) => clis.map((cli) => [CLIS[cli].target_agent, `dhpk:${name}`])))),
 });
 
 // Executable whose presence is capability evidence for a Target Agent.
-const EXECUTABLE_FOR_TARGET_AGENT = Object.freeze({ 'codex-cli': 'codex', agy: 'agy' });
-
-const detectHost = (env = process.env) => {
-  const override = env[OVERRIDE];
-  if (override) {
-    const known = HOST_SIGNALS.some((entry) => entry.host === override);
-    if (known) return { status: 'DETECTED', host: override, signal: OVERRIDE };
-    return { status: 'BLOCKED', reason: `host not detected: ${OVERRIDE}=${override} is not one of ${HOST_SIGNALS.map((entry) => entry.host).join(', ')}` };
-  }
-  const matched = HOST_SIGNALS.filter((entry) => entry.matches(env));
-  if (matched.length === 1) return { status: 'DETECTED', host: matched[0].host, signal: matched[0].signal };
-  if (matched.length === 0) return { status: 'BLOCKED', reason: `host not detected: no signal matched (checked ${SIGNALS_CHECKED})` };
-  return {
-    status: 'BLOCKED',
-    reason: `host not detected: ambiguous signals for ${matched.map((entry) => entry.host).join(', ')}; set ${OVERRIDE} to choose`,
-  };
-};
+const EXECUTABLE_FOR_TARGET_AGENT = Object.freeze(Object.fromEntries(
+  Object.entries(CLIS).map(([cli, { target_agent: targetAgent }]) => [targetAgent, cli]),
+));
 
 const executableOnPath = (name, env) => String(env.PATH || '').split(path.delimiter).filter(Boolean).some((dir) => {
   try {
@@ -71,10 +46,10 @@ const executableOnPath = (name, env) => String(env.PATH || '').split(path.delimi
 
 // PATH probe as capability evidence: only an explicit CLI-backed target needs it,
 // and only when that Target Agent is not the Host's own native runtime.
-const withExecutableEvidence = (hostProfile, target, env) => {
+const withExecutableEvidence = (hostProfile, target, env, catalog) => {
   const executable = target && EXECUTABLE_FOR_TARGET_AGENT[target.target_agent];
   if (!executable || hostProfile.native_target_agent === target.target_agent) return hostProfile;
-  const provider = target.provider || AGENT_PROVIDER[target.target_agent];
+  const provider = targetVendor(catalog, hostProfile.host, target);
   const access = executableOnPath(executable, env)
     ? { status: 'AVAILABLE', evidence: `${executable} executable on PATH` }
     : { status: 'UNAVAILABLE', evidence: `missing executable: ${executable}` };
@@ -120,7 +95,7 @@ const select = (options) => {
     request: resolution.request,
     requested_target: resolution.requested_target,
     selected_target: target,
-    selected_agent: target ? SUBAGENT_FOR_TARGET_AGENT[target.target_agent] || null : null,
+    selected_agent: target ? SUBAGENT_FOR_ROUTE[target.route][target.target_agent] || null : null,
     capability: resolution.capability,
     capability_status: resolution.capability.status,
     resolution_status: resolution.status,
@@ -152,7 +127,7 @@ const parseCliArgs = (argv) => {
   return { target };
 };
 
-const run = (argv, env = process.env) => {
+const run = (argv, env = process.env, catalog = DEFAULT_CATALOG) => {
   const parsed = parseCliArgs(argv);
   if (parsed.error) return blocked(parsed.error);
   const detected = detectHost(env);
@@ -167,7 +142,8 @@ const run = (argv, env = process.env) => {
   }
   const { effort, ...requestedTarget } = target || {};
   return select({
-    host_profile: withExecutableEvidence(profile, target, env),
+    host_profile: withExecutableEvidence(profile, target, env, catalog),
+    catalog,
     ...(target ? { target: requestedTarget } : {}),
     ...(effort ? { effort } : {}),
   });
@@ -179,4 +155,4 @@ if (require.main === module) {
   process.exitCode = result.status === 'RESOLVED' ? 0 : 1;
 }
 
-module.exports = { detectHost, run, select };
+module.exports = { run, select };

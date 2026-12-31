@@ -90,6 +90,7 @@ const TARGET_AGENT_ALIASES = Object.freeze({
   'codex-cli': 'codex-cli',
   agy: 'agy',
   cursor: 'cursor',
+  grok: 'cursor',
 });
 // Target Agent to the Provider vendor it runs on. The one vendor table.
 const AGENT_PROVIDER = Object.freeze({
@@ -865,6 +866,15 @@ function matchCatalogRoutes(catalog, criteria = {}) {
     && (!given(authority) || entry.authorities.includes(authority)));
 }
 
+// Vendor of a target that names a Target Agent and maybe a vendor: a Target Agent can
+// run models of several vendors, so the route of the Model decides before the vendor table.
+function targetVendor(catalog, host, target) {
+  if (target.provider) return vendorFor(target.provider);
+  const [route] = target.model_id
+    ? matchCatalogRoutes(catalog, { host, targetAgent: target.target_agent, modelId: target.model_id }) : [];
+  return route ? route.provider : AGENT_PROVIDER[target.target_agent];
+}
+
 module.exports = Object.freeze({
   AGENT_PROVIDER,
   AUTHORITIES,
@@ -900,5 +910,6 @@ module.exports = Object.freeze({
   matchCatalogRoutes,
   retirementGuidance,
   translateLegacyRequest,
+  targetVendor,
   vendorFor,
 });

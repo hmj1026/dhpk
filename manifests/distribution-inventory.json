@@ -56,6 +56,9 @@
   "agent_roster": [
     "agy-worker",
     "architect",
+    "cli-reasoner",
+    "cli-reviewer",
+    "cli-worker",
     "code-reviewer",
     "codex-reasoner",
     "codex-reviewer",
@@ -359,7 +362,7 @@
       "id": "codex-supporting-policies-execution-policy-md",
       "source": "codex/supporting/policies/execution-policy.md",
       "canonical_source": "rules/execution-policy.md",
-      "canonical_digest": "5230919359f6bc069e50d5b5047e40cfe294774669de4389bd5b51047c4feef0",
+      "canonical_digest": "2c5474709f57f15078710ce6fd897630c05e22fe2c1a7c274428e3fd38a7c0e0",
       "projection_digest": "aeff697ca04f9f6286dc31a19b8e6324a0e5dc2a66cf0a0123011f56b3fa0003",
       "destination": "dhpk/policies/execution-policy.md"
     },
@@ -390,8 +393,8 @@
       "id": "codex-supporting-agent-traps-_common-cli-prompt-composition-md",
       "source": "codex/supporting/agent-traps/_common/cli-prompt-composition.md",
       "canonical_source": "agent-traps/_common/cli-prompt-composition.md",
-      "canonical_digest": "2c9dcb06988dab940e126ce76ad01fc7d9c1e22cdb768e3f1d839a4af50d21bf",
-      "projection_digest": "b01d305a7de63f2880da86413074cfbe5be2aeab0d2e52dea16cb4617c391f86",
+      "canonical_digest": "1b361fae7cc625f4646b1a280cba324611fafec569b8f82686c6e08be4b34cc8",
+      "projection_digest": "45be5ec3a5ec05eab2941df2f91e0775257a737d2d886677b5408a137d939e0f",
       "destination": "dhpk/agent-traps/_common/cli-prompt-composition.md"
     },
     {
@@ -3469,6 +3472,9 @@
     "agents": [
       "agy-worker.md",
       "architect.md",
+      "cli-reasoner.md",
+      "cli-reviewer.md",
+      "cli-worker.md",
       "code-reviewer.md",
       "codex-reasoner.md",
       "codex-reviewer.md",

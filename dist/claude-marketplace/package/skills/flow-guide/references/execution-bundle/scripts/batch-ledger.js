@@ -9,7 +9,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { detectHost } = require('./fast-worker-selector');
+const { detectHost } = require('./lib/host-detection');
 
 const MAX_LEDGER_BYTES = 10000;
 const HEADINGS = ['Tasks', 'Open decisions', 'Resume'];

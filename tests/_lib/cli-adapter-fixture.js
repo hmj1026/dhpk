@@ -18,11 +18,13 @@
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, assert } = require('./tinytest');
 const { makeTempDir } = require('./temp-dir');
-const { ANSWER_LIMIT_MS, OUTER_LIMIT_MS } = require('./run-until-killed');
+const { ANSWER_LIMIT_MS, OUTER_LIMIT_MS, CHILD_LIFETIME_MS } = require('./run-until-killed');
+const { pollUntil, processGone, killRecorded } = require('./poll-until');
 
 // The rule tests/_lib/restricted-path.js applies to tool names.
 const BINARY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]*$/;
@@ -161,6 +163,17 @@ function createFixture(host) {
   return { bash, commandPath, withStub, writeContext, runWrapper };
 }
 
+// A CLI that sends `signal` to the runner, which is its parent, and then stays.
+// It keeps its pid and the pid of a child that holds no pipe of the runner.
+function signallingStub(signal, pids) {
+  return `#!/usr/bin/env bash
+sleep ${CHILD_LIFETIME_MS / 1000} >/dev/null 2>&1 &
+printf '%s\\n%s\\n' "$$" "$!" > '${pids}'
+kill -${signal} "$PPID"
+wait
+`;
+}
+
 const SHARED_CASES = [
   {
     title: (host) => `direct legacy ${host.label} call without attested context is BLOCKED before provider execution`,
@@ -214,6 +227,30 @@ const SHARED_CASES = [
       assert.strictEqual(fs.statSync(receiptPath).mode & 0o777, 0o600);
     }),
   },
+  ...['TERM', 'HUP', 'INT'].map((signal) => ({
+    title: (host) => `SIG${signal} to the runner ends the ${host.label} process group, leaves no private file and writes a FAILED receipt (#2806)`,
+    run: (host, fx) => fx.withStub((ctx) => {
+      const privateTmp = makeTempDir('dhpk-cli-signal-');
+      const pids = path.join(ctx.binDir, 'pids');
+      fs.writeFileSync(path.join(ctx.binDir, host.binary), signallingStub(signal, pids), { mode: 0o755 });
+      try {
+        const { contextPath, receiptPath } = fx.writeContext(ctx);
+        const result = fx.runWrapper(ctx, host.defaultArgs(ctx), { contextPath, env: { TMPDIR: privateTmp } });
+        const started = fs.readFileSync(pids, 'utf8').trim().split('\n').map(Number);
+        assert.strictEqual(started.length, 2);
+        assert.strictEqual(pollUntil(() => started.every(processGone)), true, 'a process of the CLI survived the signal');
+        assert.strictEqual(result.status, 128 + os.constants.signals[`SIG${signal}`], result.stderr);
+        assert.deepStrictEqual(fs.readdirSync(privateTmp), [], 'a private file stayed in TMPDIR');
+        assert.deepStrictEqual(fs.readdirSync(path.dirname(receiptPath)), [path.basename(receiptPath)]);
+        const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+        assert.deepStrictEqual([receipt.status, receipt.failure_class, receipt.verified_timeout],
+          ['FAILED', 'TIMEOUT_OR_INTERRUPTION', false]);
+      } finally {
+        killRecorded(pids);
+        fs.rmSync(privateTmp, { recursive: true, force: true });
+      }
+    }),
+  })),
   {
     title: () => 'the dispatch request file is removed from TMPDIR after success and after provider failure (#1323)',
     run: (host, fx) => fx.withStub((ctx) => {

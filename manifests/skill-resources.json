@@ -58,6 +58,10 @@
         "destination": "references/execution-bundle/scripts/lib/dispatch-contract.js"
       },
       {
+        "source": "scripts/lib/cli-registry.js",
+        "destination": "references/execution-bundle/scripts/lib/cli-registry.js"
+      },
+      {
         "source": "scripts/lib/dispatch-capability-evidence.js",
         "destination": "references/execution-bundle/scripts/lib/dispatch-capability-evidence.js"
       },
@@ -78,12 +82,20 @@
         "destination": "references/execution-bundle/scripts/lib/flow-handoff-contract.js"
       },
       {
+        "source": "scripts/lib/host-detection.js",
+        "destination": "references/execution-bundle/scripts/lib/host-detection.js"
+      },
+      {
         "source": "scripts/lib/host-executable.js",
         "destination": "references/execution-bundle/scripts/lib/host-executable.js"
       },
       {
         "source": "scripts/lib/bounded-filesystem.js",
         "destination": "references/execution-bundle/scripts/lib/bounded-filesystem.js"
+      },
+      {
+        "source": "manifests/cli-registry.json",
+        "destination": "references/execution-bundle/manifests/cli-registry.json"
       },
       {
         "source": "manifests/provider-model-catalog.json",

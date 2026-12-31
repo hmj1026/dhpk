@@ -1,10 +1,12 @@
 # CLI Prompt-Composition Baseline
 
 Loaded on demand by agents that compose a **self-contained** prompt for an
-external CLI-backed model (codex, agy). Governs **effectiveness**, not safety —
+external CLI-backed model (codex, agy, grok). Governs **effectiveness**, not safety —
 pair with `prompt-defense.md` for untrusted-content handling; neither restates
 the other. Always load Shared; name only the **per-model** section your surface
-needs (GPT-5.x or Gemini, never both).
+needs (GPT-5.x or Gemini, never both). The vendor of the model gives that section,
+not the CLI: GPT-5.x for an OpenAI model, Gemini for a Google model, and Shared only
+for a model of another vendor.
 
 ## Shared (load for every CLI-backed surface)
 
@@ -22,11 +24,15 @@ needs (GPT-5.x or Gemini, never both).
   changes named by the task spec. Report shape: conclusion first, then supporting
   evidence, then next action. Skip the prose for whichever half a CLI flag already
   enforces (see above) — don't state both.
+- **Unopenable `cx` index**: in each prompt that names `cx`, state that on
+  `failed to open database` the recipient treats `cx` as unavailable and uses `rg`
+  plus file reads, with no retry, no request for more sandbox access, and no
+  failed attempt counted, because a sandbox that cannot write outside the workspace cannot update the index.
 - **No `--ask-for-approval` in `codex exec` and no `--cwd` in `agy`.** Codex
   `--ask-for-approval` is TUI-only (use exec approval config); `agy` uses
   `--add-dir` rather than `--cwd`.
 
-## GPT-5.x section (codex-worker, codex-reasoner, codex-reviewer; aliases: codex-worker, codex-reasoner, internal mode-qualified bridge role)
+## GPT-5.x section (OpenAI models: cli-worker, cli-reasoner, cli-reviewer; aliases: codex-worker, codex-reasoner, codex-reviewer)
 
 The heading name is a stable contract (`openspec/specs/cli-prompt-composition`); it covers the active GPT-6 routes. Live model IDs, default efforts, and verified CLI baselines live in `manifests/host-profiles.json` and `manifests/provider-model-catalog.json` — do not duplicate them here.
 
@@ -40,7 +46,7 @@ The heading name is a stable contract (`openspec/specs/cli-prompt-composition`);
 - **`text.verbosity` and `reasoning.mode` are out of scope** — `codex exec` gives
   no control surface for either, so no prompt text should claim to set them.
 
-## Gemini section (agy-worker; alias: agy-worker)
+## Gemini section (Google models: cli-worker; alias: agy-worker)
 
 Live model IDs and verified `agy` CLI baselines live in `manifests/host-profiles.json` and `manifests/provider-model-catalog.json` (confirm flags against `agy --help`).
 

@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "dhpk",
   "displayName": "DHPK Dev Harness",
-  "version": "0.111.0",
+  "version": "0.112.0",
   "description": "Reusable Claude Code harness with role-based agents, skills, hooks, and advisory reviewer dispatch, plus a parallel Codex CLI projection. Stack modules and stack skills ship separately in dhpk-stacks.",
   "author": {
     "name": "hmj1026",
@@ -23,6 +23,9 @@
   "agents": [
     "./agents/agy-worker.md",
     "./agents/architect.md",
+    "./agents/cli-reasoner.md",
+    "./agents/cli-reviewer.md",
+    "./agents/cli-worker.md",
     "./agents/code-reviewer.md",
     "./agents/codex-reasoner.md",
     "./agents/codex-reviewer.md",
@@ -150,22 +153,42 @@
     "codex_timeout_secs": {
       "type": "string",
       "title": "Codex shared timeout (seconds)",
-      "description": "Shared wrapper backstop for codex-worker, codex-reasoner, and codex-reviewer. Must be an integer number of seconds >= 0; 0 intentionally disables the wrapper backstop. Precedence is project role-specific > project shared > global role-specific > global shared > built-in default. Invalid values fail closed before dispatch. This does not control Claude's external tool wait. 360 seconds apply when no time-out key is set."
+      "description": "Shared wrapper backstop for cli-worker, cli-reasoner, and cli-reviewer with Codex, and their codex-* aliases. Must be an integer number of seconds >= 0; 0 intentionally disables the wrapper backstop. Precedence is project role-specific > project shared > global role-specific > global shared > built-in default. Invalid values fail closed before dispatch. This does not control Claude's external tool wait. 360 seconds apply when no time-out key is set."
     },
     "codex_worker_timeout_secs": {
       "type": "string",
       "title": "codex-worker timeout (seconds)",
-      "description": "Timeout for codex-worker; it takes precedence over the shared codex_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
+      "description": "Timeout for cli-worker with Codex, and its alias codex-worker; it takes precedence over the shared codex_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
     },
     "codex_reasoner_timeout_secs": {
       "type": "string",
       "title": "codex-reasoner timeout (seconds)",
-      "description": "Timeout for codex-reasoner; it takes precedence over the shared codex_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
+      "description": "Timeout for cli-reasoner with Codex, and its alias codex-reasoner; it takes precedence over the shared codex_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
     },
     "codex_reviewer_timeout_secs": {
       "type": "string",
       "title": "codex-reviewer timeout (seconds)",
-      "description": "Timeout for codex-reviewer; it takes precedence over the shared codex_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
+      "description": "Timeout for cli-reviewer with Codex, and its alias codex-reviewer; it takes precedence over the shared codex_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
+    },
+    "grok_timeout_secs": {
+      "type": "string",
+      "title": "Grok shared timeout (seconds)",
+      "description": "Shared wrapper backstop for cli-worker, cli-reasoner, and cli-reviewer with Grok Build. Must be an integer number of seconds >= 0; 0 disables the wrapper backstop. The precedence is that of codex_timeout_secs. 360 seconds apply when no time-out key is set."
+    },
+    "grok_worker_timeout_secs": {
+      "type": "string",
+      "title": "cli-worker timeout with Grok (seconds)",
+      "description": "Timeout for cli-worker with Grok Build; it takes precedence over the shared grok_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
+    },
+    "grok_reasoner_timeout_secs": {
+      "type": "string",
+      "title": "cli-reasoner timeout with Grok (seconds)",
+      "description": "Timeout for cli-reasoner with Grok Build; it takes precedence over the shared grok_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
+    },
+    "grok_reviewer_timeout_secs": {
+      "type": "string",
+      "title": "cli-reviewer timeout with Grok (seconds)",
+      "description": "Timeout for cli-reviewer with Grok Build; it takes precedence over the shared grok_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
     },
     "review_trigger_extra_paths": {
       "type": "string",

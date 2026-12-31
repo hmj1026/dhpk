@@ -4,11 +4,10 @@ const crypto = require('node:crypto');
 const path = require('node:path');
 const { resolveConfig, resolveRole } = require('./cli-role-resolver');
 const { removedKeyReasons } = require('../../lib/dispatch-config');
+const { CLIS } = require('../../lib/cli-registry');
 
-const TRANSPORTS = Object.freeze({
-  codex: Object.freeze({ transport: 'codex-exec', stdin_mode: 'prompt' }),
-  agy: Object.freeze({ transport: 'agy-print', stdin_mode: 'agy-confirmation' }),
-});
+const TRANSPORTS = Object.freeze(Object.fromEntries(Object.entries(CLIS)
+  .map(([cli, { transport, stdin_mode }]) => [cli, Object.freeze({ transport, stdin_mode })])));
 const FAILURE_CLASSES = Object.freeze([
   'CLI_UNAVAILABLE',
   'AUTHENTICATION_OR_MODEL_UNAVAILABLE',
@@ -149,7 +148,7 @@ function buildContext(input = {}, { writeFile, diagnostics } = {}) {
   }
   const executionProvider = input.execution_provider;
   const transport = TRANSPORTS[executionProvider];
-  if (!transport) return blocked('execution_provider must be explicitly codex or agy', legacyReport(input));
+  if (!transport) return blocked(`execution_provider must be explicitly ${Object.keys(TRANSPORTS).join(' or ')}`, legacyReport(input));
 
   const resolved = resolveRole({
     requestedRole: input.requested_role,
@@ -180,8 +179,8 @@ function buildContext(input = {}, { writeFile, diagnostics } = {}) {
   if (config.status === 'BLOCKED') return blocked(config.reason, legacyReport(input, resolved, undefined, transport));
   const timeoutFailure = numberOrBlocked(config.timeout_secs.value, 'resolved timeout_secs');
   if (timeoutFailure) return blocked(timeoutFailure, legacyReport(input, resolved, config, transport));
-  if (executionProvider === 'agy' && !isNonEmptyString(config.model.value)) {
-    return blocked('AGY model must resolve explicitly', legacyReport(input, resolved, config, transport));
+  if (CLIS[executionProvider].model_required && !isNonEmptyString(config.model.value)) {
+    return blocked(`${executionProvider.toUpperCase()} model must resolve explicitly`, legacyReport(input, resolved, config, transport));
   }
   const report = legacyReport(input, resolved, config, transport);
   const context = deepFreeze({

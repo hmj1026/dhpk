@@ -7,7 +7,7 @@
     },
     {
       "destination": ".claude-plugin/plugin.json",
-      "sha256": "c182c05f8b6bba70db74c85e7f82e4bb9f10556ee975978577449cb7b48e75df"
+      "sha256": "e1fd088eee04e720cbbe1cd4fc3cfef4331c0f2e2dc936bd68b759c63c6453e7"
     },
     {
       "destination": "LICENSE",
@@ -1039,7 +1039,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/command_destructive.py",
-      "sha256": "012ecbc97beb853743e399d4a86cd80a5cd38fd5cf6e67a0110334b9fed34a72"
+      "sha256": "d61db2185a0b099e5bd87d232ed8d8a9bf4f6c7675985b009ccbda76706358f3"
     },
     {
       "destination": "scripts/hooks/_lib/command_gate.py",
@@ -1047,11 +1047,11 @@
     },
     {
       "destination": "scripts/hooks/_lib/command_git_gate.py",
-      "sha256": "99734c02232b5bb273617e0e9f1e743e4d851500d3f43794b01f8f9b14f2e3a7"
+      "sha256": "88d968abbcac3dd002e22cc947eb38bc9904ce3a5e657f006d5d70dd46a5cd9c"
     },
     {
       "destination": "scripts/hooks/_lib/command_shapes.py",
-      "sha256": "3617adfe4a53049e6c9f5b753cad943448fbd87808f1673c589090d2f2cfbc24"
+      "sha256": "ec9d92623a5a167ef78c01dd45655a9d2f7d06beb605c509e73ed42e585792b6"
     },
     {
       "destination": "scripts/hooks/_lib/command_worker_write.py",
@@ -1063,31 +1063,27 @@
     },
     {
       "destination": "scripts/hooks/_lib/credential_expand.py",
-      "sha256": "014cf986c2600b6e615d2fc8c39958d10f40d728e6e4c906695635ce7b5b127e"
+      "sha256": "2bd2ea10dd831390bb8738651ae02f25602ca6ae82b4d4b66d4db1105970edaa"
     },
     {
       "destination": "scripts/hooks/_lib/credential_find.py",
-      "sha256": "16f5f7f16333f40e08c426659ae5f42e256bf6d91d9386c80ab746c7d285d899"
+      "sha256": "00717c8c1c530637bda70b3541c2b0c87c95f63d723582e321acc023e2c79392"
     },
     {
       "destination": "scripts/hooks/_lib/credential_git.py",
-      "sha256": "656c9dd5dbfac87282b842e0f24dc0be36f90c7598b1927b44ec0d97c5857fcc"
+      "sha256": "db6628c9d7d28f9000a425450a0ec4d73fad443c30edcb4c4092870a25fe3781"
     },
     {
       "destination": "scripts/hooks/_lib/credential_options.py",
-      "sha256": "c9272719feebf66d7b2861879688d81c9ddd9430c97326949eadda424566e402"
+      "sha256": "d4eb715a211210d4756af2b86f6d094ff4f40f09c30f359c1d1f2c90d5a3152d"
     },
     {
       "destination": "scripts/hooks/_lib/credential_policy.py",
-      "sha256": "70c99bad1f11b2db9bfaf62ec45246d7ce79eabb54b0820f68088c11b932d28e"
-    },
-    {
-      "destination": "scripts/hooks/_lib/credential_reach.py",
-      "sha256": "8c155b8e98174b372fbf17277729d4fb848cab1fcd9a28af74a72fa69f2a0400"
+      "sha256": "827bf99ee6bb8738c824918f68cfd3c20e58692703f4e4bbeda66ba849b94cde"
     },
     {
       "destination": "scripts/hooks/_lib/credential_scan.py",
-      "sha256": "a738f191c867b3edb3bc6a085da47698182540dec0a50d4f7ac7f904935e7af3"
+      "sha256": "dd293994541e71ba4e394b4d51dc01b34d5cd4a1b4f3d980affbee5679e6d915"
     },
     {
       "destination": "scripts/hooks/_lib/credential_shell.py",
@@ -1095,11 +1091,11 @@
     },
     {
       "destination": "scripts/hooks/_lib/credential_verdict.py",
-      "sha256": "e1f81926944efcb8ae8deefe9344792bf23ce8fb0f0fbbbf2a9c99a793231964"
+      "sha256": "c1d42b5baa69be9477bbdb2aff4dacba52d1bc7d12d4000185b2a2823a7df636"
     },
     {
       "destination": "scripts/hooks/_lib/load-project-config.sh",
-      "sha256": "66bc52714ee85f1057fad378a4f7047b01d832b8a9e973ecb2163d3f86a7f368"
+      "sha256": "9e7c2ff1768aad7851f83ffd8630653f5a2b45d19b971854648e7d31d6b31d03"
     },
     {
       "destination": "scripts/hooks/_lib/modules.sh",

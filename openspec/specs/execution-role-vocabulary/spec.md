@@ -11,8 +11,10 @@ Keep Role, Provider, authority and transport identities distinct, with canonical
 The repository SHALL maintain one canonical vocabulary in which Host, Provider,
 Model, Role, authority/execution class, and Transport are separate fields. The
 canonical Roles SHALL be `planner`, `reasoner`, `worker`, and `reviewer`.
-Provider-bound names such as `codex-worker` and `agy-worker` MAY remain only as
-compatibility inputs or Adapter metadata. A Role string alone SHALL never be
+The provider-bound names `codex-worker`, `agy-worker`, `codex-reasoner`, and
+`codex-reviewer` MAY remain only as deprecated aliases of the CLI roles
+`cli-worker`, `cli-reasoner`, and `cli-reviewer`, accepted as a requested role
+and never recorded as an effective role. A Role string alone SHALL never be
 treated as runtime execution evidence.
 
 #### Scenario: Codex worker identity is explicit

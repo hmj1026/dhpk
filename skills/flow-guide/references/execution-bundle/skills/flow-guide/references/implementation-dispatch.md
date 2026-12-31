@@ -57,6 +57,7 @@ observed reads and children, and blockers; unobserved actuals remain null with
 combine actionable findings into one fix-spec and assess the whole fix scope.
 Choose the selector-resolved fast-worker when an independent owner improves
 focus or coordination; do not route only by the number of affected files.
+A `cli-worker` request names the selected Target Agent (`codex-cli`, `agy` or `cursor`, whose CLI is `grok`) and its model.
 A mechanical fix that passes the admission gate in `agents/quick-worker.md`
 goes to `dhpk:quick-worker`; other fixes go to `fast-worker` (inline only while no worker owns the change). A
 `quick-worker` `RESULT: BLOCKED` is re-dispatched once to `fast-worker` with the
@@ -208,7 +209,7 @@ hundreds of turns with a very large prompt; rounds keep each dispatch bounded.
 
 ## CLI worker mid-batch timeout recovery
 
-Applies only to a CLI-backed multi-file dispatch (`codex-worker` / `agy-worker`, canonical role IDs) that reports a contained runner timeout (see each worker's Backend availability section) — never to a single-file dispatch, a non-timeout failure, or a missing-executable/auth/model failure, which use the shared native-first fallback contract above.
+Applies only to a CLI-backed multi-file dispatch (`cli-worker`, canonical role ID) that reports a contained runner timeout (see the worker's Backend availability section) — never to a single-file dispatch, a non-timeout failure, or a missing-executable/auth/model failure, which use the shared native-first fallback contract above.
 
 The portable runner returns exit `124` only with the dispatcher-selected,
 contained `0600` `dhpk.cli.receipt.v1` terminal `TIMEOUT` receipt. The

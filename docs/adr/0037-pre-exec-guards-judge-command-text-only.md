@@ -26,7 +26,10 @@ cover that content.
 Inside the scope, a guard that meets a construct it cannot resolve still
 fails closed. The Credential Verdict and the Git Verdict both block when a
 sensitive token (a Protected Path, or the word `git` in command position) appears next to `eval`,
-`source`, `cd -`, `CDPATH`, or a here-string fed to a shell.
+`source`, `cd -`, `CDPATH`, or a here-string fed to a shell. Since 2026-12-31 (#2783) the
+Credential Guard does so only on evidence of a Protected Path; the
+[Freeze section of ADR 0054](0054-enforce-agent-safety-below-the-host-not-by-parsing-commands.md#freeze)
+gives the rule.
 
 ## Consequences
 

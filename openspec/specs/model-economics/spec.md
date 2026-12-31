@@ -38,8 +38,9 @@ The target effort SHALL be passed on the `Agent` call's `effort` param, agent fr
 
 ### Requirement: CLI-backed roles use the canonical vocabulary
 
-External roles SHALL be named with the canonical vocabulary (`codex-worker`,
-`codex-reasoner`, `codex-reviewer`, and `agy-worker`). Their provider, model,
+External roles SHALL be named with the canonical vocabulary (`cli-worker`,
+`cli-reasoner`, and `cli-reviewer`). `codex-worker`, `agy-worker`,
+`codex-reasoner`, and `codex-reviewer` are deprecated aliases of them. Their provider, model,
 and effort come from the Host Profile's Role targets or the configured
 `<role>_target`; an unbound Codex model falls to the Codex CLI default, and
 `agy` has no separate effort dial. Legacy names

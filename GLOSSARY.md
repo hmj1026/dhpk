@@ -13,7 +13,7 @@ The real model vendor that serves a **Model**, such as `anthropic`, `openai`, `g
 _Avoid_: Host, client, `cursor-native` (that name describes a Route, not a Provider)
 
 **Target Agent**:
-The agent client or CLI selected to receive and perform a worker task, such as Claude Code, Codex CLI, Cursor, or AGY.
+The agent client or CLI selected to receive and perform a worker task, such as Claude Code, Codex CLI, Cursor, or AGY. Grok Build is the program of the Target Agent `cursor`; `grok` is a spelling of it and the name of its dispatch CLI.
 _Avoid_: Provider, Model
 
 **Model**:
@@ -33,7 +33,7 @@ A policy or subagent name that resolves to exactly one canonical Role (`planner`
 _Avoid_: Provider-bound role, backend alias
 
 **CLI Role Agent**:
-A role-named agent bound to one **Target Agent**, such as `codex-worker` or `agy-worker`. Selecting it is an explicit target choice.
+A role-named agent that does its work through the headless CLI of a **Target Agent**. The request names the CLI: `cli-worker`, `cli-reasoner` or `cli-reviewer` with `codex`. Selecting it is an explicit target choice. A deprecated alias of one, such as `codex-worker`, is an old name that fixes the CLI; it is not a **Role Alias**.
 _Avoid_: Role Alias, provider-bound role
 
 **Bounded Consult**:
@@ -263,7 +263,7 @@ A command, such as `ssh`, that runs another command where the local working dire
 _Avoid_: Remote reader
 
 **Credential Verdict**:
-The credential guard's single decision about one agent command: allowed, or blocked for one named reason with the recovery advice for that reason. A guard that cannot inspect the command reaches a blocked verdict, never an allowed one.
+The credential guard's single decision about one agent command: allowed, or blocked for one named reason with the recovery advice for that reason. It blocks on evidence: a **Protected Path** that the command names or that a scan or listing finds, a policy that cannot be read, or a recursive read of files on disk without an **Exclusion Proof** or **Absence Proof**. An error inside the guard also blocks. Any other read that the guard cannot prove safe is allowed.
 _Avoid_: Block reason, guard result
 
 **Guard Block**:

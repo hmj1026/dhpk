@@ -246,7 +246,7 @@ test('canonical worker agents preload tdd-workflow', () => {
     ))
     .map((relativePath) => path.basename(relativePath, '.md'));
 
-  for (const role of ['tdd-guide', 'fast-worker', 'codex-worker', 'agy-worker']) {
+  for (const role of ['tdd-guide', 'fast-worker', 'cli-worker', 'codex-worker', 'agy-worker']) {
     assert.ok(tddPreloads.includes(role), `${role} must preload tdd-workflow`);
   }
 });
@@ -273,7 +273,7 @@ for (const role of RETIRED_ROLES) {
 }
 
 test('canonical prompt-composition surfaces load Shared with the provider section', () => {
-  const codexSurfaces = ['agents/codex-worker.md', 'agents/codex-reasoner.md'];
+  const codexSurfaces = ['agents/cli-reasoner.md', 'agents/cli-reviewer.md'];
   for (const relativePath of codexSurfaces) {
     const source = fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
     assert.match(source, /cli-prompt-composition\.md/);
@@ -281,10 +281,18 @@ test('canonical prompt-composition surfaces load Shared with the provider sectio
     assert.doesNotMatch(source, /Shared\s*\+\s*Gemini/);
   }
 
-  const agySource = fs.readFileSync(path.join(ROOT, 'agents/agy-worker.md'), 'utf8');
-  assert.match(agySource, /cli-prompt-composition\.md/);
-  assert.match(agySource, /Shared\s*\+\s*Gemini/);
-  assert.doesNotMatch(agySource, /Shared\s*\+\s*GPT-5\.x/);
+  // cli-worker takes the section from the vendor of the model, not from the CLI.
+  const worker = fs.readFileSync(path.join(ROOT, 'agents/cli-worker.md'), 'utf8');
+  assert.match(worker, /cli-prompt-composition\.md/);
+  assert.match(worker, /OpenAI[^.]*Shared\s*\+\s*GPT-5\.x/);
+  assert.match(worker, /Google[^.]*Shared\s*\+\s*Gemini/);
+  assert.match(worker, /another vendor[^.]*Shared section only/);
+
+  const forwarders = ['agents/codex-worker.md', 'agents/agy-worker.md', 'agents/codex-reasoner.md', 'agents/codex-reviewer.md'];
+  for (const relativePath of forwarders) {
+    const source = fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
+    assert.doesNotMatch(source, /Shared\s*\+/, `${relativePath} takes the prompt section from its cli-* file`);
+  }
 });
 
 test('retired deep-reasoner model and effort keys are absent from plugin configuration', () => {

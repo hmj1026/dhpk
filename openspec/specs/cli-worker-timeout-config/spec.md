@@ -33,7 +33,7 @@ The plugin SHALL expose `codex_timeout_secs`, plus role-specific `codex_worker_t
 #### Scenario: Role-specific timeout override
 
 - **WHEN** one layer sets `codex_timeout_secs=900` and `codex_worker_timeout_secs=1800`
-- **THEN** `codex-worker` receives `1800` and other Codex roles receive `900`
+- **THEN** `cli-worker` with Codex receives `1800` and other Codex roles receive `900`
 
 #### Scenario: Project value overrides global value
 
@@ -43,21 +43,30 @@ The plugin SHALL expose `codex_timeout_secs`, plus role-specific `codex_worker_t
 #### Scenario: Project shared value overrides global role value
 
 - **WHEN** the global layer sets `codex_worker_timeout_secs=1800` and the later project layer sets only `codex_timeout_secs=900`
-- **THEN** `codex-worker` receives `900` because the layer is selected before role specificity
+- **THEN** `cli-worker` with Codex receives `900` because the layer is selected before role specificity
 
 #### Scenario: Project role value overrides global shared value
 
 - **WHEN** the global layer sets `codex_timeout_secs=900` and the later project layer sets `codex_worker_timeout_secs=1800`
-- **THEN** `codex-worker` receives `1800`
+- **THEN** `cli-worker` with Codex receives `1800`
 
 #### Scenario: No configured value
 
 - **WHEN** no layer sets a role-specific or shared key for a Codex role
 - **THEN** the effective budget is `360` and the source is `default`
 
+### Requirement: Grok timeout budgets follow the Codex rules
+
+The plugin SHALL expose `grok_timeout_secs`, `grok_worker_timeout_secs`, `grok_reasoner_timeout_secs`, and `grok_reviewer_timeout_secs`. They SHALL have the layers, the precedence, the validation, the shipped default of `360` seconds and the recorded sources of the four Codex keys. A key of one CLI SHALL NOT apply to a dispatch of another CLI.
+
+#### Scenario: Shared Grok value
+
+- **WHEN** a layer sets `grok_timeout_secs=900` and `codex_timeout_secs=600`, and no layer has a role-specific value
+- **THEN** each Grok role receives `900` and each Codex role receives `600`
+
 ### Requirement: Timeout values are validated before dispatch
 
-The selected Codex value SHALL be an integer, or a string of decimal digits, greater than or equal to zero. The integer `0` SHALL explicitly disable the portable runner deadline. An empty, fractional, negative, non-integer, or otherwise malformed selected value SHALL emit a configuration error and prevent the affected Codex dispatch; no other layer or key SHALL replace it.
+The selected Codex or Grok value SHALL be an integer, or a string of decimal digits, greater than or equal to zero. The integer `0` SHALL explicitly disable the portable runner deadline. An empty, fractional, negative, non-integer, or otherwise malformed selected value SHALL emit a configuration error and prevent the affected dispatch; no other layer or key SHALL replace it.
 
 #### Scenario: Zero disables the backstop
 
@@ -72,7 +81,7 @@ The selected Codex value SHALL be an integer, or a string of decimal digits, gre
 
 ### Requirement: Role and effective budget bind into immutable transport context
 
-Codex `codex-worker`, `codex-reasoner`, and `codex-reviewer` dispatches SHALL bind a validated
+Codex `cli-worker`, `cli-reasoner`, and `cli-reviewer` dispatches SHALL bind a validated
 role marker and effective budget into `dhpk.cli.context.v1` before invoking the
 compatibility wrapper. The three-argument wrapper invocation is callable only
 when that attested context is supplied. Adapters and runners SHALL take the
@@ -80,8 +89,8 @@ budget from that context and SHALL NOT read it from the environment.
 
 #### Scenario: Worker receives role budget
 
-- **WHEN** `codex-worker` resolves a role-specific budget
-- **THEN** the context carries the `codex-worker` role and that budget
+- **WHEN** `cli-worker` with Codex, or its alias `codex-worker`, resolves a role-specific budget
+- **THEN** the context carries the effective role `cli-worker` and that budget
 
 #### Scenario: Three-argument invocation keeps the context requirement
 

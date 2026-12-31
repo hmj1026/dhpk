@@ -89,7 +89,7 @@ profile 預設值。欄位無效時只將該欄位標為
 access、runtime availability 與 fallback permission；靜態 catalog 或 package
 discovery 絕不是 runtime proof。
 派發 Role 為 `planner`、`reasoner`、`worker` 與 `reviewer`。`orchestrator` 對應 `planner`，
-`architect`/`deep-reasoner` 對應 `reasoner`，`codex-worker`/`agy-worker` 對應 `worker`，
+`architect`/`deep-reasoner` 對應 `reasoner`，`cli-worker` 及其已棄用別名對應 `worker`，
 `doc-reviewer`/`code-reviewer`/`security-reviewer` 對應 `reviewer`。這些 policy 別名/子角色
 不會產生額外的預設集合。靜態 catalog capability 使用 `SUPPORTED`/`UNSUPPORTED`；目前的
 access/runtime 證據使用 `AVAILABLE`/`UNAVAILABLE`/`BLOCKED`/`NOT_RUN`。
@@ -123,10 +123,14 @@ option。Scope selection 不會改變已設定的 planner model、effort 或 wor
 | `context_reset_advisory_tokens` | integer | `400000` | 大於或等於 `0` 的整數；`0` 停用 | 主 session prompt proxy 的 Context Reset 提醒門檻。執行時若值無效，會回退至 `400000`；此提醒在 `standard` 與 `strict` profile 啟用。 |
 | `validation_failure_mode` | string | `advisory` | `advisory` \| `block` | 連續失敗後，`block` 會阻擋 Edit/Write/MultiEdit，但保留唯讀檢查；必須記錄相符目標的前提、觀察、建議修改與原目標重跑計畫才可恢復。同一目標通過驗證也會恢復編輯；失敗的重試、無關讀取與其他目標不會清除 latch。Bash 不在阻擋範圍內，因此 shell 寫入不會被擋下，也不會清除 latch。 |
 | `review_agents` | string[] | `["code-reviewer","database-reviewer","security-reviewer","frontend-reviewer","doc-reviewer","polyfill-reviewer","migration-reviewer"]` | 任意 7 個 agent 名稱 | 依 role 順序（code、db、sec、frontend、doc、polyfill、migration）由建議性 reviewer 派工使用的 agent。可覆寫指向專案特定的 agent 名稱；較短的覆寫會以預設值補齊其餘 role。 |
-| `codex_worker_timeout_secs` | string | 無 | 整數秒數 `>= 0`；`0` 停用 | 規範角色 `codex-worker` 專用 dispatcher deadline。同一 scope 內優先於 shared 值；專案值優先於全域值。沒有設定任何 time-out key 時套用 360 秒。 |
-| `codex_reasoner_timeout_secs` | string | 無 | 整數秒數 `>= 0`；`0` 停用 | 規範角色 `codex-reasoner` 專用 dispatcher deadline。同一 scope 內優先於 shared 值；專案值優先於全域值。值格式錯誤時 fail closed。沒有設定任何 time-out key 時套用 360 秒。 |
-| `codex_reviewer_timeout_secs` | string | 無 | 整數秒數 `>= 0`；`0` 停用 | 規範角色 `codex-reviewer` 專用 dispatcher deadline。同一 scope 內優先於 shared 值；專案值優先於全域值。沒有設定任何 time-out key 時套用 360 秒。 |
+| `codex_worker_timeout_secs` | string | 無 | 整數秒數 `>= 0`；`0` 停用 | `cli-worker` 使用 CLI `codex` 時的專用 dispatcher deadline，以已棄用別名 `codex-worker` 執行時也適用。同一 scope 內優先於 shared 值；專案值優先於全域值。沒有設定任何 time-out key 時套用 360 秒。 |
+| `codex_reasoner_timeout_secs` | string | 無 | 整數秒數 `>= 0`；`0` 停用 | `cli-reasoner` 使用 CLI `codex` 時的專用 dispatcher deadline，以已棄用別名 `codex-reasoner` 執行時也適用。同一 scope 內優先於 shared 值；專案值優先於全域值。值格式錯誤時 fail closed。沒有設定任何 time-out key 時套用 360 秒。 |
+| `codex_reviewer_timeout_secs` | string | 無 | 整數秒數 `>= 0`；`0` 停用 | `cli-reviewer` 使用 CLI `codex` 時的專用 dispatcher deadline，以已棄用別名 `codex-reviewer` 執行時也適用。同一 scope 內優先於 shared 值；專案值優先於全域值。沒有設定任何 time-out key 時套用 360 秒。 |
 | `codex_timeout_secs` | string | 無 | 整數秒數 `>= 0`；`0` 停用 | 所有 Codex CLI 角色共用的 dispatcher deadline。優先序為專案 role-specific > 專案 shared > 全域 role-specific > 全域 shared > 內建預設；沒有設定任何 time-out key 時套用 360 秒；值格式錯誤時在派發前 fail closed。解析後的值會寫入 immutable transport context，wrapper 不會從環境讀取它。 |
+| `grok_worker_timeout_secs` | string | 無 | 整數秒數 `>= 0`；`0` 停用 | `cli-worker` 使用 CLI `grok` 時的專用 dispatcher deadline。同一 scope 內優先於 shared 值；專案值優先於全域值。沒有設定任何 time-out key 時套用 360 秒。 |
+| `grok_reasoner_timeout_secs` | string | 無 | 整數秒數 `>= 0`；`0` 停用 | `cli-reasoner` 使用 CLI `grok` 時的專用 dispatcher deadline。同一 scope 內優先於 shared 值；專案值優先於全域值。沒有設定任何 time-out key 時套用 360 秒。 |
+| `grok_reviewer_timeout_secs` | string | 無 | 整數秒數 `>= 0`；`0` 停用 | `cli-reviewer` 使用 CLI `grok` 時的專用 dispatcher deadline。同一 scope 內優先於 shared 值；專案值優先於全域值。沒有設定任何 time-out key 時套用 360 秒。 |
+| `grok_timeout_secs` | string | 無 | 整數秒數 `>= 0`；`0` 停用 | 所有使用 CLI `grok` 的角色共用的 dispatcher deadline。優先序與檢查方式與 `codex_timeout_secs` 相同。 |
 | `orchestration_dispatch` | string | `on` | `on` \| `off` | Implementation dispatch 分派表中 delegated implementation routing 的關閉開關。`on` 時適用的實作階段委派工作依決策表路由，並禁止用 `general-purpose` 執行實作。`off` 還原內聯實作並移除 dispatch 指示；適用的 verification gates 仍有效，planner 是否適用依缺少的 outcome 或明確 consult request 決定，不依 task count。Flow Drive 的 native task entry 沒有 dispatch mode。 |
 | `cross_provider` | boolean | `false` | `true` \| `false` | 自動 worker 選擇時開放外部候選的 opt-in。`false` 讓 `auto` 僅使用 native 並禁止外部探查；`true` 才檢查宣告的跨 Agent fallback 候選。明確的 `--target <agent>/<model>` 仍是定向選取，不會連帶開放其他 provider。 |
 
@@ -143,9 +147,9 @@ native-only automatic selection；移除 project override 則會重新暴露 ins
 
 共用 CLI dispatcher 在建立 `0600` immutable transport context 前，會將解析後的 deadline 驗證為無號十進位秒數。空值、小數、負數或其他格式錯誤會阻擋該次派發，不會靜默退回 `360`；只有不需要 CLI transport deadline 時才明確設定 `0`。Python transport 會強制執行已證明的 deadline，並寫入 contained terminal receipt。agy 的獨立設定也同樣是已證明的 dispatch input。
 
-dispatch launcher 會讀取你在 `pluginConfigs["dhpk@dhpk"].options` 設定的 target（`worker_target`、`reasoner_target`、`planner_target`、`reviewer_target`）與 Codex time-out key：先讀 `CLAUDE_CONFIG_DIR`（有設定且非空時，否則為 `~/.claude`）中的 `settings.json`，再讀專案的 `.claude/settings.local.json`，沒有 local 檔時讀 `.claude/settings.json`。`--config-layer` 檔案排在它們之後，依傳入順序套用。專案是 `CLAUDE_PROJECT_DIR`；沒有時取 work directory 所屬 repository 的主 checkout，不在 repository 內則取 work directory 本身。`CLAUDE_PROJECT_DIR` 有設定且非空時，必須是可檢查的目錄的絕對路徑，否則派發會被阻擋。只有寫在這些檔案裡的值才算數：不讀 `userConfig` 預設值，也不讀 `CLAUDE_PLUGIN_OPTION_*` 變數。settings 檔存在但無法讀取或解析時，派發會被阻擋；已移除的 key 也一樣。
+dispatch launcher 會讀取你在 `pluginConfigs["dhpk@dhpk"].options` 設定的 target（`worker_target`、`reasoner_target`、`planner_target`、`reviewer_target`）與 Codex、Grok 的 time-out key：先讀 `CLAUDE_CONFIG_DIR`（有設定且非空時，否則為 `~/.claude`）中的 `settings.json`，再讀專案的 `.claude/settings.local.json`，沒有 local 檔時讀 `.claude/settings.json`。`--config-layer` 檔案排在它們之後，依傳入順序套用。專案是 `CLAUDE_PROJECT_DIR`；沒有時取 work directory 所屬 repository 的主 checkout，不在 repository 內則取 work directory 本身。`CLAUDE_PROJECT_DIR` 有設定且非空時，必須是可檢查的目錄的絕對路徑，否則派發會被阻擋。只有寫在這些檔案裡的值才算數：不讀 `userConfig` 預設值，也不讀 `CLAUDE_PLUGIN_OPTION_*` 變數。settings 檔存在但無法讀取或解析時，派發會被阻擋；已移除的 key 也一樣。
 
-後面的 layer 優先於前面的 layer；同一 layer 內，role-specific key 優先於 `codex_timeout_secs`。所有 layer 都沒有這兩種 key 時，Codex 角色取得 `360`。context 記錄的 timeout source：來自 settings 檔時是 `global:<key>` 或 `project:<key>`，來自 `--config-layer` 檔時是 key 名稱，否則是 `default`。`codex_timeout_secs` 不會套用到 agy 派發。
+後面的 layer 優先於前面的 layer；同一 layer 內，role-specific key 優先於該 CLI 的 shared key（`codex_timeout_secs` 或 `grok_timeout_secs`）。所有 layer 都沒有這兩種 key 時，Codex 與 Grok 角色取得 `360`。context 記錄的 timeout source：來自 settings 檔時是 `global:<key>` 或 `project:<key>`，來自 `--config-layer` 檔時是 key 名稱，否則是 `default`。shared key 只套用到自己的 CLI，不會套用到 agy 派發。
 
 ## 0.69.0 移除的設定
 
@@ -186,9 +190,9 @@ dispatch launcher 會讀取你在 `pluginConfigs["dhpk@dhpk"].options` 設定的
 | `architect_effort` | `reasoner_target` |
 
 `architect_model` 與 `architect_effort` 本來就沒有派工效果，對應到
-`reasoner_target` 僅作為遷移提示。Codex 與 agy Role Agent 的 model／effort
+`reasoner_target` 僅作為遷移提示。Codex、agy 與 Grok Role Agent 的 model／effort
 取自對應的 `<role>_target`（其 target Agent 為該 CLI 時）；只有
-`codex_*_timeout_secs` 仍是各角色專屬。Worker 選擇依 Host 的 `role_defaults`；
+`codex_*_timeout_secs` 與 `grok_*_timeout_secs` 是各角色專屬。Worker 選擇依 Host 的 `role_defaults`；
 單次 invocation 的 selector 是 `--target`，無法偵測 Host 時為 `BLOCKED`。
 
 <a id="codex-mcp-dependency-not-a-userconfig-knob"></a>
@@ -199,7 +203,7 @@ dispatch launcher 會讀取你在 `pluginConfigs["dhpk@dhpk"].options` 設定的
 目前 dhpk capability 使用 in-process model 或明確指定的 CLI backend。沒有任何
 active skill 或 command 需要 Codex MCP server。現行 CLI-only review path 是
 `change-verdict --mode code --backend cli`；同族 CLI role 為
-`codex-worker`、`codex-reasoner`、`codex-reviewer`，使用共用 CLI-dispatch
+`cli-worker`、`cli-reasoner`、`cli-reviewer`（使用 `codex`），使用共用 CLI-dispatch
 support closure。Flow Drive 不暴露這些 role selector。需要 Codex CLI transport
 時，請走支援的 delegated dispatch route，或明確使用 `codex exec` 第二意見。
 

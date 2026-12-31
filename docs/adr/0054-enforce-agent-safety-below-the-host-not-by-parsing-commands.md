@@ -226,6 +226,32 @@ exception and adds no shell grammar. An unknown reach, a filesystem read, or a
 missing cache keeps the earlier verdict. A replay of the Bash commands in local
 transcripts is its evidence; #2475 and its pull request give the counts.
 
+Added 2026-12-31 (#2783): the Credential Guard blocks on evidence. This
+replaces the #2475 rule above, and its history walk and cache are removed.
+
+- **Measurement.** In 30 days of local transcripts (168,209 Bash calls) the
+  Bash guard blocked 8,528 calls, about 8,000 of them by the Credential Guard.
+  4,569 distinct commands were judged again on 0.111.0: 3,130 blocks had no
+  evidence of a protected file, and 20 named or found one. Of the blocks
+  without evidence, 1,807 were git reads, and no directory that they named had
+  a protected file in its index (history was not checked). 449 were recursive
+  reads of files on disk, and 269 of these named a directory that holds a
+  protected file.
+- **Rule.** Evidence is a protected file that the command names or that a scan,
+  a git listing or a glob in a known directory finds, a policy that cannot be
+  read, and a recursive read of files on disk (`grep -r`, `rg`, `tar`, `cp -r`,
+  `find` with a reader) that has no proof. A verdict without evidence does not
+  end the analysis. It blocks only when a word of the command text names a
+  protected file, also with a wildcard at its start or end (`.env*`). An error
+  inside the guard still blocks.
+- **Reads that now pass.** A path known only at run time (a variable, a command
+  substitution, a blob named by its object name), a git listing that cannot run
+  or complete (an unknown directory, a wrapper, a time limit), and an option or
+  syntax that the guard does not know. Such a read can open a protected file
+  that the text does not name. Layers 1 and 3 cover that case.
+
+The change uses the second exception and adds no shell grammar and no setting.
+
 ## Consequences
 
 - Confinement depends on the effective grants and the tested runtime.

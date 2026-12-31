@@ -98,7 +98,7 @@ catalog support, Host access, runtime availability, and fallback permission
 separate; static catalog membership or package discovery is never runtime proof.
 The dispatch Roles are `planner`, `reasoner`, `worker`, and `reviewer`.
 `orchestrator` maps to `planner`, `architect`/`deep-reasoner` to
-`reasoner`, `codex-worker`/`agy-worker` to `worker`, and
+`reasoner`, `cli-worker` and its deprecated aliases to `worker`, and
 `doc-reviewer`/`code-reviewer`/`security-reviewer` to `reviewer`. These policy
 aliases/subroles do not create additional default sets. Static
 catalog capability uses `SUPPORTED`/`UNSUPPORTED`; current access/runtime
@@ -138,10 +138,14 @@ for the selection rule.
 | `context_reset_advisory_tokens` | integer | `400000` | integer `>= 0`; `0` disables | Main-session prompt proxy threshold for the Context Reset advisory. Invalid values fall back to `400000`; the advisory runs under `standard` and `strict` profiles. |
 | `validation_failure_mode` | string | `advisory` | `advisory` \| `block` | After repeated failures, `block` denies Edit/Write/MultiEdit while retaining reads until correlated targeted read-only recovery records premise, observation, proposed change, and the original target rerun plan. A pass of the same target also resumes editing; failing retries, unrelated reads, and other targets do not clear the latch. Bash is not gated, so a shell write is neither blocked nor a way to clear the latch. |
 | `review_agents` | string[] | `["code-reviewer","database-reviewer","security-reviewer","frontend-reviewer","doc-reviewer","polyfill-reviewer","migration-reviewer"]` | any 7 agent names | Reviewer names used by advisory reviewer dispatch, in role order. Override to point at project-specific agents; shorter overrides are padded with defaults. |
-| `codex_worker_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for canonical role `codex-worker`. It wins over the shared value in the same scope; project values win over global values. 360 seconds apply when no time-out key is set. |
-| `codex_reasoner_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for canonical role `codex-reasoner`. It wins over the shared value in the same scope; project values win over global values. Invalid values fail closed at dispatch time. 360 seconds apply when no time-out key is set. |
-| `codex_reviewer_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for canonical role `codex-reviewer`. It wins over the shared value in the same scope; project values win over global values. 360 seconds apply when no time-out key is set. |
+| `codex_worker_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for `cli-worker` with the CLI `codex`, also under its deprecated alias `codex-worker`. It wins over the shared value in the same scope; project values win over global values. 360 seconds apply when no time-out key is set. |
+| `codex_reasoner_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for `cli-reasoner` with the CLI `codex`, also under its deprecated alias `codex-reasoner`. It wins over the shared value in the same scope; project values win over global values. Invalid values fail closed at dispatch time. 360 seconds apply when no time-out key is set. |
+| `codex_reviewer_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for `cli-reviewer` with the CLI `codex`, also under its deprecated alias `codex-reviewer`. It wins over the shared value in the same scope; project values win over global values. 360 seconds apply when no time-out key is set. |
 | `codex_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Shared dispatcher deadline for all Codex CLI roles. Precedence is project role-specific > project shared > global role-specific > global shared > built-in default; 360 seconds apply when no time-out key is set; malformed values fail closed before dispatch. The resolved value is copied into the immutable transport context, never read by a wrapper from its environment. |
+| `grok_worker_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for `cli-worker` with the CLI `grok`. It wins over the shared value in the same scope; project values win over global values. 360 seconds apply when no time-out key is set. |
+| `grok_reasoner_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for `cli-reasoner` with the CLI `grok`. It wins over the shared value in the same scope; project values win over global values. 360 seconds apply when no time-out key is set. |
+| `grok_reviewer_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for `cli-reviewer` with the CLI `grok`. It wins over the shared value in the same scope; project values win over global values. 360 seconds apply when no time-out key is set. |
+| `grok_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Shared dispatcher deadline for all roles with the CLI `grok`. Its precedence and checks are those of `codex_timeout_secs`. |
 | `orchestration_dispatch` | string | `on` | `on` \| `off` | Kill switch for delegated implementation routing in the Implementation dispatch table. `on` routes applicable implement-phase delegation through the decision table and prohibits `general-purpose` for implementation. `off` restores inline implementation and removes the dispatch directive; applicable verification gates remain active, and planner applicability follows missing outcomes or an explicit consult request rather than task count. Flow Drive's native task entry does not expose a dispatch mode. |
 | `cross_provider` | boolean | `false` | `true` \| `false` | Opt-in for cross-Agent candidates during automatic worker selection. `false` keeps `auto` on the current Host's native/default path; `true` allows declared cross-Agent fallback candidates to be checked. An explicit `--target <agent>/<model>` remains directional and does not open other target Agents. |
 
@@ -167,7 +171,7 @@ attested deadline and writes a contained terminal receipt. The separate agy
 setting is likewise an attested dispatch input.
 
 The dispatch launcher reads the targets (`worker_target`, `reasoner_target`,
-`planner_target`, `reviewer_target`) and the Codex time-out keys that you set in
+`planner_target`, `reviewer_target`) and the Codex and Grok time-out keys that you set in
 `pluginConfigs["dhpk@dhpk"].options`: first `settings.json` in `CLAUDE_CONFIG_DIR` (when it is set and not empty, else `~/.claude`), then the
 project's `.claude/settings.local.json`, or `.claude/settings.json` when there
 is no local file. `--config-layer` files come after them, in the order given.
@@ -180,10 +184,10 @@ values written in these files count: a `userConfig` default or a
 cannot be read or parsed blocks the dispatch, and so does a removed key.
 
 A later layer wins over an earlier one, and within a layer the role-specific key
-wins over `codex_timeout_secs`. With neither key in any layer, a Codex role gets
-`360`. The context records the timeout source as `global:<key>` or
+wins over the shared key of the CLI, `codex_timeout_secs` or `grok_timeout_secs`. With neither key
+in any layer, a Codex or Grok role gets `360`. The context records the timeout source as `global:<key>` or
 `project:<key>` for a settings file, the key name for a `--config-layer` file, or
-`default`. `codex_timeout_secs` never applies to an agy dispatch.
+`default`. A shared key applies to its own CLI only, and never to an agy dispatch.
 
 ## Removed in 0.69.0
 
@@ -225,9 +229,9 @@ normally. Source of truth: `REMOVED_KEYS` in `scripts/lib/dispatch-config.js`.
 | `architect_effort` | `reasoner_target` |
 
 `architect_model` and `architect_effort` never had a dispatch effect; they map
-to `reasoner_target` only as a migration hint. For Codex and agy Role Agents,
+to `reasoner_target` only as a migration hint. For Codex, agy and Grok Role Agents,
 the model and effort come from the matching `<role>_target` when its target
-Agent is that CLI; only the `codex_*_timeout_secs` keys remain role-specific.
+Agent is that CLI; only the `codex_*_timeout_secs` and `grok_*_timeout_secs` keys are role-specific.
 Worker selection follows the Host's `role_defaults`; the per-invocation
 selector is `--target`, and an undetectable Host is `BLOCKED`.
 
@@ -238,8 +242,8 @@ selector is `--target`, and an undetectable Host is `BLOCKED`.
 Current dhpk capabilities run with the in-process model or an explicit CLI
 backend. No active skill or command requires a Codex MCP server. The current
 CLI-only review path is `change-verdict --mode code --backend cli`;
-its sibling CLI roles are `codex-worker`, `codex-reasoner`, and
-`codex-reviewer`. These roles use the shared CLI-dispatch support closure.
+its sibling CLI roles are `cli-worker`, `cli-reasoner`, and `cli-reviewer`
+with `codex`. These roles use the shared CLI-dispatch support closure.
 Flow Drive does not expose those role selectors. Use the supported delegated
 dispatch route or an explicit `codex exec` second opinion when a Codex CLI
 transport is wanted.

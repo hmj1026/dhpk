@@ -707,7 +707,7 @@ test('reconcileDistribution fails when Directory Plugin ships an agent absent fr
     directoryPluginSkillNames: ['tdd-workflow'],
     directoryPluginAgentNames: ['code-reviewer'],
     mainMarketplaceSkillNames: ['tdd-workflow', 'flow-guide'],
-    mainMarketplaceAgentNames: ['code-reviewer', 'codex-worker'],
+    mainMarketplaceAgentNames: ['code-reviewer', 'cli-worker', 'codex-worker'],
     omittedSkillNames: omittedSkillFixture,
     omittedAgentNames: OMITTED_AGENTS,
   });

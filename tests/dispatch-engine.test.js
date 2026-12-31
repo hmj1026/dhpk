@@ -118,6 +118,19 @@ test('AGY Host-native resolution uses Gemini 4 Neon High by default', () => {
   assert.deepStrictEqual(result.target, resolvedTarget('agy', 'google', 'gemini-4-neon-high', true));
 });
 
+test('Claude Code Host-native reasoner resolves to Opus 5.6 by default', () => {
+  const result = resolve(hostOf('claude-code'));
+  assert.strictEqual(result.status, 'RESOLVED');
+  assert.deepStrictEqual(result.target, resolvedTarget('claude-code', 'anthropic', 'claude-opus-5-6', true));
+});
+
+test('an explicit Opus 5.5 target still resolves on the Claude Code Host', () => {
+  const target = nativeTarget('claude-code', 'anthropic', 'claude-opus-5-5');
+  const result = resolve(hostOf('claude-code'), { target });
+  assert.strictEqual(result.status, 'RESOLVED');
+  assert.deepStrictEqual(result.target, resolvedTarget('claude-code', 'anthropic', 'claude-opus-5-5', false));
+});
+
 test('automatic selection skips NOT_RUN external capability and records evidence', () => {
   const result = resolve(cursorProfile, {}, { preferenceOrder: CODEX_FIRST });
   assert.strictEqual(result.status, 'NOT_RUN');
@@ -149,6 +162,19 @@ test('configured external preference selects an available Codex target', () => {
   assert.strictEqual(result.status, 'RESOLVED');
   assert.strictEqual(result.target.identity, 'codex-cli/gpt-5.6-sol-high');
   assert.strictEqual(result.request.role, 'reasoner');
+});
+
+test('a preference text with a model takes the vendor of its route', () => {
+  const available = withAccess(cursorProfile, { xai: avail('fixture') });
+  const result = resolve(available, WORKER, { preferenceOrder: ['cursor/cursor-grok-4.6-high'] });
+  assert.strictEqual(result.status, 'RESOLVED', result.reason);
+  assert.strictEqual(result.target.provider, 'xai');
+});
+
+test('a preference text whose model has no route keeps the vendor of its Target Agent', () => {
+  const result = resolve(hostOf('codex-cli'), WORKER, { preferenceOrder: ['codex-cli/no-such'] });
+  assert.strictEqual(result.status, 'UNAVAILABLE');
+  assert.strictEqual(result.rejected_candidates[0].provider, 'openai');
 });
 
 test('Provider-scoped preference entries may carry an explicit normalized Effort', () => {
@@ -773,6 +799,23 @@ const EXPECTED_REMOVED_KEYS = Object.fromEntries(Object.entries({
     assert.strictEqual(result.catalog_support, 'SUPPORTED');
     assert.strictEqual(result.host_access, 'NOT_RUN');
     assert.strictEqual(result.runtime, 'NOT_RUN');
+  });
+
+  test('the diagnostic and the report take the vendor of the matched route when a target names none', () => {
+    for (const [host, role, target, vendor] of [
+      ['agy', 'reasoner', 'agy/claude-opus-5-5-high:high', 'anthropic'],
+      ['cursor', 'worker', 'cursor/cursor-grok-4.6-high:high', 'xai'],
+      ['cursor', 'worker', 'cursor/no-such-model:high', 'cursor'],
+    ]) {
+      const hostProfile = withAccess(hostOf(host), { [vendor]: { status: 'UNAVAILABLE', evidence: 'marks the vendor' } });
+      const config = resolveDispatchConfig({ project: { [`${role}_target`]: target } });
+      const authority = role === 'worker' ? 'workspace-write' : 'read-only';
+      const result = diagnoseDispatchConfig({ config, catalog, hostProfile, role, authority });
+      assert.strictEqual(result.host_access, 'UNAVAILABLE', target);
+      assert.strictEqual(result.catalog_support, target.includes('no-such') ? 'UNSUPPORTED' : 'SUPPORTED', target);
+      const report = createDispatchConfigReport({ config, hostProfile, catalog });
+      assert.strictEqual(report.roles[role].effective_target.provider, vendor, target);
+    }
   });
 
   test('diagnostics keep catalog support, Host access, runtime, and fallback distinct', () => {
@@ -1781,7 +1824,7 @@ test('T7 explicit null Model cannot fall back to a static default without curren
   const fs = require('node:fs');
   const path = require('node:path');
   const ROOT = path.join(__dirname, '..');
-  const CLI_ROLE_AGENTS = ['codex-worker', 'codex-reasoner', 'codex-reviewer', 'agy-worker'];
+  const CLI_ROLE_AGENTS = ['codex-worker', 'cli-reasoner', 'cli-reviewer', 'codex-reasoner', 'codex-reviewer', 'agy-worker'];
   const RETIRED = [['codex-fast-worker', 'codex-worker'], ['codex-deep-reasoner', 'codex-reasoner'], ['agy-fast-worker', 'agy-worker']];
 
   test('CLI Role Agents are absent from ROLE_ALIASES and the catalog role_aliases', () => {
@@ -1833,7 +1876,7 @@ test('T7 explicit null Model cannot fall back to a static default without curren
   test('the two alias tables are exported frozen from the contract with the specified entries', () => {
     assert.ok(Object.isFrozen(contract.TARGET_AGENT_ALIASES));
     assert.deepStrictEqual({ ...contract.TARGET_AGENT_ALIASES }, {
-      claude: 'claude-code', 'claude-code': 'claude-code', codex: 'codex-cli', 'codex-cli': 'codex-cli', agy: 'agy', cursor: 'cursor',
+      claude: 'claude-code', 'claude-code': 'claude-code', codex: 'codex-cli', 'codex-cli': 'codex-cli', agy: 'agy', cursor: 'cursor', grok: 'cursor',
     });
     assert.ok(Object.isFrozen(contract.AGENT_PROVIDER));
     assert.deepStrictEqual({ ...contract.AGENT_PROVIDER }, { 'claude-code': 'anthropic', 'codex-cli': 'openai', agy: 'google', cursor: 'cursor' });
@@ -1843,7 +1886,8 @@ test('T7 explicit null Model cannot fall back to a static default without curren
     const forbidden = ['PROVIDER_ALIASES', 'ADAPTER_PROVIDER_ALIASES', 'AGENT_PROVIDERS', 'LEGACY_VENDOR_MAP', 'TARGET_AGENT_PROVIDERS', 'LEGACY_ROLE_ALIASES'];
     const literals = [/'claude-code'\s*:\s*'anthropic'/, /'codex-cli'\s*:\s*'openai'/, /\bagy\s*:\s*'google'/, /\bcodex\s*:\s*'codex-cli'/, /\bclaude\s*:\s*'claude-code'/];
     const files = ['scripts/lib/dispatch-engine.js', 'scripts/lib/provider-adapter.js', 'scripts/lib/dispatch-config.js',
-      'scripts/cli-dispatch/dispatch-runtime/cli-role-resolver.js', 'scripts/fast-worker-selector.js'];
+      'scripts/cli-dispatch/dispatch-runtime/cli-role-resolver.js', 'scripts/fast-worker-selector.js',
+      'scripts/lib/cli-registry.js', 'manifests/cli-registry.json'];
     for (const file of files) {
       const source = fs.readFileSync(path.join(ROOT, file), 'utf8');
       for (const name of forbidden) assert.ok(!source.includes(name), `${file} defines ${name}`);
@@ -1902,7 +1946,10 @@ test('T7 explicit null Model cannot fall back to a static default without curren
     ['codex-worker', 'workspace-write', 'codex_worker_timeout_secs'],
     ['codex-reasoner', 'read-only', 'codex_reasoner_timeout_secs'],
     ['codex-reviewer', 'read-only', 'codex_reviewer_timeout_secs'],
+    ['cli-reasoner', 'read-only', 'codex_reasoner_timeout_secs'],
+    ['cli-reviewer', 'read-only', 'codex_reviewer_timeout_secs'],
     ['worker', 'workspace-write', 'codex_worker_timeout_secs'],
+    ['cli-worker', 'workspace-write', 'codex_worker_timeout_secs'],
   ];
 
   const dispatch = (config, { role = 'codex-worker', mode = 'workspace-write', provider = 'codex', writeFile } = {}) => buildContext({
@@ -1996,7 +2043,7 @@ test('T7 explicit null Model cannot fall back to a static default without curren
   });
 
   test('an AGY role never takes the shared Codex key or the Codex default', () => {
-    for (const role of ['agy-worker', 'worker']) {
+    for (const role of ['agy-worker', 'cli-worker', 'worker']) {
       // The canonical worker role accepts an AGY provider; its model comes from a codex-cli target.
       const worker_target = role === 'worker' ? 'codex-cli/some-model' : 'agy/some-model';
       const result = dispatch({ worker_target, [SHARED]: '900' }, { role, provider: 'agy' });

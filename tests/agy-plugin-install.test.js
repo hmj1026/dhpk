@@ -334,6 +334,27 @@ test('AGY native agents use plugin-relative support paths', () => {
   assert.ok(!rewritten.includes(CLAUDE_ROOT));
 });
 
+test('AGY native agents reach agent files and a bare plugin root without the Claude token', () => {
+  const rewritten = rewriteAgyNativeAgentBody(
+    `Read ${CLAUDE_ROOT}/agents/cli-worker.md. The plugin root is \`${CLAUDE_ROOT}\`.`,
+  );
+  assert.strictEqual(rewritten, 'Read agents/cli-worker.md. The plugin root is `${' + 'PLUGIN_ROOT}`.');
+});
+
+test('no projected AGY agent holds the Claude plugin-root variable', () => {
+  const { buildAgyForm } = require('../scripts/build/agy-form');
+  const agents = [...buildAgyForm({ root: ROOT })]
+    .filter(([relative]) => relative.startsWith('agents/'))
+    .map(([relative, file]) => [relative, file.content.toString('utf8')]);
+  const holders = agents.filter(([, text]) => text.includes('CLAUDE_PLUGIN_ROOT')).map(([relative]) => relative);
+  assert.deepStrictEqual(holders, []);
+  const projected = new Map(agents);
+  for (const [alias, { role }] of Object.entries(require('../scripts/lib/cli-registry').ALIASES)) {
+    assert.ok(projected.get(`agents/${alias}.md`).includes(`agents/${role}.md`), `${alias} must name agents/${role}.md`);
+    assert.ok(projected.has(`agents/${role}.md`), role);
+  }
+});
+
 test('the built package resolves representative native support without a source checkout', () => {
   const plugin = path.join(ROOT, 'dist', 'plugin');
   const read = (relative) => fs.readFileSync(path.join(plugin, relative), 'utf8');

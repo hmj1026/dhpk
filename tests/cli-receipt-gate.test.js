@@ -91,11 +91,28 @@ function stop(world, message) {
   return invoke(world, world.form.stop({ ...world, message }));
 }
 
+const ALIAS_ROLES = {
+  'codex-worker': 'cli-worker', 'agy-worker': 'cli-worker',
+  'codex-reasoner': 'cli-reasoner', 'codex-reviewer': 'cli-reviewer',
+};
+
+// The effective role follows the requested role, as the launcher writes it.
 function receiptRecord(world, over = {}) {
   const provider = world.role === 'agy-worker' ? 'agy' : 'codex';
+  const requested = over.requested_role || world.role;
   return {
-    schema: 'dhpk.cli.receipt.v1', status: 'SUCCEEDED', exit_code: 0, task_id: world.id,
-    provider, requested_role: world.role, effective_role: world.role, ...over,
+    schema: 'dhpk.cli.receipt.v1', status: 'SUCCEEDED', exit_code: 0, task_id: world.id, attempt_id: 'attempt-1',
+    provider, requested_role: requested, effective_role: ALIAS_ROLES[requested] || requested,
+    ...over,
+  };
+}
+
+// The context that the launcher writes beside the receipt of the same run.
+function contextOf(record, over = {}) {
+  const { task_id, attempt_id, provider, requested_role, effective_role } = record;
+  return {
+    schema: 'dhpk.cli.context.v1', task_id, attempt_id, provider, requested_role, effective_role,
+    timeout_secs: 360, ...over,
   };
 }
 
@@ -108,10 +125,21 @@ function writeRunFile(root, taskId, name, value, attempt = 'attempt-1') {
   return file;
 }
 
-function writeReceipt(world, over, root = world.repo) {
-  const record = receiptRecord(world, over);
+// Writes the receipt and its context. The context mirrors the record. `context`
+// gives overrides, or a text to plant as it is, or null for no context.
+function plantReceipt(world, record, { root = world.repo, context = {} } = {}) {
+  if (context !== null) {
+    const value = typeof context === 'string' ? context : contextOf(record, context);
+    writeRunFile(root, record.task_id, 'context.json', value);
+  }
   return writeRunFile(root, record.task_id, 'receipt.json', record);
 }
+
+function writeReceipt(world, over, root = world.repo, context) {
+  return plantReceipt(world, receiptRecord(world, over), { root, context });
+}
+
+const contextBeside = (receipt) => path.join(path.dirname(receipt), 'context.json');
 
 function age(file, seconds) {
   const when = new Date(Date.now() - seconds * 1000);
@@ -194,9 +222,11 @@ eachForm('a SUCCEEDED receipt with unattributed changes is accepted', (world) =>
   assert.strictEqual(stop(world, 'RESULT: DONE'), null);
 });
 
-eachForm('a reviewer report without a RESULT line and without a receipt is blocked', (world) => {
-  assert.ok(isBlock(stop(world, 'Verdict: APPROVE\nNo findings.')));
-}, { role: 'codex-reviewer' });
+for (const role of ['cli-reviewer', 'codex-reviewer']) {
+  eachForm(`a ${role} report without a RESULT line and without a receipt is blocked`, (world) => {
+    assert.ok(isBlock(stop(world, 'Verdict: APPROVE\nNo findings.')));
+  }, { role });
+}
 
 // A Host starts the same agent id again when a stopped agent continues, for
 // example after its background launcher ended.
@@ -297,12 +327,15 @@ eachForm('a valid receipt in another worktree is silent', (world) => {
 const INVALID = {
   'a sibling with the same role': (world) => writeReceipt(world, { task_id: 'sibling-id' }),
   'an old receipt': (world) => age(writeReceipt(world), 3600),
-  'another role': (world) => writeReceipt(world, { effective_role: 'codex-reasoner', requested_role: 'codex-reasoner' }),
+  'another role': (world) => writeReceipt(world, { effective_role: 'cli-reasoner', requested_role: 'cli-reasoner' }),
   'another provider': (world) => writeReceipt(world, { provider: 'agy' }),
   'another schema': (world) => writeReceipt(world, { schema: 'x.v1' }),
   'a failed run': (world) => writeReceipt(world, { status: 'FAILED', exit_code: 1 }),
   'a non-zero exit code': (world) => writeReceipt(world, { exit_code: 1 }),
-  'a text that is not JSON': (world) => writeRunFile(world.repo, world.id, 'receipt.json', '{oops'),
+  'a text that is not JSON': (world) => {
+    writeReceipt(world);
+    writeRunFile(world.repo, world.id, 'receipt.json', '{oops');
+  },
   'mode 0644': (world) => fs.chmodSync(writeReceipt(world), 0o644),
   'a symlink': (world) => {
     const target = path.join(world.repo, 'real.json');
@@ -320,17 +353,103 @@ for (const [label, plant] of Object.entries(INVALID)) {
   });
 }
 
+// --- the context beside the receipt ---
+
+const BAD_CONTEXT = {
+  'no context': (world) => writeReceipt(world, {}, world.repo, null),
+  'a context that is a symlink to a good file': (world) => {
+    const context = contextBeside(writeReceipt(world));
+    const target = path.join(world.repo, 'real-context.json');
+    fs.renameSync(context, target);
+    fs.symlinkSync(target, context);
+  },
+  'a context of mode 0644': (world) => fs.chmodSync(contextBeside(writeReceipt(world)), 0o644),
+  'a context that is not JSON': (world) => writeReceipt(world, {}, world.repo, '{oops'),
+  'a context of another schema': (world) => writeReceipt(world, {}, world.repo, { schema: 'x.v1' }),
+  'a field absent in both files': (world) => writeReceipt(world, { attempt_id: undefined }),
+  'a CLI that the registry does not permit, in both files': (world) => writeReceipt(world, { provider: 'agy' }),
+};
+
+const DIFFERING = {
+  task_id: 'other-id', attempt_id: 'attempt-2', provider: 'agy',
+  requested_role: 'codex-reasoner', effective_role: 'cli-reasoner',
+};
+for (const [field, value] of Object.entries(DIFFERING)) {
+  BAD_CONTEXT[`a context with another ${field}`] = (world) => writeReceipt(world, {}, world.repo, { [field]: value });
+}
+
+for (const [label, plant] of Object.entries(BAD_CONTEXT)) {
+  eachForm(`a receipt with ${label} is blocked`, (world) => {
+    plant(world);
+    assert.ok(isBlock(stop(world, 'RESULT: DONE')));
+  });
+}
+
+// --- cli-worker and the aliases ---
+
+for (const provider of ['codex', 'agy']) {
+  eachForm(`a cli-worker agent is accepted with a receipt of ${provider}`, (world) => {
+    writeReceipt(world, { provider });
+    assert.strictEqual(stop(world, 'RESULT: DONE'), null);
+  }, { role: 'cli-worker' });
+}
+
+eachForm('a cli-worker agent is blocked with the receipt of an alias', (world) => {
+  writeReceipt(world, { requested_role: 'codex-worker' });
+  assert.ok(isBlock(stop(world, 'RESULT: DONE')));
+}, { role: 'cli-worker' });
+
+for (const [role, alias] of [['cli-reasoner', 'codex-reasoner'], ['cli-reviewer', 'codex-reviewer']]) {
+  eachForm(`a ${role} agent is accepted with a receipt of codex`, (world) => {
+    writeReceipt(world);
+    assert.strictEqual(stop(world, 'RESULT: DONE'), null);
+  }, { role });
+
+  eachForm(`a ${role} agent is blocked with a receipt of agy`, (world) => {
+    writeReceipt(world, { provider: 'agy' });
+    assert.ok(isBlock(stop(world, 'RESULT: DONE')));
+  }, { role });
+
+  eachForm(`a ${role} agent is blocked with the receipt of an alias`, (world) => {
+    writeReceipt(world, { requested_role: alias });
+    assert.ok(isBlock(stop(world, 'RESULT: DONE')));
+  }, { role });
+}
+
+for (const [role, provider, other] of [['codex-worker', 'codex', 'agy'], ['agy-worker', 'agy', 'codex'],
+  ['codex-reasoner', 'codex', 'agy'], ['codex-reviewer', 'codex', 'agy']]) {
+  eachForm(`${role} is accepted with a receipt of ${provider}`, (world) => {
+    writeReceipt(world, { provider });
+    assert.strictEqual(stop(world, 'RESULT: DONE'), null);
+  }, { role });
+
+  eachForm(`${role} is blocked with a receipt of ${other}`, (world) => {
+    writeReceipt(world, { provider: other });
+    assert.ok(isBlock(stop(world, 'RESULT: DONE')));
+  }, { role });
+
+  eachForm(`${role} is blocked with its own name as effective role`, (world) => {
+    writeReceipt(world, { effective_role: role });
+    assert.ok(isBlock(stop(world, 'RESULT: DONE')));
+  }, { role });
+}
+
 // --- receipt named by the report ---
 
 eachForm('a receipt that the report names with another task id gives a message, no block', (world) => {
-  const file = writeRunFile(world.repo, 'ctx-task', 'receipt.json', receiptRecord(world, { task_id: 'ctx-task' }));
+  const file = plantReceipt(world, receiptRecord(world, { task_id: 'ctx-task' }));
   const out = stop(world, `RESULT: DONE\nTimeout budget: 360; receipt=${file}`);
   assert.ok(isNotice(out), JSON.stringify(out));
   assert.strictEqual(logRecords(world)[0].cli_receipt, 'unbound');
 });
 
+eachForm('a named receipt with another task id and no context is blocked', (world) => {
+  const file = plantReceipt(world, receiptRecord(world, { task_id: 'ctx-task' }), { context: null });
+  assert.ok(isBlock(stop(world, `RESULT: DONE\nreceipt=${file}`)));
+});
+
 eachForm('a named receipt of another role is blocked', (world) => {
-  const file = writeRunFile(world.repo, 'ctx-task', 'receipt.json',
+  const file = plantReceipt(world,
     receiptRecord(world, { task_id: 'ctx-task', effective_role: 'codex-reviewer', requested_role: 'codex-reviewer' }));
   assert.ok(isBlock(stop(world, `RESULT: DONE\nreceipt=${file}`)));
 });
@@ -496,7 +615,7 @@ function withOutside(fn) {
   }
 }
 
-for (const role of ['codex-worker', 'codex-reasoner', 'codex-reviewer', 'agy-worker']) {
+for (const role of ['cli-worker', 'codex-worker', 'cli-reasoner', 'cli-reviewer', 'codex-reasoner', 'codex-reviewer', 'agy-worker']) {
   eachForm(`a write to a tracked file is refused for ${role}`, (world) => {
     const file = path.join(world.repo, 'tracked.js');
     fs.writeFileSync(file, 'x');
@@ -595,8 +714,8 @@ test('the interruption list agrees with subagent-stop-verify.sh on the same mess
 
 // --- the real launcher ---
 
-test('the receipt that the real launcher writes with a fake CLI is accepted', () => {
-  const world = makeWorld(FORMS['claude-code'], 'codex-worker');
+const launcherAccepted = (role) => () => {
+  const world = makeWorld(FORMS['claude-code'], role);
   const bin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-receipt-bin-')));
   try {
     start(world);
@@ -620,7 +739,7 @@ test('the receipt that the real launcher writes with a fake CLI is accepted', ()
     const env = { ...process.env, DHPK_DISPATCH_GLOBAL_SETTINGS: path.join(bin, 'none.json'), CLAUDE_PROJECT_DIR: world.repo };
     const res = spawnSync(process.execPath, [LAUNCHER,
       '--dispatching-agent', 'claude-code', '--execution-provider', 'codex',
-      '--requested-role', 'codex-worker', '--mode', 'workspace-write',
+      '--requested-role', role, '--mode', 'workspace-write',
       '--task-id', world.id, '--attempt-id', 'attempt-1', '--workdir', world.repo,
       '--prompt', prompt, '--scope', scope,
     ], { env, encoding: 'utf8' });
@@ -630,6 +749,10 @@ test('the receipt that the real launcher writes with a fake CLI is accepted', ()
     rmRepo(bin);
     rmRepo(world.repo);
   }
-});
+};
+
+for (const role of ['codex-worker', 'cli-worker']) {
+  test(`the receipt that the real launcher writes with a fake CLI is accepted for ${role}`, launcherAccepted(role));
+}
 
 run('cli-receipt-gate');

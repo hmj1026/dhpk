@@ -5,12 +5,17 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const { outermostRepository } = require('../../lib/host-executable');
 const { buildContext } = require('./build-cli-dispatch-context');
 const { createSessionDiagnostics } = require('./cli-role-resolver');
 const { writePhysicalImmutable } = require('./physical-file');
 const { readDispatchSettings } = require('../../lib/plugin-settings');
+const { CLIS } = require('../../lib/cli-registry');
+const { detectHost } = require('../../lib/host-detection');
+
+/** @type {NodeJS.Signals[]} */
+const FORWARDED_SIGNALS = ['SIGTERM', 'SIGHUP', 'SIGINT'];
 
 const SESSION_DIAGNOSTICS = createSessionDiagnostics((message) => {
   process.stderr.write(`launch-cli-dispatch: WARNING: ${message}\n`);
@@ -41,6 +46,13 @@ const ADAPTERS = Object.freeze({
     path: path.join(__dirname, '..', 'adapters', 'run-agy.sh'),
     args(context) { return [context.workdir, context.prompt_file, context.requested_model]; },
   }),
+  grok: Object.freeze({
+    path: path.join(__dirname, '..', 'adapters', 'run-grok.sh'),
+    args(context) {
+      const effort = context.requested_effort === null ? [] : [context.requested_effort];
+      return [context.mode, context.workdir, context.prompt_file, context.requested_model, ...effort];
+    },
+  }),
 });
 
 class CliError extends Error {
@@ -53,7 +65,7 @@ class CliError extends Error {
 function usage() {
   return [
     'Usage: launch-cli-dispatch.js',
-    '  --dispatching-agent <id> --execution-provider <codex|agy>',
+    '  --dispatching-agent <id> --execution-provider <codex|agy|grok>',
     '  --requested-role <role> --mode <read-only|workspace-write>',
     '  --task-id <id> --attempt-id <id> --workdir <absolute-path>',
     '  --prompt <absolute-path> --scope <absolute-json-path>',
@@ -146,6 +158,8 @@ function validateScopePaths(workdir, scope) {
   if (!isContained(scope.artifact_root, scope.context_path, { direct: true })) {
     throw new CliError('context_path must be directly contained by artifact_root');
   }
+  // The receipt gate reads the context of a run only under this name.
+  if (path.basename(scope.context_path) !== 'context.json') throw new CliError('context_path must be named context.json');
 }
 
 function lstat(filePath, label) {
@@ -350,6 +364,10 @@ function launchWithInputs(options, suppliedScope, config, expectedPromptEvidence
         || ['path', 'dev', 'ino', 'sha256'].some((key) => expectedPromptEvidence[key] !== evidence[key]))) {
     throw new CliError('prompt changed after dispatch preparation');
   }
+  // Grok Build as the Host uses its own subagents; a run of itself would nest without a limit.
+  if (options['execution-provider'] === 'grok' && detectHost(process.env).host === CLIS.grok.target_agent) {
+    throw new CliError('Grok Build is the Host of this session; use its native subagent instead of the CLI grok');
+  }
   const result = buildContext({
     dispatching_agent: options['dispatching-agent'],
     execution_provider: options['execution-provider'],
@@ -374,27 +392,44 @@ function launchWithInputs(options, suppliedScope, config, expectedPromptEvidence
   if (!adapterStat.isFile() || adapterStat.isSymbolicLink() || (adapterStat.mode & 0o111) === 0) {
     throw new CliError('provider adapter must be an executable regular non-symlink file');
   }
-  if (result.context.execution_provider === 'agy' && !result.context.requested_model) {
-    throw new CliError('AGY model must resolve explicitly before adapter execution');
+  const { execution_provider: executionProvider } = result.context;
+  if (CLIS[executionProvider].model_required && !result.context.requested_model) {
+    throw new CliError(`${executionProvider.toUpperCase()} model must resolve explicitly before adapter execution`);
   }
-  const child = spawnSync(adapter.path, adapter.args(result.context), {
+  return runAdapter(adapter.path, adapter.args(result.context), {
     cwd: result.context.workdir,
     env: { ...process.env, PATH: result.context.runtime_path, DHPK_CLI_TRANSPORT_CONTEXT: result.contextPath },
     stdio: 'inherit',
   });
-  if (child.error) throw new CliError(`provider adapter failed to start: ${child.error.message}`);
-  if (child.signal) return 128;
-  return child.status === null ? 1 : child.status;
 }
 
-function main(argv = process.argv.slice(2)) {
+// A signal that ends only this process would leave the runner and its CLI at
+// work, so each one goes on to the adapter, and the exit waits for its end.
+function runAdapter(file, args, spawnOptions) {
+  return new Promise((resolve, reject) => {
+    let child;
+    /** @param {NodeJS.Signals} signal */
+    const forward = (signal) => { child.kill(signal); };
+    const settle = (finish, value) => {
+      for (const signal of FORWARDED_SIGNALS) process.removeListener(signal, forward);
+      finish(value);
+    };
+    // Before the start: a signal in between would end this process only.
+    for (const signal of FORWARDED_SIGNALS) process.on(signal, forward);
+    child = spawn(file, args, spawnOptions);
+    child.once('error', (error) => settle(reject, new CliError(`provider adapter failed to start: ${error.message}`)));
+    child.once('close', (code, signal) => settle(resolve, signal ? 128 + os.constants.signals[signal] : code));
+  });
+}
+
+async function main(argv = process.argv.slice(2)) {
   try {
     const options = parseArgs(argv);
     if (options.help) {
       process.stdout.write(`${usage()}\n`);
       return 0;
     }
-    return launch(options);
+    return await launch(options);
   } catch (error) {
     const exitCode = error instanceof CliError ? error.exitCode : 65;
     process.stderr.write(`launch-cli-dispatch: BLOCKED: ${error.message}\n`);
@@ -403,6 +438,6 @@ function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (require.main === module) process.exitCode = main();
+if (require.main === module) main().then((exitCode) => { process.exitCode = exitCode; });
 
 module.exports = Object.freeze({ main, launchWithInputs, parseArgs, readJsonObject, promptEvidence });

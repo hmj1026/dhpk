@@ -17,10 +17,12 @@ import os
 import pwd
 import re
 import secrets
+import shutil
 import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -30,7 +32,7 @@ FAILURE_CLASSES = frozenset((
     "QUOTA_OR_RATE_LIMIT", "SAFETY_OR_USER_DENIAL",
     "TASK_OR_SEMANTIC_FAILURE", "TIMEOUT_OR_INTERRUPTION",
 ))
-TRANSPORT_PLACEHOLDERS = frozenset(("{prompt}", "{transport_output}"))
+TRANSPORT_PLACEHOLDERS = frozenset(("{prompt}", "{prompt_file}", "{transport_output}"))
 CONTEXT_FIELDS = (
     "requested_role", "effective_role", "role_contract", "mode", "workdir",
     "prompt_file", "artifact_root", "receipt_path", "assigned_files",
@@ -39,10 +41,16 @@ CONTEXT_FIELDS = (
     "failure_class",
 )
 MAX_AUTHORITY = {
-    "codex-worker": "workspace-write",
-    "codex-reasoner": "read-only",
-    "codex-reviewer": "read-only",
-    "agy-worker": "workspace-write",
+    "cli-worker": "workspace-write",
+    "cli-reasoner": "read-only",
+    "cli-reviewer": "read-only",
+}
+# A deprecated name: accepted as the requested role only, for its own provider.
+ROLE_ALIASES = {
+    "codex-worker": ("codex", "cli-worker"),
+    "agy-worker": ("agy", "cli-worker"),
+    "codex-reasoner": ("codex", "cli-reasoner"),
+    "codex-reviewer": ("codex", "cli-reviewer"),
 }
 RETIRED_ROLES = {
     "codex-fast-worker": "codex-worker",
@@ -50,14 +58,22 @@ RETIRED_ROLES = {
     "agy-fast-worker": "agy-worker",
 }
 PROVIDER_ROLES = {
-    "codex": frozenset(("codex-worker", "codex-reasoner", "codex-reviewer")),
-    "agy": frozenset(("agy-worker",)),
+    "codex": frozenset(("cli-worker", "cli-reasoner", "cli-reviewer")),
+    "agy": frozenset(("cli-worker",)),
+    "grok": frozenset(("cli-worker", "cli-reasoner", "cli-reviewer")),
 }
 REDACTION = re.compile(r"(?i)(bearer\s+|basic\s+|api[_-]?key[=:]\s*|token[=:]\s*|access_token[=:]\s*|refresh_token[=:]\s*|oauth_token[=:]\s*|password[=:]\s*|secret[=:]\s*|client_secret[=:]\s*|credential[=:]\s*|authorization[=:]\s*(?:(?:bearer|basic)\s+)?|aws_secret_access_key[=:]\s*|cookie[=:]\s*)(?:([\"'])(?:\\.|(?!\2)[^\\\n])*\\?\2|([^\s]+))")
 JSON_REDACTION = re.compile(r'(?i)("(?:api[_-]?key|token|access_token|refresh_token|oauth_token|password|secret|client_secret|credential|authorization|aws_secret_access_key|cookie)"\s*:\s*)"(?:\\.|[^"\\])*"')
 TOKEN_REDACTION = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b")
 PEM_REDACTION = re.compile(r"-----BEGIN [^-]+-----.*?-----END [^-]+-----", re.DOTALL)
 ABSOLUTE_PATH = re.compile(r"(?<![A-Za-z0-9])/(?:[^\s'\"<>]+)")
+# A sign before a slash can be the end of a word before an absolute path. So a directory of a path that stays
+# visible ends with an ASCII letter or a digit, as text in Chinese has no space before a path, or is a whole `__name__`, `(group)` or `[id]`.
+BRACKETS = r"\([\w.-]+\)|\[{1,2}[\w.-]+\]{1,2}"
+DIRECTORY = r"(?:[\w.@+~%#$-]*[A-Za-z0-9]|__[A-Za-z0-9_]+__|" + BRACKETS + r")"
+LAST_COMPONENT = r"(?:[\w.@+~%#$-]|" + BRACKETS + r")+"
+RELATIVE_PATH = (r"(?<![^\s'\"<>`(:,;|=])(?=[A-Za-z0-9_.])(?:\./|" + DIRECTORY + r"/)"
+                 r"(?:" + DIRECTORY + r"/)*(?:" + LAST_COMPONENT + r")?")
 CAPTURE_LIMIT = 4096
 # The end of stderr is kept in a larger buffer, so it can be redacted before the cut.
 ERROR_TAIL_LIMIT = 64 * 1024
@@ -74,6 +90,11 @@ QUOTED_VALUE = re.compile(r"([\"'])(?:\\.|(?!\1)[^\\])*\1?")
 SESSIONS_PREFIX = os.path.join(".claude", "artifacts", "sessions", "")
 UNATTRIBUTED_LIMIT = 50
 PROMPT_LIMIT = 1024 * 1024
+
+
+INTERRUPT_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+WAIT_STEP_SECS = 0.5
+STREAM_WAIT_SECS = 10
 
 
 class Blocked(Exception):
@@ -329,16 +350,36 @@ def report_pipe(directory_fd, directory_path):
         raise Blocked("could not create bounded provider output stream: %s" % error)
 
 
-def redact_text(raw, private_roots=()):
+def hide_paths(text, workdir):
+    """Hide each absolute path, but keep one below the work directory as a relative path: a report names
+    its evidence with it. What is attached to such a path and holds a slash can be a second path."""
+    root = re.escape((workdir or "").rstrip("/"))
+    patterns = ["(?P<relative>%s)" % RELATIVE_PATH, ABSOLUTE_PATH.pattern]
+    if root:
+        end = r"(?=/|\Z|[\s'\"<>:,;|=`)\]]|\.(?:\s|\Z))"
+        patterns.insert(0, root + end + r"(?P<below>(?:/" + DIRECTORY + r"(?=/))*(?:/(?:" + LAST_COMPONENT + r")?)?)"
+                        r"(?:(?P<sign>[^\s'\"<>/]*)(?!" + root + end + r")/[^\s'\"<>]*)?")
+
+    def replace(match):
+        found = match.groupdict()
+        if found["relative"]:
+            return match.group()
+        below = found.get("below")
+        if below is None or ".." in below.split("/"):
+            return "[PRIVATE_PATH]"
+        shown = below.lstrip("/") or "[PRIVATE_PATH]"
+        return shown + ("" if found["sign"] is None else found["sign"] + "[PRIVATE_PATH]")
+    text = re.sub("|".join(patterns), replace, text)
+    return text.replace(workdir.rstrip("/"), "[PRIVATE_PATH]") if root else text
+
+
+def redact_text(raw, workdir=None):
     text = raw.decode("utf-8", "replace")
     text = REDACTION.sub(r"\1[REDACTED]", text)
     text = JSON_REDACTION.sub(r'\1"[REDACTED]"', text)
     text = TOKEN_REDACTION.sub("[REDACTED]", text)
     text = PEM_REDACTION.sub("[REDACTED_PEM]", text)
-    for root in private_roots:
-        if root:
-            text = text.replace(root, "[PRIVATE_PATH]")
-    return ABSOLUTE_PATH.sub("[PRIVATE_PATH]", text)
+    return hide_paths(text, workdir)
 
 
 def redacted_metadata(value):
@@ -354,13 +395,13 @@ def redacted_metadata(value):
         return {"redacted": "[INVALID_METADATA]"}
 
 
-def redact_and_digest(raw, private_roots=()):
-    text = redact_text(raw, private_roots)
+def redact_and_digest(raw, workdir=None):
+    text = redact_text(raw, workdir)
     return canonical_digest({"capture": text[:CAPTURE_LIMIT]}), len(text) > CAPTURE_LIMIT
 
 
-def redacted_capture(raw, private_roots=()):
-    return redact_text(raw, private_roots)[:CAPTURE_LIMIT]
+def redacted_capture(raw, workdir=None):
+    return redact_text(raw, workdir)[:CAPTURE_LIMIT]
 
 
 def hide_named_values(line):
@@ -395,8 +436,8 @@ def redact_error_text(text):
     return NAME_RUN.sub(hide_opaque_run, text)
 
 
-def error_report(tail, private_roots=()):
-    """The stderr lines that show how a failed CLI's stderr ended."""
+def tail_text(tail):
+    """The text of a kept end of a stream, and whether its start was dropped."""
     cut = len(tail) > ERROR_TAIL_LIMIT
     raw = bytes(tail[-ERROR_TAIL_LIMIT:])
     if cut:
@@ -405,7 +446,18 @@ def error_report(tail, private_roots=()):
     text = raw.decode("utf-8", "replace")
     if cut:
         text = PEM_REMAINDER.sub("[REDACTED_PEM]", text)
-    text = redact_error_text(redact_text(text.encode("utf-8"), private_roots))[-CAPTURE_LIMIT:]
+    return text, cut
+
+
+def redacted_end(tail, workdir=None):
+    text, _cut = tail_text(tail)
+    return redact_text(text.encode("utf-8"), workdir)[-CAPTURE_LIMIT:]
+
+
+def error_report(tail, workdir=None):
+    """The stderr lines that show how a failed CLI's stderr ended."""
+    text, cut = tail_text(tail)
+    text = redact_error_text(redact_text(text.encode("utf-8"), workdir))[-CAPTURE_LIMIT:]
     if not text.strip():
         if cut:
             return "dhpk-cli-transport: the last stderr line of the CLI is too long to show\n"
@@ -738,30 +790,125 @@ def assert_attested_runtime_executable(path, evidence, name):
         raise Blocked("attested runtime executable changed before launch: %s" % name)
 
 
+def codex_command_validation(request, workdir, executable):
+    expected = ["exec", "--skip-git-repo-check", "--sandbox", request["mode"],
+                "-c", "approval_policy=never", "--cd", workdir]
+    if request.get("requested_model"):
+        expected.extend(("-m", request["requested_model"]))
+    # An installed Codex takes the effort in one of two forms.
+    effort_forms = [[]]
+    if request.get("requested_effort") and request["requested_effort"] != "ultra":
+        effort_forms = [["--effort", request["requested_effort"]],
+                        ["-c", "model_reasoning_effort=" + request["requested_effort"]]]
+    tail = ["--output-last-message", "{transport_output}", "-"]
+    if request["command"] not in [[executable] + expected + form + tail for form in effort_forms]:
+        raise Blocked("Codex command does not match the contained transport contract")
+
+
+def agy_command_validation(request, workdir, executable):
+    expected = ["--dangerously-skip-permissions", "--mode", "accept-edits",
+                "--add-dir", workdir, "--model", request.get("requested_model"),
+                "--print-timeout", "300s"]
+    if request["command"] != [executable] + expected + ["-p", "{prompt}"]:
+        raise Blocked("AGY command does not match the contained transport contract")
+    if "{transport_output}" in request["command"]:
+        raise Blocked("AGY command must not claim Codex output transport")
+
+
+def grok_command_validation(request, workdir, executable):
+    expected = ["--sandbox", "read-only" if request["mode"] == "read-only" else "workspace",
+                "--always-approve", "--cwd", workdir, "--model", request.get("requested_model")]
+    if request.get("requested_effort"):
+        expected.extend(("--effort", request["requested_effort"]))
+    expected.extend(("--no-subagents", "--no-memory", "--no-plan", "--disable-web-search", "--deny", "MCPTool",
+                     "--output-format", "plain", "--verbatim", "--prompt-file", "{prompt_file}"))
+    if request["command"] != [executable] + expected or request.get("requested_effort") == "ultra":
+        raise Blocked("Grok command does not match the contained transport contract")
+
+
+# By provider: transport, stdin mode, the refusal of another stdin mode, and the check of the command.
+PROVIDER_COMMANDS = {
+    "codex": ("codex-exec", "prompt", "Codex transport requires prompt stdin mode", codex_command_validation),
+    "agy": ("agy-print", "agy-confirmation", "AGY transport requires confirmation stdin mode", agy_command_validation),
+    "grok": ("grok-print", "prompt-file", "Grok transport requires prompt-file stdin mode", grok_command_validation),
+}
+# Grok loads the hooks and MCP servers of other Hosts from the project; these fixed values turn them off.
+PROVIDER_ENVIRONMENT = {
+    "grok": {
+        "GROK_CLAUDE_HOOKS_ENABLED": "false", "GROK_CURSOR_HOOKS_ENABLED": "false",
+        "GROK_CLAUDE_MCPS_ENABLED": "false", "GROK_CURSOR_MCPS_ENABLED": "false",
+        "GROK_DISABLE_AUTOUPDATER": "1",
+    },
+}
+# The plain output of Grok holds the text of all turns, so its report is the end of the output.
+REPORT_AT_END = frozenset(("grok",))
+GROK_TEMPORARY_ROOTS = ("/tmp", "/var/tmp")
+
+
+def grok_home():
+    return os.path.join(pwd.getpwuid(os.getuid()).pw_dir, ".grok")
+
+
+def provider_environment(provider, private_home):
+    """The variables of one run. Grok gets an empty home: it takes plugins from the Claude settings of the
+    home directory, and their hooks write files that the task did not ask for, which fails a writer run."""
+    fixed = PROVIDER_ENVIRONMENT.get(provider, {})
+    return dict(fixed, HOME=private_home, GROK_HOME=grok_home()) if private_home else dict(fixed)
+
+
+def make_private_home(provider):
+    if provider != "grok":
+        return None
+    try:
+        return tempfile.mkdtemp(prefix="dhpk-grok-home-")
+    except OSError as error:
+        raise Blocked("the private home of the run cannot be made: %s" % error)
+
+
+def grok_writable_roots():
+    """The directories that each sandbox profile of Grok lets a run write."""
+    roots = list(GROK_TEMPORARY_ROOTS) + [grok_home()]
+    if sys.platform == "darwin":
+        try:
+            # CS_DARWIN_USER_TEMP_DIR, which Python has no name for before 3.12.
+            roots.append(os.confstr(65537))
+        except (OSError, ValueError) as error:
+            raise Blocked("the temporary directory of the user is unknown: %s" % error)
+    return roots
+
+
+def at_or_below(path, root):
+    """True when path is root or below it, by file identity."""
+    current = os.path.realpath(path)
+    while True:
+        if os.path.samefile(current, root):
+            return True
+        parent = os.path.dirname(current)
+        if parent == current:
+            return False
+        current = parent
+
+
+def require_enforced_sandbox(request, workdir):
+    """Block a Grok run whose sandbox profile does not limit it."""
+    if request["provider"] != "grok":
+        return
+    if sys.platform not in ("linux", "darwin"):
+        raise Blocked("Grok enforces no sandbox profile on this system")
+    if request["mode"] != "read-only":
+        return
+    for root in grok_writable_roots():
+        try:
+            permitted = os.path.exists(root) and (at_or_below(workdir, root) or at_or_below(root, workdir))
+        except OSError as error:
+            raise Blocked("the work directory cannot be compared with the temporary directories: %s" % error)
+        if permitted:
+            raise Blocked("a read-only Grok run needs a work directory apart from the temporary directories "
+                          "and the Grok home; its sandbox permits writes there")
+
+
 def provider_command_validation(request, workdir, executable):
-    command = request["command"]
-    provider = request["provider"]
-    if provider == "codex":
-        expected = ["exec", "--skip-git-repo-check", "--sandbox", request["mode"],
-                    "-c", "approval_policy=never", "--cd", workdir]
-        if request.get("requested_model"):
-            expected.extend(("-m", request["requested_model"]))
-        # An installed Codex takes the effort in one of two forms.
-        effort_forms = [[]]
-        if request.get("requested_effort") and request["requested_effort"] != "ultra":
-            effort_forms = [["--effort", request["requested_effort"]],
-                            ["-c", "model_reasoning_effort=" + request["requested_effort"]]]
-        tail = ["--output-last-message", "{transport_output}", "-"]
-        if command not in [[executable] + expected + form + tail for form in effort_forms]:
-            raise Blocked("Codex command does not match the contained transport contract")
-    else:
-        expected = ["--dangerously-skip-permissions", "--mode", "accept-edits",
-                    "--add-dir", workdir, "--model", request.get("requested_model"),
-                    "--print-timeout", "300s"]
-        if command != [executable] + expected + ["-p", "{prompt}"]:
-            raise Blocked("AGY command does not match the contained transport contract")
-        if "{transport_output}" in command:
-            raise Blocked("AGY command must not claim Codex output transport")
+    PROVIDER_COMMANDS[request["provider"]][3](request, workdir, executable)
 
 
 def reject_reserved_transport_placeholders(request):
@@ -771,12 +918,16 @@ def reject_reserved_transport_placeholders(request):
             raise Blocked("%s must not contain a reserved transport placeholder" % field)
 
 
-def canonical_role(requested_role, mode):
+def canonical_role(requested_role, mode, provider):
     if requested_role in RETIRED_ROLES:
         raise Blocked(f"retired role {requested_role} in 0.66.2; use {RETIRED_ROLES[requested_role]}; rollback 0.66.1")
     if mode not in ("read-only", "workspace-write"):
         raise Blocked("mode is invalid")
     role = requested_role
+    if requested_role in ROLE_ALIASES:
+        alias_provider, role = ROLE_ALIASES[requested_role]
+        if provider != alias_provider:
+            raise Blocked("effective role is not bound to provider")
     authority = MAX_AUTHORITY.get(role)
     if authority is None:
         raise Blocked("role contract role is unknown")
@@ -788,7 +939,7 @@ def canonical_role(requested_role, mode):
 def role_validation(request):
     requested_role = request.get("requested_role")
     role = request.get("effective_role")
-    expected_role = canonical_role(requested_role, request.get("mode"))
+    expected_role = canonical_role(requested_role, request.get("mode"), request.get("provider"))
     if role != expected_role:
         raise Blocked("role labels must be canonicalized before the contained runner")
     provider_roles = PROVIDER_ROLES.get(request.get("provider"))
@@ -818,7 +969,7 @@ def role_validation(request):
 
 def stdin_payload(request, prompt):
     mode = request.get("stdin_mode")
-    if mode == "none":
+    if mode in ("none", "prompt-file"):
         return b""
     if mode == "prompt":
         descriptor = os.open(prompt, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
@@ -835,14 +986,25 @@ def stdin_payload(request, prompt):
         return payload
     if mode == "agy-confirmation":
         return b"Y\n"
-    raise Blocked("stdin_mode must be one of none, prompt, or agy-confirmation")
+    raise Blocked("stdin_mode must be one of none, prompt, prompt-file, or agy-confirmation")
+
+
+def private_prompt_file(request, prompt, temporary_fd, temporary):
+    """Write the attested prompt bytes to a private file, so the CLI cannot read a later change of prompt_file."""
+    payload = stdin_payload(dict(request, stdin_mode="prompt"), prompt)
+    descriptor = os.open("provider-prompt", os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600, dir_fd=temporary_fd)
+    with os.fdopen(descriptor, "wb") as handle:
+        handle.write(payload)
+    return os.path.join(temporary, "provider-prompt")
 
 
 def validate(request):
     if request.get("schema") != "dhpk.cli.request.v1":
         raise Blocked("request schema must be dhpk.cli.request.v1")
-    if request.get("provider") not in ("codex", "agy"):
+    provider = request.get("provider")
+    if not isinstance(provider, str) or provider not in PROVIDER_COMMANDS:
         raise Blocked("provider is invalid")
+    transport, stdin_mode, stdin_refusal = PROVIDER_COMMANDS[provider][:3]
     if not isinstance(request.get("task_id"), str) or not request["task_id"] or not isinstance(request.get("attempt_id"), str) or not request["attempt_id"]:
         raise Blocked("task_id and attempt_id are required")
     if not isinstance(request.get("assigned_files"), list) or any(not isinstance(name, str) or not name or "\0" in name or os.path.isabs(name) or ".." in name.split(os.sep) for name in request["assigned_files"]):
@@ -851,9 +1013,9 @@ def validate(request):
         raise Blocked("timeout_secs must be a non-negative integer")
     if request.get("report_only") is not True:
         raise Blocked("report_only must be explicitly true")
-    if request.get("transport") not in ("codex-exec", "agy-print"):
+    if request.get("transport") not in [row[0] for row in PROVIDER_COMMANDS.values()]:
         raise Blocked("transport is invalid")
-    if request.get("transport") != ("codex-exec" if request.get("provider") == "codex" else "agy-print"):
+    if request["transport"] != transport:
         raise Blocked("transport does not match provider")
     if request.get("requested_model") is not None and (not isinstance(request.get("requested_model"), str) or len(request["requested_model"]) > 160 or "\x00" in request["requested_model"]):
         raise Blocked("requested_model is invalid")
@@ -890,12 +1052,10 @@ def validate(request):
             raise Blocked("prompt_file is unavailable: %s" % error)
         if not stat.S_ISREG(prompt_info.st_mode) or stat.S_ISLNK(prompt_info.st_mode):
             raise Blocked("prompt_file must be a regular non-symlink file")
-        if request.get("stdin_mode") not in ("none", "prompt", "agy-confirmation"):
+        if request.get("stdin_mode") not in ("none", "prompt", "prompt-file", "agy-confirmation"):
             raise Blocked("stdin_mode must be explicit and bounded")
-        if request.get("provider") == "codex" and request["stdin_mode"] != "prompt":
-            raise Blocked("Codex transport requires prompt stdin mode")
-        if request.get("provider") == "agy" and request["stdin_mode"] != "agy-confirmation":
-            raise Blocked("AGY transport requires confirmation stdin mode")
+        if request["stdin_mode"] != stdin_mode:
+            raise Blocked(stdin_refusal)
         provider_command_validation(request, workdir, executable)
         contract = role_validation(request)
         return workdir, artifact_root, receipt_path, prompt, contract, runtime_path, workdir_fd, artifact_fd
@@ -905,7 +1065,7 @@ def validate(request):
         raise
 
 
-def receipt(request, status, **extra):
+def receipt(request, status, interrupted=False, **extra):
     result = {
         "schema": "dhpk.cli.receipt.v1", "status": status,
         "requested_provider": request.get("provider"), "effective_provider": request.get("provider"),
@@ -915,7 +1075,7 @@ def receipt(request, status, **extra):
         "transport": request.get("transport"), "mode": request.get("mode"), "task_id": request.get("task_id"),
         "attempt_id": request.get("attempt_id"), "launch_id": uuid.uuid4().hex,
         "requested_model": request.get("requested_model"), "requested_effort": request.get("requested_effort"),
-        "failure_class": request.get("failure_class") or ("TIMEOUT_OR_INTERRUPTION" if status == "TIMEOUT" else None),
+        "failure_class": request.get("failure_class") or ("TIMEOUT_OR_INTERRUPTION" if status == "TIMEOUT" or interrupted else None),
         "effective_model": "unknown", "effective_effort": "unknown", "model_evidence": "unavailable",
         "verification": "not-run", "verified_timeout": False,
         "exit_code": None, "timeout_secs": request.get("timeout_secs"), "enforced_timeout": False,
@@ -937,9 +1097,12 @@ def persist(request, artifact_fd, receipt_path, payload, discard_untrusted_colli
 
 
 def drain_bounded(handle, destination, tail=None):
+    # A buffered `read` returns only with all its bytes or at the end of the stream, and a stream that is still
+    # held has no end: a short report would never arrive.
+    read = getattr(handle, "read1", handle.read)
     try:
         while True:
-            chunk = handle.read(8192)
+            chunk = read(8192)
             if not chunk:
                 return
             if tail is not None:
@@ -979,6 +1142,89 @@ def process_group_has_live_members(group_id):
         except (OSError, IndexError, ValueError):
             continue
     return False
+
+
+class Interruption:
+    """The first signal that asks the runner to stop.
+
+    The handler only records it. The CLI is in a session of its own, so the signal does not reach it: the
+    runner has to end it, and an exception from a handler could skip that or the removal of a private file.
+    """
+
+    def __init__(self):
+        self.number = None
+        for number in INTERRUPT_SIGNALS:
+            # A caller that ignores a signal, such as nohup, wants the run to go on.
+            if signal.getsignal(number) != signal.SIG_IGN:
+                signal.signal(number, self.record)
+
+    def record(self, number, _frame):
+        if self.number is None:
+            self.number = int(number)
+
+
+def wait_for_provider(process, timeout_secs, interruption):
+    """Wait for the end of the CLI, its deadline or a signal: "ended", "timeout" or "interrupted"."""
+    deadline = time.monotonic() + timeout_secs if timeout_secs else None
+    while True:
+        step = WAIT_STEP_SECS if deadline is None else min(WAIT_STEP_SECS, max(deadline - time.monotonic(), 0))
+        try:
+            process.wait(timeout=step)
+            return "ended" if interruption.number is None else "interrupted"
+        except subprocess.TimeoutExpired:
+            if interruption.number is not None:
+                return "interrupted"
+            if deadline is not None and time.monotonic() >= deadline:
+                return "timeout"
+
+
+def stream_thread(target, *arguments):
+    # A process that left the group of the CLI can hold a stream for as long as it likes. As a daemon, the
+    # thread of that stream does not keep the runner alive.
+    return threading.Thread(target=target, args=arguments, daemon=True)
+
+
+def join_streams(threads):
+    """Give the threads one time limit together, and return True when all of them ended."""
+    deadline = time.monotonic() + 5
+    for thread in threads:
+        thread.join(max(deadline - time.monotonic(), 0))
+    return not any(thread.is_alive() for thread in threads)
+
+
+def wait_for_streams(threads, interruption):
+    """A child of the CLI can hold a stream after the CLI ended. True when a signal came during that wait."""
+    deadline = time.monotonic() + STREAM_WAIT_SECS
+    while (interruption.number is None and time.monotonic() < deadline
+           and any(thread.is_alive() for thread in threads)):
+        time.sleep(0.02)
+    return interruption.number is not None
+
+
+def tell(text):
+    """Write a diagnostic. A Host that ended can have closed the pipe, and the receipt must still be written."""
+    try:
+        sys.stderr.write(text)
+        sys.stderr.flush()
+    except OSError:
+        # The flush at the exit would fail again and change the exit status.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stderr.fileno())
+
+
+def end_provider_group(process, cause):
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except OSError:
+        process.kill()
+    try:
+        process.wait(timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        raise Blocked("provider did not terminate after %s" % cause)
+    deadline = time.monotonic() + 5
+    while process_group_has_live_members(process.pid) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    if process_group_has_live_members(process.pid):
+        raise Blocked("provider process group did not terminate after %s" % cause)
 
 
 def write_stdin(handle, payload):
@@ -1036,6 +1282,7 @@ def main():
     # soon as it has been read, on every path including a rejected request.
     parser.add_argument("--consume-request", action="store_true")
     args = parser.parse_args()
+    interruption = Interruption()
     try:
         opened = []
         try:
@@ -1056,6 +1303,7 @@ def main():
         if os.path.lexists(receipt_path):
             raise Blocked("immutable receipt target already exists")
         receipt_target_was_absent = True
+        require_enforced_sandbox(request, workdir)
         linked = linked_assigned_files(workdir, request["assigned_files"])
         if linked:
             raise Blocked("assigned files must not be a link or be reached through one: %s" % ", ".join(linked))
@@ -1069,7 +1317,7 @@ def main():
             provider_output = None
             if any("{transport_output}" in value for value in request["command"]):
                 provider_output, report_reader, report_keepalive = report_pipe(temporary_fd, temporary)
-                report_thread = threading.Thread(target=drain_bounded, args=(os.fdopen(report_reader, "rb", 0), report_capture))
+                report_thread = stream_thread(drain_bounded, os.fdopen(report_reader, "rb", 0), report_capture)
                 report_thread.start()
             command = list(request["command"])
             if provider_output is not None:
@@ -1082,80 +1330,93 @@ def main():
                     raise Blocked("prompt exceeds the bounded argv limit")
                 prompt_text = prompt_bytes.decode("utf-8", "replace")
                 command[command.index("{prompt}")] = prompt_text
+            if "{prompt_file}" in command:
+                command[command.index("{prompt_file}")] = private_prompt_file(request, prompt, temporary_fd, temporary)
             stdin = stdin_payload(request, prompt)
             started = time.time()
             runtime_env = {"PATH": runtime_path, "HOME": pwd.getpwuid(os.getuid()).pw_dir}
-            process = None
-            stdout_thread = stderr_thread = stdin_thread = None
+            private_home = make_private_home(request["provider"])
+            runtime_env.update(provider_environment(request["provider"], private_home))
+            process = ending = None
+            left_holder = False
+            streams = []
             try:
                 def enter_pinned_workdir():
                     os.fchdir(workdir_fd)
                 assert_attested_runtime_executable(
                     command[0], request["runtime_executables"][request["provider"]], request["provider"],
                 )
+                if interruption.number is not None:
+                    raise Blocked("signal %d ended the run before the CLI started" % interruption.number)
                 process = subprocess.Popen(command, cwd=None, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE, start_new_session=True, env=runtime_env, preexec_fn=enter_pinned_workdir)
-                output_capture, error_capture, error_tail = bytearray(), bytearray(), bytearray()
-                stdout_thread = threading.Thread(target=drain_bounded, args=(process.stdout, output_capture))
-                stderr_thread = threading.Thread(target=drain_bounded, args=(process.stderr, error_capture, error_tail))
-                stdin_thread = threading.Thread(target=write_stdin, args=(process.stdin, stdin))
+                output_capture, output_tail, error_capture, error_tail = bytearray(), bytearray(), bytearray(), bytearray()
+                stdout_thread = stream_thread(drain_bounded, process.stdout, output_capture, output_tail)
+                stderr_thread = stream_thread(drain_bounded, process.stderr, error_capture, error_tail)
+                stdin_thread = stream_thread(write_stdin, process.stdin, stdin)
                 stdout_thread.start(); stderr_thread.start(); stdin_thread.start()
-                try:
-                    try:
-                        process.wait(timeout=request["timeout_secs"] or None)
-                        timed_out = False
-                    except subprocess.TimeoutExpired:
-                        try:
-                            os.killpg(process.pid, signal.SIGKILL)
-                        except OSError:
-                            process.kill()
-                        try:
-                            process.wait(timeout=5)
-                        except OSError:
-                            raise Blocked("provider did not terminate after timeout")
-                        except subprocess.TimeoutExpired:
-                            raise Blocked("provider did not terminate after timeout")
-                        deadline = time.monotonic() + 5
-                        while process_group_has_live_members(process.pid) and time.monotonic() < deadline:
-                            time.sleep(0.02)
-                        if process_group_has_live_members(process.pid):
-                            raise Blocked("provider process group did not terminate after timeout")
-                        timed_out = True
-                finally:
-                    for thread in (stdin_thread, stdout_thread, stderr_thread):
-                        if thread is not None:
-                            thread.join(5)
+                streams = [thread for thread in (stdin_thread, stdout_thread, stderr_thread, report_thread) if thread]
+                ending = wait_for_provider(process, request["timeout_secs"], interruption)
+                if ending == "ended":
+                    if report_keepalive is not None:
+                        # The end of the last writer is the end of the report.
+                        os.close(report_keepalive)
+                        report_keepalive = None
+                    if wait_for_streams(streams, interruption):
+                        ending = "interrupted"
+                    elif any(thread.is_alive() for thread in streams):
+                        # The runner would wait for what the CLI left behind without a limit.
+                        left_holder = True
+                        end_provider_group(process, "the end of the CLI")
+                timed_out = ending == "timeout"
+                if ending != "ended":
+                    end_provider_group(process, "timeout" if timed_out else "signal %d" % interruption.number)
             except OSError as error:
                 raise Blocked("provider command could not start: %s" % error)
             finally:
+                if private_home:
+                    shutil.rmtree(private_home, ignore_errors=True)
                 if report_keepalive is not None:
                     os.close(report_keepalive)
                     report_keepalive = None
-                if report_thread is not None:
-                    report_thread.join(5)
-                    if report_thread.is_alive():
-                        raise Blocked("bounded provider output stream did not terminate")
+                if not join_streams(streams):
+                    tell("dhpk-cli-transport: a process outside the group of the CLI still holds its output, and was not ended\n")
+                elif left_holder:
+                    tell("dhpk-cli-transport: processes that the CLI left behind held its output, and were ended\n")
             output, errors = bytes(output_capture), bytes(error_capture)
             elapsed = round(time.time() - started, 3)
             report = bytes(report_capture) if report_thread is not None else output
-            private_roots = (workdir, artifact_root, temporary)
-            output_digest, output_truncated = redact_and_digest(output, private_roots)
-            error_digest, error_truncated = redact_and_digest(errors, private_roots)
+            report_text = (redacted_end(output_tail, workdir) if request["provider"] in REPORT_AT_END
+                           else redacted_capture(report, workdir))
+            if report and not report_text.strip():
+                # No report means no success. A kept end of one cut line could show a part of a secret.
+                kept = output_tail if request["provider"] in REPORT_AT_END else report
+                tell("dhpk-cli-transport: the report %s\n" % (
+                    "has no complete line in its kept end" if kept.strip() else "is blank"))
+                report = b""
+            output_digest, output_truncated = redact_and_digest(output, workdir)
+            error_digest, error_truncated = redact_and_digest(errors, workdir)
             if process.returncode != 0 or not report:
-                sys.stderr.write(error_report(error_tail, private_roots))
+                tell(error_report(error_tail, workdir))
             assert_pinned_workdir(workdir, workdir_fd)
             assert_pinned_temporary(artifact_fd, temporary_name, temporary_fd)
             after = snapshot(workdir, (temporary,))
             outside, unattributed = split_changes(
                 changed_outside_scope(before, after, request["assigned_files"]), after, request["mode"])
             temporary_entries = snapshot(temporary)
-            allowed_temp_entries = set(("provider-output",))
+            allowed_temp_entries = set(("provider-output", "provider-prompt"))
             unsafe_temporary_entries = sorted(name for name, detail in temporary_entries.items()
                                               if name not in allowed_temp_entries or detail[0] in ("symlink", "directory") or (detail[0] == "entry" and detail[-1] > 1))
             if unsafe_temporary_entries:
                 outside = sorted(set(outside) | set(".cli-transport/" + name for name in unsafe_temporary_entries))
+            interrupted = interruption.number is not None and not timed_out
+            if interrupted and ending == "ended":
+                end_provider_group(process, "signal %d" % interruption.number)
             if timed_out:
                 status, exit_code = "TIMEOUT", 124
+            elif interrupted:
+                status, exit_code = "FAILED", 128 + interruption.number
+                tell("dhpk-cli-transport: signal %d ended the run\n" % interruption.number)
             elif outside:
                 status, exit_code = "FAILED", getattr(process, "returncode", 1) or 1
             elif process.returncode == 0 and report:
@@ -1164,19 +1425,19 @@ def main():
                 status, exit_code = "FAILED", 1
             else:
                 status, exit_code = "FAILED", process.returncode or 1
-            payload = receipt(request, status, role_contract=contract, exit_code=exit_code,
+            payload = receipt(request, status, interrupted=interrupted, role_contract=contract, exit_code=exit_code,
                 timeout_secs=request["timeout_secs"], enforced_timeout=timed_out, verified_timeout=timed_out, elapsed_secs=elapsed,
                 stdin_mode=request["stdin_mode"],
                 stdout_sha256=output_digest, stderr_sha256=error_digest,
-                report_present=bool(report), report_sha256=canonical_digest({"capture": redacted_capture(report, private_roots)}),
+                report_present=bool(report), report_sha256=canonical_digest({"capture": report_text}),
                 capture_truncated=output_truncated or error_truncated or len(report) > CAPTURE_LIMIT, out_of_scope_paths=outside,
                 unattributed_paths=unattributed[:UNATTRIBUTED_LIMIT], unattributed_count=len(unattributed))
             assert_pinned_artifact_root(artifact_root, artifact_fd, workdir, workdir_fd)
             persist(request, artifact_fd, receipt_path, payload)
             if unattributed:
-                sys.stderr.write("dhpk-cli-transport: %d changed path(s) did not fail the run; see unattributed_paths in the receipt\n" % len(unattributed))
+                tell("dhpk-cli-transport: %d changed path(s) did not fail the run; see unattributed_paths in the receipt\n" % len(unattributed))
             if status == "SUCCEEDED" and report:
-                sys.stdout.write(redacted_capture(report, private_roots))
+                sys.stdout.write(report_text)
             return exit_code
         finally:
             remove_private_temporary(artifact_fd, temporary_name, temporary_fd)
@@ -1184,15 +1445,14 @@ def main():
         if receipt_path and artifact_fd is not None:
             try:
                 assert_pinned_artifact_root(request.get("artifact_root", ""), artifact_fd, request.get("workdir", ""), workdir_fd)
-                private_roots = (request.get("workdir", ""), request.get("artifact_root", ""))
                 persist(request, artifact_fd, receipt_path, receipt(
                     request, "BLOCKED", role_contract=contract, exit_code=65,
                     timeout_secs=request.get("timeout_secs"), enforced_timeout=False, verified_timeout=False,
-                    reason=redact_text(str(error).encode("utf-8"), private_roots),
+                    reason=redact_text(str(error).encode("utf-8"), request.get("workdir")),
                 ), discard_untrusted_collision=receipt_target_was_absent)
             except Exception:
                 pass
-        print("dhpk-cli-transport: BLOCKED: %s" % redact_text(str(error).encode("utf-8"), (request.get("workdir", ""), request.get("artifact_root", ""))), file=sys.stderr)
+        tell("dhpk-cli-transport: BLOCKED: %s\n" % redact_text(str(error).encode("utf-8"), request.get("workdir")))
         return 65
     finally:
         if workdir_fd is not None:

@@ -17,7 +17,7 @@ SSOT 是 `@rules/execution-policy.md` 的 `## Orchestration & dispatch`；本表
 | Workflow Type | 條件 | 調用（`orchestration_dispatch=on`） |
 |---|---|---|
 | Bug Investigation & Fix | 根因未知 | `subagent_type=dhpk-lite:deep-reasoner`，產出 fix spec 交給下一列 |
-| Feature / Bug Fix | 機械式、規格明確，且分派有助於 ownership、focus 或 concurrency | shared selector 解出的 `dhpk-lite:fast-worker` / `dhpk-lite:codex-worker` / `dhpk-lite:agy-worker` |
+| Feature / Bug Fix | 機械式、規格明確，且分派有助於 ownership、focus 或 concurrency | shared selector 解出的 `dhpk-lite:fast-worker` / `dhpk-lite:cli-worker`；`cli-worker` request 寫明選定的 Target Agent（`codex-cli`、`agy` 或 `cursor`）與 model |
 | Feature / Bug Fix | scope、ownership 與所需 verification 已明確，且 coordination need 低 | 無，inline；file count 不單獨決定 |
 | Lightweight Maintenance | — | 無，inline patch |
 

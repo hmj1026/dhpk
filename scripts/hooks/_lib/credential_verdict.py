@@ -41,8 +41,9 @@ class Verdict:
     kind: str
     detail: str = ''
     hint: str = ''
-    glob_target: str = None
-    glob_cwd: str = None
+    # (#2783) True for a named or found Protected Path, a policy that cannot be read, and a recursive read of
+    # files on disk without proof. A verdict without evidence only says "not proved"; `settle` decides on it.
+    evidence: bool = False
 
     @property
     def allowed(self):
@@ -55,6 +56,28 @@ class Verdict:
         if self.detail:
             reason += ': ' + self.detail
         return '%s; %s' % (reason, self.hint)
+
+
+def decided(findings):
+    """Make a generator of findings (Verdict or None) return one Verdict: the first with evidence ends the
+    analysis, else the first without evidence, else allow."""
+    @functools.wraps(findings)
+    def decide(*args, **kwargs):
+        unproven = None
+        for found in findings(*args, **kwargs):
+            if found is None or found.allowed:
+                continue
+            if found.evidence:
+                return found
+            unproven = unproven or found
+        return unproven or allow()
+    return decide
+
+
+def settle(found, names_protected):
+    """The final decision (#2783): without evidence a verdict blocks only when `names_protected()` is true,
+    that is when a word of the command text names a Protected Path."""
+    return found if found.allowed or found.evidence or names_protected() else allow()
 
 
 # A longer pasteable list is dropped in favour of the generic clause (#1812).
@@ -135,17 +158,17 @@ def allow():
 
 
 def protected(detail=''):
-    return Verdict(PROTECTED, detail, DEFAULT_HINT)
+    return Verdict(PROTECTED, detail, DEFAULT_HINT, evidence=True)
 
 
-def unsupported(syntax, detail='', recovery=None):
+def unsupported(syntax, detail='', recovery=None, evidence=False):
     """`syntax` is the Reader's exclusion syntax, or None when it cannot recurse."""
     if recovery is not None:
-        return Verdict(UNSUPPORTED, detail, recovery)
+        return Verdict(UNSUPPORTED, detail, recovery, evidence)
     parts = ['rewrite with supported options and explicit non-protected files']
     if syntax:
         parts.append('for a recursive search, ' + _exclusion_clause(syntax))
-    return Verdict(UNSUPPORTED, detail, '; '.join(parts) + '.')
+    return Verdict(UNSUPPORTED, detail, '; '.join(parts) + '.', evidence)
 
 
 def with_heredoc_hint(found, command):
@@ -155,16 +178,17 @@ def with_heredoc_hint(found, command):
     return dataclasses.replace(found, hint='%s %s' % (found.hint, HEREDOC_DATA_HINT))
 
 
-def ambiguous(detail='', recovery=None, glob_target=None, glob_cwd=None):
+def ambiguous(detail='', recovery=None, evidence=False):
     """`recovery` is Reader-specific advice that replaces the default hint."""
-    return Verdict(AMBIGUOUS_TARGET, detail, recovery or LITERAL_TARGETS + '.', glob_target, glob_cwd)
+    return Verdict(AMBIGUOUS_TARGET, detail, recovery or LITERAL_TARGETS + '.', evidence)
 
 
-def recursive_unproven(syntax, detail='', recovery=None, arguments='', inexpressible=()):
+def recursive_unproven(syntax, detail='', recovery=None, arguments='', inexpressible=(), evidence=True):
     """`recovery` is Reader-specific advice that replaces the default hint."""
     return Verdict(RECURSIVE_UNPROVEN, detail, recovery or
-                   '%s, or target explicit non-protected files.' % _exclusion_clause(syntax, arguments, inexpressible))
+                   '%s, or target explicit non-protected files.' % _exclusion_clause(syntax, arguments, inexpressible),
+                   evidence)
 
 
-def inspection_failure(detail=''):
-    return Verdict(INSPECTION_FAILURE, detail, DEFAULT_HINT)
+def inspection_failure(detail='', evidence=True):
+    return Verdict(INSPECTION_FAILURE, detail, DEFAULT_HINT, evidence)

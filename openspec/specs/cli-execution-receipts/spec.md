@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define one fail-closed transport boundary for Codex and AGY CLI dispatches,
+Define one fail-closed transport boundary for Codex, AGY and Grok Build CLI dispatches,
 including immutable caller authority, restricted named runtimes, exact provider
 argv/stdin shapes, and contained terminal evidence.
 
@@ -169,6 +169,26 @@ receipt as `unattributed_paths` and `unattributed_count`.
 - **THEN** the run does not fail for it and the receipt records the path, while
   each other change outside the assigned files makes the run `FAILED` with
   `out_of_scope_paths`
+
+### Requirement: Grok Build runs in an enforced sandbox with a private prompt and home
+
+The transport SHALL start Grok Build only with the sandbox profile `read-only`
+or `workspace` that the mode of the request gives. It SHALL pass the checked
+prompt bytes in a private `0600` file and keep standard input empty. It SHALL
+give an empty private `HOME` and name the Grok home only for the sign-in. It
+SHALL block a run on a system other than Linux or macOS, and a `read-only` run
+whose work directory is at, below or above a directory that the profile always
+permits to write. The report SHALL be the end of the standard output.
+
+#### Scenario: Read-only run in a temporary directory
+
+- **WHEN** a `read-only` Grok request has a work directory below `/tmp`
+- **THEN** the runner returns `BLOCKED` before the CLI starts
+
+#### Scenario: The prompt changes after the check
+
+- **WHEN** the prompt file of the request changes after the runner checked it
+- **THEN** Grok Build reads the private copy with the checked bytes
 
 ### Requirement: AGY prompt and confirmation transport are explicit
 

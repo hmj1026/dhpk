@@ -10,7 +10,7 @@ Dispatch means that the main session gives a bounded piece of work to a sub-agen
 | --- | --- |
 | One confirmed task done from start to end | `/dhpk:flow-drive "<task>"`; it picks the roles |
 | One specific role | Name it: "Dispatch `dhpk:deep-reasoner` to find why the total is wrong" |
-| Another vendor's CLI to write the code | Name the CLI role: "Dispatch `dhpk:codex-worker` to …" |
+| Another vendor's CLI to write the code | Name the CLI role and the CLI: "Dispatch `dhpk:cli-worker` with codex to …" |
 | A second opinion on a code review from the Codex CLI | `/dhpk:change-verdict --mode code --second-opinion=codex-exec` |
 | Help to choose | `/dhpk:flow-guide` |
 
@@ -20,8 +20,8 @@ You do not have to choose a model. Each role has a default. The commands are in 
 
 | | Native role | CLI role |
 | --- | --- | --- |
-| Examples | `fast-worker`, `code-reviewer`, `deep-reasoner` | `codex-worker`, `codex-reasoner`, `agy-worker`; `codex-reviewer` is internal |
-| Who does the work | A sub-agent of the client that you use | A separate program, `codex` or `agy`, that a low-effort sub-agent starts |
+| Examples | `fast-worker`, `code-reviewer`, `deep-reasoner` | `cli-worker`, `cli-reasoner`; `cli-reviewer` is internal |
+| Who does the work | A sub-agent of the client that you use | A separate program, `codex`, `agy` or `grok`, that a low-effort sub-agent starts |
 | Model | A model of your client | A model of the other CLI, with its own account and quota |
 | Needs | Nothing more | The CLI installed and signed in |
 | Proof of the work | The report and the diff | The same, and a receipt of the CLI run |
@@ -74,9 +74,9 @@ If the cause or the design is still open, dispatch a read-only role first and gi
 
 ### 1. Prepare the CLI
 
-Install `codex` or `agy` and sign in once in your terminal. Check it with `codex --version` or `agy --version`. The transport also needs `/usr/bin/python3`.
+Install `codex`, `agy` or `grok` (Grok Build) and sign in once in your terminal. Check it with `--version`, for example `codex --version`. The transport also needs `/usr/bin/python3`.
 
-- **Sign-in:** the CLI gets only `PATH` and `HOME`. Use its own login. API keys, `CODEX_HOME` and proxy settings in environment variables do not reach it.
+- **Sign-in:** the CLI gets only `PATH` and `HOME`, and `grok` gets an empty home with its own sign-in. Use its own login. API keys, `CODEX_HOME` and proxy settings in environment variables do not reach it.
 - **Program:** use the real program, not a shim of a version manager. A Codex that npm installed also needs `/usr/bin/node`; without that, use the standalone Codex program.
 
 ### 2. Choose the model
@@ -100,10 +100,11 @@ Put the target in `.claude/settings.local.json` of the project, or in `~/.claude
 A target has the form `agent/model[:effort]`. A model name alone is refused.
 
 - **Codex without a target** uses the default model of your Codex CLI.
-- **AGY without a target** is `BLOCKED`: it needs a model, in the setting or in the request.
+- **AGY or Grok without a target** is `BLOCKED`: it needs a model, in the setting or in the request.
 - **Codex effort:** use `low`, `medium`, `high`, `xhigh` or `max`; the model must list it.
+- **Grok:** write `grok/grok-4.7:high`. The effort is `low`, `medium`, `high` or `xhigh`. In a report the Target Agent of `grok` is `cursor`.
 - **AGY has the effort in the model name.** Write `agy/gemini-4-neon-high`. `:high` is also accepted; another effort is `BLOCKED`.
-- **One target for one Role.** `worker_target` holds one agent. With a Codex target there, `agy-worker` needs its model in the request.
+- **One target for one Role.** `worker_target` holds one agent. With a Codex target there, a `cli-worker` run with `agy` or `grok` needs its model in the request.
 
 A target that names another CLI is your decision to send that kind of work there. Put it in `~/.claude/settings.json` only if that is right for all your projects.
 
@@ -118,17 +119,19 @@ DHPK_HOST=claude-code node scripts/fast-worker-selector.js --target codex/gpt-6-
 ### 3. Dispatch it
 
 ```text
-Dispatch dhpk:codex-worker.
+Dispatch dhpk:cli-worker with codex.
 Goal: rename getTotal to getReceiptTotal in src/receipt.js and its test.
 Files: src/receipt.js, tests/receipt.test.js.
 Verification: node tests/receipt.test.js
 ```
 
-For a hard diagnosis use `dhpk:codex-reasoner`; it runs in a read-only sandbox.
+`cli-worker` runs the CLI that the request names: `codex`, `agy` or `grok`. Without a name it is `BLOCKED`; it does not choose one. The old names `codex-worker` and `agy-worker` are deprecated aliases of it, each fixed to its CLI.
+
+For a hard diagnosis use `dhpk:cli-reasoner` with codex or grok; it runs in a read-only sandbox. `agy` has no option that enforces a read-only run, so this role does not permit it. `codex-reasoner` and `codex-reviewer` are deprecated aliases of `cli-reasoner` and `cli-reviewer`.
 
 ### 4. Time limits
 
-A Codex role gets 360 seconds unless you set `codex_timeout_secs` or the key of the role, such as `codex_worker_timeout_secs`. `0` turns the limit off. An AGY run gets 300 seconds. A request can shorten that but not extend it, and `codex_timeout_secs` does not apply. A run that passes the limit ends with the status `TIMEOUT`, and edits that it made before can remain in your files. Look at the diff before you try again.
+A Codex or Grok role gets 360 seconds unless you set `codex_timeout_secs` or `grok_timeout_secs`, or the key of the role, such as `codex_worker_timeout_secs`. `0` turns the limit off. An AGY run gets 300 seconds. A request can shorten that but not extend it, and the two shared keys do not apply. A run that passes the limit ends with the status `TIMEOUT`, and edits that it made before can remain in your files. Look at the diff before you try again.
 
 ## Read the result
 
@@ -155,7 +158,7 @@ A good `receipt.json` has `"status": "SUCCEEDED"` and `"exit_code": 0`. No `rece
 This message means that a CLI role ended but no receipt was connected to it:
 
 ```text
-dhpk: dhpk:codex-worker (<id>) ended with no CLI receipt of its own (…); do not take its result as a verified CLI run.
+dhpk: dhpk:cli-worker (<id>) ended with no CLI receipt of its own (…); do not take its result as a verified CLI run.
 ```
 
 The work can still be correct. Treat it as work of unknown origin: read the diff and run the tests.
@@ -193,7 +196,7 @@ For a CLI role there are two models: the one of the sub-agent that prepares the 
 
 ```text
 main session
-  └─ dhpk:codex-worker          prepares prompt.txt and scope.json
+  └─ dhpk:cli-worker            prepares prompt.txt and scope.json
        └─ launcher              reads your settings, checks the paths, writes context.json (0600)
             └─ transport        starts the CLI, limits the time, compares files before and after
                  └─ codex exec  does the work
@@ -202,8 +205,9 @@ main session
 ```
 
 - **The context is fixed before the start.** It holds the model, the role, the limit and a hash of the prompt. The wrapper takes nothing from changing environment variables, so the run that you see is the run that was approved.
-- **The role limits the CLI.** A reasoner or reviewer gets a read-only sandbox in Codex. A worker can write in the workspace.
+- **The role limits the CLI.** A reasoner or reviewer gets a read-only sandbox in Codex and Grok. A worker can write in the workspace.
 - **The transport finds writes outside the scope.** It reports them and a writer run fails. It does not undo them.
+- **Grok has its own limits.** Its sandbox works only on Linux and macOS, so a run on another system is `BLOCKED`. The sandbox always permits writes in `/tmp`, `/var/tmp`, `~/.grok` and, on macOS, your temporary directory, so a read-only run in or around one of them is `BLOCKED` too. A read-only run cannot write, make, move or delete a file elsewhere, but it can change the time stamp or the mode of your files. The receipt lists such a file of the work directory in `unattributed_paths`, but not a file outside it. In a folder that you trust in Grok, the hooks and MCP servers in `.grok/` of the repository also start, inside the sandbox.
 - **AGY has a weaker limit.** It runs with its permission prompts off and without a sandbox. The comparison sees only the work directory. A write to another place on your computer is not found, and a separate worktree does not prevent it. Give AGY only tasks for which you accept that.
 
 ### Why there is a receipt check
@@ -212,7 +216,7 @@ A sub-agent of a CLI role is a model too. In a live test on 2026-12-28 with Grok
 
 1. **At the start** the hook records the agent and tells it to use its own agent id as the task id. This connects one agent to one CLI run.
 2. **During the run** the hook refuses the file write tools of the role in a Git work tree. Only `.claude/artifacts/` stays open, for the prompt and the scope.
-3. **At the end** the hook looks for a receipt with that task id: a successful one, or any one when the report says `RESULT: PARTIAL`. Without one, it stops the agent and says what to do, at most once for a missing receipt and once for a CLI that still runs. After that the agent can end, and you see the message above.
+3. **At the end** the hook looks for a receipt with that task id: a successful one, or any one when the report says `RESULT: PARTIAL`. A receipt counts only when the matching `context.json` of the same run is beside it. Without one, it stops the agent and says what to do, at most once for a missing receipt and once for a CLI that still runs. After that the agent can end, and you see the message above.
 
 The hook does not block forever, because a mistake of the hook must not trap an agent. `RESULT: BLOCKED` always passes: to say "I could not run the CLI" is a correct answer.
 
@@ -226,9 +230,9 @@ If the selected CLI is missing or not signed in, the role returns `BLOCKED`. It 
 
 | Client | Native roles | CLI roles | Receipt check |
 | --- | --- | --- | --- |
-| Claude Code | Yes | `codex` and `agy` | Yes |
-| Grok Build | Yes; they run on the model of the session | `codex` and `agy` | Yes |
-| Codex | Yes, after `$dhpk-setup` installs the subagents | No; the `codex-*` work is done by the native roles | Not needed |
+| Claude Code | Yes | `codex`, `agy` and `grok` | Yes |
+| Grok Build | Yes; they run on the model of the session | `codex` and `agy`; `grok` is refused, use a native role | Yes |
+| Codex | Yes, after `$dhpk-setup` installs the subagents | No; the native roles do the work | Not needed |
 | AGY | The roles that the plugin loads | No supported route | No |
 
 Grok Build ends a process that was started with `&` or `nohup` a few seconds after the shell call. The CLI is then killed and writes no receipt. The roles are told to use the background option of the shell tool in place of it.
@@ -239,9 +243,9 @@ Grok Build ends a process that was started with `&` or `nohup` a few seconds aft
 | --- | --- | --- |
 | `launch-cli-dispatch: BLOCKED: settings file cannot be used` | A settings file is not valid JSON | Correct the file; dhpk does not skip it |
 | `BLOCKED` with the name of a removed key | An old key such as `codex_worker_model` | Use the key in [the replacement table](./configuration.md#removed-in-0690) |
-| `AGY model must resolve explicitly` | No model for `agy-worker` | Set `worker_target` to an `agy/…` target, or name the model in the request |
+| `AGY model must resolve explicitly` | No model for a run with `agy` | Set `worker_target` to an `agy/…` target, or name the model in the request |
 | Receipt status `FAILED`, and `out_of_scope_paths` is empty | The CLI itself failed: signed out, model refused or quota used up. The receipt does not keep its message | Read the redacted end of the CLI's error text in the output of the run |
-| Receipt status `TIMEOUT` | The task is too large for the limit | Check the diff, split the task, or raise `codex_timeout_secs` (Codex only) |
+| Receipt status `TIMEOUT` | The task is too large for the limit | Check the diff, split the task, or raise `codex_timeout_secs` or `grok_timeout_secs` (not for AGY) |
 | Receipt status `FAILED`, and `out_of_scope_paths` is not empty | A writer run: a file that is not in the scope changed during it, by the CLI or by something else | Read the listed paths; add the file to the task or use a separate worktree |
 | "ended with no CLI receipt of its own" | The agent did not use the CLI, or did not name the receipt | Read the diff and run the tests; dispatch again if you need the other model |
 | "changes files only through its CLI launcher" | A CLI role tried to edit a file itself | No action; the role must use the CLI |

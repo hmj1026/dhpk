@@ -83,9 +83,11 @@ const blocked = [
   // positional and special parameters, other input entrances, and values set in unseen ways
   'cat .e$1nv', 'cat .e${1}nv', 'cat .e$@nv', 'cat .e$!nv', "bash -c 'cat .e$1nv' _", 'f(){ cat .e${1}nv; }; f',
   'python3 x.py < .e${x}nv', 'source .e${x}nv', '. .e${x}nv', 'BASH_ENV=.e${x}nv bash -c true',
-  'y=nv; x=y; cat .e${!x}', 'read x <<< nv; cat .e$x', 'printf -v x nv; cat .e$x',
+  'y=nv; x=y; cat .e${!x}', 'read x <<< nv; cat .e$x',
 ];
 const allowed = [
+  // (#2783) A value that the guard does not model is known only at run time, and no word names a protected file.
+  'printf -v x nv; cat .e$x',
   "echo 'cat .env'", "echo '$(cat .env)'", 'echo literal#hash', "echo '# literal'", 'ls .env', 'stat .env', 'cat ordinary', 'cat .env.example', 'cat .env.sample',
   'cat .env.dist', 'cat .env.template', 'grep needle ordinary',
   'grep --reg=x ordinary', 'sed --expr=p ordinary', 'grep -nex ordinary',
@@ -177,7 +179,8 @@ for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
     }
   });
   test(`${hook} points wildcard targets to literal paths or a git grep directory search (#1260)`, () => {
-    for (const command of ['grep -n x scripts/lib/*.js', 'grep -n x .github/workflows/*.yml', 'git grep -n x -- scripts/lib/a*.js']) {
+    // The glob alone is no evidence (#2783); it blocks because the text also names .env.
+    for (const command of ['grep -n x scripts/lib/*.js; ls .env', 'grep -n x .github/workflows/*.yml; ls .env']) {
       const result = runHook(hook, {payload: {tool_input: {command}}});
       assert.strictEqual(result.status, 2, result.stderr);
       assert.match(result.stderr, /ambiguous read target/);
@@ -190,7 +193,7 @@ for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
   test(`${hook} protects target-scoped reads`, () => expectAll((command) => bash(hook, command), blocked, 2));
   test(`${hook} allows safe controls`, () => expectAll((command) => bash(hook, command), allowed, 0));
   test(`${hook} names the block reason`, () => {
-    const syntax = runHook(hook, { payload: { tool_input: { command: 'grep -Z needle ordinary' } } });
+    const syntax = runHook(hook, { payload: { tool_input: { command: 'grep -rZ needle ordinary' } } });
     assert.strictEqual(syntax.status, 2, syntax.stderr);
     assert.match(syntax.stderr, /unsupported reader syntax/);
     const recursive = runHook(hook, { payload: { tool_input: { command: 'grep -rn needle .' } } });
@@ -199,7 +202,10 @@ for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
     assert.match(direct.stderr, /protected path/);
   });
   test(`${hook} reports ambiguous targets and inspection failures by name`, () => {
-    for (const command of ['cat *.pem', 'cat < *.txt', 'grep -f "$X" needle ordinary', 'ssh example cat "$FILE"']) {
+    // (#2783) Without a word that names a protected file these have no evidence.
+    const unproven = ['cat < *.txt', 'grep -f "$X" needle ordinary', 'ssh example cat "$FILE"'];
+    expectAll((command) => bash(hook, command), unproven, 0);
+    for (const command of ['cat *.pem', ...unproven.map((text) => `ls .env; ${text}`)]) {
       const result = runHook(hook, { payload: { tool_input: { command } } });
       assert.strictEqual(result.status, 2, `${command}: ${result.stderr}`);
       assert.match(result.stderr, /^\[bash-guard\] blocked: ambiguous read target: /, command);
@@ -250,8 +256,9 @@ function assertGitReadsJudged(hookEnv, label) {
     const invoke = (command) => runHook(hook, { cwd: GIT_READS_DIR, env: hookEnv, timeout: 60000, payload: { tool_input: { command } } });
     for (const [command, reason] of [
       ['git grep -n x', /recursive read without credential exclusions: patterns '\.env'/],
-      ['git grep -n x -- \'*\'', /ambiguous read target/],
-      ['git grep -n x -- \'*.env\'', /ambiguous read target/],
+      // (#2783) The listing resolves the pathspec and finds the file.
+      ['git grep -n x -- \'*\'', /recursive read without credential exclusions: patterns '\.env'/],
+      ['git grep -n x -- \'*.env\'', /recursive read without credential exclusions: patterns '\.env'/],
       ['git show HEAD:.env', /protected path/],
       ['git cat-file -p HEAD:.env', /protected path/],
       ['git log -p -- .env', /protected path/],
@@ -467,13 +474,16 @@ for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
       if (invoke('clean', command).status !== 2) failures.push(command);
     }
     for (const command of ['rg --ignore-file alias foo ordinary.js', 'grep --exclude-from alias foo ordinary.js',
-      'grep -f alias ordinary.js', 'rg --ignore-file "$VAR" foo ordinary.js',
-      "rg --glob '!*' --ignore-file alias foo .", 'grep -f missing ordinary.js']) {
+      'grep -f alias ordinary.js', "rg --glob '!*' --ignore-file alias foo ."]) {
       if (invoke('aliased', command).status !== 2) failures.push(command);
+    }
+    // (#2783) An auxiliary input that the guard cannot resolve is no evidence.
+    for (const command of ['rg --ignore-file "$VAR" foo ordinary.js', 'grep -f missing ordinary.js']) {
+      if (invoke('aliased', command).status !== 0) failures.push(command);
     }
     assert.strictEqual(invoke('clean', 'grep -f ordinary.js ordinary.js').status, 0);
     assert.strictEqual(invoke('clean', 'rg --ignore-file ordinary.js foo .').status, 0);
-    assert.strictEqual(invoke('looped', 'grep -f loop ordinary.js').status, 2);
+    assert.strictEqual(invoke('looped', 'grep -f loop ordinary.js').status, 0);
     const result = invoke('clean', "cat <<'EOF'\ncd elsewhere\nEOF\nrg foo .");
     if (result.status !== 0) failures.push('inert heredoc cd');
     assert.deepStrictEqual(failures, []);

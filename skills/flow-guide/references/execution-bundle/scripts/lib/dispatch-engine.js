@@ -10,6 +10,7 @@ const {
   createExecutionTarget,
   createProviderModelCatalog,
   matchCatalogRoutes,
+  targetVendor,
   vendorFor,
 } = require('./dispatch-contract');
 const { authorizeCapability, createCapabilityEvidence } = require('./dispatch-capability-evidence');
@@ -295,12 +296,12 @@ function preferenceLegacyDiagnostic(candidate) {
     : null;
 }
 
-function normalizePreference(candidate) {
+function normalizePreference(candidate, catalog, host) {
   if (typeof candidate === 'string') {
     const match = candidate.match(/^([^/]+)(?:\/([^:]+))?(?::([^:]+))?$/);
     if (!match) throw new TypeError('preferenceOrder entries must be Agent/model[:effort] targets');
     const targetAgent = canonicalAgent(match[1]);
-    const provider = canonicalProvider(AGENT_PROVIDER[targetAgent]);
+    const provider = targetVendor(catalog, host, { target_agent: targetAgent, model_id: match[2] });
     if (!targetAgent) throw new TypeError('preferenceOrder entries must identify a supported Target Agent');
     return { target_agent: targetAgent, ...(provider ? { provider } : {}), ...(match[2] ? { model_id: match[2] } : {}), ...(match[3] ? { effort: match[3] } : {}) };
   }
@@ -369,7 +370,7 @@ function resolveTarget(input, options = {}) {
     ? [explicit]
     : (options.preferenceOrder === undefined
       ? (defaultPair ? [defaultPair, ...fallbackPairs] : unique([request.host_profile.native_provider, ...request.host_profile.allowed_providers]).map((provider) => ({ provider })))
-      : options.preferenceOrder.map(normalizePreference));
+      : options.preferenceOrder.map((candidate) => normalizePreference(candidate, catalog, request.host_profile.host)));
 
   if (!capabilityEvidence && explicit && explicit.model_id === null) {
     return Object.freeze({ status: 'BLOCKED', request, requested_target: request.target, target: null,

@@ -7,6 +7,7 @@ const CLAUDE_PLUGIN_ROOT_TOKEN = '${' + 'CLAUDE_PLUGIN_ROOT}';
 const NATIVE_AGENT_SUPPORT_FILES = Object.freeze([
   'scripts/cli-dispatch/adapters/run-agy.sh',
   'scripts/cli-dispatch/adapters/run-codex.sh',
+  'scripts/cli-dispatch/adapters/run-grok.sh',
   'scripts/cli-dispatch/dispatch-runtime/build-cli-dispatch-context.js',
   'scripts/cli-dispatch/dispatch-runtime/cli-role-resolver.js',
   'scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js',
@@ -17,18 +18,23 @@ const NATIVE_AGENT_SUPPORT_FILES = Object.freeze([
   'scripts/cli-dispatch/verify-handoff.js',
   'scripts/fast-worker-selector.js',
   'scripts/lib/bounded-filesystem.js',
+  'scripts/lib/cli-registry.js',
   'scripts/lib/dispatch-capability-evidence.js',
   'scripts/lib/dispatch-config.js',
   'scripts/lib/dispatch-contract.js',
   'scripts/lib/dispatch-engine.js',
+  'scripts/lib/host-detection.js',
   'scripts/lib/host-executable.js',
   'scripts/lib/plugin-settings.js',
+  'manifests/cli-registry.json',
   'manifests/host-profiles.json',
   'manifests/provider-model-catalog.json',
 ]);
 
 function rewriteAgyNativeAgentBody(body) {
   return String(body || '')
+    .split(`\`${CLAUDE_PLUGIN_ROOT_TOKEN}\``).join('`${' + 'PLUGIN_ROOT}`')
+    .split(`${CLAUDE_PLUGIN_ROOT_TOKEN}/agents/`).join('agents/')
     .split(`${CLAUDE_PLUGIN_ROOT_TOKEN}/agent-traps/`).join('agent-traps/')
     .split(`${CLAUDE_PLUGIN_ROOT_TOKEN}/docs/`).join(`${CANONICAL_REPOSITORY_URL}docs/`)
     .split(`${CLAUDE_PLUGIN_ROOT_TOKEN}/rules/`).join('rules/')

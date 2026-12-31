@@ -10,8 +10,10 @@ const {
   SUPPORT_STATUSES,
   agentForAlias,
   agentForVendor,
+  targetVendor,
   vendorFor,
 } = require('./dispatch-contract');
+const { ALIASES, CLIS, ROLES } = require('./cli-registry');
 const DEFAULT_CATALOG = require('../../manifests/provider-model-catalog.json');
 
 const DEFAULTS = Object.freeze({
@@ -122,7 +124,8 @@ function parseTarget(value, label) {
   if (!match || !match[2]) throw new TypeError(`${label} must use agent/model[:effort] syntax`);
   const rawAgent = match[1];
   const targetAgent = agentForAlias(rawAgent) || rawAgent;
-  const legacyProvider = agentForVendor(rawAgent);
+  // `cursor` is a Target Agent and a vendor; the Target Agent wins, so the target pins no vendor.
+  const legacyProvider = agentForAlias(rawAgent) ? undefined : agentForVendor(rawAgent);
   if (!Object.prototype.hasOwnProperty.call(AGENT_PROVIDER, targetAgent) && !legacyProvider) {
     throw new TypeError(`${label} must identify a supported Target Agent`);
   }
@@ -213,8 +216,8 @@ function diagnoseDispatchConfig({ config, catalog, hostProfile, role = 'worker',
   if (!profile) throw new TypeError('hostProfile is required for an explicit target diagnostic');
   const normalizedAgent = selected.target_agent || selected.targetAgent || selected.agent;
   const canonicalAgent = agentForAlias(normalizedAgent) || normalizedAgent;
-  const provider = canonicalProvider(selected.provider) || AGENT_PROVIDER[canonicalAgent];
   const modelId = selected.model_id || selected.model;
+  const provider = targetVendor(catalogData, profile.host, { target_agent: canonicalAgent, provider: selected.provider, model_id: modelId });
   const selectedEffort = selected.effort || effort;
   const catalogSupport = provider && matchCatalogRoutes(catalogData, {
     host: profile.host, targetAgent: canonicalAgent, provider, modelId, role, effort: selectedEffort, authority,
@@ -303,7 +306,7 @@ function diagnoseRoleStatus({ config, catalog, hostProfile, role, selected }) {
 
 function enrichExplicitTarget(selected, profile, catalogData, role) {
   const targetAgent = selected.target_agent;
-  const provider = canonicalProvider(selected.provider) || AGENT_PROVIDER[targetAgent];
+  const provider = targetVendor(catalogData, profile && profile.host, selected);
   const modelId = selected.model_id;
   const effort = selected.effort;
   const fields = {
@@ -422,20 +425,32 @@ function applyDispatchConfig({ config, role = 'worker', request } = {}) {
   });
 }
 
-// CLI Role Agents (codex-*, agy-worker) pin the Target Agent they dispatch to, so a
-// `<role>_target` naming a different Target Agent is never applied to a CLI dispatch.
+// The deadline that all roles of a CLI share, when its registry entry has one.
+const sharedTimeout = ({ shared_timeout_key: key, default_timeout_secs: defaultSecs }) => (
+  key === undefined ? null : Object.freeze({ key, defaultSecs })
+);
+const roleRow = (role, agent, timeoutKey, shared = null) => Object.freeze({ role, agent, timeoutKey, shared });
+
+const cliRow = (cli, name) => {
+  const { role, timeout_key: timeoutKey } = CLIS[cli].roles[name];
+  return roleRow(role, CLIS[cli].target_agent, timeoutKey, sharedTimeout(CLIS[cli]));
+};
+
+// CLI roles of one CLI (cli-reasoner, cli-reviewer) and the aliases pin the Target
+// Agent they dispatch to, so a `<role>_target` naming a different Target Agent is
+// never applied to a CLI dispatch.
+// A role of several CLIs has no row here: it takes the row of the CLI of the call.
 // Canonical roles without a CLI (planner, reasoner, reviewer) are Host-resolved and
 // accept any Target Agent (agent: null). The bare `worker` role is currently pinned
 // to codex-cli (existing behavior, kept unchanged).
 const ROLE_CONFIG = Object.freeze({
-  'codex-worker': Object.freeze({ role: 'worker', agent: 'codex-cli', prefix: 'codex_worker' }),
-  'codex-reasoner': Object.freeze({ role: 'reasoner', agent: 'codex-cli', prefix: 'codex_reasoner' }),
-  'codex-reviewer': Object.freeze({ role: 'reviewer', agent: 'codex-cli', prefix: 'codex_reviewer' }),
-  'agy-worker': Object.freeze({ role: 'worker', agent: 'agy', prefix: 'agy_worker' }),
-  worker: Object.freeze({ role: 'worker', agent: 'codex-cli', prefix: 'codex_worker' }),
-  planner: Object.freeze({ role: 'planner', agent: null, prefix: 'planner' }),
-  reasoner: Object.freeze({ role: 'reasoner', agent: null, prefix: 'reasoner' }),
-  reviewer: Object.freeze({ role: 'reviewer', agent: null, prefix: 'reviewer' }),
+  ...Object.fromEntries(Object.entries(ROLES).filter(([, { clis }]) => clis.length === 1)
+    .map(([name, { clis }]) => [name, cliRow(clis[0], name)])),
+  ...Object.fromEntries(Object.entries(ALIASES).map(([name, { cli, role }]) => [name, cliRow(cli, role)])),
+  worker: roleRow('worker', 'codex-cli', 'codex_worker_timeout_secs', sharedTimeout(CLIS.codex)),
+  planner: roleRow('planner', null, 'planner_timeout_secs'),
+  reasoner: roleRow('reasoner', null, 'reasoner_timeout_secs'),
+  reviewer: roleRow('reviewer', null, 'reviewer_timeout_secs'),
 });
 
 function roleConfigEntry(value, source) {
@@ -443,9 +458,6 @@ function roleConfigEntry(value, source) {
     ? { value: undefined, source: undefined }
     : { value, source };
 }
-
-const SHARED_CODEX_TIMEOUT_KEY = 'codex_timeout_secs';
-const DEFAULT_CODEX_TIMEOUT_SECS = 360;
 
 // A config is one flat object or a list of flat layers, lowest precedence first.
 const configLayers = (config) => [config].flat().filter(isRecord);
@@ -455,12 +467,12 @@ const flatConfig = (layers) => Object.assign({}, ...layers);
 // its role-specific key over its shared key; with no such layer, the default.
 // A malformed value of the selected key blocks; no other key replaces it.
 // `scopes` names the leading layers; the source of a named layer is `<scope>:<key>`.
-/** @param {object[]} layers @param {string} roleKey @param {readonly string[]} [scopes] */
-function codexTimeout(layers, roleKey, scopes = []) {
-  const keys = [roleKey, SHARED_CODEX_TIMEOUT_KEY];
+/** @param {object[]} layers @param {string} roleKey @param {{ key: string, defaultSecs: number }} shared @param {readonly string[]} [scopes] */
+function codexTimeout(layers, roleKey, shared, scopes = []) {
+  const keys = [roleKey, shared.key];
   const holds = (layer, key) => Object.prototype.hasOwnProperty.call(layer, key);
   const index = layers.reduce((found, candidate, at) => (keys.some((key) => holds(candidate, key)) ? at : found), -1);
-  if (index < 0) return { value: DEFAULT_CODEX_TIMEOUT_SECS, source: 'default' };
+  if (index < 0) return { value: shared.defaultSecs, source: 'default' };
   const key = keys.find((candidate) => holds(layers[index], candidate));
   const raw = layers[index][key];
   const value = typeof raw === 'string' && /^[0-9]+$/.test(raw) ? Number(raw) : raw;
@@ -483,14 +495,25 @@ function agyEffortReason(target, targetKey) {
   return `${targetKey}: AGY model ${target.model_id} does not take effort ${target.effort}; ${valid}`;
 }
 
+// The row of a role name. `provider` is a CLI name or a Target Agent; only a role
+// of several CLIs needs it.
+function roleEntry(role, provider) {
+  const has = (table) => Object.prototype.hasOwnProperty.call(table, role);
+  if (has(ROLE_CONFIG)) return { entry: ROLE_CONFIG[role] };
+  if (!has(ROLES)) return { reason: `unknown role: ${role}` };
+  const { clis } = ROLES[role];
+  const cli = clis.find((name) => CLIS[name].target_agent === agentForAlias(provider));
+  return cli ? { entry: cliRow(cli, role) } : { reason: `role ${role} needs a CLI that has it: ${clis.join(' or ')}` };
+}
+
 // Per-Role model, effort, and timeout from a flat config or its layers. Model and effort
 // come from the canonical `<role>_target` when it names the Role's Target Agent. The
-// timeout of a Codex role comes from codexTimeout; any other comes from
-// `<prefix>_timeout_secs`. Removed keys are never read.
+// timeout of a Codex role comes from codexTimeout; any other comes from its
+// time-out key. Removed keys are never read.
 /** @param {{ role?: string, config?: object, provider?: string, scopes?: readonly string[] }} [options] */
 function resolveRoleConfig({ role, config = {}, provider, scopes } = {}) {
-  const entry = Object.prototype.hasOwnProperty.call(ROLE_CONFIG, role) ? ROLE_CONFIG[role] : null;
-  if (!entry) return Object.freeze({ status: 'BLOCKED', reason: `unknown role: ${role}` });
+  const { entry, reason } = roleEntry(role, provider);
+  if (!entry) return Object.freeze({ status: 'BLOCKED', reason });
   const targetKey = `${entry.role}_target`;
   const layers = configLayers(config);
   const flat = flatConfig(layers);
@@ -501,10 +524,10 @@ function resolveRoleConfig({ role, config = {}, provider, scopes } = {}) {
     return Object.freeze({ status: 'BLOCKED', reason: error.message });
   }
   const applies = target && (entry.agent === null || target.target_agent === entry.agent);
-  const timeoutKey = `${entry.prefix}_timeout_secs`;
+  const { timeoutKey } = entry;
   // The bare `worker` role can be dispatched to AGY, which never takes a Codex deadline.
-  const isCodex = entry.prefix.startsWith('codex_') && provider !== 'agy';
-  const timeout = isCodex ? codexTimeout(layers, timeoutKey, scopes) : roleConfigEntry(flat[timeoutKey], timeoutKey);
+  const shared = provider === 'agy' ? null : entry.shared;
+  const timeout = shared ? codexTimeout(layers, timeoutKey, shared, scopes) : roleConfigEntry(flat[timeoutKey], timeoutKey);
   if (timeout.error) return Object.freeze({ status: 'BLOCKED', reason: timeout.error });
   const isAgyTarget = applies && target.target_agent === 'agy';
   const effortReason = isAgyTarget ? agyEffortReason(target, targetKey) : null;
