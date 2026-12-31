@@ -85,7 +85,7 @@ GIT_GLOBALS_NO_ARG = frozenset((
 ))
 GIT_GLOBALS_WITH_ARG = frozenset((
     '-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix',
-    '--exec-path', '--config-env', '--attr-source', '--list-cmds',
+    '--exec-path', '--config-env', '--attr-source', '--list-cmds', '--shallow-file',
 ))
 GIT_MESSAGE_FLAGS = frozenset(('-m', '--message'))
 GIT_COMMIT_VALUE_FLAGS = frozenset((
