@@ -30,7 +30,14 @@ read-only git listing with the same revisions, ranges, limits, and pathspecs,
 asking only for names: `diff --name-only`, `show --name-only --format=`,
 `log --name-only --format=`, `ls-files`, or `ls-tree -r --name-only`. A bare
 object id is typed with `cat-file -t` first; a blob without a path is
-ambiguous. Every listing passes `--no-pager --no-ext-diff --no-textconv`,
+ambiguous.
+
+Since 2026-12-31 (#2783), `git grep` with a revision lists with
+`git diff-tree` between the empty tree and the revision, not with `ls-tree`, so
+pathspec magic gives a listing
+([ADR 0054](0054-enforce-agent-safety-below-the-host-not-by-parsing-commands.md#freeze)).
+
+Every listing passes `--no-pager --no-ext-diff --no-textconv`,
 `core.fsmonitor=false`, `core.hooksPath=/dev/null`, the empty tree as
 `--attr-source`, `core.attributesFile=/dev/null`, `GIT_ATTR_NOSYSTEM=1`, and
 `log.showSignature=false`. Every configured `filter.<driver>` is overridden
@@ -43,6 +50,12 @@ renamed source appears under its old name, and copy detection and
 policy function, and that listing is the read's Absence Proof.
 
 The listing fails closed:
+
+Since 2026-12-31 (#2783), a listing that cannot run or complete is no evidence.
+It passes unless a word of the command names a protected file
+([ADR 0054](0054-enforce-agent-safety-below-the-host-not-by-parsing-commands.md#freeze)).
+The same applies to the unknown option, relocation option, and ambiguous
+pathspec items below.
 
 - It is bounded by the existing 300 ms and 20,000-entry caps; exceeding either
   blocks as an unproven recursive read and asks for a pathspec or `-n` limit.

@@ -445,19 +445,26 @@ test('bash guard enforces #1572 recovery hints and non-content git diff --pathsp
         `git -C ${dir} grep -n v2 -- src`,
         'git diff --stat HEAD~1 HEAD --pathspec-from-file=safe.list',
         'git diff --stat HEAD~1 HEAD --pathspec-from-file safe.list --pathspec-file-nul',
+        // (#2783) No evidence of a protected file.
+        'git diff $c^ $c',
+        'GIT_INDEX_FILE=/tmp/idx git diff',
+        'GIT_INDEX_FILE=/tmp/idx git read-tree HEAD && git diff --cached',
+        'git diff --frobnicate',
+        'git diff --stat HEAD~1 HEAD --pathspec-from-file=$LIST',
+        'git diff HEAD~1 HEAD --pathspec-from-file=safe.list',
       ]) {
         const res = invoke(hook, allowed);
         assert.strictEqual(res.status, 0, `${hook} ${allowed}: ${res.stderr}`);
       }
 
       for (const [blocked, pattern] of [
-        ['git diff $c^ $c', /ambiguous read target:.*explicit literal targets.*assign the variable visibly earlier/],
-        ['GIT_INDEX_FILE=/tmp/idx git diff', /unsupported reader syntax:.*git -C <literal-path>.*git worktree add --detach/],
-        ['GIT_INDEX_FILE=/tmp/idx git read-tree HEAD && git diff --cached', /unsupported reader syntax:.*git -C <literal-path>.*git worktree add --detach/],
-        ['git diff --frobnicate', /unsupported reader syntax:.*supported options.*explicit non-protected paths/],
+        // The recovery text stays for a command that also names a protected file.
+        ['git diff $c^ $c; ls .env', /ambiguous read target:.*explicit literal targets.*assign the variable visibly earlier/],
+        ['GIT_INDEX_FILE=/tmp/idx git diff; ls .env', /unsupported reader syntax:.*git -C <literal-path>.*git worktree add --detach/],
+        ['git diff --frobnicate; ls .env', /unsupported reader syntax:.*supported options.*explicit non-protected paths/],
         ['git diff --stat HEAD~1 HEAD --pathspec-from-file=.env', /protected path/],
-        ['git diff --stat HEAD~1 HEAD --pathspec-from-file=$LIST', /ambiguous read target:.*auxiliary input/],
-        ['git diff HEAD~1 HEAD --pathspec-from-file=safe.list', /unsupported reader syntax:.*--pathspec-from-file/],
+        ['git diff --stat HEAD~1 HEAD --pathspec-from-file=$LIST; ls .env', /ambiguous read target:.*auxiliary input/],
+        ['git diff HEAD~1 HEAD --pathspec-from-file=safe.list; ls .env', /unsupported reader syntax:.*--pathspec-from-file/],
         ['rg v2 .', /recursive read without credential exclusions:.*git grep -n PATTERN -- <directory>/],
         ['ssh host "rg v2 ."', /recursive read without credential exclusions;.*--glob.*explicit non-protected files/],
       ]) {
@@ -503,7 +510,7 @@ test('bash guard treats --literal-pathspecs as a plain Git global in piped reade
         assert.strictEqual(res.status, 0, `${hook} ${allowed}: expected allow, got ${res.status} / ${res.stderr}`);
       }
 
-      const glob = invoke(hook, "git --glob-pathspecs diff -- '*.env' | head");
+      const glob = invoke(hook, "git --glob-pathspecs diff -- '**/.env' | head");
       assert.strictEqual(glob.status, 2, `${hook} glob pathspec must remain blocked: ${glob.stderr}`);
 
       const protectedPath = invoke(hook, 'git --literal-pathspecs diff -- .env | head');

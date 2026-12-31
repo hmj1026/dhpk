@@ -60,9 +60,22 @@ def repo(base, name, files):
     git(root, 'commit', '-q', '-m', 'init')
     return root
 
+class NoEvidence(str):
+    """(#2783) A kind that says only "not proved": the command passes, and it blocks with this kind when a word of
+    the text names a protected file."""
+
+AMBIGUOUS, UNSUPPORTED = NoEvidence(v.AMBIGUOUS_TARGET), NoEvidence(v.UNSUPPORTED)
+UNLISTED, FAILED = NoEvidence(v.RECURSIVE_UNPROVEN), NoEvidence(v.INSPECTION_FAILURE)
+
 def check(cases, cwd, patterns=()):
     failures = []
+    pairs = []
     for command, kind in cases:
+        if isinstance(kind, NoEvidence):
+            pairs += [(command, v.ALLOW), ('ls .env; ' + command, str(kind))]
+        else:
+            pairs.append((command, kind))
+    for command, kind in pairs:
         os.chdir(cwd)
         result = analyze(command, list(patterns), cwd)
         if result.kind != kind:
@@ -85,7 +98,7 @@ check([
     ('git diff --stat', v.ALLOW), ('git diff --name-only HEAD~1', v.ALLOW), ('git log --name-only', v.ALLOW),
     ('git log --oneline -5', v.ALLOW), ('git log -S password --oneline', v.ALLOW), ('git show --stat HEAD', v.ALLOW),
     ('git show -s HEAD', v.ALLOW), ('git status', v.ALLOW), ('git add .', v.ALLOW), ('git commit -m x', v.ALLOW),
-    ('git stash show --stat', v.ALLOW), ('git stash show', v.INSPECTION_FAILURE),
+    ('git stash show --stat', v.ALLOW), ('git stash show', FAILED),
     ('GIT_PAGER=cat git log --oneline', v.ALLOW),
     # git can run a later command; a reader after a non-read git subcommand is still judged.
     ('git bisect run cat .env', v.PROTECTED), ('git submodule foreach cat .env', v.PROTECTED),
@@ -94,8 +107,8 @@ check([
     ('git -C src grep -n x', v.ALLOW), ('git show HEAD:src', v.ALLOW), ('git show HEAD:src/a.js', v.ALLOW),
     ('git show HEAD:./src/a.js', v.ALLOW), ('git show :README.md', v.ALLOW),
     ('git cat-file -p ' + tree, v.ALLOW), ('git cat-file -p HEAD', v.ALLOW), ('git cat-file -t ' + blob, v.ALLOW),
-    ('git cat-file -p ' + blob, v.AMBIGUOUS_TARGET), ('git show ' + blob, v.AMBIGUOUS_TARGET),
-    ('git cat-file blob ' + blob, v.AMBIGUOUS_TARGET), ('git cat-file -p HEAD:src/a.js', v.ALLOW),
+    ('git cat-file -p ' + blob, AMBIGUOUS), ('git show ' + blob, AMBIGUOUS),
+    ('git cat-file blob ' + blob, AMBIGUOUS),('git cat-file -p HEAD:src/a.js', v.ALLOW),
     ('git blame src/a.js', v.ALLOW), ('git blame -L 1,1 HEAD -- src/a.js', v.ALLOW),
     ('git log -L 1,1:src/a.js', v.ALLOW), ('git diff --no-index src/a.js README.md', v.ALLOW),
     ('git grep --no-index -n x src', v.ALLOW), ('git grep --untracked -n x', v.ALLOW),
@@ -104,25 +117,28 @@ check([
     ('git log -p -- .env', v.PROTECTED), ('git diff HEAD~1 -- .env', v.PROTECTED),
     ('git grep -n x -- .env', v.PROTECTED), ('git blame .env', v.PROTECTED), ('git log -L1,2:.env', v.PROTECTED),
     ('git diff --no-index .env README.md', v.PROTECTED), ('git show HEAD:./.env', v.PROTECTED),
-    ('git grep -n x -- "*.env"', v.AMBIGUOUS_TARGET), ("git grep -n x -- ':(glob)*.env'", v.AMBIGUOUS_TARGET),
-    ('git grep -n x -- "$X"', v.AMBIGUOUS_TARGET), ('git show "$REV":src/a.js', v.AMBIGUOUS_TARGET),
+    # The listing resolves a wildcard and pathspec magic (#2783).
+    ('git grep -n x -- "*.env"', v.ALLOW), ("git grep -n x -- ':(glob)*.env'", v.ALLOW),
+    ('git grep -n x -- "$X"', AMBIGUOUS), ('git show "$REV":src/a.js', AMBIGUOUS),
     ("git grep -n x -- ':!src'", v.ALLOW),
-    # Relocation, unknown options, and git failures fail closed.
-    ('git --git-dir=/elsewhere/.git show HEAD', v.UNSUPPORTED), ('GIT_DIR=/elsewhere git diff', v.UNSUPPORTED),
-    ('git -c diff.external=x diff', v.UNSUPPORTED), ('git --work-tree=/x diff', v.UNSUPPORTED),
-    ('git -c alias.s=show s HEAD:.env', v.UNSUPPORTED), ('git -c Alias.x=show x', v.UNSUPPORTED),
+    # Relocation, unknown options, and git failures prove nothing.
+    ('git --git-dir=/elsewhere/.git show HEAD', UNSUPPORTED), ('GIT_DIR=/elsewhere git diff', UNSUPPORTED),
+    ('git -c diff.external=x diff', UNSUPPORTED), ('git --work-tree=/x diff', UNSUPPORTED),
+    ('git -c alias.s=show s HEAD:.env', v.UNSUPPORTED), ('git -c Alias.x=show x', UNSUPPORTED),
     ('git -c user.name=x commit -m y', v.ALLOW),
-    ('GIT_INDEX_FILE=/tmp/i git diff', v.UNSUPPORTED), ('git diff --frobnicate', v.UNSUPPORTED),
-    ('git grep --recurse-submodules -n x', v.UNSUPPORTED), ('git show nosuchrev', v.INSPECTION_FAILURE),
-    ('git -C nowhere diff', v.INSPECTION_FAILURE),
+    ('GIT_INDEX_FILE=/tmp/i git diff', UNSUPPORTED), ('git diff --frobnicate', UNSUPPORTED),
+    ('git grep --recurse-submodules -n x', UNSUPPORTED), ('git show nosuchrev', FAILED),
+    ('git -C nowhere diff', FAILED),
     # Unknown working directory: literal judgment only, no listing.
     ('cd src && git show HEAD:src/a.js', v.ALLOW), ('cd src && git show HEAD:.env', v.PROTECTED),
-    ('cd src && git diff', v.RECURSIVE_UNPROVEN), ('git -C "$D" diff', v.RECURSIVE_UNPROVEN),
-    ('echo git show HEAD:.env', v.PROTECTED), ('ssh host git diff', v.RECURSIVE_UNPROVEN),
+    ('cd src && git diff', UNLISTED), ('git -C "$D" diff', UNLISTED),
+    ('echo git show HEAD:.env', v.PROTECTED), ('ssh host git diff', UNLISTED),
+    # An absolute -C names the directory also after a cd, but not on a remote host (#2783).
+    ('cd src && git -C %s diff; ls .env' % clean, v.ALLOW), ('ssh host git -C %s diff' % clean, UNLISTED),
 ], clean)
 outside = os.path.join(base, 'not-a-repo'); os.makedirs(outside)
 write(outside, 'a'); write(outside, 'b'); write(outside, '.env')
-check([('git diff', v.INSPECTION_FAILURE), ('git status', v.ALLOW), ('git diff --no-index a b', v.ALLOW),
+check([('git diff', FAILED), ('git status', v.ALLOW), ('git diff --no-index a b', v.ALLOW),
        ('git diff --no-index missing b', v.RECURSIVE_UNPROVEN), ('git diff --no-index . b', v.RECURSIVE_UNPROVEN),
        ('git grep --no-index -n x', v.RECURSIVE_UNPROVEN)], outside)
 `);
@@ -132,7 +148,9 @@ test('an unknown working directory names the cd cause instead of the pathspec', 
   python(String.raw`
 root = repo(mk(), 'hint', ['src/a.js', '.env'])
 for command in ('cd %s; git grep -n x -- src' % root, 'cd src && git diff', 'git -C "$D" diff', 'timeout 5 git diff'):
-    result = analyze(command, [], root)
+    assert analyze(command, [], root).allowed, command
+    # The hint stays for a command that also names a protected file (#2783).
+    result = analyze('ls .env; ' + command, [], root)
     assert result.kind == v.RECURSIVE_UNPROVEN, (command, result.kind)
     assert 'git -C <literal-path>' in result.hint and 'without cd' in result.hint and 'wrapper' in result.hint, (command, result.message())
     assert 'narrow the git pathspec' not in result.hint, (command, result.message())
@@ -167,17 +185,17 @@ check([
     # Words after a redirect operand are still operands; a quoted or spaced digit is a word.
     ('git show HEAD:README.md > out HEAD:.env', v.PROTECTED), ('git show > out HEAD:.env', v.PROTECTED),
     ('git show HEAD:README.md 2>out HEAD:.env', v.PROTECTED), ('git show HEAD:.env > out', v.PROTECTED),
-    ('git show HEAD:README.md 2 > out', v.INSPECTION_FAILURE), ('git show "2">out', v.INSPECTION_FAILURE),
-    (r'git show \2>out', v.INSPECTION_FAILURE),
+    ('git show HEAD:README.md 2 > out', FAILED), ('git show "2">out', FAILED),
+    (r'git show \2>out', FAILED),
     ("X='out HEAD:.env'; git show HEAD:README.md > $X", v.PROTECTED),
     # The redirect operand itself keeps the protection other Readers give it.
     ('git show HEAD:README.md > .env', v.PROTECTED), ('git show HEAD:README.md < .env', v.PROTECTED),
     ('X=.env; git show HEAD:README.md > $X', v.PROTECTED),
-    ('git show HEAD:README.md > *.txt', v.AMBIGUOUS_TARGET),
+    ('git show HEAD:README.md > *.txt', AMBIGUOUS),
     ('git show HEAD:README.md > "$DIR"/.env', v.PROTECTED),
     ('git show HEAD:README.md > out; cat .env', v.PROTECTED),
-    ('git cat-file --batch < README.md', v.UNSUPPORTED), ('git log -p --stdin < README.md', v.UNSUPPORTED),
-    ('git grep -n -f - < README.md', v.UNSUPPORTED),
+    ('git cat-file --batch < README.md', UNSUPPORTED), ('git log -p --stdin < README.md', UNSUPPORTED),
+    ('git grep -n -f - < README.md', v.RECURSIVE_UNPROVEN),
 ], root)
 `);
 });
@@ -193,7 +211,7 @@ check([
     ('rg x 2>src', v.RECURSIVE_UNPROVEN), ('grep -rn x > README.md', v.RECURSIVE_UNPROVEN),
     ('cat README.md > .env', v.PROTECTED), ('cat README.md 2> .env', v.PROTECTED), ('cat > out .env', v.PROTECTED),
     ('cat < .env > out', v.PROTECTED), ('cat README.md 2>out .env', v.PROTECTED),
-    ('cat README.md > *.txt', v.AMBIGUOUS_TARGET), ('cat README.md > "$DIR"/.env', v.PROTECTED),
+    ('cat README.md > *.txt', AMBIGUOUS), ('cat README.md > "$DIR"/.env', v.PROTECTED),
 ], root)
 `);
 });
@@ -210,11 +228,13 @@ check([
     ('rg KEY < README.md 2>/dev/null', v.ALLOW), ('grep -rn KEY src </dev/null 2>/dev/null', v.ALLOW),
     ('cat < README.md 2>/dev/null', v.ALLOW), ('grep KEY < README.md 2>/dev/null', v.ALLOW),
     # zsh reads >! as >| and takes the next word as the output file; bash keeps that word as an operand.
-    *[(reader + ' ' + op + ' README.md', v.AMBIGUOUS_TARGET)
-      for reader in ('rg KEY', 'grep -rn KEY', 'git log -p', 'git grep KEY') for op in ('>!', '>>!', '&>!')],
+    # Only a recursive read on disk is evidence (#2783).
+    *[(reader + ' ' + op + ' README.md', kind)
+      for reader, kind in (('rg KEY', v.AMBIGUOUS_TARGET), ('grep -rn KEY', v.AMBIGUOUS_TARGET),
+                           ('git log -p', AMBIGUOUS), ('git grep KEY', AMBIGUOUS)) for op in ('>!', '>>!', '&>!')],
     ('cat README.md >! out', v.ALLOW), ('cat README.md >! .env', v.PROTECTED),
     # The suffix of an unquoted substitution target is lexed as a separate word.
-    ('grep -rn KEY > $(date +%F)src', v.AMBIGUOUS_TARGET), ('git log -p > $(date +%F)README.md', v.AMBIGUOUS_TARGET),
+    ('grep -rn KEY > $(date +%F)src', v.AMBIGUOUS_TARGET), ('git log -p > $(date +%F)README.md', AMBIGUOUS),
     ('git show HEAD:README.md > "$(mktemp)"', v.ALLOW), ('cat README.md > $(mktemp)', v.ALLOW),
     # Only a digit that touches the operator is a descriptor.
     ("head -n ''2>o .env", v.PROTECTED), ('head -n ""2>o .env', v.PROTECTED),
@@ -226,7 +246,7 @@ check([
     ('git log -p -- \\\n2>/dev/null', v.RECURSIVE_UNPROVEN), ('head -n 1\\\n2>o .env', v.PROTECTED),
     # The last stdin redirect wins in bash; a split input target leaves a word behind.
     ('rg KEY <README.md </dev/null 2>/dev/null', v.RECURSIVE_UNPROVEN),
-    ('git grep KEY < $(echo x)src', v.AMBIGUOUS_TARGET), ('git grep KEY -- src < README.md', v.ALLOW),
+    ('git grep KEY < $(echo x)src', AMBIGUOUS), ('git grep KEY -- src < README.md', v.ALLOW),
 ], root)
 `);
 });
@@ -239,11 +259,12 @@ git(prot, 'tag', 'blobtag', env_blob)
 # Review regressions: each of these printed a Protected Path's content while allowed.
 check([
     ('sudo -u git cat .env', v.PROTECTED), ('echo git cat .env', v.PROTECTED),
-    ('git --attr-source HEAD show HEAD:.env', v.PROTECTED), ('git --frobnicate show HEAD', v.UNSUPPORTED),
-    ('git show --stat ' + env_blob, v.AMBIGUOUS_TARGET), ('git show -s ' + env_blob, v.AMBIGUOUS_TARGET),
-    ('git show blobtag', v.AMBIGUOUS_TARGET), ('git show --stat blobtag', v.AMBIGUOUS_TARGET),
-    ('git grep password HEAD:protected/config', v.AMBIGUOUS_TARGET), ('git diff -C HEAD~1', v.UNSUPPORTED),
-    ('git log -p --find-copies-harder', v.UNSUPPORTED), ('git stash show', v.INSPECTION_FAILURE),
+    ('git --attr-source HEAD show HEAD:.env', v.PROTECTED), ('git --frobnicate show HEAD', UNSUPPORTED),
+    # A blob named only by its object name or a tag, and a subtree of a revision, are no evidence (#2783).
+    ('git show --stat ' + env_blob, AMBIGUOUS), ('git show -s ' + env_blob, AMBIGUOUS),
+    ('git show blobtag', AMBIGUOUS), ('git show --stat blobtag', AMBIGUOUS),
+    ('git grep password HEAD:protected/config', AMBIGUOUS), ('git diff -C HEAD~1', UNSUPPORTED),
+    ('git log -p --find-copies-harder', UNSUPPORTED), ('git stash show', FAILED),
     ('git show --stat HEAD', v.ALLOW), ('git show -s', v.ALLOW),
 ], prot, ['config/db.php'])
 git(prot, 'tag', '-d', 'blobtag'); git(prot, 'rm', '-q', '.env'); git(prot, 'commit', '-qm', 'drop env')
@@ -268,7 +289,7 @@ for unwanted in ('--glob', '--exclude'):
     assert unwanted not in result.hint, result.hint
 assert 'pathspec' in result.hint and '-n' in result.hint, result.hint
 blob = git(prot, 'rev-parse', 'HEAD:src/a.js')
-assert '<rev>:<path>' in analyze('git cat-file -p ' + blob, policy, prot).hint
+assert '<rev>:<path>' in analyze('ls .env; git cat-file -p ' + blob, policy, prot).hint
 `);
 });
 
@@ -297,8 +318,9 @@ oid = git(big, 'hash-object', '-w', '--stdin', stdin='x\n')
 git(big, 'update-index', '--index-info', stdin=''.join('100644 %s\tf/%05d\n' % (oid, i) for i in range(20001)))
 git(big, 'commit', '-q', '-m', 'many')
 os.chdir(big)
-result = analyze('git log -p', [], big)
-assert result.kind == v.RECURSIVE_UNPROVEN, result
+assert analyze('git log -p', [], big).allowed, 'a listing that cannot complete is no evidence (#2783)'
+result = analyze('git log -p; ls .env', [], big)
+assert result.kind == v.RECURSIVE_UNPROVEN and 'entry limit' in result.detail, result
 assert '-n' in result.hint, result.hint
 assert analyze('git log -p -- f/00001', [], big).kind == v.ALLOW
 `);
@@ -322,15 +344,15 @@ check([
 check([
     ('git show --diff-filter=R HEAD', v.RECURSIVE_UNPROVEN), ('git log -p --diff-filter=R', v.RECURSIVE_UNPROVEN),
     ('git blame keep.txt HEAD', v.ALLOW), ('git blame .env HEAD~1', v.PROTECTED),
-    ('git cat-file blob blobtag', v.AMBIGUOUS_TARGET), ('git cat-file -p blobtag', v.ALLOW),
-    ('git diff %s %s' % (env_oid, other_oid), v.AMBIGUOUS_TARGET), ('git diff keep.txt', v.ALLOW),
+    ('git cat-file blob blobtag', AMBIGUOUS),('git cat-file -p blobtag', v.ALLOW),
+    ('git diff %s %s' % (env_oid, other_oid), AMBIGUOUS), ('git diff keep.txt', v.ALLOW),
     ('git diff HEAD~1 HEAD -- src', v.ALLOW), ('git log -p src/a.js', v.ALLOW),
-    ('git diff --submodule=diff', v.UNSUPPORTED),
-    ('export GIT_DIR=%s/.git GIT_WORK_TREE=%s; git diff' % (other, other), v.UNSUPPORTED),
-    ('GIT_DIR=%s/.git; export GIT_DIR; git diff' % other, v.UNSUPPORTED),
+    ('git diff --submodule=diff', UNSUPPORTED),
+    ('export GIT_DIR=%s/.git GIT_WORK_TREE=%s; git diff' % (other, other), UNSUPPORTED),
+    ('GIT_DIR=%s/.git; export GIT_DIR; git diff' % other, UNSUPPORTED),
     ('git diff-tree -p HEAD', v.RECURSIVE_UNPROVEN), ('git diff-index -p HEAD~1', v.RECURSIVE_UNPROVEN),
     ('git reflog -p', v.RECURSIVE_UNPROVEN), ('git stash list -p', v.RECURSIVE_UNPROVEN),
-    ('git stash show -p', v.RECURSIVE_UNPROVEN), ('git stash show -p -- --output=/tmp/x', v.AMBIGUOUS_TARGET),
+    ('git stash show -p', v.RECURSIVE_UNPROVEN), ('git stash show -p -- --output=/tmp/x', v.RECURSIVE_UNPROVEN),
     ('git diff-tree HEAD', v.ALLOW), ('git reflog', v.ALLOW), ('git stash list', v.ALLOW),
     ('git diff-tree -p HEAD -- src', v.ALLOW), ('git diff-files', v.ALLOW),
     ('git show HEAD~1..HEAD -- src', v.ALLOW), ('git show HEAD~1..HEAD', v.RECURSIVE_UNPROVEN),
@@ -341,7 +363,7 @@ git(tagged, 'tag', '-a', 'tc', '-m', 'x', 'HEAD')
 check([('git show tc', v.RECURSIVE_UNPROVEN), ('git show HEAD', v.RECURSIVE_UNPROVEN),
        ('git show tc -- sub', v.ALLOW), ('git log -p tc', v.RECURSIVE_UNPROVEN)], tagged)
 git(sec, 'config', 'diff.submodule', 'diff')
-check([('git diff', v.UNSUPPORTED)], sec)
+check([('git diff', UNSUPPORTED), ('git show HEAD', v.RECURSIVE_UNPROVEN)], sec)
 git(sec, 'config', '--unset', 'diff.submodule')
 # diff.relative makes the real command print sub-relative names; the listing must not.
 git(sec, 'config', 'diff.relative', 'true'); write(sec, 'sub/b.txt', 'changed\n')
@@ -433,14 +455,15 @@ check([('git grep --untracked -n x', v.ALLOW), ('git grep --no-index -n x src', 
 `);
 });
 
-test('the production listing budget still fails closed when a listing exceeds it', () => {
+test('a listing past the production budget is no evidence, a scan past it is (#2783)', () => {
   python(String.raw`
 assert PRODUCTION_SECONDS == (0.300, 0.300), 'the production budgets must stay 300 ms: %r' % (PRODUCTION_SECONDS,)
 tight = repo(base, 'tight', ['src/a.js'])
 os.chdir(tight)
 # Listing budget exhausted: git grep (tracked) is judged by the listing alone.
 credential_policy.MAX_SECONDS = 0.0005
-result = analyze('git grep -n x', [], tight)
+assert analyze('git grep -n x', [], tight).allowed
+result = analyze('git grep -n x; ls .env', [], tight)
 assert result.kind == v.RECURSIVE_UNPROVEN and 'time limit' in result.message(), (result.kind, result.message())
 # Scan budget exhausted: --no-index walks the worktree after a passing listing.
 credential_policy.MAX_SECONDS = 60.0
@@ -481,8 +504,13 @@ git(repo_dir, 'commit', '-qam', 'v2')
 os.chdir(repo_dir)
 
 # Parameterized git arguments suggest literal targets or visible in-command assignment.
+# (#2783) A verdict without evidence keeps its hint for a command that also names a protected file.
+def named(command):
+    assert analyze(command, [], repo_dir).allowed, command
+    return analyze('ls .env; ' + command, [], repo_dir)
+
 for command in ('git diff $c^ $c', 'git show "$REV":src/a.js'):
-    res = analyze(command, [], repo_dir)
+    res = named(command)
     assert res.kind == v.AMBIGUOUS_TARGET, (command, res)
     assert 'explicit literal targets' in res.hint and 'assign the variable visibly earlier' in res.hint, (command, res.hint)
 assert analyze('c=HEAD; git diff $c^ $c', [], repo_dir).allowed
@@ -494,13 +522,13 @@ for command in (
     'GIT_DIR=/elsewhere git diff',
     'git --git-dir=/elsewhere/.git show HEAD',
 ):
-    res = analyze(command, [], repo_dir)
+    res = named(command)
     assert res.kind == v.UNSUPPORTED, (command, res)
     assert 'GIT_*' in res.hint and 'git -C <literal-path>' in res.hint and 'git worktree add --detach' in res.hint, (command, res.hint)
 
 # Unsupported git diff options give a concrete recovery hint.
 for command in ('git diff --frobnicate', 'git diff -C HEAD~1'):
-    res = analyze(command, [], repo_dir)
+    res = named(command)
     assert res.kind == v.UNSUPPORTED, (command, res)
     assert 'supported options' in res.hint and 'explicit non-protected paths' in res.hint, (command, res.hint)
 `);
@@ -524,13 +552,13 @@ check([
     ('LIST=safe.list; git diff --stat HEAD~1 HEAD --pathspec-from-file=$LIST', v.ALLOW),
     ('git diff --stat HEAD~1 HEAD --pathspec-from-file=.env', v.PROTECTED),
     ('git diff --stat HEAD~1 HEAD --pathspec-from-file=alias.list', v.PROTECTED),
-    ('git diff --stat HEAD~1 HEAD --pathspec-from-file=$LIST', v.AMBIGUOUS_TARGET),
-    ('git diff --stat HEAD~1 HEAD --pathspec-from-file $LIST', v.AMBIGUOUS_TARGET),
-    ('git diff --stat HEAD~1 HEAD --pathspec-from-file=missing.list', v.UNSUPPORTED),
-    ('git diff HEAD~1 HEAD --pathspec-from-file=safe.list', v.UNSUPPORTED),
-    ('git diff -p --stat HEAD~1 HEAD --pathspec-from-file=safe.list', v.UNSUPPORTED),
-    ('git diff HEAD~1 HEAD --pathspec-from-file=-', v.UNSUPPORTED),
-    ('git diff HEAD~1 HEAD --pathspec-file-nul', v.UNSUPPORTED),
+    ('git diff --stat HEAD~1 HEAD --pathspec-from-file=$LIST', AMBIGUOUS),
+    ('git diff --stat HEAD~1 HEAD --pathspec-from-file $LIST', AMBIGUOUS),
+    ('git diff --stat HEAD~1 HEAD --pathspec-from-file=missing.list', UNSUPPORTED),
+    ('git diff HEAD~1 HEAD --pathspec-from-file=safe.list', UNSUPPORTED),
+    ('git diff -p --stat HEAD~1 HEAD --pathspec-from-file=safe.list', UNSUPPORTED),
+    ('git diff HEAD~1 HEAD --pathspec-from-file=-', UNSUPPORTED),
+    ('git diff HEAD~1 HEAD --pathspec-file-nul', UNSUPPORTED),
 ], repo_dir)
 `);
 });

@@ -262,6 +262,8 @@ def evaluate_guard(command, env, cwd, inspect_res=None, shape=None, agent_type=N
         cred = verdict.allow()
     else:
         cred = credential_policy.analyze(command, patterns, cwd)
+        if cred.allowed and shape is not None:
+            cred = command_shapes.directory_verdict(shape, patterns)
     if not cred.allowed:
         return 2, f'[bash-guard] blocked: {cred.message()}\n'
 

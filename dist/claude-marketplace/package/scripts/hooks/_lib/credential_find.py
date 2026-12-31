@@ -80,13 +80,14 @@ def selection_verdict(spec, patterns, cwd, wrapped, matching, protected, effecti
     A plain conjunction with a -name or -iname filter is judged by those names. (#1460) Without a name
     filter, or with a predicate this module does not model, the selection is every path under the roots,
     judged like grep -r: blocked only when a protected path is found or the tree cannot be scanned.
+    Every block has evidence (#2783): it is a recursive read of files on disk.
     """
     unfiltered = spec.unmodelled or not spec.filters
     filters = [] if unfiltered else spec.filters
     recovery = UNFILTERED_RECOVERY if unfiltered else RECOVERY.recursive
     for word, folded in filters:
         if word.dynamic:
-            return verdict.ambiguous('find -name %s' % ascii(word.value), RECOVERY.ambiguous)
+            return verdict.ambiguous('find -name %s' % ascii(word.value), RECOVERY.ambiguous, evidence=True)
         if not any(c in word.value for c in '*?[') and protected(word.value, patterns, cwd):
             return verdict.protected()
     roots = spec.roots
