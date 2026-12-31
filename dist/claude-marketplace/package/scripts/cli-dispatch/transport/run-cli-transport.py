@@ -68,9 +68,9 @@ TOKEN_REDACTION = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]
 PEM_REDACTION = re.compile(r"-----BEGIN [^-]+-----.*?-----END [^-]+-----", re.DOTALL)
 ABSOLUTE_PATH = re.compile(r"(?<![A-Za-z0-9])/(?:[^\s'\"<>]+)")
 # A sign before a slash can be the end of a word before an absolute path. So a directory of a path that stays
-# visible ends with a letter or a digit, or is a whole `__name__`, `(group)` or `[id]`.
+# visible ends with an ASCII letter or a digit, as text in Chinese has no space before a path, or is a whole `__name__`, `(group)` or `[id]`.
 BRACKETS = r"\([\w.-]+\)|\[{1,2}[\w.-]+\]{1,2}"
-DIRECTORY = r"(?:[\w.@+~%#$-]*[^\W_](?:__)?|" + BRACKETS + r")"
+DIRECTORY = r"(?:[\w.@+~%#$-]*[A-Za-z0-9]|__[A-Za-z0-9_]+__|" + BRACKETS + r")"
 LAST_COMPONENT = r"(?:[\w.@+~%#$-]|" + BRACKETS + r")+"
 RELATIVE_PATH = (r"(?<![^\s'\"<>`(:,;|=])(?=[A-Za-z0-9_.])(?:\./|" + DIRECTORY + r"/)"
                  r"(?:" + DIRECTORY + r"/)*(?:" + LAST_COMPONENT + r")?")
@@ -94,6 +94,7 @@ PROMPT_LIMIT = 1024 * 1024
 
 INTERRUPT_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
 WAIT_STEP_SECS = 0.5
+STREAM_WAIT_SECS = 10
 
 
 class Blocked(Exception):
@@ -1176,7 +1177,7 @@ def wait_for_provider(process, timeout_secs, interruption):
 
 def wait_for_streams(threads, interruption):
     """A child of the CLI can hold a stream after the CLI ended. True when a signal came during that wait."""
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + STREAM_WAIT_SECS
     while (interruption.number is None and time.monotonic() < deadline
            and any(thread.is_alive() for thread in threads)):
         time.sleep(0.02)
@@ -1319,7 +1320,7 @@ def main():
             runtime_env = {"PATH": runtime_path, "HOME": pwd.getpwuid(os.getuid()).pw_dir}
             private_home = make_private_home(request["provider"])
             runtime_env.update(provider_environment(request["provider"], private_home))
-            process = None
+            process = ending = None
             stdout_thread = stderr_thread = stdin_thread = None
             try:
                 def enter_pinned_workdir():
@@ -1346,7 +1347,8 @@ def main():
                 finally:
                     for thread in (stdin_thread, stdout_thread, stderr_thread):
                         if thread is not None:
-                            thread.join(5)
+                            # A run that ended without a signal has already waited for its streams.
+                            thread.join(0.1 if ending == "ended" else 5)
             except OSError as error:
                 raise Blocked("provider command could not start: %s" % error)
             finally:

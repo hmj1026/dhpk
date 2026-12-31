@@ -315,12 +315,12 @@ test('restricted PATH explicitly supplies python3, omits timeout/gtimeout, and p
 });
 
 test('each adapter sets its signal traps before it starts a program (#2806)', () => {
-  for (const host of [HOST, AGY_HOST]) {
-    const lines = fs.readFileSync(host.wrapper, 'utf8').split('\n');
+  for (const name of ['codex', 'agy', 'grok']) {
+    const lines = fs.readFileSync(path.join(path.dirname(HOST.wrapper), `run-${name}.sh`), 'utf8').split('\n');
     const setup = lines.indexOf('set -euo pipefail');
-    assert.ok(setup >= 0, host.label);
+    assert.ok(setup >= 0, name);
     assert.deepStrictEqual(lines.slice(setup + 1, setup + 5).filter((line) => line.startsWith('trap ')),
-      ["trap 'exit 129' HUP", "trap 'exit 130' INT", "trap 'exit 143' TERM"], host.label);
+      ["trap 'exit 129' HUP", "trap 'exit 130' INT", "trap 'exit 143' TERM"], name);
   }
 });
 

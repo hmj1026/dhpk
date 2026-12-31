@@ -978,6 +978,7 @@ test('a report keeps a path below the work directory as a relative path and hide
     ['./app/[id]/(group)/page.tsx app/[...slug]/a.js src/../../etc/x', './app/[id]/(group)/page.tsx app/[...slug]/a.js src/..[PRIVATE_PATH]'],
     ['__/etc/x__ x-/etc/x logs./etc/x a(x)/etc/x u@/etc/x', '__[PRIVATE_PATH] x-[PRIVATE_PATH] logs.[PRIVATE_PATH] a(x)[PRIVATE_PATH] u@[PRIVATE_PATH]'],
     ['ROOT/a.js+/etc/x ROOT/a.js.../etc/x ROOT//etc/x', 'a.js+[PRIVATE_PATH] a.js...[PRIVATE_PATH] [PRIVATE_PATH][PRIVATE_PATH]'],
+    ['ROOT/a.js和/etc/x 金鑰abc在/etc/x a__/etc/x ROOT/__init__/a.py', 'a.js和[PRIVATE_PATH] 金鑰abc在[PRIVATE_PATH] a__[PRIVATE_PATH] __init__/a.py'],
     ['_/etc/x_ key_/etc/x (x)/etc/x 見/etc/x', '_[PRIVATE_PATH] key_[PRIVATE_PATH] (x)[PRIVATE_PATH] 見[PRIVATE_PATH]'],
     ['/mnt/-ROOT/a.js', '[PRIVATE_PATH]'],
     ['ROOT/token=abcdef ROOT/a.js', 'token=[REDACTED] a.js'],
@@ -1041,13 +1042,21 @@ test('a CLI that exits with the signal is an interrupted run, and its children e
 
 test('a signal while a child of the ended CLI holds its output ends that child (#2806)', () => {
   withRequest(({ root, request, writeProvider }) => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-transport-group-'));
+    const pids = path.join(scratch, 'pids');
     // The child sends the signal only after its parent, the CLI, ended.
     writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt",
-      `cli=$$; runner=$PPID\n( while kill -0 "$cli" 2>/dev/null; do :; done; kill -TERM "$runner"; exec sleep ${CHILD_LIFETIME_MS / 1000} ) &`));
-    const result = invoke(root, request);
-    assert.strictEqual(result.status, 143, result.stderr);
-    const receipt = readReceipt(request);
-    assert.deepStrictEqual([receipt.status, receipt.failure_class], ['FAILED', 'TIMEOUT_OR_INTERRUPTION']);
+      `cli=$$; runner=$PPID\n( while kill -0 "$cli" 2>/dev/null; do :; done; kill -TERM "$runner"; exec sleep ${CHILD_LIFETIME_MS / 1000} ) &\necho $! > '${pids}'`));
+    try {
+      const result = invoke(root, request);
+      assert.strictEqual(result.status, 143, result.stderr);
+      const receipt = readReceipt(request);
+      assert.deepStrictEqual([receipt.status, receipt.failure_class], ['FAILED', 'TIMEOUT_OR_INTERRUPTION']);
+      assert.strictEqual(pollUntil(() => processGone(Number(fs.readFileSync(pids, 'utf8')))), true, 'the child survived');
+    } finally {
+      killRecorded(pids);
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
   });
 });
 
