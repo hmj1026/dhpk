@@ -57,6 +57,7 @@ observed reads and children, and blockers; unobserved actuals remain null with
 combine actionable findings into one fix-spec and assess the whole fix scope.
 Choose the selector-resolved fast-worker when an independent owner improves
 focus or coordination; do not route only by the number of affected files.
+A `cli-worker` request names the selected Target Agent (`codex-cli` or `agy`) and its model.
 A mechanical fix that passes the admission gate in `agents/quick-worker.md`
 goes to `dhpk-lite:quick-worker`; other fixes go to `fast-worker` (inline only while no worker owns the change). A
 `quick-worker` `RESULT: BLOCKED` is re-dispatched once to `fast-worker` with the
