@@ -18,7 +18,7 @@ function repositoryPaths(command) {
 }
 
 function ruleProblems(rule) {
-  const bash = /^Bash\((.*)\)$/.exec(rule);
+  const bash = /^Bash\((.*)\)$/.exec(rule === 'Bash' ? 'Bash(*)' : rule);
   if (!bash) return [];
   const missing = repositoryPaths(bash[1])
     .filter((file) => !fs.existsSync(path.join(ROOT, file)))
@@ -38,7 +38,7 @@ test('the tracked settings allow no missing script and no open codex exec', () =
 });
 
 test('a rule that allows codex exec for any arguments fails', () => {
-  for (const rule of ['Bash(codex exec:*)', 'Bash(codex exec *)', 'Bash(codex:*)', 'Bash(*)']) {
+  for (const rule of ['Bash(codex exec:*)', 'Bash(codex exec *)', 'Bash(codex:*)', 'Bash(*)', 'Bash']) {
     assert.deepStrictEqual(settingsProblems(allowing(rule)), [`${rule}: allows codex exec for any arguments`]);
   }
 });
