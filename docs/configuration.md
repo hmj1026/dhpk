@@ -98,7 +98,7 @@ catalog support, Host access, runtime availability, and fallback permission
 separate; static catalog membership or package discovery is never runtime proof.
 The dispatch Roles are `planner`, `reasoner`, `worker`, and `reviewer`.
 `orchestrator` maps to `planner`, `architect`/`deep-reasoner` to
-`reasoner`, `codex-worker`/`agy-worker` to `worker`, and
+`reasoner`, `cli-worker` to `worker`, and
 `doc-reviewer`/`code-reviewer`/`security-reviewer` to `reviewer`. These policy
 aliases/subroles do not create additional default sets. Static
 catalog capability uses `SUPPORTED`/`UNSUPPORTED`; current access/runtime
@@ -138,7 +138,7 @@ for the selection rule.
 | `context_reset_advisory_tokens` | integer | `400000` | integer `>= 0`; `0` disables | Main-session prompt proxy threshold for the Context Reset advisory. Invalid values fall back to `400000`; the advisory runs under `standard` and `strict` profiles. |
 | `validation_failure_mode` | string | `advisory` | `advisory` \| `block` | After repeated failures, `block` denies Edit/Write/MultiEdit while retaining reads until correlated targeted read-only recovery records premise, observation, proposed change, and the original target rerun plan. A pass of the same target also resumes editing; failing retries, unrelated reads, and other targets do not clear the latch. Bash is not gated, so a shell write is neither blocked nor a way to clear the latch. |
 | `review_agents` | string[] | `["code-reviewer","database-reviewer","security-reviewer","frontend-reviewer","doc-reviewer","polyfill-reviewer","migration-reviewer"]` | any 7 agent names | Reviewer names used by advisory reviewer dispatch, in role order. Override to point at project-specific agents; shorter overrides are padded with defaults. |
-| `codex_worker_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for canonical role `codex-worker`. It wins over the shared value in the same scope; project values win over global values. 360 seconds apply when no time-out key is set. |
+| `codex_worker_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for `cli-worker` with the CLI `codex`, also under its deprecated alias `codex-worker`. It wins over the shared value in the same scope; project values win over global values. 360 seconds apply when no time-out key is set. |
 | `codex_reasoner_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for canonical role `codex-reasoner`. It wins over the shared value in the same scope; project values win over global values. Invalid values fail closed at dispatch time. 360 seconds apply when no time-out key is set. |
 | `codex_reviewer_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Role-specific dispatcher deadline for canonical role `codex-reviewer`. It wins over the shared value in the same scope; project values win over global values. 360 seconds apply when no time-out key is set. |
 | `codex_timeout_secs` | string | none | integer seconds `>= 0`; `0` disables | Shared dispatcher deadline for all Codex CLI roles. Precedence is project role-specific > project shared > global role-specific > global shared > built-in default; 360 seconds apply when no time-out key is set; malformed values fail closed before dispatch. The resolved value is copied into the immutable transport context, never read by a wrapper from its environment. |
@@ -238,7 +238,7 @@ selector is `--target`, and an undetectable Host is `BLOCKED`.
 Current dhpk capabilities run with the in-process model or an explicit CLI
 backend. No active skill or command requires a Codex MCP server. The current
 CLI-only review path is `change-verdict --mode code --backend cli`;
-its sibling CLI roles are `codex-worker`, `codex-reasoner`, and
+its sibling CLI roles are `cli-worker` with `codex`, `codex-reasoner`, and
 `codex-reviewer`. These roles use the shared CLI-dispatch support closure.
 Flow Drive does not expose those role selectors. Use the supported delegated
 dispatch route or an explicit `codex exec` second opinion when a Codex CLI

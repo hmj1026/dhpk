@@ -10,7 +10,7 @@ CLI execution through one immutable, contained transport boundary.
 ### Requirement: CLI-backed fast-worker agents preserve the mechanical contract
 
 The plugin SHALL expose a mechanically equivalent `worker` contract for every
-supported Provider Adapter. The Codex and AGY worker definitions, Claude Code,
+supported Provider Adapter. The `cli-worker` definition for Codex and AGY, Claude Code,
 and Host-native workers use the same Provider-neutral Role contract. Each worker SHALL require
 a precise task spec, make surgical edits only, independently run verification,
 derive its edited-file list from the working tree, and escalate after three
@@ -88,35 +88,60 @@ after an auth, model, execution, or timeout failure.
 
 ### Requirement: CLI Role Agents are explicit targets, not Role Aliases
 
-`codex-worker`, `codex-reasoner`, `codex-reviewer`, and `agy-worker` SHALL be
-treated as CLI Role Agents: each is bound to exactly one Target Agent through
-that agent's headless CLI. They SHALL NOT appear in the Model Catalog's
-`role_aliases`. Selecting one SHALL resolve as an explicit target
-(`codex-cli/<model>` or `agy/<model>`) validated by the Dispatch Engine, and
-the CLI role resolver SHALL continue to reject a Provider other than the
-agent's own. The CLI role resolver SHALL own only role and mode authority checks
-and `role_contract` evidence.
+`cli-worker`, `codex-reasoner`, and `codex-reviewer` SHALL be treated as CLI
+Role Agents: each dispatch runs through the headless CLI of exactly one Target
+Agent. `manifests/cli-registry.json` SHALL name the CLIs of each role:
+`cli-worker` is a role of Codex and of AGY, and the request names which one;
+the two others are roles of Codex only. `codex-worker` and `agy-worker` SHALL
+be deprecated aliases of `cli-worker`: each resolves to the effective role
+`cli-worker`, pins its own CLI, and is never an effective role. No CLI Role
+Agent or alias of one SHALL appear in the Model Catalog's `role_aliases`.
+Selecting one SHALL resolve as an explicit target (`codex-cli/<model>` or
+`agy/<model>`) validated by the Dispatch Engine, and the CLI role resolver
+SHALL reject a Provider that the role or the alias does not permit. The CLI
+role resolver SHALL own only role and mode authority checks and
+`role_contract` evidence.
 
 #### Scenario: Provider pin is legitimate
 
 - **WHEN** the CLI role resolver is asked for `codex-worker` with Provider `agy`
 - **THEN** it reports `BLOCKED` stating the role is not bound to that Provider
 
+#### Scenario: The request names the CLI of the worker
+
+- **WHEN** the CLI role resolver is asked for `cli-worker` with Provider `codex`
+  or `agy`
+- **THEN** it resolves the effective role `cli-worker` with that CLI as the
+  Provider constraint
+
+#### Scenario: Worker request without a CLI
+
+- **WHEN** a `cli-worker` request names no CLI, or a CLI that the registry does
+  not list for the role
+- **THEN** the agent returns `RESULT: BLOCKED`, edits nothing, and chooses no CLI
+
+#### Scenario: Deprecated alias resolves to the worker role
+
+- **WHEN** the CLI role resolver is asked for `codex-worker` or `agy-worker`
+  with its own CLI
+- **THEN** it resolves the effective role `cli-worker`, keeps the requested name
+  in `requested_role`, and gives one deprecation warning
+
 #### Scenario: CLI Role Agent is absent from the alias table
 
 - **WHEN** the catalog `role_aliases` is loaded
-- **THEN** it contains no entry for any CLI Role Agent
+- **THEN** it contains no entry for any CLI Role Agent or alias of one
 
 #### Scenario: Retired role names stay blocked
 
 - **WHEN** a caller requests `codex-fast-worker`, `codex-deep-reasoner`, or
   `agy-fast-worker`
 - **THEN** resolution fails closed with retirement guidance naming the
-  successor CLI Role Agent
+  successor CLI Role Agent, or the alias of one
 
 #### Scenario: Role and mode authority still enforced
 
-- **WHEN** `codex-worker` is requested with mode `read-only`
+- **WHEN** `cli-worker` or an alias of it is requested with mode `read-only`
 - **THEN** the resolver reports `BLOCKED` because the role requires
   `workspace-write`, and no `role_contract` is issued
 
