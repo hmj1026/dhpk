@@ -1,7 +1,7 @@
 {
   "name": "dhpk",
   "displayName": "DHPK",
-  "version": "0.111.0",
+  "version": "0.112.0",
   "description": "Development harness for Antigravity CLI: workflow skills and role-based agents to plan, implement, review, and verify software changes.",
   "author": {
     "name": "hmj1026",

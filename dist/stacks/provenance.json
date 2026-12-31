@@ -7,11 +7,11 @@
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "c182c05f8b6bba70db74c85e7f82e4bb9f10556ee975978577449cb7b48e75df"
+      "sha256": "e1fd088eee04e720cbbe1cd4fc3cfef4331c0f2e2dc936bd68b759c63c6453e7"
     },
     {
       "path": ".grok-plugin/plugin.json",
-      "sha256": "c015a4381ce3c5fc8803d90bb9e21073a6535edfe0c7d380f5f15d1e15d95ceb"
+      "sha256": "879326ef895678244282e5f862f4c9cf4030cb5912cd979b0d95e1f1e7d94cd4"
     },
     {
       "path": "LICENSE",
@@ -1035,7 +1035,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "8e939120c68b69086a3511d4d0338b86fa88fdfb395088ec2438a7779a941bf0"
+      "sha256": "4af8c99da630f1540f08f77465c442638d6035f1ae50ebb0d078cc11b790c003"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",

@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## 0.112.0 — 2026-12-31 — One set of CLI roles runs through Codex, AGY or Grok Build, and a stopped dispatch also ends its CLI
+
+- **feat(dispatch)** — The Claude Code profile now names Claude Opus 5.6 for its native roles and the telemetry report prices its sessions; an explicit `claude-opus-5-5` target still resolves.
+- **feat(dispatch)** — The new agents `cli-reasoner` and `cli-reviewer` run read-only work through Codex and replace `codex-reasoner` and `codex-reviewer`, which stay as deprecated aliases that print a warning; `dhpk-lite` no longer ships `codex-reviewer`, which could not start its CLI there (#2798).
+- **feat(dispatch)** — The new agent `cli-worker` runs mechanical edits through Codex or AGY and replaces `codex-worker` and `agy-worker`, which stay as deprecated aliases that print a warning, and the selector now returns `dhpk:cli-worker` (#2784).
+- **feat(dispatch)** — `cli-worker`, `cli-reasoner` and `cli-reviewer` can now run through Grok Build: name `grok` in the request or set a target such as `grok/grok-4.7:high`, with the time-out keys `grok_timeout_secs`, `grok_worker_timeout_secs`, `grok_reasoner_timeout_secs` and `grok_reviewer_timeout_secs`; it needs Linux or macOS (#2799).
+- **fix(dispatch)** — A CLI dispatch that gets SIGTERM, SIGHUP or SIGINT now ends the CLI, removes its private files and writes a `FAILED` receipt; before, the CLI could keep changing files after the dispatch ended (#2806).
+- **fix(dispatch)** — A CLI dispatch no longer waits without a limit when the CLI ends and leaves a process that holds its output: after 10 seconds the processes that the CLI left behind are ended, and the result of the CLI stays (#2809).
+- **fix(dispatch)** — A CLI report keeps the paths of files in the work directory as relative paths, and a blank report gives a message that says so (#2807).
+- **fix(dispatch)** — A `cx` command that cannot open its index now counts as unavailable, so workers fall back to text search and file reads at the first failure.
+- **fix(dispatch)** — A `cursor/<model>` target now takes the vendor of its route, and the worker selector names `dhpk:cli-worker` only for a CLI route, not for the native runtime of a Codex or AGY Host.
+- **fix(guard)** — The Credential Guard now blocks only on evidence of a protected file, so a path known only at run time, a git listing that cannot run, and unknown syntax pass unless the command names a protected file, while an unproven recursive read of files on disk stays blocked.
+- **fix(dispatch)** — The CLI receipt gate now accepts a receipt only with the matching `context.json` of the same run beside it, and takes the CLI from that file instead of from the role name.
+
 ## 0.111.0 — 2026-12-29 — Install status counts a plugin directory that AGY 1.6.4 moved once, and the AGY package has the Marketplace listing fields
 
 - **feat(distribution)** — The AGY manifest now has a display name, author, full description, keywords and suggested prompts, and `dist/plugin/` ships a README, so the package has every field the Antigravity Marketplace requires.
