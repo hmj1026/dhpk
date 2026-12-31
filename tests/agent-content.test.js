@@ -136,6 +136,29 @@ test('CLI worker variants carry the out-of-band exemption', () => {
   assert.ok(prompt.includes('out-of-band'), 'cli-worker.md missing out-of-band rationale');
 });
 
+const { CLIS } = require('../scripts/lib/cli-registry');
+
+test('cli-worker takes each CLI by its name or its selector Target Agent', () => {
+  const section = readEditMechanism('agents', 'cli-worker.md').split('## The CLI')[1].split('\n## ')[0];
+  for (const [cli, { target_agent: target }] of Object.entries(CLIS)) {
+    for (const name of [cli, target]) assert.ok(section.includes(`\`${name}\``), `The CLI must accept \`${name}\``);
+    const alias = readEditMechanism('agents', `${cli}-worker.md`);
+    assert.ok(alias.includes(`\`${target}\``), `${cli}-worker must name its Target Agent ${target}`);
+  }
+});
+
+test('the dispatch guides make a cli-worker request name the Target Agent and model', () => {
+  for (const file of ['implementation-dispatch.md', 'dispatch-and-gates.md']) {
+    const lines = readEditMechanism('skills', 'flow-guide', 'references', file).split('\n')
+      .filter((line) => line.includes('`cli-worker` request'));
+    assert.strictEqual(lines.length, 1, `${file}: one sentence about the cli-worker request`);
+    for (const { target_agent: target } of Object.values(CLIS)) {
+      assert.ok(lines[0].includes(`\`${target}\``), `${file} must name ${target}`);
+    }
+    assert.match(lines[0], /model/, file);
+  }
+});
+
 test('each deprecated CLI worker alias pins its CLI and follows cli-worker', () => {
   for (const [alias, cli, other] of [['codex-worker', 'codex', 'agy'], ['agy-worker', 'agy', 'codex']]) {
     const body = readEditMechanism('agents', `${alias}.md`);
