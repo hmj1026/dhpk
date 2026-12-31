@@ -1554,8 +1554,9 @@ test('pre-bash-guard blocks a dynamic git subcommand behind an unknown wrapper',
   assertUnmodelledWrapperBlock(bashHook('pre-bash-guard.sh', command), command);
 });
 
-test('pre-bash-guard blocks commit -n after git --attr-source', () => {
+test('pre-bash-guard blocks commit -n after git --attr-source or --shallow-file', () => {
   for (const command of [
+    'git --shallow-file /dev/null commit -n -m x',
     'git --attr-source HEAD commit -n -m x',
     'git --attr-source=HEAD commit -n -m x',
   ]) {
@@ -1570,12 +1571,7 @@ test('pre-bash-guard blocks commit -n behind valgrind when --attr-source takes t
 
 test('pre-bash-guard blocks commit -n behind valgrind when --shallow-file takes the next word', () => {
   const command = 'valgrind git --shallow-file /dev/null commit -n -m x';
-  const res = bashHook('pre-bash-guard.sh', command);
-  expectStatus(res, BLOCK, command);
-  // Credential inspection runs before the wrapper scan and rejects this
-  // unknown global option without consuming its value.
-  assert.match(res.stderr, /unsupported reader syntax: git option '--shallow-file'/);
-  assert.doesNotMatch(res.stderr, /unmodelled wrapper before git/);
+  assertUnmodelledWrapperBlock(bashHook('pre-bash-guard.sh', command), command);
 });
 
 test('pretool-git-gate (block mode) blocks a protected commit behind valgrind when --attr-source takes the next word', () => {

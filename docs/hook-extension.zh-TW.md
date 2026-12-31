@@ -68,15 +68,24 @@ component 的全域精確 basename exclusion 或 `*` 可作此證明；ignore、
 檢查與使用之間的時間差。可辨識的受保護讀取若語法無法安全分類則阻擋；檢查時
 不執行或展開提交的 shell 文字。
 
+gate 依受保護檔案的證據阻擋。證據包括：命令指名的受保護檔案；掃描、git 列舉或
+已知目錄中的 glob 找到的受保護檔案；無法讀取的政策；沒有證明的本機磁碟遞迴讀取
+（任何原因，含時間上限）；以及 guard 內部錯誤。沒有證據時，只有命令文字中的某個
+詞指名受保護檔案（開頭或結尾帶萬用字元也算，如 `.env*`）才阻擋。因此目標無法確定、選項或語法不支援、git 列舉無法執行或
+完成時會放行。這類讀取可能開啟文字未指名的受保護檔案。分析會繼續，後續出現的
+證據仍會阻擋。可能遞迴讀取磁碟檔案的 reader（例如 `rg`、`tar`、`grep -r`）在
+選項或語法不支援時仍阻擋。
+
 支援且完整的 heredoc 若 delimiter 有引用，內文視為資料；未引用時檢查有效的命令
-替換。含歧義的 delimiter、同一行多個 heredoc 與內文續行會採保守阻擋；heredoc
-前後命令及受保護的寫入目標仍受原有 gate 檢查。遞迴搜尋可使用
+替換。gate 無法讀取的 heredoc 語法（例如含歧義的 delimiter）屬於不支援的語法；
+heredoc 前後命令及受保護的寫入目標仍受原有 gate 檢查。遞迴搜尋可使用
 `rg --glob '!pattern'` 或 `grep --exclude='pattern'` 排除所有預設與自訂保護規則，
 或指定明確的非保護檔案。目錄樹大到無法在掃描上限內確認時，阻擋訊息會列出預設與
 已設定規則的完整排除參數（以各規則正規化後的最後一段路徑表示），可直接貼上使用。清單超過 1200 字元，或任一規則正規化後的最後一段為空／點段（例如 `/`、`a/..`）、只有萬用字元（例如
 `secrets/**`）或含控制字元時，不列出清單而改用通用說明，並指出無法表示為排除參數
 的規則，請改為指定明確的非保護檔案。含萬用字元
-或動態值的目標會以 ambiguous read target 阻擋；請逐一列出檔案，或用
+或動態值的目標屬於 ambiguous read target。當 glob 符合受保護檔案、它是遞迴讀取的
+根目標，或命令中有詞指名受保護檔案時才阻擋；此時請逐一列出檔案，或用
 `git grep -n PATTERN -- <directory>` 搜尋目錄（僅涵蓋已追蹤檔案，未追蹤的目錄
 需改用排除參數；未列出清單時則需對每個規則排除）。提示只列出
 shell 寫法，不建議 session 可能沒有的 agent 工具。
@@ -96,15 +105,15 @@ shell 寫法，不建議 session 可能沒有的 agent 工具。
 判定規則：
 
 - `<rev>:<path>`、`blame` 的檔案、`log -L` 的檔案，以及字面 pathspec，都當成讀取目標判定。`HEAD:path` 與 `:path` 以 repository 根目錄為基準；`HEAD:./path` 以工作目錄為基準。
-- 下列情況視為無法確定目標：pathspec 含 `*`、`?`、`[`；值是動態組出的；帶 exclude 以外的 magic；只給 blob id。blob 請改用 `<rev>:<path>` 讀取。
+- 含 `*`、`?`、`[` 或 magic 的 pathspec 由 git 解析，gate 判定列出的名稱。下列情況視為無法確定目標：值是動態組出的；`blame`、`grep --untracked`、`grep --no-index` 的萬用字元 pathspec；只給 blob id。blob 請改用 `<rev>:<path>` 讀取。
 - 指令沒有指名檔案時（`git diff`、`git show <commit>`、`git log -p`、`git grep x`），gate 會用相同的 revision、限制條件與 pathspec，執行一次只列名稱的 git 列舉，再逐一判定列出的路徑。
   - git 讀取不接受 exclusion 證明。
-  - 列舉同樣受 300 ms 與 20,000 項上限約束；超過時請縮小 pathspec 或加上 `-n`。
+  - 列舉同樣受 300 ms 與 20,000 項上限約束。無法執行或完成的列舉不算證據；在那之前列出的名稱仍會判定。若命令因指名受保護檔案而被阻擋，請縮小 pathspec 或加上 `-n`。
 - 列舉一律帶 `--no-pager --no-ext-diff --no-textconv`、`core.fsmonitor=false`、`core.hooksPath=/dev/null`，並以空 tree 作為 `--attr-source`。列舉也會設定 `core.attributesFile=/dev/null`、`GIT_ATTR_NOSYSTEM=1` 與 `log.showSignature=false`，把每個已設定的 `filter.<driver>` 覆寫成空指令；diff 列舉另帶 `--ignore-submodules=all`，不會在 submodule 內啟動子 git。因此不會執行 repository 設定的外部 diff、textconv、clean／smudge filter、pager、fsmonitor、簽章驗證或 hook 程式。
-- 依賴列舉的判定需要 git 2.40 以上；較舊的 git 會讓列舉失敗並阻擋。git 2.44 之前，partial clone 在列舉時可能抓取缺少的物件。
-- copy 偵測（`-C`、`--find-copies`）與 `--submodule` 不支援。設定了 `diff.submodule=diff` 的 repository 會阻擋 work tree 與歷史的 diff。
-- `git -C <字面目錄>` 照 `cd` 的方式解析。git 讀取若帶有下列任一項會被阻擋：
-  - `--git-dir`、`--work-tree`、`--namespace`、`-c`、`--config-env`（`-c alias.*` 不論子指令一律阻擋）；
+- 依賴列舉的判定需要 git 2.40 以上；較舊的 git 會讓列舉失敗，因此沒有證據。git 2.44 之前，partial clone 在列舉時可能抓取缺少的物件。
+- copy 偵測（`-C`、`--find-copies`）與 `--submodule` 不支援；設定了 `diff.submodule=diff` 的 repository 中，work tree 與歷史的 diff 也不支援。
+- `git -C <字面目錄>` 照 `cd` 的方式解析。git 讀取若帶有下列任一項屬於不支援：
+  - `--git-dir`、`--work-tree`、`--namespace`、`-c`、`--config-env`；
   - `GIT_DIR=`、`GIT_WORK_TREE=`、`GIT_INDEX_FILE=` 等改變 repository 位置的前綴。
 
   `GIT_PAGER=cat` 仍允許。
@@ -114,7 +123,7 @@ shell 寫法，不建議 session 可能沒有的 agent 工具。
 ### 阻擋原因
 
 被阻擋的命令以 exit 2 結束，stderr 為一行
-`[bash-guard] blocked: <原因>[: <細節>]; <修正指引>`。原因有五種：
+`[bash-guard] blocked: <原因>[: <細節>]; <修正指引>`。沒有證據的原因只在命令中有詞指名受保護檔案時阻擋。原因有五種：
 
 | 原因 | 何時出現 |
 | --- | --- |

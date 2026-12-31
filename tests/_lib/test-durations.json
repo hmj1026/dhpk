@@ -43,7 +43,6 @@
   "credential-find.test.js": 6.5,
   "credential-git-entrances.test.js": 4.4,
   "credential-git-global-differential.test.js": 13.1,
-  "credential-git-reach.test.js": 8.9,
   "credential-git.test.js": 17.7,
   "credential-read-policy-exclusion-hints.test.js": 7.6,
   "credential-read-policy-readers-and-roots.test.js": 14.6,
