@@ -67,8 +67,8 @@ fails a writer run. The transport refuses an assigned file that is a symlink, ha
 link, or is below a symlinked directory. The scope check does not see a write through an
 existing link to a place outside the work directory.
 
-For `grok`, a read-only run needs a work directory apart from `/tmp`, `/var/tmp` and the Grok
-home, and each run needs Linux or macOS; else it is `BLOCKED`. Its read-only sandbox refuses to
+For `grok`, a read-only run needs a work directory apart from `/tmp`, `/var/tmp`, the Grok
+home and the temporary directory of the user on macOS, and each run needs Linux or macOS; else it is `BLOCKED`. Its read-only sandbox refuses to
 write, make, move or delete a file, but not to change a time stamp or a mode.
 
 A read-only run does not fail for a changed file. A writer run fails for each change outside

@@ -82,7 +82,7 @@ aliases. `codex-reasoner` and `codex-reviewer` kept their roles until #2798.
 - **Read-only roles (#2798).** `cli-reasoner` and `cli-reviewer` follow the same
   form, and `codex-reasoner` and `codex-reviewer` become aliases of them. They
   stay two roles beside `cli-worker`, because the role name gives the highest
-  authority. Their only CLI is Codex. In a probe of AGY 1.6.6 on 2026-12-31 no
+  authority. Codex was their only CLI until #2799. In a probe of AGY 1.6.6 on 2026-12-31 no
   option enforced a read-only run: `--mode plan` wrote files, and `--sandbox`
   stopped a shell write outside the work directory only.
 - **Grok Build (#2799).** `grok` is the third CLI, for all three roles. Its
@@ -94,15 +94,23 @@ aliases. `codex-reasoner` and `codex-reviewer` kept their roles until #2798.
   from standard input. The transport writes the bytes that it checked to its
   own private file and passes that path.
 - **Grok gets an empty home.** It loads the plugins of Claude Code from the home
-  directory, and their hooks run outside its sandbox: in a live run one of them
-  changed `.git/objects` of the work directory. The transport gives it an empty
+  directory, and their hooks run in the sandbox of the run. In a live writer run
+  one of them wrote in `.git/objects`, which failed the run as a write outside the
+  scope. The transport gives it an empty
   `HOME` and `GROK_HOME` for the sign-in, and turns off the Claude and Cursor
   hooks and MCP servers with fixed variables.
+- **A folder that the user trusts in Grok.** There Grok also starts the hooks and
+  MCP servers that the repository has in `.grok/`; in a folder without that trust
+  it starts none. In a probe of both cases they ran, in the trusted folder only,
+  and the read-only sandbox refused their write in the work directory. We accept
+  this: the trust is a decision of the user in Grok. A private Grok home would
+  remove it, but a renewed sign-in could then not be saved.
 - **What the read-only sandbox of Grok enforces.** In a probe on Linux on
   2026-12-31 a write, a removal and a move were refused, and `touch` and `chmod`
   worked, because Landlock does not limit them. The content and the names of
-  files are protected; time stamps and modes are not. We accept this: the
-  receipt records such a change in the work directory as an unattributed path.
+  files are protected; time stamps and modes are not, for each file of the user,
+  also outside the work directory. We accept this: the receipt records such a
+  change in the work directory, and nothing records one outside it.
   The sandbox also permits writes in the temporary directories and the Grok
   home, so the transport blocks a read-only run there, and it blocks each run
   on a system without the sandbox.

@@ -800,7 +800,7 @@ PROVIDER_COMMANDS = {
     "agy": ("agy-print", "agy-confirmation", "AGY transport requires confirmation stdin mode", agy_command_validation),
     "grok": ("grok-print", "prompt-file", "Grok transport requires prompt-file stdin mode", grok_command_validation),
 }
-# Grok loads the hooks and MCP servers of other Hosts; these fixed values turn off those of the project.
+# Grok loads the hooks and MCP servers of other Hosts from the project; these fixed values turn them off.
 PROVIDER_ENVIRONMENT = {
     "grok": {
         "GROK_CLAUDE_HOOKS_ENABLED": "false", "GROK_CURSOR_HOOKS_ENABLED": "false",
@@ -819,9 +819,18 @@ def grok_home():
 
 def provider_environment(provider, private_home):
     """The variables of one run. Grok gets an empty home: it takes plugins from the Claude settings of the
-    home directory, and their hooks write outside its sandbox, also in the work directory of a read-only run."""
+    home directory, and their hooks write files that the task did not ask for, which fails a writer run."""
     fixed = PROVIDER_ENVIRONMENT.get(provider, {})
     return dict(fixed, HOME=private_home, GROK_HOME=grok_home()) if private_home else dict(fixed)
+
+
+def make_private_home(provider):
+    if provider != "grok":
+        return None
+    try:
+        return tempfile.mkdtemp(prefix="dhpk-grok-home-")
+    except OSError as error:
+        raise Blocked("the private home of the run cannot be made: %s" % error)
 
 
 def grok_writable_roots():
@@ -1207,7 +1216,7 @@ def main():
             stdin = stdin_payload(request, prompt)
             started = time.time()
             runtime_env = {"PATH": runtime_path, "HOME": pwd.getpwuid(os.getuid()).pw_dir}
-            private_home = tempfile.mkdtemp(prefix="dhpk-grok-home-") if request["provider"] == "grok" else None
+            private_home = make_private_home(request["provider"])
             runtime_env.update(provider_environment(request["provider"], private_home))
             process = None
             stdout_thread = stderr_thread = stdin_thread = None
@@ -1267,6 +1276,10 @@ def main():
             private_roots = (workdir, artifact_root, temporary)
             report_text = (redacted_end(output_tail, private_roots) if request["provider"] in REPORT_AT_END
                            else redacted_capture(report, private_roots))
+            if report and not report_text.strip():
+                # The kept end was one cut line, which could show a part of a secret. No report means no success.
+                sys.stderr.write("dhpk-cli-transport: the report has no complete line in its kept end\n")
+                report = b""
             output_digest, output_truncated = redact_and_digest(output, private_roots)
             error_digest, error_truncated = redact_and_digest(errors, private_roots)
             if process.returncode != 0 or not report:

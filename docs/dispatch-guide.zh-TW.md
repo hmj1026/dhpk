@@ -207,7 +207,7 @@ CLI 角色有兩個模型：一個是負責準備與檢查的子代理的模型�
 - **context 在啟動前就固定。** 它記錄模型、角色、時間上限與 prompt 的雜湊值。wrapper 不從可能變動的環境變數取值，所以你看到的執行就是被核准的那一次。
 - **角色限制 CLI 的權限。** reasoner 與 reviewer 在 Codex 與 Grok 中使用唯讀 sandbox，worker 則可以寫入工作區。
 - **transport 會找出範圍外的寫入。** 它會回報，並讓寫入執行失敗，但不會還原那些修改。
-- **Grok 有自己的限制。** 它的 sandbox 只在 Linux 與 macOS 有效，所以在其他系統上執行是 `BLOCKED`。sandbox 一律允許寫入 `/tmp`、`/var/tmp` 與 `~/.grok`，所以工作目錄位於這些目錄之中或包含它們的唯讀執行也是 `BLOCKED`。在其他位置，唯讀執行不能寫入、新增、搬移或刪除檔案，但可以改變檔案的時間戳記或權限模式。工作目錄中有這種變動的檔案，receipt 會列在 `unattributed_paths`。
+- **Grok 有自己的限制。** 它的 sandbox 只在 Linux 與 macOS 有效，所以在其他系統上執行是 `BLOCKED`。sandbox 一律允許寫入 `/tmp`、`/var/tmp`、`~/.grok`，以及 macOS 上你的暫存目錄，所以工作目錄位於這些目錄之中或包含它們的唯讀執行也是 `BLOCKED`。在其他位置，唯讀執行不能寫入、新增、搬移或刪除檔案，但可以改變檔案的時間戳記或權限模式。工作目錄中有這種變動的檔案，receipt 會列在 `unattributed_paths`；目錄以外的檔案則不會列出。在你於 Grok 中信任的資料夾裡，repository 的 `.grok/` 中的 hook 與 MCP server 也會啟動，但受 sandbox 限制。
 - **AGY 的限制較弱。** 它執行時關閉了權限詢問，也沒有 sandbox。檔案比對只看工作目錄，寫到電腦其他位置不會被發現，獨立的 worktree 也擋不住。只把你能接受這種風險的任務交給 AGY。
 
 ### 為什麼要檢查 receipt

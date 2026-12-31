@@ -274,11 +274,14 @@ test('DHPK_DISPATCH_GLOBAL_SETTINGS wins over CLAUDE_CONFIG_DIR', () => {
 const AGENTS = [
   ['cli-worker', 'cli-worker', 'codex', 'workspace-write'],
   ['cli-worker', 'cli-worker', 'agy', 'workspace-write'],
+  ['cli-worker', 'cli-worker', 'grok', 'workspace-write'],
   ['cli-worker', 'codex-worker', 'codex', 'workspace-write'],
   ['cli-worker', 'agy-worker', 'agy', 'workspace-write'],
   ['cli-reasoner', 'cli-reasoner', 'codex', 'read-only'],
+  ['cli-reasoner', 'cli-reasoner', 'grok', 'read-only'],
   ['cli-reasoner', 'codex-reasoner', 'codex', 'read-only'],
   ['cli-reviewer', 'cli-reviewer', 'codex', 'read-only'],
+  ['cli-reviewer', 'cli-reviewer', 'grok', 'read-only'],
   ['cli-reviewer', 'codex-reviewer', 'codex', 'read-only'],
 ];
 const readText = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8');
@@ -293,7 +296,7 @@ test('the launcher command of each agent file is accepted by the launcher', () =
     assert.strictEqual(blocks.length, 1, `${agent}: one launcher command`);
     assert.ok(blocks[0].trim().startsWith('CLAUDE_PROJECT_DIR="<session-project-root>" node '), `${agent}: ${blocks[0]}`);
     const tail = blocks[0].slice(blocks[0].indexOf('launch-cli-dispatch.js')).replace(/^\S+\s*/, '')
-      .replace('<codex|agy>', provider).replace('<requested-role>', agent);
+      .replace(/<(?:codex|agy|grok)(?:\|(?:codex|agy|grok))+>/, provider).replace('<requested-role>', agent);
     const argv = (tail.match(/"[^"]*"|[^\s\[\]]+/g) || []).map((word) => word.replace(/^"|"$/g, '').replace(/<[^>]*>/g, '/x'));
     const options = parseArgs(argv);
     assert.deepStrictEqual([options['requested-role'], options['execution-provider'], options.mode], [agent, provider, mode], agent);

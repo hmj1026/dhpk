@@ -306,6 +306,7 @@ printf '%s\\n%s\\n' "$HOME" "$(ls -A "$HOME" | wc -l | tr -d ' ')" > "\${0%/*}/h
 cp -p "\${@: -1}" "\${0%/*}/given-prompt.txt"
 [ -f "$(pwd)/grok-sleep-secs" ] && sleep "$(cat "$(pwd)/grok-sleep-secs")"
 [ -f "$(pwd)/grok-long" ] && for i in $(seq 900); do echo "turn text $i"; done
+[ -f "$(pwd)/grok-one-line" ] && { printf 'word %.0s' $(seq 20000); echo; exit 0; }
 printf 'grok-stub-response\\n'
 [ -f "$(pwd)/grok-exit-code" ] && exit "$(cat "$(pwd)/grok-exit-code")"
 exit 0
@@ -368,6 +369,31 @@ test('Grok gets the exact argv, the prompt in a private file, the fixed variable
     const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
     assert.deepStrictEqual([receipt.status, receipt.capture_truncated], ['SUCCEEDED', true]);
   });
+});
+
+test('a Grok report whose kept end has no complete line gives FAILED, not an empty success', () => {
+  withStubGrok((ctx) => {
+    fs.writeFileSync(path.join(ctx.dir, 'grok-one-line'), '');
+    const { contextPath, receiptPath } = writeContextGrok(ctx);
+    const result = runWrapperGrok(ctx, GROK_HOST.defaultArgs(ctx), { contextPath });
+    assert.strictEqual(result.status, 1, result.stderr);
+    assert.match(result.stderr, /no complete line/);
+    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+    assert.deepStrictEqual([receipt.status, receipt.report_present], ['FAILED', false]);
+  });
+});
+
+test('Codex and AGY keep the home of the user and get no Grok variable', () => {
+  const program = [
+    'import json, runpy, sys',
+    'module = runpy.run_path(sys.argv[1])',
+    'names = ("codex", "agy")',
+    'print(json.dumps([[module["make_private_home"](n), module["provider_environment"](n, None)] for n in names]))',
+  ].join('\n');
+  const runner = path.join(ROOT, 'scripts', 'cli-dispatch', 'transport', 'run-cli-transport.py');
+  const result = spawnSync('python3', ['-I', '-c', program, runner], { encoding: 'utf8' });
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.deepStrictEqual(JSON.parse(result.stdout), [[null, {}], [null, {}]]);
 });
 
 test('a read-only Grok run in a temporary directory, the effort ultra and an absent model are blocked before the start', () => {
