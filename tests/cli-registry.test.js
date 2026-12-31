@@ -11,7 +11,9 @@ const { isDeepStrictEqual } = require('node:util');
 const { test, run, assert } = require('./_lib/tinytest');
 const registryReader = require('../scripts/lib/cli-registry');
 
-const { CLIS, ROLES, ROLE_AUTHORITY, checkRegistry, loadRegistry, matcherText } = registryReader;
+const {
+  ALIASES, CLIS, ROLES, ROLE_AUTHORITY, ROLE_NAMES, checkRegistry, effectiveRole, loadRegistry, matcherText,
+} = registryReader;
 const ROOT = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 const registry = () => JSON.parse(read('manifests/cli-registry.json'));
@@ -32,7 +34,7 @@ function transportTables() {
   const program = [
     'import json, runpy, sys',
     'module = runpy.run_path(sys.argv[1])',
-    'print(json.dumps({"authority": module["MAX_AUTHORITY"],',
+    'print(json.dumps({"authority": module["MAX_AUTHORITY"], "aliases": module["ROLE_ALIASES"],',
     '                  "roles": {cli: sorted(roles) for cli, roles in module["PROVIDER_ROLES"].items()}}))',
   ].join('\n');
   const transport = path.join(ROOT, 'scripts', 'cli-dispatch', 'transport', 'run-cli-transport.py');
@@ -51,6 +53,7 @@ function presentCopies() {
     matchers,
     maxAuthority: python.authority,
     providerRoles: python.roles,
+    roleAliases: python.aliases,
     adapters: Object.keys(constant('scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js', 'ADAPTERS', { path, __dirname: ROOT })),
     settingsTimeoutKeys: constant('scripts/lib/plugin-settings.js', 'DISPATCH_SETTING_KEYS', { REMOVED_KEYS: {} })
       .filter((key) => key.endsWith('_timeout_secs')),
@@ -70,7 +73,11 @@ function tableDifferences(label, expected, actual) {
 function compare(source, copies) {
   const clis = Object.entries(source.clis);
   const roles = Object.fromEntries(clis.flatMap(([, cli]) => Object.entries(cli.roles)));
-  const matcher = matcherText(Object.keys(roles));
+  const aliases = Object.entries(source.aliases);
+  const matcher = matcherText([...Object.keys(roles), ...Object.keys(source.aliases)]);
+  // The legacy request table holds names only, so an alias counts with the row of its role.
+  const requestNames = [...Object.entries(roles),
+    ...aliases.map(([name, { cli, role }]) => [name, source.clis[cli].roles[role]])];
   // Only a CLI with a shared deadline has time-out settings; AGY has none.
   const settingsKeys = clis.filter(([, cli]) => cli.shared_timeout_key)
     .flatMap(([, cli]) => [cli.shared_timeout_key, ...Object.values(cli.roles).map((role) => role.timeout_key)]);
@@ -80,18 +87,21 @@ function compare(source, copies) {
       Object.fromEntries(Object.entries(roles).map(([name, entry]) => [name, entry.authority])), copies.maxAuthority),
     ...tableDifferences('PROVIDER_ROLES',
       Object.fromEntries(clis.map(([name, cli]) => [name, Object.keys(cli.roles).sort()])), copies.providerRoles),
-    ...tableDifferences('ADAPTERS', asSet(clis.map(([name]) => name)), asSet(copies.adapters)),
+    ...tableDifferences('ROLE_ALIASES',
+      Object.fromEntries(aliases.map(([name, { cli, role }]) => [name, [cli, role]])), copies.roleAliases),
+    ...tableDifferences('ADAPTERS',asSet(clis.map(([name]) => name)), asSet(copies.adapters)),
     ...tableDifferences('settings key', asSet(settingsKeys), asSet(copies.settingsTimeoutKeys)),
     ...tableDifferences('LEGACY_REQUEST_ROLES',
-      Object.fromEntries(Object.entries(roles).map(([name, { role, authority }]) => [name, { role, authority }])),
+      Object.fromEntries(requestNames.map(([name, { role, authority }]) => [name, { role, authority }])),
       copies.legacyRequestRoles),
   ];
 }
 
-// The legacy v1 request boundary never took the reviewer name; #2784 keeps that.
-const KNOWN_DIFFERENCES = ['LEGACY_REQUEST_ROLES codex-reviewer'];
+// The legacy v1 request boundary holds old names only: it never took the
+// reviewer name, and it does not get cli-worker (#2784).
+const KNOWN_DIFFERENCES = ['LEGACY_REQUEST_ROLES cli-worker', 'LEGACY_REQUEST_ROLES codex-reviewer'];
 
-test('each copy agrees with the registry, except the one known difference', () => {
+test('each copy agrees with the registry, except the known differences', () => {
   assert.deepStrictEqual(compare(registry(), presentCopies()), KNOWN_DIFFERENCES);
 });
 
@@ -121,6 +131,13 @@ test('a registry with a changed authority differs from each copy that holds the 
   ].sort());
 });
 
+test('a registry with a changed alias differs from the transport', () => {
+  const changed = registry();
+  changed.aliases['agy-worker'].cli = 'codex';
+  assert.deepStrictEqual(compare(changed, presentCopies()).sort(),
+    [...KNOWN_DIFFERENCES, 'ROLE_ALIASES agy-worker'].sort());
+});
+
 test('a registry with one more CLI differs from the adapters and the transport', () => {
   const changed = registry();
   changed.clis.other = { ...changed.clis.agy, roles: {} };
@@ -130,8 +147,8 @@ test('a registry with one more CLI differs from the adapters and the transport',
 
 test('the matcher text holds the role names in sorted order', () => {
   assert.strictEqual(matcherText(['codex-worker', 'agy-worker']), '^(dhpk:)?(agy-worker|codex-worker)$');
-  assert.strictEqual(matcherText(Object.keys(ROLES)),
-    '^(dhpk:)?(agy-worker|codex-reasoner|codex-reviewer|codex-worker)$');
+  assert.strictEqual(matcherText(ROLE_NAMES),
+    '^(dhpk:)?(agy-worker|cli-worker|codex-reasoner|codex-reviewer|codex-worker)$');
 });
 
 test('the views hold the registry and are frozen', () => {
@@ -140,36 +157,67 @@ test('the views hold the registry and are frozen', () => {
   for (const [name, cli] of Object.entries(source.clis)) {
     assert.deepStrictEqual(CLIS[name], cli);
     for (const [role, entry] of Object.entries(cli.roles)) {
-      assert.deepStrictEqual(ROLES[role], { cli: name, ...entry });
-      assert.ok(Object.isFrozen(ROLES[role]) && Object.isFrozen(CLIS[name].roles[role]), role);
+      assert.ok(ROLES[role].clis.includes(name), `${role} ${name}`);
+      assert.deepStrictEqual([ROLES[role].role, ROLES[role].authority], [entry.role, entry.authority], role);
+      assert.ok(Object.isFrozen(ROLES[role]) && Object.isFrozen(ROLES[role].clis), role);
+      assert.ok(Object.isFrozen(CLIS[name].roles[role]), role);
     }
     assert.ok(Object.isFrozen(CLIS[name]) && Object.isFrozen(CLIS[name].roles), name);
   }
-  assert.ok(Object.isFrozen(CLIS) && Object.isFrozen(ROLES));
+  assert.deepStrictEqual(ROLES['cli-worker'],
+    { role: 'worker', authority: 'workspace-write', clis: ['codex', 'agy'] });
+  assert.deepStrictEqual(ALIASES, source.aliases);
+  assert.deepStrictEqual(ROLE_NAMES, [...Object.keys(ROLES), ...Object.keys(source.aliases)]);
+  assert.ok([CLIS, ROLES, ALIASES, ALIASES['codex-worker'], ROLE_NAMES].every(Object.isFrozen));
+});
+
+test('the effective role of a name is the role that the CLI permits, or nothing', () => {
+  for (const [requested, cli, expected] of [
+    ['cli-worker', 'codex', 'cli-worker'], ['cli-worker', 'agy', 'cli-worker'],
+    ['codex-worker', 'codex', 'cli-worker'], ['agy-worker', 'agy', 'cli-worker'],
+    ['codex-reviewer', 'codex', 'codex-reviewer'],
+    ['codex-worker', 'agy', null], ['agy-worker', 'codex', null], ['codex-reasoner', 'agy', null],
+    ['cli-worker', 'claude', null], ['cli-worker', undefined, null], ['worker', 'codex', null],
+    ['constructor', 'codex', null], ['toString', 'codex', null], ['__proto__', 'agy', null],
+  ]) {
+    assert.strictEqual(effectiveRole(requested, cli), expected, `${requested} ${cli}`);
+  }
 });
 
 test('the highest authority of each canonical Role agrees with the dispatch contract', () => {
   assert.deepStrictEqual({ ...ROLE_AUTHORITY }, { ...constant('scripts/lib/dispatch-contract.js', 'MAX_AUTHORITY') });
 });
 
-const worker = (source) => source.clis.codex.roles['codex-worker'];
+const worker = (source) => source.clis.codex.roles['cli-worker'];
+const agyWorker = (source) => source.clis.agy.roles['cli-worker'];
 const REFUSED = [
   ['another schema', (s) => { s.schema = 'dhpk.cli.registry.v2'; }, 'schema'],
   ['an unknown top field', (s) => { s.extra = 1; }, 'extra'],
   ['a missing top field', (s) => { delete s.clis; }, 'clis'],
   ['an unknown CLI field', (s) => { s.clis.agy.executable = 'agy'; }, 'clis.agy.executable'],
   ['a missing CLI field', (s) => { delete s.clis.agy.transport; }, 'clis.agy.transport'],
-  ['an unknown role field', (s) => { worker(s).prompt = 'x'; }, 'clis.codex.roles.codex-worker.prompt'],
-  ['a missing role field', (s) => { delete worker(s).timeout_key; }, 'clis.codex.roles.codex-worker.timeout_key'],
+  ['an unknown role field', (s) => { worker(s).prompt = 'x'; }, 'clis.codex.roles.cli-worker.prompt'],
+  ['a missing role field', (s) => { delete worker(s).timeout_key; }, 'clis.codex.roles.cli-worker.timeout_key'],
   ['a CLI name with another character', (s) => { s.clis.Agy = s.clis.agy; delete s.clis.agy; }, 'clis.Agy'],
-  ['a role name with another character', (s) => { s.clis.agy.roles.agy_worker = s.clis.agy.roles['agy-worker']; }, 'clis.agy.roles.agy_worker'],
-  ['a role name in two CLIs', (s) => {
-    s.clis.agy.roles['codex-worker'] = { ...worker(s), timeout_key: 'other_timeout_secs' };
-  }, 'clis.agy.roles.codex-worker'],
-  ['a role that is not a canonical Role', (s) => { worker(s).role = 'constructor'; }, 'clis.codex.roles.codex-worker.role'],
-  ['a role in a list', (s) => { worker(s).role = ['worker']; }, 'clis.codex.roles.codex-worker.role'],
-  ['an authority that is not the highest of the Role', (s) => { worker(s).authority = 'read-only'; }, 'clis.codex.roles.codex-worker.authority'],
-  ['a time-out key in two roles', (s) => { s.clis.agy.roles['agy-worker'].timeout_key = worker(s).timeout_key; }, 'clis.agy.roles.agy-worker.timeout_key'],
+  ['a role name with another character', (s) => { s.clis.agy.roles.agy_worker = agyWorker(s); }, 'clis.agy.roles.agy_worker'],
+  ['a role name with another Role in a second CLI', (s) => {
+    s.clis.agy.roles['codex-reasoner'] = { ...worker(s), timeout_key: 'other_timeout_secs' };
+  }, 'clis.agy.roles.codex-reasoner.role'],
+  ['a role that is not a canonical Role', (s) => { worker(s).role = 'constructor'; }, 'clis.codex.roles.cli-worker.role'],
+  ['a role in a list', (s) => { worker(s).role = ['worker']; }, 'clis.codex.roles.cli-worker.role'],
+  ['an authority that is not the highest of the Role', (s) => { worker(s).authority = 'read-only'; }, 'clis.codex.roles.cli-worker.authority'],
+  ['a time-out key in two roles', (s) => { agyWorker(s).timeout_key = worker(s).timeout_key; }, 'clis.agy.roles.cli-worker.timeout_key'],
+  ['missing aliases', (s) => { delete s.aliases; }, 'aliases'],
+  ['aliases that are not an object', (s) => { s.aliases = []; }, 'aliases'],
+  ['an alias name with another character', (s) => { s.aliases.Agy = s.aliases['agy-worker']; }, 'aliases.Agy'],
+  ['an alias that is not an object', (s) => { s.aliases['agy-worker'] = 'cli-worker'; }, 'aliases.agy-worker'],
+  ['an unknown alias field', (s) => { s.aliases['agy-worker'].extra = 1; }, 'aliases.agy-worker.extra'],
+  ['a missing alias field', (s) => { delete s.aliases['agy-worker'].role; }, 'aliases.agy-worker.role'],
+  ['an alias of an unknown CLI', (s) => { s.aliases['agy-worker'].cli = 'constructor'; }, 'aliases.agy-worker.cli'],
+  ['an alias of a CLI in a list', (s) => { s.aliases['agy-worker'].cli = ['agy']; }, 'aliases.agy-worker.cli'],
+  ['an alias of a role that the CLI lacks', (s) => { s.aliases['agy-worker'].role = 'codex-reasoner'; }, 'aliases.agy-worker.role'],
+  ['an alias of a role in a list', (s) => { s.aliases['agy-worker'].role = ['cli-worker']; }, 'aliases.agy-worker.role'],
+  ['an alias that is also a role name', (s) => { s.aliases['codex-reasoner'] = s.aliases['codex-worker']; }, 'aliases.codex-reasoner'],
   ['a shared key without a default', (s) => { delete s.clis.codex.default_timeout_secs; }, 'clis.codex.default_timeout_secs'],
   ['a default without a shared key', (s) => { delete s.clis.codex.shared_timeout_key; }, 'clis.codex.shared_timeout_key'],
   ['a model rule that is not a boolean', (s) => { s.clis.agy.model_required = 'false'; }, 'clis.agy.model_required'],

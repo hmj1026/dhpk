@@ -43,7 +43,8 @@ const HOST = {
   roleFields: (overrides) => {
     const mode = overrides.mode || 'workspace-write';
     const role = overrides.role || (mode === 'read-only' ? 'codex-reviewer' : 'codex-worker');
-    const effectiveRole = role === 'codex-fast-worker' ? 'codex-worker'
+    // codex-worker is an alias; codex-fast-worker is retired and never runs.
+    const effectiveRole = role === 'codex-worker' || role === 'codex-fast-worker' ? 'cli-worker'
       : role === 'codex-deep-reasoner' ? 'codex-reasoner'
         : role;
     const readOnly = effectiveRole === 'codex-reasoner' || effectiveRole === 'codex-reviewer';
@@ -258,7 +259,8 @@ const AGY_HOST = {
   roleFields: (overrides) => {
     const role = overrides.role || 'agy-worker';
     return {
-      requestedRole: role, effectiveRole: role, authority: 'workspace-write', mode: 'workspace-write',
+      requestedRole: role, effectiveRole: role === 'agy-worker' ? 'cli-worker' : role,
+      authority: 'workspace-write', mode: 'workspace-write',
       model: overrides.model === undefined ? MODEL : overrides.model, effort: null,
     };
   },

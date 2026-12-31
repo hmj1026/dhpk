@@ -165,7 +165,7 @@ test('public launcher keeps Codex dispatcher identity separate while AGY binds r
     ], { encoding: 'utf8' });
 
     assert.strictEqual(result.status, 0, result.stderr);
-    assert.strictEqual(result.stderr, '');
+    assert.strictEqual(result.stderr, 'launch-cli-dispatch: WARNING: deprecated role alias agy-worker; use cli-worker\n');
     assert.ok(result.stdout.includes(`context=${contextPath}\n`));
     assert.ok(result.stdout.includes(`workdir=${workdir}\n`));
     assert.ok(result.stdout.includes(`prompt=${prompt}\n`));
@@ -179,7 +179,7 @@ test('public launcher keeps Codex dispatcher identity separate while AGY binds r
     assert.strictEqual(context.dispatching_agent, 'codex');
     assert.strictEqual(context.execution_provider, 'agy');
     assert.strictEqual(context.provider, 'agy');
-    assert.strictEqual(context.effective_role, 'agy-worker');
+    assert.strictEqual(context.effective_role, 'cli-worker');
     assert.strictEqual(context.requested_model, 'task-model');
   } finally {
     fs.rmSync(projected.root, { recursive: true, force: true });
@@ -585,13 +585,13 @@ test('public launcher uses canonical worker and reasoner roles without leaking i
 
     assert.strictEqual(probe.status, 0, probe.stderr);
     const diagnostics = probe.stderr.split('\n').filter((line) => line.includes('deprecated role alias'));
-    assert.deepStrictEqual(diagnostics, []);
+    assert.deepStrictEqual(diagnostics, ['launch-cli-dispatch: WARNING: deprecated role alias codex-worker; use cli-worker']);
     assert.strictEqual(probe.stderr.includes('/private/secret/config.json'), false);
     assert.strictEqual(probe.stderr.includes('super-secret-value'), false);
 
     const workerContext = JSON.parse(fs.readFileSync(dispatches[0].contextPath, 'utf8'));
     const reasonerContext = JSON.parse(fs.readFileSync(dispatches[1].contextPath, 'utf8'));
-    assert.strictEqual(workerContext.effective_role, 'codex-worker');
+    assert.strictEqual(workerContext.effective_role, 'cli-worker');
     assert.strictEqual(workerContext.role_contract.authority, 'workspace-write');
     assert.strictEqual(reasonerContext.effective_role, 'codex-reasoner');
     assert.strictEqual(reasonerContext.role_contract.authority, 'read-only');
@@ -635,6 +635,45 @@ test('public launcher lets a later shared Codex deadline win over an earlier rol
 
     assert.strictEqual(result.status, 0, result.stderr);
     assert.strictEqual(JSON.parse(fs.readFileSync(contextPath, 'utf8')).timeout_secs, 900);
+  } finally {
+    fs.rmSync(projected.root, { recursive: true, force: true });
+  }
+});
+
+// The receipt gate reads the context of a run only under the name context.json.
+test('a context file of another name is BLOCKED and no CLI starts', () => {
+  const projected = projectedPackage();
+  try {
+    const workdir = path.join(projected.root, 'work');
+    const artifactRoot = path.join(workdir, '.dhpk');
+    const prompt = path.join(workdir, 'prompt.txt');
+    const contextPath = path.join(artifactRoot, 'dispatch.json');
+    const marker = path.join(projected.root, 'adapter-started');
+    fs.mkdirSync(artifactRoot, { recursive: true });
+    fs.writeFileSync(prompt, 'must not execute');
+    fs.writeFileSync(path.join(projected.scripts, '..', 'adapters', 'run-codex.sh'),
+      `#!/bin/sh\nprintf started > ${JSON.stringify(marker)}\n`, { mode: 0o755 });
+    const scopePath = path.join(projected.root, 'scope.json');
+    writeJson(scopePath, {
+      artifact_root: artifactRoot,
+      receipt_path: path.join(artifactRoot, 'receipt.json'),
+      context_path: contextPath,
+      assigned_files: ['src/worker.js'],
+      report_only: true,
+      runtime_path: '/usr/bin:/bin',
+    });
+
+    const result = spawnSync(process.execPath, [projected.launcher,
+      '--dispatching-agent', 'claude-code', '--execution-provider', 'codex',
+      '--requested-role', 'cli-worker', '--mode', 'workspace-write',
+      '--task-id', 'task-123', '--attempt-id', 'attempt-1',
+      '--workdir', workdir, '--prompt', prompt, '--scope', scopePath,
+    ], { encoding: 'utf8' });
+
+    assert.strictEqual(result.status, 65, result.stdout + result.stderr);
+    assert.match(result.stderr, /context_path must be named context\.json/);
+    assert.strictEqual(fs.existsSync(marker), false);
+    assert.strictEqual(fs.existsSync(contextPath), false);
   } finally {
     fs.rmSync(projected.root, { recursive: true, force: true });
   }

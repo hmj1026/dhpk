@@ -7,7 +7,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { ROLES, matcherText } = require('../scripts/lib/cli-registry');
+const { ROLE_NAMES, matcherText } = require('../scripts/lib/cli-registry');
 
 const ROOT = path.join(__dirname, '..');
 const raw = fs.readFileSync(path.join(ROOT, 'hooks', 'hooks.json'), 'utf8');
@@ -157,7 +157,7 @@ test('the CLI receipt gate is registered at start and stop for the four CLI role
     // The write check is in the edit group, which the test above pins.
     .filter((entry) => entry.event !== 'PreToolUse');
   assert.deepStrictEqual(entries.map((entry) => entry.event).sort(), ['SubagentStart', 'SubagentStop']);
-  const roles = Object.keys(ROLES);
+  const roles = ROLE_NAMES;
   for (const entry of entries) {
     assert.deepStrictEqual(entry.hooks, gate);
     assert.strictEqual(entry.matcher, matcherText(roles));

@@ -15,22 +15,22 @@ const digest = (fields) => crypto.createHash('sha256')
 
 test('canonical provider role IDs resolve to their fixed mode and immutable role contract', () => {
   const cases = [
-    ['codex-worker', 'workspace-write'],
-    ['codex-reasoner', 'read-only'],
-    ['codex-reviewer', 'read-only'],
-    ['agy-worker', 'workspace-write'],
+    ['codex-worker', 'workspace-write', 'cli-worker'],
+    ['codex-reasoner', 'read-only', 'codex-reasoner'],
+    ['codex-reviewer', 'read-only', 'codex-reviewer'],
+    ['agy-worker', 'workspace-write', 'cli-worker'],
   ];
-  for (const [requestedRole, mode] of cases) {
+  for (const [requestedRole, mode, effective] of cases) {
     const result = resolveRole({ requestedRole, mode });
     assert.strictEqual(result.status, 'RESOLVED');
     assert.strictEqual(result.requested_role, requestedRole);
-    assert.strictEqual(result.effective_role, requestedRole);
+    assert.strictEqual(result.effective_role, effective);
     assert.strictEqual(result.role_contract.schema, 'dhpk.role-contract.v1');
     assert.strictEqual(result.role_contract.authority, mode);
     assert.strictEqual(Object.isFrozen(result.role_contract), true);
     const fields = {
       requested_role: requestedRole,
-      effective_role: requestedRole,
+      effective_role: effective,
       authority: mode,
       source_id: 'dhpk.cli-role-resolver',
     };
@@ -106,7 +106,9 @@ test('canonical provider roles expose canonical Role and Provider metadata', () 
   const result = resolveRole({ requestedRole: 'codex-worker', mode: 'workspace-write' });
   assert.strictEqual(result.canonical_role, 'worker');
   assert.strictEqual(result.provider_constraint, 'codex-cli');
-  assert.strictEqual(result.compatibility_source, 'legacy-provider-role');
+  assert.strictEqual(result.compatibility_source, 'legacy-role-alias');
+  const role = resolveRole({ requestedRole: 'codex-reasoner', mode: 'read-only' });
+  assert.strictEqual(role.compatibility_source, 'legacy-provider-role');
 });
 
 test('resolveConfig returns the dispatch-config reader value and source for every CLI Role Agent', () => {
@@ -184,6 +186,61 @@ test('the resolver defines no private alias, vendor, role, or legacy-config tabl
   }
 });
 
+test('cli-worker takes the CLI of the call and has no constraint without one', () => {
+  for (const [provider, constraint] of [['codex', 'codex-cli'], ['codex-cli', 'codex-cli'], ['agy', 'agy'], [undefined, null]]) {
+    const result = resolveRole({ requestedRole: 'cli-worker', mode: 'workspace-write', provider });
+    assert.strictEqual(result.status, 'RESOLVED', `${provider}: ${result.reason}`);
+    assert.deepStrictEqual(
+      [result.effective_role, result.canonical_role, result.provider_constraint, result.compatibility_source,
+        result.deprecated_alias, result.role_contract.authority],
+      ['cli-worker', 'worker', constraint, 'legacy-provider-role', false, 'workspace-write'], String(provider));
+  }
+  assert.deepStrictEqual(resolveRole({ requestedRole: 'cli-worker', mode: 'workspace-write', provider: 'claude-code' }),
+    { status: 'BLOCKED', reason: 'role cli-worker is not bound to provider claude-code' });
+  assert.deepStrictEqual(resolveRole({ requestedRole: 'cli-worker', mode: 'read-only', provider: 'agy' }),
+    { status: 'BLOCKED', reason: 'role cli-worker contradicts mode read-only' });
+});
+
+test('an alias gives cli-worker on its own CLI, refuses the other CLI, and warns once', () => {
+  for (const [alias, own, other, constraint] of [['codex-worker', 'codex', 'agy', 'codex-cli'], ['agy-worker', 'agy', 'codex', 'agy']]) {
+    for (const provider of [own, undefined]) {
+      const messages = [];
+      const diagnostics = createSessionDiagnostics((message) => messages.push(message));
+      const result = resolveRole({ requestedRole: alias, mode: 'workspace-write', provider, diagnostics });
+      resolveRole({ requestedRole: alias, mode: 'workspace-write', provider, diagnostics });
+      assert.deepStrictEqual(
+        [result.status, result.effective_role, result.provider_constraint, result.deprecated_alias, result.deprecation_evidence],
+        ['RESOLVED', 'cli-worker', constraint, true, `deprecated role alias: ${alias}`], alias);
+      assert.deepStrictEqual(messages, [`deprecated role alias ${alias}; use cli-worker`]);
+    }
+    assert.deepStrictEqual(resolveRole({ requestedRole: alias, mode: 'workspace-write', provider: other }),
+      { status: 'BLOCKED', reason: `role ${alias} is not bound to provider ${other}` });
+    assert.strictEqual(resolvePublication({ role: alias, target: 'shared-runner' }).status, 'AVAILABLE', alias);
+  }
+});
+
+test('the config reader takes the cli-worker row from the CLI of the call', () => {
+  const { resolveRoleConfig } = require('../scripts/lib/dispatch-config');
+  const config = { codex_worker_timeout_secs: '90', agy_worker_timeout_secs: 60, codex_timeout_secs: '900' };
+  for (const [alias, providers] of [['codex-worker', ['codex', 'codex-cli']], ['agy-worker', ['agy']]]) {
+    for (const provider of providers) {
+      for (const layers of [config, { codex_timeout_secs: '900' }, {}]) {
+        assert.deepStrictEqual(resolveRoleConfig({ role: 'cli-worker', config: layers, provider }),
+          resolveRoleConfig({ role: alias, config: layers }), `${alias} ${provider}`);
+      }
+    }
+  }
+  assert.strictEqual(resolveRoleConfig({ role: 'cli-worker', config, provider: 'codex' }).timeout_secs.value, 90);
+  assert.strictEqual(resolveRoleConfig({ role: 'cli-worker', config, provider: 'agy' }).timeout_secs.value, 60);
+  assert.strictEqual(resolveRoleConfig({ role: 'cli-worker', config: { codex_timeout_secs: '900' }, provider: 'agy' })
+    .timeout_secs.value, undefined);
+  for (const provider of [undefined, 'claude-code', 'constructor']) {
+    const result = resolveRoleConfig({ role: 'cli-worker', config, provider });
+    assert.strictEqual(result.status, 'BLOCKED', String(provider));
+    assert.match(result.reason, /role cli-worker needs a CLI that has it: codex or agy/);
+  }
+});
+
 test('codex-reviewer remains shared-runner-only until the native read-only capability is present', () => {
   assert.deepStrictEqual(resolvePublication({ role: 'codex-reviewer', target: 'codex-native', capabilities: [] }), {
     status: 'UNAVAILABLE', reason: 'missing capability: codex-native-read-only-reviewer',
@@ -251,7 +308,7 @@ test('codex-reviewer remains shared-runner-only until the native read-only capab
     assert.strictEqual(Object.isFrozen(first), true);
     assert.strictEqual(Object.isFrozen(first.context), true);
     assert.strictEqual(first.context.requested_role, 'codex-worker');
-    assert.strictEqual(first.context.effective_role, 'codex-worker');
+    assert.strictEqual(first.context.effective_role, 'cli-worker');
     assert.strictEqual(first.context.dispatching_agent, 'claude');
     assert.strictEqual(first.context.execution_provider, 'codex');
     assert.strictEqual(first.context.provider, 'codex');
@@ -272,7 +329,7 @@ test('codex-reviewer remains shared-runner-only until the native read-only capab
       payload: JSON.stringify(first.context),
       options: { mode: 0o600, atomic: true, noFollow: true },
     }]);
-    assert.strictEqual(diagnostics.length, 0);
+    assert.deepStrictEqual(diagnostics, ['deprecated role alias codex-worker; use cli-worker']);
     assert.strictEqual(second.status, 'READY');
   });
 
@@ -355,7 +412,7 @@ test('codex-reviewer remains shared-runner-only until the native read-only capab
     assert.strictEqual(result.context.dispatching_agent, 'codex');
     assert.strictEqual(result.context.execution_provider, 'agy');
     assert.strictEqual(result.context.provider, 'agy');
-    assert.strictEqual(result.context.effective_role, 'agy-worker');
+    assert.strictEqual(result.context.effective_role, 'cli-worker');
   });
 
   test('legacy provider input cannot substitute for explicit dispatch and execution identities', () => {
@@ -414,7 +471,7 @@ test('codex-reviewer remains shared-runner-only until the native read-only capab
       selected_backend: 'codex',
       fallback: 'none',
       requested_role: 'codex-worker',
-      effective_role: 'codex-worker',
+      effective_role: 'cli-worker',
       provider: 'codex',
       mode: 'workspace-write',
       transport: 'codex-exec',
@@ -440,7 +497,7 @@ test('codex-reviewer remains shared-runner-only until the native read-only capab
     assert.strictEqual(result.status, 'READY');
     assert.strictEqual(result.context.provider, 'agy');
     assert.strictEqual(result.context.requested_role, 'agy-worker');
-    assert.strictEqual(result.context.effective_role, 'agy-worker');
+    assert.strictEqual(result.context.effective_role, 'cli-worker');
     assert.strictEqual(result.context.transport, 'agy-print');
     assert.strictEqual(result.context.stdin_mode, 'agy-confirmation');
     assert.strictEqual(result.context.requested_model, 'canonical-agy-model');

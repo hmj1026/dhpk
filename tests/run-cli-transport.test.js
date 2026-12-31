@@ -37,7 +37,7 @@ function withRequest(fn) {
     const runtimePath = [...new Set([binDir, path.dirname(python), path.dirname(bash)])].join(path.delimiter);
     const request = {
       schema: 'dhpk.cli.request.v1', provider: 'codex', transport: 'codex-exec',
-      requested_role: 'codex-worker', effective_role: 'codex-worker', role_contract: roleContract('codex-worker', 'workspace-write'),
+      requested_role: 'codex-worker', effective_role: 'cli-worker', role_contract: roleContract('cli-worker', 'workspace-write', 'codex-worker'),
       mode: 'workspace-write', workdir: root, prompt_file: promptFile, prompt_evidence: promptEvidence(promptFile),
       artifact_root: artifactRoot, receipt_path: path.join(artifactRoot, 'receipt.json'), assigned_files: ['allowed.txt'],
       report_only: true, timeout_secs: ANSWER_LIMIT_MS / 1000, task_id: 'task-test', attempt_id: 'attempt-test', requested_model: null, requested_effort: null,
@@ -183,6 +183,60 @@ test('a Codex request labelled agy-worker blocks before provider launch', () => 
     const result = invoke(root, request);
     assert.strictEqual(result.status, 65, result.stderr);
     assert.ok(!fs.existsSync(path.join(root, 'allowed.txt')));
+  });
+});
+
+// The verdict of role_validation alone for each request: "OK" or the reason.
+function roleVerdicts(requests) {
+  const program = [
+    'import json, runpy, sys',
+    'module = runpy.run_path(sys.argv[1])',
+    'def verdict(request):',
+    '    try:',
+    '        module["role_validation"](request)',
+    '    except module["Blocked"] as error:',
+    '        return str(error)',
+    '    return "OK"',
+    'print(json.dumps([verdict(request) for request in json.load(sys.stdin)]))',
+  ].join('\n');
+  const result = spawnSync(commandPath('python3'), ['-I', '-c', program, RUNNER], { input: JSON.stringify(requests), encoding: 'utf8' });
+  assert.strictEqual(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+const roleRequest = (provider, requested, effective, mode = 'workspace-write') => ({
+  provider, mode, requested_role: requested, effective_role: effective,
+  role_contract: roleContract(effective, mode, requested),
+});
+
+test('cli-worker is accepted for each CLI and an alias for its own CLI only', () => {
+  const cases = [
+    ['codex', 'cli-worker', 'cli-worker', /^OK$/],
+    ['agy', 'cli-worker', 'cli-worker', /^OK$/],
+    ['codex', 'codex-worker', 'cli-worker', /^OK$/],
+    ['agy', 'agy-worker', 'cli-worker', /^OK$/],
+    ['agy', 'codex-worker', 'cli-worker', /not bound to provider/],
+    ['codex', 'agy-worker', 'cli-worker', /not bound to provider/],
+    ['codex', 'codex-worker', 'codex-worker', /canonicalized/],
+    ['agy', 'agy-worker', 'agy-worker', /canonicalized/],
+    ['codex', 'cli-worker', 'codex-worker', /canonicalized/],
+    ['claude', 'cli-worker', 'cli-worker', /not bound to provider/],
+    ['codex', 'worker', 'worker', /role is unknown/],
+    ['codex', 'constructor', 'constructor', /role is unknown/],
+  ];
+  const verdicts = roleVerdicts(cases.map(([provider, requested, effective]) => roleRequest(provider, requested, effective)));
+  cases.forEach(([provider, requested, effective, expected], index) => {
+    assert.match(verdicts[index], expected, `${provider} ${requested} ${effective}`);
+  });
+});
+
+test('a cli-worker request launches the provider', () => {
+  withRequest(({ root, request }) => {
+    request.requested_role = 'cli-worker';
+    request.role_contract = roleContract('cli-worker', 'workspace-write');
+    const result = invoke(root, request);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.ok(fs.existsSync(path.join(root, 'allowed.txt')));
   });
 });
 

@@ -91,11 +91,16 @@ function stop(world, message) {
   return invoke(world, world.form.stop({ ...world, message }));
 }
 
+const ALIAS_ROLES = ['codex-worker', 'agy-worker'];
+
+// The effective role follows the requested role, as the launcher writes it.
 function receiptRecord(world, over = {}) {
   const provider = world.role === 'agy-worker' ? 'agy' : 'codex';
+  const requested = over.requested_role || world.role;
   return {
     schema: 'dhpk.cli.receipt.v1', status: 'SUCCEEDED', exit_code: 0, task_id: world.id, attempt_id: 'attempt-1',
-    provider, requested_role: world.role, effective_role: world.role, ...over,
+    provider, requested_role: requested, effective_role: ALIAS_ROLES.includes(requested) ? 'cli-worker' : requested,
+    ...over,
   };
 }
 
@@ -375,6 +380,37 @@ for (const [label, plant] of Object.entries(BAD_CONTEXT)) {
   });
 }
 
+// --- cli-worker and the aliases ---
+
+for (const provider of ['codex', 'agy']) {
+  eachForm(`a cli-worker agent is accepted with a receipt of ${provider}`, (world) => {
+    writeReceipt(world, { provider });
+    assert.strictEqual(stop(world, 'RESULT: DONE'), null);
+  }, { role: 'cli-worker' });
+}
+
+eachForm('a cli-worker agent is blocked with the receipt of an alias', (world) => {
+  writeReceipt(world, { requested_role: 'codex-worker' });
+  assert.ok(isBlock(stop(world, 'RESULT: DONE')));
+}, { role: 'cli-worker' });
+
+for (const [role, provider, other] of [['codex-worker', 'codex', 'agy'], ['agy-worker', 'agy', 'codex']]) {
+  eachForm(`${role} is accepted with a receipt of ${provider}`, (world) => {
+    writeReceipt(world, { provider });
+    assert.strictEqual(stop(world, 'RESULT: DONE'), null);
+  }, { role });
+
+  eachForm(`${role} is blocked with a receipt of ${other}`, (world) => {
+    writeReceipt(world, { provider: other });
+    assert.ok(isBlock(stop(world, 'RESULT: DONE')));
+  }, { role });
+
+  eachForm(`${role} is blocked with its own name as effective role`, (world) => {
+    writeReceipt(world, { effective_role: role });
+    assert.ok(isBlock(stop(world, 'RESULT: DONE')));
+  }, { role });
+}
+
 // --- receipt named by the report ---
 
 eachForm('a receipt that the report names with another task id gives a message, no block', (world) => {
@@ -556,7 +592,7 @@ function withOutside(fn) {
   }
 }
 
-for (const role of ['codex-worker', 'codex-reasoner', 'codex-reviewer', 'agy-worker']) {
+for (const role of ['cli-worker', 'codex-worker', 'codex-reasoner', 'codex-reviewer', 'agy-worker']) {
   eachForm(`a write to a tracked file is refused for ${role}`, (world) => {
     const file = path.join(world.repo, 'tracked.js');
     fs.writeFileSync(file, 'x');
@@ -655,8 +691,8 @@ test('the interruption list agrees with subagent-stop-verify.sh on the same mess
 
 // --- the real launcher ---
 
-test('the receipt that the real launcher writes with a fake CLI is accepted', () => {
-  const world = makeWorld(FORMS['claude-code'], 'codex-worker');
+const launcherAccepted = (role) => () => {
+  const world = makeWorld(FORMS['claude-code'], role);
   const bin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-receipt-bin-')));
   try {
     start(world);
@@ -680,7 +716,7 @@ test('the receipt that the real launcher writes with a fake CLI is accepted', ()
     const env = { ...process.env, DHPK_DISPATCH_GLOBAL_SETTINGS: path.join(bin, 'none.json'), CLAUDE_PROJECT_DIR: world.repo };
     const res = spawnSync(process.execPath, [LAUNCHER,
       '--dispatching-agent', 'claude-code', '--execution-provider', 'codex',
-      '--requested-role', 'codex-worker', '--mode', 'workspace-write',
+      '--requested-role', role, '--mode', 'workspace-write',
       '--task-id', world.id, '--attempt-id', 'attempt-1', '--workdir', world.repo,
       '--prompt', prompt, '--scope', scope,
     ], { env, encoding: 'utf8' });
@@ -690,6 +726,10 @@ test('the receipt that the real launcher writes with a fake CLI is accepted', ()
     rmRepo(bin);
     rmRepo(world.repo);
   }
-});
+};
+
+for (const role of ['codex-worker', 'cli-worker']) {
+  test(`the receipt that the real launcher writes with a fake CLI is accepted for ${role}`, launcherAccepted(role));
+}
 
 run('cli-receipt-gate');
