@@ -729,7 +729,7 @@ def _words(token, variables):
 
 def _remember(variables, name, append, value):
     current = variables.get(name)
-    if current is _UNKNOWN:
+    if current is _UNKNOWN or current is _OPAQUE:
         return
     if value == UNKNOWN_ARGUMENT:
         variables[name] = _UNKNOWN

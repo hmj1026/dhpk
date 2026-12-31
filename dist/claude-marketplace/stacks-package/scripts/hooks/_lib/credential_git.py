@@ -3,7 +3,8 @@
 The adapter parses a git invocation into a Read Plan. Files named literally in
 the command become targets; files that depend on repository state are named by
 a bounded, read-only git listing that the policy judges as an Absence Proof.
-Unknown syntax is UnsupportedSyntax, so the policy fails closed.
+Unknown syntax is UnsupportedSyntax. Neither that nor a listing that cannot
+run is evidence of a protected file (#2783).
 """
 
 import fnmatch
@@ -337,14 +338,24 @@ class GitListing:
         self.show_step = show_step            # show listing that runs only for typed commits
         self.literal_pathspecs = literal_pathspecs
 
+    @property
+    def runs_git(self):
+        return bool(self.steps or self.objects or self.grep_operands is not None)
+
+    @property
+    def absolute(self):
+        """True when `-C` names the directory of the listing without the working directory of the command."""
+        return self.runs_git and any(directory.startswith('/') for directory in self.directories)
+
     def resolve(self, cwd, deadline):
         literal = []
         for rev, path, relative in self.revision_paths:
             literal.append(posixpath.normpath(posixpath.join(*self.directories, path)) if relative and self.directories else path)
         if cwd is None:
             # 不在已知目錄時不執行 git；只能字面判定路徑。
-            failure = 'unknown' if (self.steps or self.objects or self.grep_operands is not None) else None
-            return ListingResult(failure, 'git listing needs a known working directory', None, tuple(literal), ())
+            return ListingResult('unknown' if self.runs_git else None, 'git listing needs a known working directory', None, tuple(literal), ())
+        # The names listed before a failure still count: one of them can be a Protected Path.
+        listed, failure, detail, ambiguous = [], None, None, None
         try:
             workdir = os.path.normpath(os.path.join(cwd, *self.directories)) if self.directories else cwd
             if not os.path.isdir(workdir):
@@ -385,7 +396,8 @@ class GitListing:
             for obj, mode, index in plan:
                 kind = types[index]
                 if kind == 'blob':
-                    return ListingResult(None, None, 'blob object %s' % ascii(obj), tuple(targets), ())
+                    ambiguous = ambiguous or 'blob object %s' % ascii(obj)
+                    continue
                 if mode in ('show', 'peel', 'cat-file', 'range-show', 'range-peel') and kind is None:
                     raise _Error()
                 # 列舉傳入剝開後的 commit：tag 物件會先印出標頭與訊息，混進第一個檔名。
@@ -397,10 +409,9 @@ class GitListing:
                 split = self.show_step.index('--')
                 steps.append(self.show_step[:split] + commits + self.show_step[split:])
             if self.grep_operands is not None:
-                steps = self._grep_steps(workdir, deadline)
+                steps = self._grep_steps(workdir, empty_tree, deadline)
             if self.literal_pathspecs:
                 steps = [['--literal-pathspecs', *step] for step in steps]
-            listed = []
             attr_source = None
             filter_overrides = []
             if any(DIFF_FLAGS in step for step in steps):
@@ -412,8 +423,7 @@ class GitListing:
                 for entry in settings.decode('utf-8', 'surrogateescape').split('\0'):
                     key, _, value = entry.partition('\n')
                     if key == 'diff.submodule' and value.strip() == 'diff':
-                        return ListingResult('unsupported', 'diff.submodule=diff prints submodule content', None,
-                                             tuple(targets), ())
+                        failure, detail = 'unsupported', 'diff.submodule=diff prints submodule content'
                     if key.startswith('filter.') and key.count('.') >= 2:
                         drivers.add(key[len('filter.'):key.rindex('.')])
                 # .git/info/attributes 不受 --attr-source 影響；把每個 filter driver 覆寫成空值。
@@ -433,14 +443,14 @@ class GitListing:
                     if name:
                         listed.append(os.path.normpath(os.path.join(top, name)))
                         if len(listed) > MAX_ENTRIES:
-                            return ListingResult('limit', 'entry limit', None, tuple(targets), ())
-            return ListingResult(None, None, None, tuple(targets), tuple(listed))
+                            return ListingResult('limit', 'entry limit', ambiguous, tuple(targets), tuple(listed))
+            return ListingResult(failure, detail, ambiguous, tuple(targets), tuple(listed))
         except _Limit:
-            return ListingResult('limit', 'time limit', None, tuple(literal), ())
+            return ListingResult('limit', 'time limit', ambiguous, tuple(literal), tuple(listed))
         except _Error:
-            return ListingResult('error', 'git listing failed', None, tuple(literal), ())
+            return ListingResult('error', 'git listing failed', ambiguous, tuple(literal), tuple(listed))
 
-    def _grep_steps(self, workdir, deadline):
+    def _grep_steps(self, workdir, empty_tree, deadline):
         revisions, pathspecs = [], list(self.grep_pathspecs)
         undecided = []
         for operand in self.grep_operands:
@@ -454,7 +464,12 @@ class GitListing:
             revisions.append(operand)
         if not revisions:
             return [['ls-files', '-z', '--full-name', *(['--cached'] if self.grep_cached else []), '--', *pathspecs]]
-        return [['ls-tree', '-r', '-z', '--name-only', '--full-name', rev, '--', *pathspecs] for rev in revisions]
+        # (#2783) ls-tree refuses pathspec magic. Without a positive pathspec diff-tree lists the whole tree, but
+        # git grep reads only below the directory it runs in.
+        if all(_pathspec_magic(value, self.literal_pathspecs) == 'exclude' for value in pathspecs):
+            pathspecs.append('.')
+        return [['diff-tree', '-r', '--no-renames', '--name-only', '-z', empty_tree, rev + '^{tree}', '--', *pathspecs]
+                for rev in revisions]
 
 
 class _Limit(Exception):
@@ -679,15 +694,19 @@ class GitAdapter:
                     return UnsupportedSyntax('git %s option -L without a file' % subcommand)
                 targets.append(literal(token, path))
 
+        # git resolves a wildcard or magic pathspec, and its listing names what a shell glob can match; a blame
+        # and a read of files on disk have no listing.
+        unlisted = subcommand == 'blame' or any(key in ('--no-index', '--untracked') for _, key, *_ in effects)
+
         def add_pathspec(token):
             magic = _pathspec_magic(token.value, literal_pathspecs)
-            if (token.dynamic or token.glob or magic == 'other'
-                    or (not literal_pathspecs and magic is None and _wildcard(token.value))):
+            if token.dynamic or (token.glob and (unlisted or literal_pathspecs)):
                 targets.append(ambiguous_token(token))
-                return False
-            if magic is None:
+            elif magic == 'other' or (not literal_pathspecs and magic is None and _wildcard(token.value)):
+                if unlisted:
+                    targets.append(ambiguous_token(token))
+            elif magic is None:
                 targets.append(literal(token))
-            return True
 
         def add_object_operand(token, mode):
             if token.dynamic or token.glob:
@@ -733,29 +752,27 @@ class GitAdapter:
             if not before and not after:
                 return UnsupportedSyntax('git blame without a file')
             for token in before + after:
-                if not add_pathspec(token):
-                    break
+                add_pathspec(token)
         elif subcommand == 'grep':
             has_pattern = any(effect in (EXPR, AUX) for effect, *_ in effects)
             rest = before if has_pattern else before[1:]
             flags = {key for _, key, *_ in effects}
-            pathspecs = []
+            pathspecs = [token.value for token in after]
             for token in after:
-                if add_pathspec(token):
-                    pathspecs.append(token.value)
+                add_pathspec(token)
             undecided = []
             for token in rest:
                 split = _split_revision_path(token.value) if not token.value.startswith(':') else None
-                if (token.dynamic or token.glob
-                        or (not literal_pathspecs and
-                            (_wildcard(token.value) or _pathspec_magic(token.value) == 'other'))):
-                    targets.append(ambiguous_token(token))
-                elif split is not None:
-                    # <rev>:<dir> 讓 ls-tree 以子樹為基準列出名稱，多層 pattern 會比對不到。
+                pathspec = (not token.dynamic and split is None and not literal_pathspecs and
+                            (_wildcard(token.value) or _pathspec_magic(token.value) == 'other'))
+                # <rev>:<dir> 的名稱以子樹為基準，多層 pattern 會比對不到；它與變數都讓列舉失敗。
+                if pathspec:
+                    add_pathspec(token)
+                elif token.dynamic or token.glob or split is not None:
                     targets.append(ambiguous_token(token))
                 else:
                     targets.append(literal(token))
-                    undecided.append(token.value)
+                (pathspecs if pathspec else undecided).append(token.value)
             if '--no-index' in flags or '--untracked' in flags:
                 roots = [literal(Token(p)) for p in pathspecs] + [literal(t) for t in rest if not t.glob]
                 # 沒有路徑時掃描 -C 之後的目錄，而不是 hook 的工作目錄。

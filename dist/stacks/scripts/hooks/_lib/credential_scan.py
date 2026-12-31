@@ -1,7 +1,9 @@
 """Bounded metadata-only traversal for recursive credential absence proofs."""
 
+import fnmatch
 import math
 import os
+import re
 import stat
 import time
 
@@ -29,6 +31,49 @@ def budget_seconds(env=os.environ, default=None):
     if not math.isfinite(value):
         return base
     return min(max(value, TEST_BUDGET_FLOOR), TEST_BUDGET_CEILING)
+
+
+def glob_protects(pattern, cwd, protects, clock=time.monotonic, scandir=os.scandir):
+    """(#2783) Expand a shell glob: True when a match is a protected file, False when every match is a regular
+    file and none is protected, None without that proof.
+
+    The matches are a superset of the shell's: `*` also matches a leading dot, and case is ignored.
+    """
+    deadline = clock() + budget_seconds()
+    proved = '**' not in pattern
+    names = ['/' if pattern.startswith('/') else '']
+    try:
+        for segment in filter(None, pattern.split('/')):
+            if not any(char in segment for char in '*?['):
+                names = [os.path.join(name, segment) for name in names]
+                continue
+            expression = re.compile(fnmatch.translate(segment.replace('[^', '[!')), re.IGNORECASE)
+            matched = []
+            for name in names:
+                directory = os.path.join(cwd, name)
+                if not os.path.isdir(directory):
+                    continue
+                with scandir(directory) as entries:
+                    for entry in entries:
+                        if clock() > deadline:
+                            return None
+                        if expression.match(entry.name):
+                            matched.append(os.path.join(name, entry.name))
+            names = matched
+        files = 0
+        for name in names:
+            if clock() > deadline:
+                return None
+            path = os.path.join(cwd, name)
+            if not os.path.isfile(path):
+                proved = False
+            elif protects(name) or protects(os.path.realpath(path)):
+                return True
+            else:
+                files += 1
+    except (OSError, ValueError, re.error):
+        return None
+    return False if proved and files else None
 
 
 def scan_roots(roots, matching_patterns, unresolved, follow, clock=time.monotonic, scandir=os.scandir):

@@ -2,12 +2,13 @@
 
 Adapters only describe what an invocation would open; the credential policy
 decides whether that is allowed. Unknown or ambiguous syntax is reported as
-UnsupportedSyntax so the policy fails closed.
+UnsupportedSyntax, which is evidence only when the Reader may recurse (#2783).
 """
 
 from collections import namedtuple
 from dataclasses import dataclass, replace
 import posixpath
+import re
 
 READERS = ('cat', 'less', 'head', 'tail', 'sed', 'awk', 'grep', 'rg', 'base64', 'dd', 'tar', 'cp')
 # tar and cp are common words in package and help commands, so they only count as an invocation
@@ -50,6 +51,36 @@ Recovery = namedtuple('Recovery', 'ambiguous recursive unknown_cwd', defaults=(N
 
 def exclusion_syntax(reader):
     return EXCLUSION_SYNTAX.get(reader)
+
+
+# (#2783) The options that make a Reader recurse, for an invocation that no Read Plan describes.
+RECURSIVE_OPTIONS = {
+    'grep': re.compile(r'-(?!-)\w*[rRd]|--(?:rec|deref|dir)'),
+    'cp': re.compile(r'-(?!-)\w*[rRa]|--(?:rec|arch)'),
+    'git': re.compile(r'--(?:no-index|untracked)$'),
+}
+
+
+def may_recurse(words):
+    """True when the plain words name a Reader that may read files on disk recursively."""
+    names = [posixpath.basename(word) for word in words]
+    subcommand = None
+    for index, name in enumerate(names):
+        if name == 'git':
+            subcommand = index + 1
+            while subcommand < len(words) and words[subcommand].startswith('-'):
+                subcommand += 2 if words[subcommand] in ('-C', '-c') else 1
+        elif index == subcommand:
+            # `git grep -r` reads tracked files; it is no grep on disk.
+            continue
+        if name in ('rg', 'tar'):
+            return True
+        if name == 'find' and any(later in READERS for later in names[index + 1:]):
+            return True
+        option = RECURSIVE_OPTIONS.get(name)
+        if option and any(option.match(word) for word in words[index + 1:]):
+            return True
+    return False
 
 # Each option maps to (takes_value, effect). Required values consume the rest
 # of a short cluster or the next word, just as the supported utilities do.
