@@ -98,7 +98,7 @@ catalog support, Host access, runtime availability, and fallback permission
 separate; static catalog membership or package discovery is never runtime proof.
 The dispatch Roles are `planner`, `reasoner`, `worker`, and `reviewer`.
 `orchestrator` maps to `planner`, `architect`/`deep-reasoner` to
-`reasoner`, `cli-worker` to `worker`, and
+`reasoner`, `cli-worker` and its deprecated aliases to `worker`, and
 `doc-reviewer`/`code-reviewer`/`security-reviewer` to `reviewer`. These policy
 aliases/subroles do not create additional default sets. Static
 catalog capability uses `SUPPORTED`/`UNSUPPORTED`; current access/runtime

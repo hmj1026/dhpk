@@ -89,7 +89,7 @@ profile 預設值。欄位無效時只將該欄位標為
 access、runtime availability 與 fallback permission；靜態 catalog 或 package
 discovery 絕不是 runtime proof。
 派發 Role 為 `planner`、`reasoner`、`worker` 與 `reviewer`。`orchestrator` 對應 `planner`，
-`architect`/`deep-reasoner` 對應 `reasoner`，`cli-worker` 對應 `worker`，
+`architect`/`deep-reasoner` 對應 `reasoner`，`cli-worker` 及其已棄用別名對應 `worker`，
 `doc-reviewer`/`code-reviewer`/`security-reviewer` 對應 `reviewer`。這些 policy 別名/子角色
 不會產生額外的預設集合。靜態 catalog capability 使用 `SUPPORTED`/`UNSUPPORTED`；目前的
 access/runtime 證據使用 `AVAILABLE`/`UNAVAILABLE`/`BLOCKED`/`NOT_RUN`。

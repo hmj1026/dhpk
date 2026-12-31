@@ -10,8 +10,8 @@ CLI execution through one immutable, contained transport boundary.
 ### Requirement: CLI-backed fast-worker agents preserve the mechanical contract
 
 The plugin SHALL expose a mechanically equivalent `worker` contract for every
-supported Provider Adapter. The `cli-worker` definition for Codex and AGY, Claude Code,
-and Host-native workers use the same Provider-neutral Role contract. Each worker SHALL require
+supported Provider Adapter. The `cli-worker` definition, which serves Codex and AGY,
+and the Claude Code and Host-native workers use the same Provider-neutral Role contract. Each worker SHALL require
 a precise task spec, make surgical edits only, independently run verification,
 derive its edited-file list from the working tree, and escalate after three
 failed verification attempts instead of guessing.
