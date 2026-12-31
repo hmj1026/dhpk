@@ -680,7 +680,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/cli-receipt-gate.js",
-      "sha256": "0d6d06d865641f4a0f216e82e34c62bcb1beeff45c5065226c2ff97315e33520"
+      "sha256": "c9f1ff2860d1a031c590a7b80c8268d431163e11ef8a18eb9c1c52dcccba1aab"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/context-reset-advisory.js",
