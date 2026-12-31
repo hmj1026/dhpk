@@ -69,7 +69,7 @@ Codex CLI default applies. Never add a model or effort that is not bound.
 The context binds the target values, authority, scope, runtime entries, prompt evidence,
 and output shape. Do not probe ambient `PATH` entries or add mutable environment flags.
 Compare `git status --porcelain` before and after if in doubt; a change is an observation
-with unknown author (the CLI sandbox is read-only), so report it as such. If asked to apply a fix, hand it to `fast-worker` / `codex-worker` or
+with unknown author (the CLI sandbox is read-only), so report it as such. If asked to apply a fix, hand it to `fast-worker` / `cli-worker` or
 an inline edit and still return the full conclusion contract.
 
 On wrapper exit `124`, accept only a contained `dhpk.cli.receipt.v1` with terminal

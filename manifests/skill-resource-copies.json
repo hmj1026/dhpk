@@ -58,7 +58,7 @@
     "skills/flow-guide/references/execution-bundle/rules/execution-policy.md": {
       "skill_id": "flow-guide",
       "source": "rules/execution-policy.md",
-      "sha256": "sha256:5230919359f6bc069e50d5b5047e40cfe294774669de4389bd5b51047c4feef0",
+      "sha256": "sha256:990a6777febedbbc5971e2a5787ebc2b293b3a87832dcd587128298bfbd09102",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/model-economics.md": {
@@ -88,7 +88,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/fast-worker-selector.js": {
       "skill_id": "flow-guide",
       "source": "scripts/fast-worker-selector.js",
-      "sha256": "sha256:fc9a517fe034af8dd471af18534ef332afed349796f4fe5c886084fec8df363f",
+      "sha256": "sha256:454be03931c3ddd3056ae97dcb67f320294c541d9b2c509c2dd354be071dbf20",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js": {
@@ -154,7 +154,7 @@
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md": {
       "skill_id": "flow-guide",
       "source": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "sha256:95d232fb4544024bd59e32c6a3de327f65db0d5b711ebee237fa1347b1c0c805",
+      "sha256": "sha256:71dc88b0e767c4865f2025358f2d89b4794c8f0e2414ebe39f46eb25ced4bf43",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-precedence.md": {

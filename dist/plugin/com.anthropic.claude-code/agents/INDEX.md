@@ -1,6 +1,6 @@
 # Agents Index (dhpk plugin)
 
-<!-- dhpk-agent-roster-counts: {"schema":"dhpk.agent-roster-counts.v1","total":31,"root":30,"module":1} -->
+<!-- dhpk-agent-roster-counts: {"schema":"dhpk.agent-roster-counts.v1","total":32,"root":31,"module":1} -->
 
 > The roster is registered in `.claude-plugin/plugin.json` and discovered as `dhpk:<name>` after install.
 
@@ -44,8 +44,9 @@ roster navigation for the shipped worker/reasoner roles.
 | [codex-reasoner](codex-reasoner.md) | sonnet + codex CLI | **codex CLI available** — canonical `deep-reasoner` backend selected by `reasoner_target=codex-cli/<model>[:<effort>]` or an explicit request, with a read-only sandbox, dispatcher-attested runtime/deadline, and the same conclusion contract |
 | [fast-worker](fast-worker.md) | sonnet | Write-capable mechanical implementer — executes a precise task spec (files + change intent + verification command), surgical edits only, reports pass/fail + edited-file list, escalates on ambiguous specs |
 | [quick-worker](quick-worker.md) | haiku | Literal-sweep tier below fast-worker — only for a spec that names every target file and the exact edit (rename, docblock or anchor text, format-only, literal fix-spec) with one deterministic verification; one attempt, then `BLOCKED` (`needs judgment`) so fast-worker takes over |
-| [codex-worker](codex-worker.md) | sonnet + codex CLI | **codex CLI available** — canonical `fast-worker` backend (GPT-6 defaults in `manifests/host-profiles.json`), with dispatcher-attested runtime/deadline and the same task-spec, verification, and edited-file accounting contract |
-| [agy-worker](agy-worker.md) | sonnet + agy CLI | **agy CLI available** — canonical mechanical worker on the agy backend (defaults in `manifests/host-profiles.json`), with dispatcher-attested runtime/deadline and the same task-spec, verification, and edited-file accounting contract |
+| [cli-worker](cli-worker.md) | sonnet + codex or agy CLI | **codex or agy CLI available** — canonical `fast-worker` backend on the CLI that the request names (GPT-6 defaults for codex; all defaults in `manifests/host-profiles.json`), with dispatcher-attested runtime/deadline and the same task-spec, verification, and edited-file accounting contract |
+| [codex-worker](codex-worker.md) | sonnet + codex CLI | Deprecated alias of `cli-worker` with the CLI pinned to codex |
+| [agy-worker](agy-worker.md) | sonnet + agy CLI | Deprecated alias of `cli-worker` with the CLI pinned to agy |
 | [codex-reviewer](codex-reviewer.md) | sonnet + codex CLI | Internal shared-runner read-only reviewer; capability-gated and not a native Codex dispatch target; routes through the canonical launcher only when the capability is available |
 
 Role models are configurable per project via `userConfig.reasoner_target` / `userConfig.worker_target` (see `rules/execution-policy.md` `## Orchestration & dispatch`) — frontmatter above shows the shipped default, not necessarily the effective value.
@@ -97,7 +98,7 @@ Worker target selection is owned by `scripts/fast-worker-selector.js`. This inde
 ## Models
 
 - **opus**: deep-reasoner (may be raised to fable per dispatch for multi-question policy adjudication, see rules/model-economics.md), planner (low-frequency, high-impact, deep reasoning)
-- **sonnet**: reviewers, doc-updater (edits files), qa-executor (issues verdicts), tdd-guide, refactor, ui-ux, harness, docs-writer, fast-worker, codex-worker, agy-worker, codex-reasoner, codex-reviewer (daily-driver; the CLI-backed workers run their work on an external codex/agy backend — `codex-reasoner` reasons read-only on codex)
+- **sonnet**: reviewers, doc-updater (edits files), qa-executor (issues verdicts), tdd-guide, refactor, ui-ux, harness, docs-writer, fast-worker, cli-worker (and its deprecated aliases codex-worker, agy-worker), codex-reasoner, codex-reviewer (daily-driver; the CLI-backed workers run their work on an external codex/agy backend — `codex-reasoner` reasons read-only on codex)
 - **haiku**: docs-lookup, doc-reviewer (high-frequency, templated, cost-first; read-only lookup and lint), quick-worker (literal mechanical sweeps only; admission gate in `quick-worker.md`)
 - **fable**: architect, plus per-dispatch deep-reasoner raises for multi-question policy adjudication; highest per-token Claude tier, with up-only escalation for HIGH-risk designs via the configured-role override (see rules/model-economics.md)
 

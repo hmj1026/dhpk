@@ -208,7 +208,7 @@ hundreds of turns with a very large prompt; rounds keep each dispatch bounded.
 
 ## CLI worker mid-batch timeout recovery
 
-Applies only to a CLI-backed multi-file dispatch (`codex-worker` / `agy-worker`, canonical role IDs) that reports a contained runner timeout (see each worker's Backend availability section) — never to a single-file dispatch, a non-timeout failure, or a missing-executable/auth/model failure, which use the shared native-first fallback contract above.
+Applies only to a CLI-backed multi-file dispatch (`cli-worker`, canonical role ID) that reports a contained runner timeout (see the worker's Backend availability section) — never to a single-file dispatch, a non-timeout failure, or a missing-executable/auth/model failure, which use the shared native-first fallback contract above.
 
 The portable runner returns exit `124` only with the dispatcher-selected,
 contained `0600` `dhpk.cli.receipt.v1` terminal `TIMEOUT` receipt. The
