@@ -167,6 +167,7 @@ const REFUSED = [
     s.clis.agy.roles['codex-worker'] = { ...worker(s), timeout_key: 'other_timeout_secs' };
   }, 'clis.agy.roles.codex-worker'],
   ['a role that is not a canonical Role', (s) => { worker(s).role = 'constructor'; }, 'clis.codex.roles.codex-worker.role'],
+  ['a role in a list', (s) => { worker(s).role = ['worker']; }, 'clis.codex.roles.codex-worker.role'],
   ['an authority that is not the highest of the Role', (s) => { worker(s).authority = 'read-only'; }, 'clis.codex.roles.codex-worker.authority'],
   ['a time-out key in two roles', (s) => { s.clis.agy.roles['agy-worker'].timeout_key = worker(s).timeout_key; }, 'clis.agy.roles.agy-worker.timeout_key'],
   ['a shared key without a default', (s) => { delete s.clis.codex.default_timeout_secs; }, 'clis.codex.default_timeout_secs'],

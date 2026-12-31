@@ -423,16 +423,17 @@ function applyDispatchConfig({ config, role = 'worker', request } = {}) {
   });
 }
 
-// CLI Role Agents (codex-*, agy-worker) pin the Target Agent they dispatch to, so a
-// `<role>_target` naming a different Target Agent is never applied to a CLI dispatch.
-// Canonical roles without a CLI (planner, reasoner, reviewer) are Host-resolved and
-// accept any Target Agent (agent: null). The bare `worker` role is currently pinned
-// to codex-cli (existing behavior, kept unchanged).
 // The deadline that all roles of a CLI share, when its registry entry has one.
 const sharedTimeout = ({ shared_timeout_key: key, default_timeout_secs: defaultSecs }) => (
   key === undefined ? null : Object.freeze({ key, defaultSecs })
 );
 const roleRow = (role, agent, timeoutKey, shared = null) => Object.freeze({ role, agent, timeoutKey, shared });
+
+// CLI Role Agents (codex-*, agy-worker) pin the Target Agent they dispatch to, so a
+// `<role>_target` naming a different Target Agent is never applied to a CLI dispatch.
+// Canonical roles without a CLI (planner, reasoner, reviewer) are Host-resolved and
+// accept any Target Agent (agent: null). The bare `worker` role is currently pinned
+// to codex-cli (existing behavior, kept unchanged).
 const ROLE_CONFIG = Object.freeze({
   ...Object.fromEntries(Object.entries(ROLES).map(([name, { cli, role, timeout_key: timeoutKey }]) => (
     [name, roleRow(role, CLIS[cli].target_agent, timeoutKey, sharedTimeout(CLIS[cli]))]

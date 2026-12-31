@@ -40,7 +40,7 @@ aliases. `codex-reasoner` and `codex-reviewer` keep their roles.
   receipt gate take their tables from it. A file that is absent or fails the
   check stops the load with an error. No project file, setting or environment
   variable replaces it.
-- **Two static copies.** `hooks/hooks.json` is read by the Host, so the two
+- **Copies that stay as text.** `hooks/hooks.json` is read by the Host, so the two
   matchers stay as text. The reader module builds the text from the role
   names, and a test requires the file to equal it. The Python transport keeps
   its own tables of role authority and of the roles of each CLI. A test reads
@@ -81,8 +81,9 @@ aliases. `codex-reasoner` and `codex-reviewer` keep their roles.
 
 ## Consequences
 
-- A new role name or CLI is one registry change. A copy that was not changed
-  fails a test and does not skip a check.
+- A new role name or CLI starts in the registry. Each copy that stays as text
+  must follow it by hand. A copy that was not changed fails a test and does not
+  skip a check.
 - The two matchers change their text once, to the built form. They accept the
   same agent types.
 - Each package and each test fixture that holds a reader holds two more files.
