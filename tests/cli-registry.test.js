@@ -35,10 +35,13 @@ function transportTables() {
     'import json, runpy, sys',
     'module = runpy.run_path(sys.argv[1])',
     'print(json.dumps({"authority": module["MAX_AUTHORITY"], "aliases": module["ROLE_ALIASES"],',
-    '                  "roles": {cli: sorted(roles) for cli, roles in module["PROVIDER_ROLES"].items()}}))',
+    '                  "roles": {cli: sorted(roles) for cli, roles in module["PROVIDER_ROLES"].items()},',
+    '                  "runner": {cli: row[:2] for cli, row in module["PROVIDER_COMMANDS"].items()},',
+    '                  "adapter": {cli: row[:2] for cli, row in runpy.run_path(sys.argv[2])["PROVIDER_COMMANDS"].items()}}))',
   ].join('\n');
-  const transport = path.join(ROOT, 'scripts', 'cli-dispatch', 'transport', 'run-cli-transport.py');
-  const result = spawnSync('python3', ['-I', '-c', program, transport], { encoding: 'utf8' });
+  const transport = path.join(ROOT, 'scripts', 'cli-dispatch', 'transport');
+  const files = ['run-cli-transport.py', 'prepare-cli-request.py'].map((name) => path.join(transport, name));
+  const result = spawnSync('python3', ['-I', '-c', program, ...files], { encoding: 'utf8' });
   assert.strictEqual(result.status, 0, result.stderr);
   return JSON.parse(result.stdout);
 }
@@ -54,6 +57,8 @@ function presentCopies() {
     maxAuthority: python.authority,
     providerRoles: python.roles,
     roleAliases: python.aliases,
+    runnerCommands: python.runner,
+    adapterCommands: python.adapter,
     adapters: Object.keys(constant('scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js', 'ADAPTERS', { path, __dirname: ROOT })),
     settingsTimeoutKeys: constant('scripts/lib/plugin-settings.js', 'DISPATCH_SETTING_KEYS', { REMOVED_KEYS: {} })
       .filter((key) => key.endsWith('_timeout_secs')),
@@ -79,6 +84,7 @@ function compare(source, copies) {
   const requestNames = [...Object.entries(roles),
     ...aliases.map(([name, { cli, role }]) => [name, source.clis[cli].roles[role]])];
   // Only a CLI with a shared deadline has time-out settings; AGY has none.
+  const commands = Object.fromEntries(clis.map(([name, cli]) => [name, [cli.transport, cli.stdin_mode]]));
   const settingsKeys = clis.filter(([, cli]) => cli.shared_timeout_key)
     .flatMap(([, cli]) => [cli.shared_timeout_key, ...Object.values(cli.roles).map((role) => role.timeout_key)]);
   return [
@@ -89,6 +95,8 @@ function compare(source, copies) {
       Object.fromEntries(clis.map(([name, cli]) => [name, Object.keys(cli.roles).sort()])), copies.providerRoles),
     ...tableDifferences('ROLE_ALIASES',
       Object.fromEntries(aliases.map(([name, { cli, role }]) => [name, [cli, role]])), copies.roleAliases),
+    ...tableDifferences('runner PROVIDER_COMMANDS', commands, copies.runnerCommands),
+    ...tableDifferences('adapter PROVIDER_COMMANDS', commands, copies.adapterCommands),
     ...tableDifferences('ADAPTERS',asSet(clis.map(([name]) => name)), asSet(copies.adapters)),
     ...tableDifferences('settings key', asSet(settingsKeys), asSet(copies.settingsTimeoutKeys)),
     ...tableDifferences('LEGACY_REQUEST_ROLES',
@@ -146,7 +154,8 @@ test('a registry with one more CLI differs from the adapters and the transport',
   const changed = registry();
   changed.clis.other = { ...changed.clis.agy, roles: {} };
   assert.deepStrictEqual(compare(changed, presentCopies()).sort(),
-    [...KNOWN_DIFFERENCES, 'ADAPTERS other', 'PROVIDER_ROLES other'].sort());
+    [...KNOWN_DIFFERENCES, 'ADAPTERS other', 'PROVIDER_ROLES other',
+      'adapter PROVIDER_COMMANDS other', 'runner PROVIDER_COMMANDS other'].sort());
 });
 
 test('the matcher text holds the role names in sorted order', () => {

@@ -316,17 +316,26 @@ def codex_command(context, args, executable, runtime_path):
         else:
             command.extend(("-c", "model_reasoning_effort=" + args.effort))
     command.extend(("--output-last-message", "{transport_output}", "-"))
-    return command, "prompt", "codex-exec", {}
+    return command
 
 
-def agy_command(context, args):
+def agy_command(context, args, _executable, _runtime_path):
+    if context["mode"] != "workspace-write":
+        raise Blocked("AGY accept-edits adapter requires workspace-write context")
     command = [
         "agy", "--dangerously-skip-permissions", "--mode", "accept-edits",
         "--add-dir", context["workdir"], "--model", args.model,
         "--print-timeout", args.print_timeout,
     ]
     command.extend(("-p", "{prompt}"))
-    return command, "agy-confirmation", "agy-print", {}
+    return command
+
+
+# By provider: transport, stdin mode, and the builder of the command.
+PROVIDER_COMMANDS = {
+    "codex": ("codex-exec", "prompt", codex_command),
+    "agy": ("agy-print", "agy-confirmation", agy_command),
+}
 
 
 def build(args):
@@ -342,28 +351,23 @@ def build(args):
         raise Blocked("attested context prompt_evidence does not match prompt_file")
     expected_model = args.model or None
     expected_effort = args.effort or None
-    expected_transport = "codex-exec" if args.provider == "codex" else "agy-print"
+    transport, stdin_mode, build_command = PROVIDER_COMMANDS[args.provider]
     if context.get("requested_model") != expected_model or context.get("requested_effort") != expected_effort:
         raise Blocked("attested context model or effort does not match adapter arguments")
-    if context.get("transport") != expected_transport:
+    if context.get("transport") != transport:
         raise Blocked("attested context transport does not match adapter")
     executables, runtime_path, runtime_executables = runtime_plan(context, args.provider)
     bootstrap = args.bootstrap_python
     if bootstrap and os.path.realpath(bootstrap) != executables["python3"]:
         raise Blocked("bootstrap python3 is not the attested runtime entry")
-    if args.provider == "codex":
-        command, stdin_mode, transport, metadata = codex_command(context, args, executables["codex"], runtime_path)
-    else:
-        if context["mode"] != "workspace-write":
-            raise Blocked("AGY accept-edits adapter requires workspace-write context")
-        command, stdin_mode, transport, metadata = agy_command(context, args)
+    command = build_command(context, args, executables[args.provider], runtime_path)
     request = {field: context[field] for field in CONTEXT_FIELDS}
     request["failure_class"] = context.get("failure_class")
     request.update({
         "schema": "dhpk.cli.request.v1", "provider": args.provider,
         "transport": transport, "command": command, "stdin_mode": stdin_mode,
         "requested_model": expected_model, "requested_effort": expected_effort,
-        "adapter_metadata": metadata,
+        "adapter_metadata": {},
         "runtime_path": runtime_path,
         "runtime_source_path": context["runtime_path"],
         "runtime_executables": runtime_executables,
@@ -376,7 +380,7 @@ def build(args):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--context", required=True)
-    parser.add_argument("--provider", required=True, choices=("codex", "agy"))
+    parser.add_argument("--provider", required=True, choices=tuple(PROVIDER_COMMANDS))
     parser.add_argument("--mode", required=True, choices=("read-only", "workspace-write"))
     parser.add_argument("--workdir", required=True)
     parser.add_argument("--prompt-file", required=True)
