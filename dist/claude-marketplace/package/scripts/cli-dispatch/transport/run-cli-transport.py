@@ -39,10 +39,14 @@ CONTEXT_FIELDS = (
     "failure_class",
 )
 MAX_AUTHORITY = {
-    "codex-worker": "workspace-write",
+    "cli-worker": "workspace-write",
     "codex-reasoner": "read-only",
     "codex-reviewer": "read-only",
-    "agy-worker": "workspace-write",
+}
+# A deprecated name: accepted as the requested role only, for its own provider.
+ROLE_ALIASES = {
+    "codex-worker": ("codex", "cli-worker"),
+    "agy-worker": ("agy", "cli-worker"),
 }
 RETIRED_ROLES = {
     "codex-fast-worker": "codex-worker",
@@ -50,8 +54,8 @@ RETIRED_ROLES = {
     "agy-fast-worker": "agy-worker",
 }
 PROVIDER_ROLES = {
-    "codex": frozenset(("codex-worker", "codex-reasoner", "codex-reviewer")),
-    "agy": frozenset(("agy-worker",)),
+    "codex": frozenset(("cli-worker", "codex-reasoner", "codex-reviewer")),
+    "agy": frozenset(("cli-worker",)),
 }
 REDACTION = re.compile(r"(?i)(bearer\s+|basic\s+|api[_-]?key[=:]\s*|token[=:]\s*|access_token[=:]\s*|refresh_token[=:]\s*|oauth_token[=:]\s*|password[=:]\s*|secret[=:]\s*|client_secret[=:]\s*|credential[=:]\s*|authorization[=:]\s*(?:(?:bearer|basic)\s+)?|aws_secret_access_key[=:]\s*|cookie[=:]\s*)(?:([\"'])(?:\\.|(?!\2)[^\\\n])*\\?\2|([^\s]+))")
 JSON_REDACTION = re.compile(r'(?i)("(?:api[_-]?key|token|access_token|refresh_token|oauth_token|password|secret|client_secret|credential|authorization|aws_secret_access_key|cookie)"\s*:\s*)"(?:\\.|[^"\\])*"')
@@ -771,12 +775,16 @@ def reject_reserved_transport_placeholders(request):
             raise Blocked("%s must not contain a reserved transport placeholder" % field)
 
 
-def canonical_role(requested_role, mode):
+def canonical_role(requested_role, mode, provider):
     if requested_role in RETIRED_ROLES:
         raise Blocked(f"retired role {requested_role} in 0.66.2; use {RETIRED_ROLES[requested_role]}; rollback 0.66.1")
     if mode not in ("read-only", "workspace-write"):
         raise Blocked("mode is invalid")
     role = requested_role
+    if requested_role in ROLE_ALIASES:
+        alias_provider, role = ROLE_ALIASES[requested_role]
+        if provider != alias_provider:
+            raise Blocked("effective role is not bound to provider")
     authority = MAX_AUTHORITY.get(role)
     if authority is None:
         raise Blocked("role contract role is unknown")
@@ -788,7 +796,7 @@ def canonical_role(requested_role, mode):
 def role_validation(request):
     requested_role = request.get("requested_role")
     role = request.get("effective_role")
-    expected_role = canonical_role(requested_role, request.get("mode"))
+    expected_role = canonical_role(requested_role, request.get("mode"), request.get("provider"))
     if role != expected_role:
         raise Blocked("role labels must be canonicalized before the contained runner")
     provider_roles = PROVIDER_ROLES.get(request.get("provider"))

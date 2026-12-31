@@ -118,7 +118,7 @@ function prepareProject(context, provider, options = {}) {
 function makeContext(state, options = {}) {
   const provider = options.provider || 'codex';
   const requestedRole = options.requestedRole || (provider === 'agy' ? 'agy-fast-worker' : 'codex-fast-worker');
-  const effectiveRole = options.effectiveRole || (provider === 'agy' ? 'agy-worker' : 'codex-worker');
+  const effectiveRole = options.effectiveRole || 'cli-worker';
   const mode = options.mode || 'workspace-write';
   const authority = options.authority || mode;
   const context = {
@@ -415,7 +415,7 @@ const DEFINITIONS = [
     stubs: { agy: AGY_PROVIDER },
     prepare(context) {
       const state = prepareProject(context, 'agy', { prompt: 'fixture agy prompt\n' });
-      const record = makeContext(state, { provider: 'agy', requestedRole: 'agy-fast-worker', effectiveRole: 'agy-worker', model: 'fixture-agy-model', effort: null });
+      const record = makeContext(state, { provider: 'agy', requestedRole: 'agy-fast-worker', effectiveRole: 'cli-worker', model: 'fixture-agy-model', effort: null });
       return { state, record };
     },
     run(context, prepared) {
@@ -457,7 +457,7 @@ const DEFINITIONS = [
     stubs: {},
     prepare(context) {
       const state = prepareProject(context, 'agy', { includeProvider: false, prompt: 'fixture agy prompt\n' });
-      const record = makeContext(state, { provider: 'agy', requestedRole: 'agy-fast-worker', effectiveRole: 'agy-worker', model: 'fixture-agy-model', effort: null });
+      const record = makeContext(state, { provider: 'agy', requestedRole: 'agy-fast-worker', effectiveRole: 'cli-worker', model: 'fixture-agy-model', effort: null });
       return { state, record };
     },
     run(context, prepared) {
@@ -491,7 +491,7 @@ const DEFINITIONS = [
       const contextInfo = fs.lstatSync(state.contextPath);
       if (!contextInfo.isFile() || contextInfo.isSymbolicLink() || (contextInfo.mode & 0o777) !== 0o600) throw new Error('dispatcher context must be private physical 0600');
       const dispatchContext = JSON.parse(fs.readFileSync(state.contextPath, 'utf8'));
-      if (dispatchContext.requested_role !== 'codex-fast-worker' || dispatchContext.effective_role !== 'codex-worker') throw new Error('Codex alias identity was not preserved/canonicalized');
+      if (dispatchContext.requested_role !== 'codex-fast-worker' || dispatchContext.effective_role !== 'cli-worker') throw new Error('Codex alias identity was not preserved/canonicalized');
       if (dispatchContext.role_contract.authority !== 'workspace-write' || dispatchContext.provider !== 'codex' || dispatchContext.transport !== 'codex-exec' || dispatchContext.mode !== 'workspace-write') throw new Error('Codex dispatch authority/transport contract changed');
       const fields = { requested_role: dispatchContext.role_contract.requested_role, effective_role: dispatchContext.role_contract.effective_role, authority: dispatchContext.role_contract.authority, source_id: dispatchContext.role_contract.source_id };
       if (dispatchContext.role_contract.evidence_sha256 !== digestBytes(Buffer.from(JSON.stringify(fields, Object.keys(fields).sort())))) throw new Error('Codex role contract digest is invalid');
@@ -516,7 +516,7 @@ const DEFINITIONS = [
     verify(result, context, prepared) {
       const dispatchContext = JSON.parse(fs.readFileSync(prepared.state.contextPath, 'utf8'));
       if (dispatchContext.dispatching_agent !== 'codex' || dispatchContext.execution_provider !== 'agy' || dispatchContext.provider !== 'agy') throw new Error('AGY dispatching identity/provider binding changed');
-      if (dispatchContext.effective_role !== 'agy-worker' || dispatchContext.mode !== 'workspace-write' || dispatchContext.role_contract.authority !== 'workspace-write') throw new Error('AGY role authority changed');
+      if (dispatchContext.effective_role !== 'cli-worker' ||dispatchContext.mode !== 'workspace-write' || dispatchContext.role_contract.authority !== 'workspace-write') throw new Error('AGY role authority changed');
       if (dispatchContext.requested_model !== 'fixture-agy-model' || dispatchContext.transport !== 'agy-print') throw new Error('AGY model/transport binding changed');
       const receipt = assertReceipt(prepared.state);
       assertProviderEvidence(prepared.state, 'agy', { stdin: 'Y\n', model: 'fixture-agy-model' });

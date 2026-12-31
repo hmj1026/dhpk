@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 
-// SubagentStart, SubagentStop and file-write PreToolUse hook of the four CLI
-// roles (#2758). Such a role may not end without a receipt of its own CLI run.
+// SubagentStart, SubagentStop and file-write PreToolUse hook of the CLI roles
+// and their aliases (#2758). Such a role may not end without a receipt of its own CLI run.
 // The start records the agent and gives it its id as the launcher task id. The
 // stop looks for the receipt. One agent id is blocked at most two times (once
 // per reason), also when the Host starts it again to continue. A file write tool of such a role is refused in a work tree,
@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { readBoundedJson } = require('../lib/bounded-filesystem');
-const { ROLES } = require('../lib/cli-registry');
+const { ROLE_NAMES, effectiveRole } = require('../lib/cli-registry');
 
 // The receipt and the context.json of its run agree on each of these.
 const RUN_FIELDS = Object.freeze(['task_id', 'attempt_id', 'provider', 'requested_role', 'effective_role']);
@@ -174,8 +174,7 @@ function readReceipt(file, agent, since) {
   if (context?.schema !== 'dhpk.cli.context.v1') return null;
   if (!RUN_FIELDS.every((key) => text(context[key]) && context[key] === data[key])) return null;
   const { provider, requested_role: role, effective_role: effective } = context;
-  const permitted = Object.hasOwn(ROLES, role) && ROLES[role].cli === provider;
-  return role === agent.role && effective === role && permitted ? data : null;
+  return role === agent.role && effectiveRole(role, provider) === effective ? data : null;
 }
 
 function worktreeRoots(input, root) {
@@ -327,7 +326,7 @@ function processEvent(input) {
   const type = text(input.agent_type);
   const role = type.replace(/^dhpk:/, '');
   // Each file write of each session comes here: leave before any other work.
-  if (!Object.hasOwn(ROLES, role)) return null;
+  if (!ROLE_NAMES.includes(role)) return null;
   const event = text(input.hook_event_name);
   if (event === 'PreToolUse') return onWrite(input, role);
   if (event !== 'SubagentStart' && event !== 'SubagentStop') return null;

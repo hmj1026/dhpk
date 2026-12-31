@@ -13,7 +13,7 @@ const {
 } = require('./lib/dispatch-contract');
 const { resolveTarget } = require('./lib/dispatch-engine');
 const { parseTarget } = require('./lib/dispatch-config');
-const { CLIS, ROLES } = require('./lib/cli-registry');
+const { ALIASES, CLIS, ROLES } = require('./lib/cli-registry');
 
 const DEFAULT_CATALOG = require('../manifests/provider-model-catalog.json');
 const HOST_PROFILES = require('../manifests/host-profiles.json');
@@ -39,8 +39,9 @@ const REMOVED_ARGUMENTS = Object.freeze(['--backend', '--order', '--fallback', '
 // A CLI is fronted by its role agent for the Role `worker`.
 const SUBAGENT_FOR_TARGET_AGENT = Object.freeze({
   'claude-code': 'dhpk:fast-worker',
-  ...Object.fromEntries(Object.entries(ROLES)
-    .filter(([, { role }]) => role === 'worker')
+  // Until cli-worker has an agent file, the agent of a CLI is its alias.
+  ...Object.fromEntries(Object.entries(ALIASES)
+    .filter(([, { role }]) => ROLES[role].role === 'worker')
     .map(([name, { cli }]) => [CLIS[cli].target_agent, `dhpk:${name}`])),
 });
 

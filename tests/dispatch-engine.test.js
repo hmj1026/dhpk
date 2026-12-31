@@ -1917,6 +1917,7 @@ test('T7 explicit null Model cannot fall back to a static default without curren
     ['codex-reasoner', 'read-only', 'codex_reasoner_timeout_secs'],
     ['codex-reviewer', 'read-only', 'codex_reviewer_timeout_secs'],
     ['worker', 'workspace-write', 'codex_worker_timeout_secs'],
+    ['cli-worker', 'workspace-write', 'codex_worker_timeout_secs'],
   ];
 
   const dispatch = (config, { role = 'codex-worker', mode = 'workspace-write', provider = 'codex', writeFile } = {}) => buildContext({
@@ -2010,7 +2011,7 @@ test('T7 explicit null Model cannot fall back to a static default without curren
   });
 
   test('an AGY role never takes the shared Codex key or the Codex default', () => {
-    for (const role of ['agy-worker', 'worker']) {
+    for (const role of ['agy-worker', 'cli-worker', 'worker']) {
       // The canonical worker role accepts an AGY provider; its model comes from a codex-cli target.
       const worker_target = role === 'worker' ? 'codex-cli/some-model' : 'agy/some-model';
       const result = dispatch({ worker_target, [SHARED]: '900' }, { role, provider: 'agy' });
