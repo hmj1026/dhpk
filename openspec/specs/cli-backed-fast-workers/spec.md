@@ -81,6 +81,13 @@ verification and no receipt uses `PARTIAL` as launch status.
   files, and writes a terminal `FAILED` receipt with the failure class
   `TIMEOUT_OR_INTERRUPTION`; the exit status is 128 plus the signal number
 
+#### Scenario: A child of the ended CLI holds its output
+
+- **WHEN** the CLI ended and a process that it left behind still holds an output
+  stream after the bounded wait
+- **THEN** the runner ends the provider process group, says so on stderr, keeps
+  the result of the CLI, and exits without a further wait
+
 ### Requirement: Backend failure cannot silently widen or substitute work
 
 Missing executable, authentication, authorization, rejected model, context, or verification errors SHALL be reported as `BLOCKED`; configured fallback may

@@ -1175,6 +1175,23 @@ def wait_for_provider(process, timeout_secs, interruption):
                 return "timeout"
 
 
+def stream_thread(target, *arguments):
+    # A process that left the group of the CLI can hold a stream for as long as it likes. As a daemon, the
+    # thread of that stream does not keep the runner alive.
+    return threading.Thread(target=target, args=arguments, daemon=True)
+
+
+def end_stream_holders(process, threads):
+    """End what the CLI left behind when it still holds a stream: the runner would wait for it without a limit."""
+    end_provider_group(process, "the end of the CLI")
+    for thread in threads:
+        thread.join(1)
+    if any(thread.is_alive() for thread in threads):
+        tell("dhpk-cli-transport: a process outside the group of the CLI still holds its output, and was not ended\n")
+    else:
+        tell("dhpk-cli-transport: processes that the CLI left behind held its output, and were ended\n")
+
+
 def wait_for_streams(threads, interruption):
     """A child of the CLI can hold a stream after the CLI ended. True when a signal came during that wait."""
     deadline = time.monotonic() + STREAM_WAIT_SECS
@@ -1300,7 +1317,7 @@ def main():
             provider_output = None
             if any("{transport_output}" in value for value in request["command"]):
                 provider_output, report_reader, report_keepalive = report_pipe(temporary_fd, temporary)
-                report_thread = threading.Thread(target=drain_bounded, args=(os.fdopen(report_reader, "rb", 0), report_capture))
+                report_thread = stream_thread(drain_bounded, os.fdopen(report_reader, "rb", 0), report_capture)
                 report_thread.start()
             command = list(request["command"])
             if provider_output is not None:
@@ -1333,14 +1350,17 @@ def main():
                 process = subprocess.Popen(command, cwd=None, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE, start_new_session=True, env=runtime_env, preexec_fn=enter_pinned_workdir)
                 output_capture, output_tail, error_capture, error_tail = bytearray(), bytearray(), bytearray(), bytearray()
-                stdout_thread = threading.Thread(target=drain_bounded, args=(process.stdout, output_capture, output_tail))
-                stderr_thread = threading.Thread(target=drain_bounded, args=(process.stderr, error_capture, error_tail))
-                stdin_thread = threading.Thread(target=write_stdin, args=(process.stdin, stdin))
+                stdout_thread = stream_thread(drain_bounded, process.stdout, output_capture, output_tail)
+                stderr_thread = stream_thread(drain_bounded, process.stderr, error_capture, error_tail)
+                stdin_thread = stream_thread(write_stdin, process.stdin, stdin)
                 stdout_thread.start(); stderr_thread.start(); stdin_thread.start()
                 try:
                     ending = wait_for_provider(process, request["timeout_secs"], interruption)
-                    if ending == "ended" and wait_for_streams((stdin_thread, stdout_thread, stderr_thread), interruption):
+                    streams = (stdin_thread, stdout_thread, stderr_thread)
+                    if ending == "ended" and wait_for_streams(streams, interruption):
                         ending = "interrupted"
+                    if ending == "ended" and any(thread.is_alive() for thread in streams):
+                        end_stream_holders(process, streams)
                     timed_out = ending == "timeout"
                     if ending != "ended":
                         end_provider_group(process, "timeout" if timed_out else "signal %d" % interruption.number)

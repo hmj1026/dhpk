@@ -1060,6 +1060,41 @@ test('a signal while a child of the ended CLI holds its output ends that child (
   });
 });
 
+// The CLI ends with success and leaves a child that holds its output. `start` begins the line of the child.
+function runWithHeldOutput(start, check) {
+  withRequest(({ root, request, writeProvider }) => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-transport-held-'));
+    const pids = path.join(scratch, 'pids');
+    writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt", `${start}sleep ${CHILD_LIFETIME_MS / 1000} &\necho $! > '${pids}'`));
+    try {
+      const result = invokeWithRunnerPatch(root, request, 'module.STREAM_WAIT_SECS = 0.5');
+      check({ result, receipt: readReceipt(request), childGone: () => processGone(Number(fs.readFileSync(pids, 'utf8'))) });
+    } finally {
+      killRecorded(pids);
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+}
+
+test('a child that still holds the output of the ended CLI after the wait is ended, and the result of the CLI stays (#2809)', () => {
+  runWithHeldOutput('', ({ result, receipt, childGone }) => {
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(receipt.status, 'SUCCEEDED');
+    assert.match(result.stderr, /processes that the CLI left behind held its output, and were ended/);
+    assert.strictEqual(pollUntil(childGone), true, 'the child survived');
+  });
+});
+
+test('a child in a session of its own that holds the output does not keep the runner alive (#2809)', () => {
+  const session = `'${commandPath('python3')}' -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' `;
+  runWithHeldOutput(session, ({ result, receipt, childGone }) => {
+    assert.match(result.stderr, /a process outside the group of the CLI still holds its output, and was not ended/);
+    assert.strictEqual(childGone(), false);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(receipt.status, 'SUCCEEDED');
+  });
+});
+
 test('a work directory with a space in its name is hidden as one path', () => {
   const program = [
     'import runpy, sys',

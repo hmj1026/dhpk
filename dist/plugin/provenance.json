@@ -552,7 +552,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/transport/run-cli-transport.py",
-      "sha256": "8d85efe0bf56d0896f570b7ea59f70ca9af1b744827a251040c018106f955cb7"
+      "sha256": "e930403ca1ef03e059f316689f38d5995e49e79a96b2156af8bd84ec88ac3f11"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/verify-handoff.js",
@@ -1064,7 +1064,7 @@
     },
     {
       "path": "scripts/cli-dispatch/transport/run-cli-transport.py",
-      "sha256": "8d85efe0bf56d0896f570b7ea59f70ca9af1b744827a251040c018106f955cb7"
+      "sha256": "e930403ca1ef03e059f316689f38d5995e49e79a96b2156af8bd84ec88ac3f11"
     },
     {
       "path": "scripts/cli-dispatch/verify-handoff.js",
