@@ -1993,7 +1993,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json",
       "destination": "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json",
       "kind": "entry",
-      "sha256": "80afb1f1de0ed549905cfee000980a02492989accb6a97862373b4060d9febbe"
+      "sha256": "0c7121c8a29beb9186c6863bd730a92dd9c1481a092c9bdbc5d24bc481a0dbef"
     },
     {
       "skillId": "flow-guide",
@@ -2001,7 +2001,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/manifests/provider-model-catalog.json",
       "destination": "skills/flow-guide/references/execution-bundle/manifests/provider-model-catalog.json",
       "kind": "entry",
-      "sha256": "731d1a3d627e24e34a37d5444b63ddcf20266ef2a48d994bf42a823324d9e7f9"
+      "sha256": "206154c6c1e8296397db3b849c4d5814ac2ac2d12dd3ac7827e2260cc7351f90"
     },
     {
       "skillId": "flow-guide",
