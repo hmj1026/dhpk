@@ -15,6 +15,7 @@ const { runNodeTest } = require('../scripts/lib/bounded-child-process');
 const { validateAssertionSummary } = require('../scripts/lib/assertion-evidence');
 const { acquireTestRunLock, registerLockCleanup } = require('../scripts/lib/test-run-lock');
 const { placeFiles } = require('../scripts/lib/test-schedule');
+const { outermostRepository } = require('../scripts/lib/host-executable');
 
 const TESTS_DIR = __dirname;
 
@@ -797,6 +798,11 @@ async function main(argv = process.argv.slice(2), sourceEnv = process.env) {
     console.log(`needed=${selectsAny(selectedFiles, CLAUDE_CLI_DEPENDENT_TESTS)}`);
     return 0;
   }
+  const tmpdirError = options.worker ? null : tmpdirPreflightError();
+  if (tmpdirError) {
+    console.error(`run-all temporary directory preflight: ${tmpdirError}`);
+    return 1;
+  }
   const claudeCliError = claudeCliPreflightError(selectedFiles, sourceEnv);
   if (claudeCliError) {
     console.error(`run-all Claude CLI preflight: ${claudeCliError}`);
@@ -842,6 +848,15 @@ function selectTestFiles(options) {
 
 function selectsAny(files, names) {
   return files.some((file) => names.includes(path.relative(TESTS_DIR, path.resolve(file)).split(path.sep).join('/')));
+}
+
+// ADR 0058 leaves what is below a repository out of PATH, so the programs that
+// tests put in a temporary directory there are not found (#2787).
+function tmpdirPreflightError() {
+  const repository = outermostRepository(fs.realpathSync(os.tmpdir()), os.homedir());
+  if (!repository) return null;
+  return `${path.join(repository, '.git')} puts the temporary directory inside a repository; `
+    + 'remove it when it is not needed, or set TMPDIR to a directory outside a repository';
 }
 
 function claudeCliPreflightError(files, env) {
