@@ -17,6 +17,7 @@ const ROLE_AUTHORITY = Object.freeze({
 const CLI_FIELDS = Object.freeze(['target_agent', 'transport', 'stdin_mode', 'model_required', 'roles']);
 const SHARED_FIELDS = Object.freeze(['shared_timeout_key', 'default_timeout_secs']);
 const ROLE_FIELDS = Object.freeze(['role', 'authority', 'timeout_key']);
+const ALIAS_FIELDS = Object.freeze(['cli', 'role']);
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isText = (value) => typeof value === 'string' && value !== '';
@@ -65,32 +66,54 @@ function checkRole(entry, field) {
   if (!isText(entry.timeout_key)) refuse(`${field}.timeout_key`, 'must be text');
 }
 
+// A role name in more than one CLI is the same Role in each; the authority
+// follows the Role. `seen` holds the role names and time-out keys so far.
+function checkCliRoles(cli, field, seen) {
+  if (!isRecord(cli.roles)) refuse(`${field}.roles`, 'must be an object');
+  for (const [name, entry] of Object.entries(cli.roles)) {
+    const roleField = `${field}.roles.${name}`;
+    checkName(name, roleField);
+    checkRole(entry, roleField);
+    if (seen.roles.has(name) && seen.roles.get(name) !== entry.role) {
+      refuse(`${roleField}.role`, 'is not the Role of this name in another CLI');
+    }
+    seen.roles.set(name, entry.role);
+    if (seen.timeoutKeys.has(entry.timeout_key)) refuse(`${roleField}.timeout_key`, 'is the time-out key of two roles');
+    seen.timeoutKeys.add(entry.timeout_key);
+  }
+}
+
+function checkAliases(data, roleNames) {
+  if (!isRecord(data.aliases)) refuse('aliases', 'must be an object');
+  for (const [name, alias] of Object.entries(data.aliases)) {
+    const field = `aliases.${name}`;
+    checkName(name, field);
+    checkFields(alias, field, ALIAS_FIELDS);
+    if (!isText(alias.cli) || !Object.hasOwn(data.clis, alias.cli)) refuse(`${field}.cli`, 'is not a CLI');
+    if (!isText(alias.role) || !Object.hasOwn(data.clis[alias.cli].roles, alias.role)) {
+      refuse(`${field}.role`, 'is not a role of its CLI');
+    }
+    if (roleNames.has(name)) refuse(field, 'is also a role name');
+  }
+}
+
 function checkRegistry(data) {
-  checkFields(data, 'file', ['schema', 'clis']);
+  checkFields(data, 'file', ['schema', 'clis', 'aliases']);
   if (data.schema !== SCHEMA) refuse('schema', `must be ${SCHEMA}`);
   if (!isRecord(data.clis)) refuse('clis', 'must be an object');
-  const roles = new Set();
-  const timeoutKeys = new Set();
+  const seen = { roles: new Map(), timeoutKeys: new Set() };
   for (const [name, cli] of Object.entries(data.clis)) {
     const field = `clis.${name}`;
     checkName(name, field);
     checkCli(cli, field);
-    if (!isRecord(cli.roles)) refuse(`${field}.roles`, 'must be an object');
-    for (const [role, entry] of Object.entries(cli.roles)) {
-      const roleField = `${field}.roles.${role}`;
-      checkName(role, roleField);
-      if (roles.has(role)) refuse(roleField, 'is a role of two CLIs');
-      roles.add(role);
-      checkRole(entry, roleField);
-      if (timeoutKeys.has(entry.timeout_key)) refuse(`${roleField}.timeout_key`, 'is the time-out key of two roles');
-      timeoutKeys.add(entry.timeout_key);
-    }
+    checkCliRoles(cli, field, seen);
   }
+  checkAliases(data, seen.roles);
   return data;
 }
 
 function deepFreeze(value) {
-  if (isRecord(value)) Object.values(value).forEach(deepFreeze);
+  if (value !== null && typeof value === 'object') Object.values(value).forEach(deepFreeze);
   return Object.freeze(value);
 }
 
@@ -103,12 +126,32 @@ function matcherText(roleNames) {
   return `^(dhpk:)?(${[...roleNames].sort().join('|')})$`;
 }
 
-// CLI name to its entry, and role name to its entry with the name of its CLI.
-const CLIS = loadRegistry(REGISTRY_PATH).clis;
-const ROLES = deepFreeze(Object.fromEntries(Object.entries(CLIS).flatMap(([cli, { roles }]) => (
-  Object.entries(roles).map(([role, entry]) => [role, { cli, ...entry }])
-))));
+// CLI name to its entry, role name to its Role and CLIs, and alias to its target.
+const { clis: CLIS, aliases: ALIASES } = loadRegistry(REGISTRY_PATH);
+
+function roleViews() {
+  const views = {};
+  for (const [cli, { roles }] of Object.entries(CLIS)) {
+    for (const [name, { role, authority }] of Object.entries(roles)) {
+      views[name] = { role, authority, clis: [...(views[name]?.clis || []), cli] };
+    }
+  }
+  return deepFreeze(views);
+}
+
+const ROLES = roleViews();
+const ROLE_NAMES = Object.freeze([...Object.keys(ROLES), ...Object.keys(ALIASES)]);
+
+// The role that a CLI runs for a requested name, or null when the name is
+// unknown or the CLI does not permit it.
+function effectiveRole(requested, cli) {
+  const alias = Object.hasOwn(ALIASES, requested) ? ALIASES[requested] : null;
+  if (alias && alias.cli !== cli) return null;
+  const role = alias ? alias.role : requested;
+  return Object.hasOwn(ROLES, role) && ROLES[role].clis.includes(cli) ? role : null;
+}
 
 module.exports = Object.freeze({
-  CLIS, ROLES, ROLE_AUTHORITY, checkRegistry, loadRegistry, matcherText,
+  ALIASES, CLIS, ROLES, ROLE_AUTHORITY, ROLE_NAMES,
+  checkRegistry, effectiveRole, loadRegistry, matcherText,
 });

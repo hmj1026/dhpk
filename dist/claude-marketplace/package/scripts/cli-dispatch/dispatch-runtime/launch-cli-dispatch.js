@@ -147,6 +147,8 @@ function validateScopePaths(workdir, scope) {
   if (!isContained(scope.artifact_root, scope.context_path, { direct: true })) {
     throw new CliError('context_path must be directly contained by artifact_root');
   }
+  // The receipt gate reads the context of a run only under this name.
+  if (path.basename(scope.context_path) !== 'context.json') throw new CliError('context_path must be named context.json');
 }
 
 function lstat(filePath, label) {

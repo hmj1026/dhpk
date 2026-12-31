@@ -12,7 +12,7 @@ const {
   agentForVendor,
   vendorFor,
 } = require('./dispatch-contract');
-const { CLIS, ROLES } = require('./cli-registry');
+const { ALIASES, CLIS, ROLES } = require('./cli-registry');
 const DEFAULT_CATALOG = require('../../manifests/provider-model-catalog.json');
 
 const DEFAULTS = Object.freeze({
@@ -429,15 +429,21 @@ const sharedTimeout = ({ shared_timeout_key: key, default_timeout_secs: defaultS
 );
 const roleRow = (role, agent, timeoutKey, shared = null) => Object.freeze({ role, agent, timeoutKey, shared });
 
+const cliRow = (cli, name) => {
+  const { role, timeout_key: timeoutKey } = CLIS[cli].roles[name];
+  return roleRow(role, CLIS[cli].target_agent, timeoutKey, sharedTimeout(CLIS[cli]));
+};
+
 // CLI Role Agents (codex-*, agy-worker) pin the Target Agent they dispatch to, so a
 // `<role>_target` naming a different Target Agent is never applied to a CLI dispatch.
+// A role of several CLIs has no row here: it takes the row of the CLI of the call.
 // Canonical roles without a CLI (planner, reasoner, reviewer) are Host-resolved and
 // accept any Target Agent (agent: null). The bare `worker` role is currently pinned
 // to codex-cli (existing behavior, kept unchanged).
 const ROLE_CONFIG = Object.freeze({
-  ...Object.fromEntries(Object.entries(ROLES).map(([name, { cli, role, timeout_key: timeoutKey }]) => (
-    [name, roleRow(role, CLIS[cli].target_agent, timeoutKey, sharedTimeout(CLIS[cli]))]
-  ))),
+  ...Object.fromEntries(Object.entries(ROLES).filter(([, { clis }]) => clis.length === 1)
+    .map(([name, { clis }]) => [name, cliRow(clis[0], name)])),
+  ...Object.fromEntries(Object.entries(ALIASES).map(([name, { cli, role }]) => [name, cliRow(cli, role)])),
   worker: roleRow('worker', 'codex-cli', 'codex_worker_timeout_secs', sharedTimeout(CLIS.codex)),
   planner: roleRow('planner', null, 'planner_timeout_secs'),
   reasoner: roleRow('reasoner', null, 'reasoner_timeout_secs'),
@@ -486,14 +492,25 @@ function agyEffortReason(target, targetKey) {
   return `${targetKey}: AGY model ${target.model_id} does not take effort ${target.effort}; ${valid}`;
 }
 
+// The row of a role name. `provider` is a CLI name or a Target Agent; only a role
+// of several CLIs needs it.
+function roleEntry(role, provider) {
+  const has = (table) => Object.prototype.hasOwnProperty.call(table, role);
+  if (has(ROLE_CONFIG)) return { entry: ROLE_CONFIG[role] };
+  if (!has(ROLES)) return { reason: `unknown role: ${role}` };
+  const { clis } = ROLES[role];
+  const cli = clis.find((name) => CLIS[name].target_agent === agentForAlias(provider));
+  return cli ? { entry: cliRow(cli, role) } : { reason: `role ${role} needs a CLI that has it: ${clis.join(' or ')}` };
+}
+
 // Per-Role model, effort, and timeout from a flat config or its layers. Model and effort
 // come from the canonical `<role>_target` when it names the Role's Target Agent. The
 // timeout of a Codex role comes from codexTimeout; any other comes from its
 // time-out key. Removed keys are never read.
 /** @param {{ role?: string, config?: object, provider?: string, scopes?: readonly string[] }} [options] */
 function resolveRoleConfig({ role, config = {}, provider, scopes } = {}) {
-  const entry = Object.prototype.hasOwnProperty.call(ROLE_CONFIG, role) ? ROLE_CONFIG[role] : null;
-  if (!entry) return Object.freeze({ status: 'BLOCKED', reason: `unknown role: ${role}` });
+  const { entry, reason } = roleEntry(role, provider);
+  if (!entry) return Object.freeze({ status: 'BLOCKED', reason });
   const targetKey = `${entry.role}_target`;
   const layers = configLayers(config);
   const flat = flatConfig(layers);

@@ -28,7 +28,7 @@
     "skills/flow-guide/references/execution-bundle/manifests/cli-registry.json": {
       "skill_id": "flow-guide",
       "source": "manifests/cli-registry.json",
-      "sha256": "sha256:fbe375a6052d44b97348a0d0b895fd6ae277d821925d4f958705ed632d538e5e",
+      "sha256": "sha256:735804919ebb7821acee056771e1f9aa97a58414549f2ec62cdcaf571911ea26",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json": {
@@ -88,7 +88,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/fast-worker-selector.js": {
       "skill_id": "flow-guide",
       "source": "scripts/fast-worker-selector.js",
-      "sha256": "sha256:92052b12b738c871fd6ee0d714fa6926ed31693c0dacf5977e218795b6c6f2b9",
+      "sha256": "sha256:fc9a517fe034af8dd471af18534ef332afed349796f4fe5c886084fec8df363f",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js": {
@@ -100,7 +100,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/lib/cli-registry.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/cli-registry.js",
-      "sha256": "sha256:ba1639e21c770fa377f92eb4083ed1118b9bbae74e4e7e6e0997659490b39f5d",
+      "sha256": "sha256:e205ea2579d46304564126f29349a09b1b0c9882e996b42efe4cee9e58ba314d",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-capability-evidence.js": {
@@ -112,7 +112,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-config.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/dispatch-config.js",
-      "sha256": "sha256:196d9e386bd93cbf49d6d5f6ab2b4b03752abc03ffb44d0f34411aae7f8962f5",
+      "sha256": "sha256:927e79f1e6bbdd7251bcb974544e4b9f7a212a71de23a36bfbfef6d4b72a5fa9",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-contract.js": {
