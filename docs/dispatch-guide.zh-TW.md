@@ -10,7 +10,7 @@
 | --- | --- |
 | 把一件已確認的工作從頭做到完 | `/dhpk:flow-drive "<工作>"`，它會自己選角色 |
 | 指定某個角色 | 直接說出名稱：「派發 `dhpk:deep-reasoner` 找出總額錯誤的原因」 |
-| 讓另一家廠商的 CLI 寫程式 | 說出 CLI 角色：「派發 `dhpk:codex-worker` 做……」 |
+| 讓另一家廠商的 CLI 寫程式 | 說出 CLI 角色與 CLI：「用 codex 派發 `dhpk:cli-worker` 做……」 |
 | 用 Codex CLI 取得程式審查的第二意見 | `/dhpk:change-verdict --mode code --second-opinion=codex-exec` |
 | 不知道該選哪個 | `/dhpk:flow-guide` |
 
@@ -20,7 +20,7 @@
 
 | | 原生角色 | CLI 角色 |
 | --- | --- | --- |
-| 例子 | `fast-worker`、`code-reviewer`、`deep-reasoner` | `codex-worker`、`codex-reasoner`、`agy-worker`；`codex-reviewer` 供內部使用 |
+| 例子 | `fast-worker`、`code-reviewer`、`deep-reasoner` | `cli-worker`、`codex-reasoner`；`codex-reviewer` 供內部使用 |
 | 誰做事 | 你所用客戶端的子代理 | 另一個程式（`codex` 或 `agy`），由一個低 effort 的子代理啟動 |
 | 模型 | 你的客戶端提供的模型 | 另一個 CLI 的模型，使用它自己的帳號與額度 |
 | 前置需求 | 無 | 該 CLI 已安裝並登入 |
@@ -103,7 +103,7 @@ target 的格式是 `agent/model[:effort]`，只寫模型名稱會被拒絕。
 - **AGY 沒有設定 target：** 結果是 `BLOCKED`。它必須有模型，寫在設定或任務裡都可以。
 - **Codex 的 effort：** 可用 `low`、`medium`、`high`、`xhigh` 或 `max`，模型必須有列出該值。
 - **AGY 的 effort 寫在模型名稱裡：** 請寫 `agy/gemini-4-neon-high`。也接受 `:high`；其他 effort 會是 `BLOCKED`。
-- **一個 Role 只有一個 target：** `worker_target` 只能放一個 agent。放了 Codex 的 target 時，`agy-worker` 的模型要寫在任務裡。
+- **一個 Role 只有一個 target：** `worker_target` 只能放一個 agent。放了 Codex 的 target 時，用 `agy` 執行 `cli-worker` 的模型要寫在任務裡。
 
 target 指向另一個 CLI，就代表你決定把這類工作交給它。只有在所有專案都適用時，才寫進 `~/.claude/settings.json`。
 
@@ -118,11 +118,13 @@ DHPK_HOST=claude-code node scripts/fast-worker-selector.js --target codex/gpt-6-
 ### 3. 派發
 
 ```text
-派發 dhpk:codex-worker。
+用 codex 派發 dhpk:cli-worker。
 目標：把 src/receipt.js 與其測試中的 getTotal 改名為 getReceiptTotal。
 檔案：src/receipt.js、tests/receipt.test.js。
 驗證：node tests/receipt.test.js
 ```
+
+`cli-worker` 執行任務指名的 CLI：`codex` 或 `agy`。沒有指名時結果是 `BLOCKED`，它不會自己選。舊名稱 `codex-worker` 與 `agy-worker` 是它的已棄用別名，各自固定使用自己的 CLI。
 
 困難的診斷請用 `dhpk:codex-reasoner`，它在唯讀 sandbox 中執行。
 
@@ -155,7 +157,7 @@ CLI 角色還有第三項，就是工作目錄中的執行目錄：
 下列訊息表示 CLI 角色結束了，但沒有 receipt 能對應到它：
 
 ```text
-dhpk: dhpk:codex-worker (<id>) ended with no CLI receipt of its own (…); do not take its result as a verified CLI run.
+dhpk: dhpk:cli-worker (<id>) ended with no CLI receipt of its own (…); do not take its result as a verified CLI run.
 ```
 
 工作內容仍可能是對的，但請當成來源不明的成果：看 diff，並執行測試。
@@ -193,7 +195,7 @@ CLI 角色有兩個模型：一個是負責準備與檢查的子代理的模型�
 
 ```text
 主 session
-  └─ dhpk:codex-worker          準備 prompt.txt 與 scope.json
+  └─ dhpk:cli-worker            準備 prompt.txt 與 scope.json
        └─ launcher              讀取你的設定、檢查路徑、寫出 context.json（0600）
             └─ transport        啟動 CLI、限制時間、比較執行前後的檔案
                  └─ codex exec  實際做事
@@ -228,7 +230,7 @@ hook 不會一直擋，因為 hook 自己出錯時不能把 agent 困住。`RESU
 | --- | --- | --- | --- |
 | Claude Code | 有 | `codex` 與 `agy` | 有 |
 | Grok Build | 有，使用該 session 的模型 | `codex` 與 `agy` | 有 |
-| Codex | 有，需先執行 `$dhpk-setup` 安裝 subagents | 無，`codex-*` 的工作由原生角色完成 | 不需要 |
+| Codex | 有，需先執行 `$dhpk-setup` 安裝 subagents | 無，由原生角色完成工作 | 不需要 |
 | AGY | plugin 載入的角色 | 沒有支援的途徑 | 無 |
 
 在 Grok Build 中，用 `&` 或 `nohup` 啟動的行程，會在 shell 呼叫結束幾秒後被強制結束，CLI 因此中斷，也不會寫出 receipt。角色的契約要求改用 shell 工具的背景選項。
@@ -239,7 +241,7 @@ hook 不會一直擋，因為 hook 自己出錯時不能把 agent 困住。`RESU
 | --- | --- | --- |
 | `launch-cli-dispatch: BLOCKED: settings file cannot be used` | 設定檔不是有效的 JSON | 修正檔案，dhpk 不會略過它 |
 | `BLOCKED` 並指出已移除的 key | 使用了舊 key，例如 `codex_worker_model` | 改用[對照表](./configuration.zh-TW.md#0690-移除的設定)中的 key |
-| `AGY model must resolve explicitly` | `agy-worker` 沒有模型 | 把 `worker_target` 設為 `agy/…`，或在任務中指定模型 |
+| `AGY model must resolve explicitly` | 用 `agy` 執行時沒有模型 | 把 `worker_target` 設為 `agy/…`，或在任務中指定模型 |
 | receipt 狀態為 `FAILED`，且 `out_of_scope_paths` 是空的 | CLI 本身失敗：未登入、模型被拒或額度用完。receipt 不保留它的訊息 | 在該次執行的輸出中，查看遮蔽後的 CLI 錯誤訊息結尾 |
 | receipt 狀態為 `TIMEOUT` | 任務超過時間上限 | 看 diff，拆小任務，或提高 `codex_timeout_secs`（僅限 Codex） |
 | receipt 狀態為 `FAILED`，且 `out_of_scope_paths` 不是空的 | 寫入執行期間有範圍外的檔案變動，可能來自 CLI 或其他來源 | 查看列出的路徑，把檔案加入任務，或使用獨立的 worktree |

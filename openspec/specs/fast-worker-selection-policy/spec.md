@@ -45,7 +45,7 @@ and fallback decision SHALL be recorded separately.
 
 - **WHEN** a Host explicitly requests Codex CLI Model `sol5.6`
 - **THEN** the batch uses Provider `codex-cli`, Role `worker`, and its selected
-  Effort/Transport without becoming `codex-worker`
+  Effort/Transport, and `cli-worker` is only the agent that runs it
 
 #### Scenario: Missing executable is evidence, not a rule
 
