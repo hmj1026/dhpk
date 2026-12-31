@@ -76,7 +76,7 @@ const executableOnPath = (name, env) => String(env.PATH || '').split(path.delimi
 
 // PATH probe as capability evidence: only an explicit CLI-backed target needs it,
 // and only when that Target Agent is not the Host's own native runtime.
-const withExecutableEvidence = (hostProfile, target, env, catalog = DEFAULT_CATALOG) => {
+const withExecutableEvidence = (hostProfile, target, env, catalog) => {
   const executable = target && EXECUTABLE_FOR_TARGET_AGENT[target.target_agent];
   if (!executable || hostProfile.native_target_agent === target.target_agent) return hostProfile;
   const provider = targetVendor(catalog, hostProfile.host, target);
@@ -157,7 +157,7 @@ const parseCliArgs = (argv) => {
   return { target };
 };
 
-const run = (argv, env = process.env) => {
+const run = (argv, env = process.env, catalog = DEFAULT_CATALOG) => {
   const parsed = parseCliArgs(argv);
   if (parsed.error) return blocked(parsed.error);
   const detected = detectHost(env);
@@ -172,7 +172,8 @@ const run = (argv, env = process.env) => {
   }
   const { effort, ...requestedTarget } = target || {};
   return select({
-    host_profile: withExecutableEvidence(profile, target, env),
+    host_profile: withExecutableEvidence(profile, target, env, catalog),
+    catalog,
     ...(target ? { target: requestedTarget } : {}),
     ...(effort ? { effort } : {}),
   });
@@ -184,4 +185,4 @@ if (require.main === module) {
   process.exitCode = result.status === 'RESOLVED' ? 0 : 1;
 }
 
-module.exports = { detectHost, run, select, withExecutableEvidence };
+module.exports = { detectHost, run, select };

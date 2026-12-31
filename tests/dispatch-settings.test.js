@@ -312,7 +312,6 @@ test('the shared contract names every scope key and the settings the launcher re
 // --- fast worker selection ---
 
 const SELECTOR = path.join(ROOT, 'scripts', 'fast-worker-selector.js');
-const { withExecutableEvidence } = require('../scripts/fast-worker-selector');
 const { parseTarget } = require('../scripts/lib/dispatch-config');
 const SESSION_START = path.join(ROOT, 'scripts', 'hooks', 'session-start.sh');
 const selector = require(SELECTOR);
@@ -509,20 +508,21 @@ test('a target that starts with a Target Agent name pins no vendor, and a vendor
 
 test('the PATH evidence is written for the vendor of the matched route', () => {
   // A route of a second vendor on codex-cli: the vendor of the table is openai.
-  const route = {
-    ...catalog.routes.find((entry) => entry.host === 'claude-code' && entry.model_id === 'gpt-6-luna'),
-    provider: 'xai', model_id: 'second-vendor-model',
+  const second = { provider: 'google', model_id: 'second-vendor-model' };
+  const route = { ...catalog.routes.find((entry) => entry.host === 'claude-code' && entry.model_id === 'gpt-6-luna'), ...second };
+  const twoVendors = {
+    ...catalog,
+    models: { ...catalog.models, 'google/second-vendor-model': { ...catalog.models['openai/gpt-6-luna'], ...second } },
+    routes: [...catalog.routes, route],
   };
-  const twoVendors = { ...catalog, routes: [...catalog.routes, route] };
-  const profile = hostProfiles.profiles.find((entry) => entry.host === 'claude-code');
   const dir = tempDir('dhpk-selector-vendor-');
   try {
-    const env = { PATH: fakeCli(dir, 'codex') };
-    const evidenceFor = (target) => withExecutableEvidence(profile, target, env, twoVendors).access;
-    const second = evidenceFor({ target_agent: 'codex-cli', model_id: 'second-vendor-model' });
-    assert.strictEqual(second.xai.status, 'AVAILABLE');
-    assert.strictEqual(second.openai.status, 'NOT_RUN');
-    assert.strictEqual(evidenceFor({ target_agent: 'codex-cli', model_id: 'no-route' }).openai.status, 'AVAILABLE');
+    const select = (PATH) => selector.run(['--target', 'codex-cli/second-vendor-model'], { DHPK_HOST: 'claude-code', PATH }, twoVendors);
+    const found = select(fakeCli(dir, 'codex'));
+    assert.strictEqual(found.status, 'RESOLVED', found.reason);
+    assert.strictEqual(found.selected_target.provider, 'google');
+    assert.strictEqual(found.selected_agent, 'dhpk:cli-worker');
+    assert.strictEqual(select(dir).status, 'UNAVAILABLE');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

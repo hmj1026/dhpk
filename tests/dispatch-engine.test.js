@@ -171,6 +171,12 @@ test('a preference text with a model takes the vendor of its route', () => {
   assert.strictEqual(result.target.provider, 'xai');
 });
 
+test('a preference text whose model has no route keeps the vendor of its Target Agent', () => {
+  const result = resolve(hostOf('codex-cli'), WORKER, { preferenceOrder: ['codex-cli/no-such'] });
+  assert.strictEqual(result.status, 'UNAVAILABLE');
+  assert.strictEqual(result.rejected_candidates[0].provider, 'openai');
+});
+
 test('Provider-scoped preference entries may carry an explicit normalized Effort', () => {
   const entry = { target_agent: 'codex-cli', provider: 'openai', model_id: 'gpt-5.6-sol-high', effort: 'high' };
   const result = resolve(codexAvailable, {}, { preferenceOrder: [entry, 'cursor'] });

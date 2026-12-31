@@ -88,7 +88,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/fast-worker-selector.js": {
       "skill_id": "flow-guide",
       "source": "scripts/fast-worker-selector.js",
-      "sha256": "sha256:80812bf0d3224e6717eea8ded30929ceba02a62fe10c90710acb00f3ae5c4f79",
+      "sha256": "sha256:03342c4bf49b022d8a94f5ecaf0995a136a788a527d3d751dd9279ccde21999c",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js": {
@@ -124,7 +124,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-engine.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/dispatch-engine.js",
-      "sha256": "sha256:50d46b1602857f791267001bb38f2463f15c552526822acd2c31031e7e119bbd",
+      "sha256": "sha256:05cbd496264143ac044557289c4276a709f61e6da173f6b874b4ec144d2b12d4",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/flow-handoff-contract.js": {
