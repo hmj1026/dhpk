@@ -25,7 +25,7 @@ function refuse(field, reason) {
   throw new Error(`CLI registry: ${field} ${reason}`);
 }
 
-/** @param {unknown} value @param {string} field @param {readonly string[]} required @param {readonly string[]} [optional] */
+/** @param {any} value@param {string} field @param {readonly string[]} required @param {readonly string[]} [optional] */
 function checkFields(value, field, required, optional = []) {
   if (!isRecord(value)) refuse(field, 'must be an object');
   const prefix = field === 'file' ? '' : `${field}.`;

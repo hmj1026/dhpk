@@ -780,7 +780,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/cli-registry.js",
-      "sha256": "213e693bd404cf8b205807b91ee76e646bfa5f251203b47e3b3224a38b52cdc8"
+      "sha256": "04d2001fc8bf339af31d495fdda48421fea7a635e95c85050353b8073c20a168"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/content-fingerprint.js",
@@ -1048,7 +1048,7 @@
     },
     {
       "path": "scripts/lib/cli-registry.js",
-      "sha256": "213e693bd404cf8b205807b91ee76e646bfa5f251203b47e3b3224a38b52cdc8"
+      "sha256": "04d2001fc8bf339af31d495fdda48421fea7a635e95c85050353b8073c20a168"
     },
     {
       "path": "scripts/lib/dispatch-capability-evidence.js",
@@ -1528,7 +1528,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/cli-registry.js",
-      "sha256": "213e693bd404cf8b205807b91ee76e646bfa5f251203b47e3b3224a38b52cdc8"
+      "sha256": "04d2001fc8bf339af31d495fdda48421fea7a635e95c85050353b8073c20a168"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-capability-evidence.js",
