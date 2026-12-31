@@ -14,7 +14,8 @@ const { spawnSync } = require('node:child_process');
 const { readBoundedJson } = require('../lib/bounded-filesystem');
 const { ROLES } = require('../lib/cli-registry');
 
-const ROLE_PROVIDERS = Object.freeze(Object.fromEntries(Object.entries(ROLES).map(([name, { cli }]) => [name, cli])));
+// The receipt and the context.json of its run agree on each of these.
+const RUN_FIELDS = Object.freeze(['task_id', 'attempt_id', 'provider', 'requested_role', 'effective_role']);
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_JSON_BYTES = 256 * 1024;
 const MAX_TAIL_BYTES = 1024 * 1024;
@@ -154,14 +155,27 @@ function readRunFile(file) {
   return data && typeof data === 'object' ? { data, stat } : null;
 }
 
-function readReceipt(file, agent, since) {
+// A run file of the user with mode 0600: the receipt and its context.
+function readPrivateRunFile(file) {
   const found = readRunFile(file);
   if (!found) return null;
-  const { data, stat } = found;
+  const { stat } = found;
   const owned = typeof process.getuid !== 'function' || stat.uid === process.getuid();
-  if (!owned || (stat.mode & 0o777) !== 0o600 || stat.mtimeMs < since - CLOCK_SKEW_MS) return null;
-  if (data.schema !== 'dhpk.cli.receipt.v1' || data.provider !== ROLE_PROVIDERS[agent.role]) return null;
-  return data.effective_role === agent.role && data.requested_role === agent.role ? data : null;
+  return owned && (stat.mode & 0o777) === 0o600 ? found : null;
+}
+
+// The CLI of a receipt comes from the context beside it, not from the role name.
+function readReceipt(file, agent, since) {
+  const found = readPrivateRunFile(file);
+  if (!found || found.stat.mtimeMs < since - CLOCK_SKEW_MS) return null;
+  const { data } = found;
+  if (data.schema !== 'dhpk.cli.receipt.v1') return null;
+  const context = readPrivateRunFile(path.join(path.dirname(file), 'context.json'))?.data;
+  if (context?.schema !== 'dhpk.cli.context.v1') return null;
+  if (!RUN_FIELDS.every((key) => text(context[key]) && context[key] === data[key])) return null;
+  const { provider, requested_role: role, effective_role: effective } = context;
+  const permitted = Object.hasOwn(ROLES, role) && ROLES[role].cli === provider;
+  return role === agent.role && effective === role && permitted ? data : null;
 }
 
 function worktreeRoots(input, root) {
@@ -214,7 +228,8 @@ function blockReason(verdict, id) {
     return `[cli-receipt-gate] The CLI still runs for task id ${id}. Wait for the launcher to end, then report from its result.`;
   }
   return '[cli-receipt-gate] There is no valid receipt of your CLI run. If the CLI already ran, do not run it again: '
-    + 'name the absolute path of its receipt.json in the report as receipt=<path>. When the run did not succeed, '
+    + 'name the absolute path of its receipt.json in the report as receipt=<path>; the context.json of that run '
+    + 'must be beside it. When the run did not succeed, '
     + 'report the status that your role file gives, "RESULT: PARTIAL" or "RESULT: BLOCKED". '
     + `If it did not run, run the launcher of your role with --task-id ${id}, `
     + 'or return "RESULT: BLOCKED" with the reason. Do not do the task yourself.';
@@ -312,7 +327,7 @@ function processEvent(input) {
   const type = text(input.agent_type);
   const role = type.replace(/^dhpk:/, '');
   // Each file write of each session comes here: leave before any other work.
-  if (!Object.hasOwn(ROLE_PROVIDERS, role)) return null;
+  if (!Object.hasOwn(ROLES, role)) return null;
   const event = text(input.hook_event_name);
   if (event === 'PreToolUse') return onWrite(input, role);
   if (event !== 'SubagentStart' && event !== 'SubagentStop') return null;

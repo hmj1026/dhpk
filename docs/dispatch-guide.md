@@ -212,7 +212,7 @@ A sub-agent of a CLI role is a model too. In a live test on 2026-12-28 with Grok
 
 1. **At the start** the hook records the agent and tells it to use its own agent id as the task id. This connects one agent to one CLI run.
 2. **During the run** the hook refuses the file write tools of the role in a Git work tree. Only `.claude/artifacts/` stays open, for the prompt and the scope.
-3. **At the end** the hook looks for a receipt with that task id: a successful one, or any one when the report says `RESULT: PARTIAL`. Without one, it stops the agent and says what to do, at most once for a missing receipt and once for a CLI that still runs. After that the agent can end, and you see the message above.
+3. **At the end** the hook looks for a receipt with that task id: a successful one, or any one when the report says `RESULT: PARTIAL`. A receipt counts only when the matching `context.json` of the same run is beside it. Without one, it stops the agent and says what to do, at most once for a missing receipt and once for a CLI that still runs. After that the agent can end, and you see the message above.
 
 The hook does not block forever, because a mistake of the hook must not trap an agent. `RESULT: BLOCKED` always passes: to say "I could not run the CLI" is a correct answer.
 

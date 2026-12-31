@@ -1,6 +1,6 @@
 # One CLI registry and one CLI worker role
 
-Status: proposed (2026-12-31)
+Status: accepted (2026-12-31)
 
 ## Context
 
