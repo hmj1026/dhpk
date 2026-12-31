@@ -33,11 +33,11 @@ const blocked = [
   '>/dev/null source .env', '2>&1 . .env', 'f=.env; source $f', 'source $\'.e\\x6ev\'',
   'source ".env"', "source '.env'", 'source $HOME/.env',
   // Unresolvable operands next to an execution entrance fail closed when the text names a protected file (#2783).
-  'source */.env', '. *.pem', '. $(echo .env)', 'source `echo .env`',
+  'source *.env', 'source */.env', '. *.pem', '. $(echo .env)', 'source `echo .env`',
 ];
 const allowed = [
   // (#2783) An operand known only at run time is no evidence; the guard does not know the directory of a glob here.
-  'source *.env', '. .e*', '. $(echo ordinary)', 'source `echo ordinary`',
+  '. .e*', '. $(echo ordinary)', 'source `echo ordinary`',
   'source ordinary', '. ordinary', 'source ./ordinary', 'source bin/activate', '. bin/activate',
   'source .env.example', '. .env.example', 'source .env.sample', 'command source ordinary',
   'true && source bin/activate', 'if true; then source bin/activate; fi',
@@ -73,8 +73,8 @@ for (const hook of hooks) {
     assert.match(secret.stderr, /protected path: execution entrance operand/);
     assert.match(secret.stderr, /controlled extraction or provide non-secret information/);
     assert.doesNotMatch(secret.stderr, /synthetic/);
-    const wild = decide(hook, 'source */.env');
-    assert.match(wild.stderr, /ambiguous read target: execution entrance operand '\*\/\.env'/);
+    const wild = decide(hook, 'source *.env');
+    assert.match(wild.stderr, /ambiguous read target: execution entrance operand '\*\.env'/);
     assert.match(wild.stderr, /explicit literal path without wildcards or command substitutions/);
     assert.strictEqual(decide(hook, 'source -p /bin ordinary').status, 0);
     const option = decide(hook, 'source -p /bin .env');
