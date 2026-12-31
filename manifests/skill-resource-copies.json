@@ -100,7 +100,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/lib/cli-registry.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/cli-registry.js",
-      "sha256": "sha256:04d2001fc8bf339af31d495fdda48421fea7a635e95c85050353b8073c20a168",
+      "sha256": "sha256:ba1639e21c770fa377f92eb4083ed1118b9bbae74e4e7e6e0997659490b39f5d",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-capability-evidence.js": {
@@ -112,7 +112,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-config.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/dispatch-config.js",
-      "sha256": "sha256:8f986b02791d94c86fdf80a3ef7b46a11255556738ad2fd491dccb996988901d",
+      "sha256": "sha256:196d9e386bd93cbf49d6d5f6ab2b4b03752abc03ffb44d0f34411aae7f8962f5",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-contract.js": {

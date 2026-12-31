@@ -58,7 +58,7 @@ function checkCli(cli, field) {
 
 function checkRole(entry, field) {
   checkFields(entry, field, ROLE_FIELDS);
-  if (!Object.hasOwn(ROLE_AUTHORITY, entry.role)) refuse(`${field}.role`, 'is not a canonical Role');
+  if (!isText(entry.role) || !Object.hasOwn(ROLE_AUTHORITY, entry.role)) refuse(`${field}.role`, 'is not a canonical Role');
   if (entry.authority !== ROLE_AUTHORITY[entry.role]) {
     refuse(`${field}.authority`, `is not the highest authority of the Role ${entry.role}`);
   }
