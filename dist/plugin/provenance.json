@@ -76,7 +76,7 @@
     },
     {
       "path": "agents/cli-reviewer.md",
-      "sha256": "a6d87a06b4ff5ad7fc919d7df3dd1f2a3bb17b3c629692609da7cf3e332ce67f"
+      "sha256": "510d6a17e55ea4185d1ae133b74d0c36b9fd5df374634993c46e186ddbe49e37"
     },
     {
       "path": "agents/cli-worker.md",
@@ -312,7 +312,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/cli-reviewer.md",
-      "sha256": "d1d05377b91034efe50359887930614272fc36f97c388bd154bcd633c87e63f4"
+      "sha256": "76247a7af300235d3632a65fad8af3889b119a1490e3ca829905b68391f40c04"
     },
     {
       "path": "com.anthropic.claude-code/agents/cli-worker.md",

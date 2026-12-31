@@ -20,7 +20,7 @@ does not know skips a check without a message.
 
 Issue #2784 decided the direction: first one registry with no change of
 behavior, then one role `cli-worker`, with the old names as deprecated
-aliases. `codex-reasoner` and `codex-reviewer` keep their roles.
+aliases. `codex-reasoner` and `codex-reviewer` kept their roles until #2798.
 
 ## Decision
 

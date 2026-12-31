@@ -176,7 +176,9 @@ test('each deprecated CLI alias pins its CLI and follows its role file', () => {
     assert.ok(body.includes(`Deprecated alias of \`${role}\``), `${alias} must name ${role}`);
     assert.ok(body.includes(`--requested-role ${alias}`), `${alias} must give its own requested role`);
     assert.ok(body.includes(`The CLI is \`${cli}\``), `${alias} must pin its CLI`);
-    assert.match(body, /request for (`(codex|agy)`|another CLI)[^.]*RESULT: BLOCKED/, `${alias} must refuse another CLI`);
+    const others = Object.keys(CLIS).filter((name) => name !== cli && CLIS[name].roles[role]);
+    const refused = others.length > 0 ? others.map((name) => `\`${name}\``).join(' or ') : 'another CLI';
+    assert.match(body, new RegExp(`request for ${refused}[^.]*RESULT: BLOCKED`), `${alias} must refuse ${refused}`);
     assert.ok(body.includes(`\${CLAUDE_PLUGIN_ROOT}/agents/${role}.md`), `${alias} must follow ${role}.md`);
     assert.match(body, /missing[^.]*RESULT: BLOCKED/, `${alias} must block when the file is missing`);
     assert.ok(body.includes('prompt-defense.md'), `${alias} must load prompt-defense`);

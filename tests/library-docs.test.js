@@ -273,7 +273,7 @@ for (const role of RETIRED_ROLES) {
 }
 
 test('canonical prompt-composition surfaces load Shared with the provider section', () => {
-  const codexSurfaces = ['agents/cli-reasoner.md'];
+  const codexSurfaces = ['agents/cli-reasoner.md', 'agents/cli-reviewer.md'];
   for (const relativePath of codexSurfaces) {
     const source = fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
     assert.match(source, /cli-prompt-composition\.md/);

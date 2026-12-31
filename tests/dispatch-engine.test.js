@@ -1918,7 +1918,7 @@ test('T7 explicit null Model cannot fall back to a static default without curren
     ['codex-reviewer', 'read-only', 'codex_reviewer_timeout_secs'],
     ['cli-reasoner', 'read-only', 'codex_reasoner_timeout_secs'],
     ['cli-reviewer', 'read-only', 'codex_reviewer_timeout_secs'],
-    ['worker','workspace-write', 'codex_worker_timeout_secs'],
+    ['worker', 'workspace-write', 'codex_worker_timeout_secs'],
     ['cli-worker', 'workspace-write', 'codex_worker_timeout_secs'],
   ];
 
