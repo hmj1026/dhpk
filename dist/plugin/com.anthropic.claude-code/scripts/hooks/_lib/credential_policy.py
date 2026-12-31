@@ -118,6 +118,12 @@ def text_words(command):
     return [word for word in (piece.rstrip('\\') for piece in pieces) if word]
 
 
+def names_protected(command, patterns, cwd):
+    """(#2783) True when a word of the text names a protected file, also with a wildcard at its start or end (`.env*`)."""
+    names = dict.fromkeys(name for word in text_words(command) for name in (word, word.strip('*?')) if name)
+    return any(protected(name, patterns, cwd) for name in names)
+
+
 def auxiliary_verdict(aux, patterns, cwd):
     """Judge one auxiliary input; None when its actual target is proved safe."""
     path, token = aux.value, aux.token
@@ -980,8 +986,7 @@ def distrust_shadowed(tokens, shadowed):
 
 def analyze(command, patterns, cwd):
     """Return the Credential Verdict for one agent command."""
-    return verdict.settle(text_verdict(command, patterns, cwd),
-                          lambda: any(protected(word, patterns, cwd) for word in text_words(command)))
+    return verdict.settle(text_verdict(command, patterns, cwd), lambda: names_protected(command, patterns, cwd))
 
 
 @verdict.decided

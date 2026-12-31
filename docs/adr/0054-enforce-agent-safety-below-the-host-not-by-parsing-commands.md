@@ -242,7 +242,8 @@ replaces the #2475 rule above, and its history walk and cache are removed.
   read, and a recursive read of files on disk (`grep -r`, `rg`, `tar`, `cp -r`,
   `find` with a reader) that has no proof. A verdict without evidence does not
   end the analysis. It blocks only when a word of the command text names a
-  protected file. An error inside the guard still blocks.
+  protected file, also with a wildcard at its start or end (`.env*`). An error
+  inside the guard still blocks.
 - **Reads that now pass.** A path known only at run time (a variable, a command
   substitution, a blob named by its object name), a git listing that cannot run
   or complete (an unknown directory, a wrapper, a time limit), and an option or

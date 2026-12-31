@@ -184,6 +184,9 @@ with tempfile.TemporaryDirectory() as root:
         ('cat $(ls); ls .env', v.AMBIGUOUS_TARGET), ('git -C "$D" diff; ls config/.env.local', v.RECURSIVE_UNPROVEN),
         ("sh -c 'cat $(ls); ls \".env\"'", v.AMBIGUOUS_TARGET),('cat *.pem', v.AMBIGUOUS_TARGET), ('cat $x.env', v.AMBIGUOUS_TARGET),
         ('grep -Z needle ordinary; ls secret.conf', v.UNSUPPORTED),
+        # A word that names a protected file but for the wildcards at its ends, in an unknown directory.
+        ('cd src && grep -n KEY ../.env*', v.AMBIGUOUS_TARGET), ('cat "$d"/.env*', v.AMBIGUOUS_TARGET), ('cd "$d" && head -n 20 .env?', v.AMBIGUOUS_TARGET),
+        ('cd src && cat *.env', v.AMBIGUOUS_TARGET), ('cd src && cat secret.conf*', v.AMBIGUOUS_TARGET),
         # Text that the lexer refuses.
         ('echo "$(cat .env"', v.UNSUPPORTED), ('echo "$(rg x"', v.UNSUPPORTED), ('echo "$(grep -rn x src"', v.UNSUPPORTED),
         ('echo "$(tar cf o src"', v.UNSUPPORTED), ('echo ' + tick + 'cp -r a b', v.UNSUPPORTED), ('echo "$(find . | xargs cat"', v.UNSUPPORTED),

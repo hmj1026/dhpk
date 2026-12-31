@@ -86,7 +86,8 @@ that the command names or that a scan, a git listing, or a glob in a known
 directory finds, a policy that cannot be read, a recursive read of files on disk
 without proof (for any reason, the time limit included), and an internal guard
 error. Without evidence, the gate blocks only when a word of the command text
-names a protected file. So an ambiguous target, an unsupported option or syntax,
+names a protected file, also with a wildcard at its start or end (`.env*`). So an
+ambiguous target, an unsupported option or syntax,
 and a git listing that cannot run or complete pass. Such a read can open a
 protected file that the text does not name. The analysis goes on, and later
 evidence blocks. A Reader that may read files on disk recursively, such as `rg`,

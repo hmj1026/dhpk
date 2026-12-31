@@ -24,8 +24,9 @@ A Verdict SHALL also state whether it has evidence. Evidence is a Protected Path
 that the command names or that a scan, a git listing, or a glob in a known
 directory finds, a policy that cannot be read, a recursive read of files on disk
 without proof, and an internal guard error. A Verdict without evidence SHALL
-block only when a word of the command text names a Protected Path, and SHALL
-otherwise become `allow`. It SHALL NOT end the analysis. A blocked Verdict SHALL
+block only when a word of the command text names a Protected Path, with or
+without a wildcard at the start or end of the word, and SHALL otherwise become
+`allow`. It SHALL NOT end the analysis. A blocked Verdict SHALL
 exit 2.
 
 #### Scenario: Blocked command prints its Verdict
@@ -112,6 +113,11 @@ regular file that is not protected SHALL give no Verdict.
 
 - **WHEN** an agent runs `cat *.pem`, where the word `*.pem` itself names a protected pattern
 - **THEN** the guard blocks with reason `ambiguous read target`, not `protected path`
+
+#### Scenario: Glob in an unknown directory that names a Protected Path
+
+- **WHEN** an agent runs `cd src && grep -n KEY ../.env*`
+- **THEN** the guard blocks with reason `ambiguous read target`
 
 #### Scenario: Glob input redirect
 
