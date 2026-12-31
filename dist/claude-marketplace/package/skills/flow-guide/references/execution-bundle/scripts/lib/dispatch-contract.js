@@ -90,6 +90,7 @@ const TARGET_AGENT_ALIASES = Object.freeze({
   'codex-cli': 'codex-cli',
   agy: 'agy',
   cursor: 'cursor',
+  grok: 'cursor',
 });
 // Target Agent to the Provider vendor it runs on. The one vendor table.
 const AGENT_PROVIDER = Object.freeze({

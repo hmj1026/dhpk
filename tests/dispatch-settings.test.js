@@ -274,11 +274,14 @@ test('DHPK_DISPATCH_GLOBAL_SETTINGS wins over CLAUDE_CONFIG_DIR', () => {
 const AGENTS = [
   ['cli-worker', 'cli-worker', 'codex', 'workspace-write'],
   ['cli-worker', 'cli-worker', 'agy', 'workspace-write'],
+  ['cli-worker', 'cli-worker', 'grok', 'workspace-write'],
   ['cli-worker', 'codex-worker', 'codex', 'workspace-write'],
   ['cli-worker', 'agy-worker', 'agy', 'workspace-write'],
   ['cli-reasoner', 'cli-reasoner', 'codex', 'read-only'],
+  ['cli-reasoner', 'cli-reasoner', 'grok', 'read-only'],
   ['cli-reasoner', 'codex-reasoner', 'codex', 'read-only'],
   ['cli-reviewer', 'cli-reviewer', 'codex', 'read-only'],
+  ['cli-reviewer', 'cli-reviewer', 'grok', 'read-only'],
   ['cli-reviewer', 'codex-reviewer', 'codex', 'read-only'],
 ];
 const readText = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8');
@@ -293,7 +296,7 @@ test('the launcher command of each agent file is accepted by the launcher', () =
     assert.strictEqual(blocks.length, 1, `${agent}: one launcher command`);
     assert.ok(blocks[0].trim().startsWith('CLAUDE_PROJECT_DIR="<session-project-root>" node '), `${agent}: ${blocks[0]}`);
     const tail = blocks[0].slice(blocks[0].indexOf('launch-cli-dispatch.js')).replace(/^\S+\s*/, '')
-      .replace('<codex|agy>', provider).replace('<requested-role>', agent);
+      .replace(/<(?:codex|agy|grok)(?:\|(?:codex|agy|grok))+>/, provider).replace('<requested-role>', agent);
     const argv = (tail.match(/"[^"]*"|[^\s\[\]]+/g) || []).map((word) => word.replace(/^"|"$/g, '').replace(/<[^>]*>/g, '/x'));
     const options = parseArgs(argv);
     assert.deepStrictEqual([options['requested-role'], options['execution-provider'], options.mode], [agent, provider, mode], agent);
@@ -313,6 +316,7 @@ test('the shared contract names every scope key and the settings the launcher re
 
 const SELECTOR = path.join(ROOT, 'scripts', 'fast-worker-selector.js');
 const { parseTarget } = require('../scripts/lib/dispatch-config');
+const { detectHost } = require('../scripts/lib/host-detection');
 const SESSION_START = path.join(ROOT, 'scripts', 'hooks', 'session-start.sh');
 const selector = require(SELECTOR);
 
@@ -357,51 +361,51 @@ function sessionStart(repo, env = {}, payload = { source: 'startup', session_id:
 
 test('detectHost resolves exactly one Host from a single signal', () => {
   for (const [host, signals] of Object.entries(HOST_SIGNALS)) {
-    const detected = selector.detectHost(signals);
+    const detected = detectHost(signals);
     assert.strictEqual(detected.status, 'DETECTED', host);
     assert.strictEqual(detected.host, host);
   }
 });
 
 test('detectHost resolves claude-code from CLAUDECODE only', () => {
-  const detected = selector.detectHost({ CLAUDECODE: '1' });
+  const detected = detectHost({ CLAUDECODE: '1' });
   assert.strictEqual(detected.status, 'DETECTED');
   assert.strictEqual(detected.host, 'claude-code');
 });
 
 test('detectHost resolves codex-cli from CODEX_THREAD_ID only', () => {
-  const detected = selector.detectHost({ CODEX_THREAD_ID: 'thread-1' });
+  const detected = detectHost({ CODEX_THREAD_ID: 'thread-1' });
   assert.strictEqual(detected.status, 'DETECTED');
   assert.strictEqual(detected.host, 'codex-cli');
 });
 
 test('detectHost resolves cursor from CURSOR_AGENT only', () => {
-  const detected = selector.detectHost({ CURSOR_AGENT: '1' });
+  const detected = detectHost({ CURSOR_AGENT: '1' });
   assert.strictEqual(detected.status, 'DETECTED');
   assert.strictEqual(detected.host, 'cursor');
 });
 
 test('detectHost resolves agy from ANTIGRAVITY_CONVERSATION_ID only', () => {
-  const detected = selector.detectHost({ ANTIGRAVITY_CONVERSATION_ID: 'conv-1' });
+  const detected = detectHost({ ANTIGRAVITY_CONVERSATION_ID: 'conv-1' });
   assert.strictEqual(detected.status, 'DETECTED');
   assert.strictEqual(detected.host, 'agy');
 });
 
 test('detectHost is BLOCKED when only CURSOR_TRACE_ID is set', () => {
-  const detected = selector.detectHost({ CURSOR_TRACE_ID: 'trace-1' });
+  const detected = detectHost({ CURSOR_TRACE_ID: 'trace-1' });
   assert.strictEqual(detected.status, 'BLOCKED');
   assert.strictEqual(detected.host, undefined);
 });
 
 test('detectHost honors the explicit DHPK_HOST override over signals', () => {
-  const detected = selector.detectHost({ DHPK_HOST: 'codex-cli', CLAUDECODE: '1' });
+  const detected = detectHost({ DHPK_HOST: 'codex-cli', CLAUDECODE: '1' });
   assert.strictEqual(detected.status, 'DETECTED');
   assert.strictEqual(detected.host, 'codex-cli');
-  assert.strictEqual(selector.detectHost({ DHPK_HOST: 'not-a-host' }).status, 'BLOCKED');
+  assert.strictEqual(detectHost({ DHPK_HOST: 'not-a-host' }).status, 'BLOCKED');
 });
 
 test('detectHost is BLOCKED when no signal matches and names the signals checked', () => {
-  const detected = selector.detectHost({});
+  const detected = detectHost({});
   assert.strictEqual(detected.status, 'BLOCKED');
   assert.strictEqual(detected.host, undefined);
   for (const name of ['DHPK_HOST', 'CLAUDECODE', 'CODEX_THREAD_ID', 'CURSOR_AGENT', 'ANTIGRAVITY_CONVERSATION_ID']) {
@@ -410,7 +414,7 @@ test('detectHost is BLOCKED when no signal matches and names the signals checked
 });
 
 test('detectHost is BLOCKED when two Hosts match at once', () => {
-  const detected = selector.detectHost({ CLAUDECODE: '1', CODEX_THREAD_ID: 'thread-1' });
+  const detected = detectHost({ CLAUDECODE: '1', CODEX_THREAD_ID: 'thread-1' });
   assert.strictEqual(detected.status, 'BLOCKED');
   assert.ok(detected.reason.includes('claude-code') && detected.reason.includes('codex-cli'), detected.reason);
 });
@@ -523,6 +527,26 @@ test('the PATH evidence is written for the vendor of the matched route', () => {
     assert.strictEqual(found.selected_target.provider, 'google');
     assert.strictEqual(found.selected_agent, 'dhpk:cli-worker');
     assert.strictEqual(select(dir).status, 'UNAVAILABLE');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a grok target resolves to the CLI role, only with the executable and never by fallback', () => {
+  const dir = tempDir('dhpk-selector-grok-');
+  try {
+    const bin = fakeCli(dir, 'grok');
+    for (const target of ['grok/grok-4.7:xhigh', 'cursor/grok-4.7:xhigh']) {
+      const { value } = runCli(['--target', target], { DHPK_HOST: 'claude-code', PATH: `${bin}:/usr/bin:/bin` });
+      assert.strictEqual(value.status, 'RESOLVED', value.reason);
+      assert.strictEqual(value.selected_agent, 'dhpk:cli-worker');
+      assert.deepStrictEqual([value.selected_target.target_agent, value.selected_target.provider, value.selected_target.effort],
+        ['cursor', 'xai', 'xhigh']);
+    }
+    assert.strictEqual(runCli(['--target', 'grok/grok-4.7:high'], { DHPK_HOST: 'claude-code', PATH: '/usr/bin:/bin' }).value.status, 'UNAVAILABLE');
+    assert.strictEqual(runCli(['--target', 'grok/grok-4.7:max'], { DHPK_HOST: 'claude-code', PATH: `${bin}:/usr/bin:/bin` }).value.status, 'UNAVAILABLE');
+    const { role_fallbacks: fallbacks } = profileOf('claude-code');
+    assert.ok(!Object.values(fallbacks).flat().some((entry) => entry.target_agent === 'cursor'));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

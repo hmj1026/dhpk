@@ -17,10 +17,12 @@ import os
 import pwd
 import re
 import secrets
+import shutil
 import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -30,7 +32,7 @@ FAILURE_CLASSES = frozenset((
     "QUOTA_OR_RATE_LIMIT", "SAFETY_OR_USER_DENIAL",
     "TASK_OR_SEMANTIC_FAILURE", "TIMEOUT_OR_INTERRUPTION",
 ))
-TRANSPORT_PLACEHOLDERS = frozenset(("{prompt}", "{transport_output}"))
+TRANSPORT_PLACEHOLDERS = frozenset(("{prompt}", "{prompt_file}", "{transport_output}"))
 CONTEXT_FIELDS = (
     "requested_role", "effective_role", "role_contract", "mode", "workdir",
     "prompt_file", "artifact_root", "receipt_path", "assigned_files",
@@ -58,6 +60,7 @@ RETIRED_ROLES = {
 PROVIDER_ROLES = {
     "codex": frozenset(("cli-worker", "cli-reasoner", "cli-reviewer")),
     "agy": frozenset(("cli-worker",)),
+    "grok": frozenset(("cli-worker", "cli-reasoner", "cli-reviewer")),
 }
 REDACTION = re.compile(r"(?i)(bearer\s+|basic\s+|api[_-]?key[=:]\s*|token[=:]\s*|access_token[=:]\s*|refresh_token[=:]\s*|oauth_token[=:]\s*|password[=:]\s*|secret[=:]\s*|client_secret[=:]\s*|credential[=:]\s*|authorization[=:]\s*(?:(?:bearer|basic)\s+)?|aws_secret_access_key[=:]\s*|cookie[=:]\s*)(?:([\"'])(?:\\.|(?!\2)[^\\\n])*\\?\2|([^\s]+))")
 JSON_REDACTION = re.compile(r'(?i)("(?:api[_-]?key|token|access_token|refresh_token|oauth_token|password|secret|client_secret|credential|authorization|aws_secret_access_key|cookie)"\s*:\s*)"(?:\\.|[^"\\])*"')
@@ -401,8 +404,8 @@ def redact_error_text(text):
     return NAME_RUN.sub(hide_opaque_run, text)
 
 
-def error_report(tail, private_roots=()):
-    """The stderr lines that show how a failed CLI's stderr ended."""
+def tail_text(tail):
+    """The text of a kept end of a stream, and whether its start was dropped."""
     cut = len(tail) > ERROR_TAIL_LIMIT
     raw = bytes(tail[-ERROR_TAIL_LIMIT:])
     if cut:
@@ -411,6 +414,17 @@ def error_report(tail, private_roots=()):
     text = raw.decode("utf-8", "replace")
     if cut:
         text = PEM_REMAINDER.sub("[REDACTED_PEM]", text)
+    return text, cut
+
+
+def redacted_end(tail, private_roots=()):
+    text, _cut = tail_text(tail)
+    return redact_text(text.encode("utf-8"), private_roots)[-CAPTURE_LIMIT:]
+
+
+def error_report(tail, private_roots=()):
+    """The stderr lines that show how a failed CLI's stderr ended."""
+    text, cut = tail_text(tail)
     text = redact_error_text(redact_text(text.encode("utf-8"), private_roots))[-CAPTURE_LIMIT:]
     if not text.strip():
         if cut:
@@ -769,11 +783,96 @@ def agy_command_validation(request, workdir, executable):
         raise Blocked("AGY command must not claim Codex output transport")
 
 
+def grok_command_validation(request, workdir, executable):
+    expected = ["--sandbox", "read-only" if request["mode"] == "read-only" else "workspace",
+                "--always-approve", "--cwd", workdir, "--model", request.get("requested_model")]
+    if request.get("requested_effort"):
+        expected.extend(("--effort", request["requested_effort"]))
+    expected.extend(("--no-subagents", "--no-memory", "--no-plan", "--disable-web-search", "--deny", "MCPTool",
+                     "--output-format", "plain", "--verbatim", "--prompt-file", "{prompt_file}"))
+    if request["command"] != [executable] + expected or request.get("requested_effort") == "ultra":
+        raise Blocked("Grok command does not match the contained transport contract")
+
+
 # By provider: transport, stdin mode, the refusal of another stdin mode, and the check of the command.
 PROVIDER_COMMANDS = {
     "codex": ("codex-exec", "prompt", "Codex transport requires prompt stdin mode", codex_command_validation),
     "agy": ("agy-print", "agy-confirmation", "AGY transport requires confirmation stdin mode", agy_command_validation),
+    "grok": ("grok-print", "prompt-file", "Grok transport requires prompt-file stdin mode", grok_command_validation),
 }
+# Grok loads the hooks and MCP servers of other Hosts from the project; these fixed values turn them off.
+PROVIDER_ENVIRONMENT = {
+    "grok": {
+        "GROK_CLAUDE_HOOKS_ENABLED": "false", "GROK_CURSOR_HOOKS_ENABLED": "false",
+        "GROK_CLAUDE_MCPS_ENABLED": "false", "GROK_CURSOR_MCPS_ENABLED": "false",
+        "GROK_DISABLE_AUTOUPDATER": "1",
+    },
+}
+# The plain output of Grok holds the text of all turns, so its report is the end of the output.
+REPORT_AT_END = frozenset(("grok",))
+GROK_TEMPORARY_ROOTS = ("/tmp", "/var/tmp")
+
+
+def grok_home():
+    return os.path.join(pwd.getpwuid(os.getuid()).pw_dir, ".grok")
+
+
+def provider_environment(provider, private_home):
+    """The variables of one run. Grok gets an empty home: it takes plugins from the Claude settings of the
+    home directory, and their hooks write files that the task did not ask for, which fails a writer run."""
+    fixed = PROVIDER_ENVIRONMENT.get(provider, {})
+    return dict(fixed, HOME=private_home, GROK_HOME=grok_home()) if private_home else dict(fixed)
+
+
+def make_private_home(provider):
+    if provider != "grok":
+        return None
+    try:
+        return tempfile.mkdtemp(prefix="dhpk-grok-home-")
+    except OSError as error:
+        raise Blocked("the private home of the run cannot be made: %s" % error)
+
+
+def grok_writable_roots():
+    """The directories that each sandbox profile of Grok lets a run write."""
+    roots = list(GROK_TEMPORARY_ROOTS) + [grok_home()]
+    if sys.platform == "darwin":
+        try:
+            # CS_DARWIN_USER_TEMP_DIR, which Python has no name for before 3.12.
+            roots.append(os.confstr(65537))
+        except (OSError, ValueError) as error:
+            raise Blocked("the temporary directory of the user is unknown: %s" % error)
+    return roots
+
+
+def at_or_below(path, root):
+    """True when path is root or below it, by file identity."""
+    current = os.path.realpath(path)
+    while True:
+        if os.path.samefile(current, root):
+            return True
+        parent = os.path.dirname(current)
+        if parent == current:
+            return False
+        current = parent
+
+
+def require_enforced_sandbox(request, workdir):
+    """Block a Grok run whose sandbox profile does not limit it."""
+    if request["provider"] != "grok":
+        return
+    if sys.platform not in ("linux", "darwin"):
+        raise Blocked("Grok enforces no sandbox profile on this system")
+    if request["mode"] != "read-only":
+        return
+    for root in grok_writable_roots():
+        try:
+            permitted = os.path.exists(root) and (at_or_below(workdir, root) or at_or_below(root, workdir))
+        except OSError as error:
+            raise Blocked("the work directory cannot be compared with the temporary directories: %s" % error)
+        if permitted:
+            raise Blocked("a read-only Grok run needs a work directory apart from the temporary directories "
+                          "and the Grok home; its sandbox permits writes there")
 
 
 def provider_command_validation(request, workdir, executable):
@@ -838,7 +937,7 @@ def role_validation(request):
 
 def stdin_payload(request, prompt):
     mode = request.get("stdin_mode")
-    if mode == "none":
+    if mode in ("none", "prompt-file"):
         return b""
     if mode == "prompt":
         descriptor = os.open(prompt, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
@@ -855,7 +954,16 @@ def stdin_payload(request, prompt):
         return payload
     if mode == "agy-confirmation":
         return b"Y\n"
-    raise Blocked("stdin_mode must be one of none, prompt, or agy-confirmation")
+    raise Blocked("stdin_mode must be one of none, prompt, prompt-file, or agy-confirmation")
+
+
+def private_prompt_file(request, prompt, temporary_fd, temporary):
+    """Write the attested prompt bytes to a private file, so the CLI cannot read a later change of prompt_file."""
+    payload = stdin_payload(dict(request, stdin_mode="prompt"), prompt)
+    descriptor = os.open("provider-prompt", os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600, dir_fd=temporary_fd)
+    with os.fdopen(descriptor, "wb") as handle:
+        handle.write(payload)
+    return os.path.join(temporary, "provider-prompt")
 
 
 def validate(request):
@@ -912,7 +1020,7 @@ def validate(request):
             raise Blocked("prompt_file is unavailable: %s" % error)
         if not stat.S_ISREG(prompt_info.st_mode) or stat.S_ISLNK(prompt_info.st_mode):
             raise Blocked("prompt_file must be a regular non-symlink file")
-        if request.get("stdin_mode") not in ("none", "prompt", "agy-confirmation"):
+        if request.get("stdin_mode") not in ("none", "prompt", "prompt-file", "agy-confirmation"):
             raise Blocked("stdin_mode must be explicit and bounded")
         if request["stdin_mode"] != stdin_mode:
             raise Blocked(stdin_refusal)
@@ -1076,6 +1184,7 @@ def main():
         if os.path.lexists(receipt_path):
             raise Blocked("immutable receipt target already exists")
         receipt_target_was_absent = True
+        require_enforced_sandbox(request, workdir)
         linked = linked_assigned_files(workdir, request["assigned_files"])
         if linked:
             raise Blocked("assigned files must not be a link or be reached through one: %s" % ", ".join(linked))
@@ -1102,9 +1211,13 @@ def main():
                     raise Blocked("prompt exceeds the bounded argv limit")
                 prompt_text = prompt_bytes.decode("utf-8", "replace")
                 command[command.index("{prompt}")] = prompt_text
+            if "{prompt_file}" in command:
+                command[command.index("{prompt_file}")] = private_prompt_file(request, prompt, temporary_fd, temporary)
             stdin = stdin_payload(request, prompt)
             started = time.time()
             runtime_env = {"PATH": runtime_path, "HOME": pwd.getpwuid(os.getuid()).pw_dir}
+            private_home = make_private_home(request["provider"])
+            runtime_env.update(provider_environment(request["provider"], private_home))
             process = None
             stdout_thread = stderr_thread = stdin_thread = None
             try:
@@ -1115,8 +1228,8 @@ def main():
                 )
                 process = subprocess.Popen(command, cwd=None, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE, start_new_session=True, env=runtime_env, preexec_fn=enter_pinned_workdir)
-                output_capture, error_capture, error_tail = bytearray(), bytearray(), bytearray()
-                stdout_thread = threading.Thread(target=drain_bounded, args=(process.stdout, output_capture))
+                output_capture, output_tail, error_capture, error_tail = bytearray(), bytearray(), bytearray(), bytearray()
+                stdout_thread = threading.Thread(target=drain_bounded, args=(process.stdout, output_capture, output_tail))
                 stderr_thread = threading.Thread(target=drain_bounded, args=(process.stderr, error_capture, error_tail))
                 stdin_thread = threading.Thread(target=write_stdin, args=(process.stdin, stdin))
                 stdout_thread.start(); stderr_thread.start(); stdin_thread.start()
@@ -1148,6 +1261,8 @@ def main():
             except OSError as error:
                 raise Blocked("provider command could not start: %s" % error)
             finally:
+                if private_home:
+                    shutil.rmtree(private_home, ignore_errors=True)
                 if report_keepalive is not None:
                     os.close(report_keepalive)
                     report_keepalive = None
@@ -1159,6 +1274,12 @@ def main():
             elapsed = round(time.time() - started, 3)
             report = bytes(report_capture) if report_thread is not None else output
             private_roots = (workdir, artifact_root, temporary)
+            report_text = (redacted_end(output_tail, private_roots) if request["provider"] in REPORT_AT_END
+                           else redacted_capture(report, private_roots))
+            if report and not report_text.strip():
+                # The kept end was one cut line, which could show a part of a secret. No report means no success.
+                sys.stderr.write("dhpk-cli-transport: the report has no complete line in its kept end\n")
+                report = b""
             output_digest, output_truncated = redact_and_digest(output, private_roots)
             error_digest, error_truncated = redact_and_digest(errors, private_roots)
             if process.returncode != 0 or not report:
@@ -1169,7 +1290,7 @@ def main():
             outside, unattributed = split_changes(
                 changed_outside_scope(before, after, request["assigned_files"]), after, request["mode"])
             temporary_entries = snapshot(temporary)
-            allowed_temp_entries = set(("provider-output",))
+            allowed_temp_entries = set(("provider-output", "provider-prompt"))
             unsafe_temporary_entries = sorted(name for name, detail in temporary_entries.items()
                                               if name not in allowed_temp_entries or detail[0] in ("symlink", "directory") or (detail[0] == "entry" and detail[-1] > 1))
             if unsafe_temporary_entries:
@@ -1188,7 +1309,7 @@ def main():
                 timeout_secs=request["timeout_secs"], enforced_timeout=timed_out, verified_timeout=timed_out, elapsed_secs=elapsed,
                 stdin_mode=request["stdin_mode"],
                 stdout_sha256=output_digest, stderr_sha256=error_digest,
-                report_present=bool(report), report_sha256=canonical_digest({"capture": redacted_capture(report, private_roots)}),
+                report_present=bool(report), report_sha256=canonical_digest({"capture": report_text}),
                 capture_truncated=output_truncated or error_truncated or len(report) > CAPTURE_LIMIT, out_of_scope_paths=outside,
                 unattributed_paths=unattributed[:UNATTRIBUTED_LIMIT], unattributed_count=len(unattributed))
             assert_pinned_artifact_root(artifact_root, artifact_fd, workdir, workdir_fd)
@@ -1196,7 +1317,7 @@ def main():
             if unattributed:
                 sys.stderr.write("dhpk-cli-transport: %d changed path(s) did not fail the run; see unattributed_paths in the receipt\n" % len(unattributed))
             if status == "SUCCEEDED" and report:
-                sys.stdout.write(redacted_capture(report, private_roots))
+                sys.stdout.write(report_text)
             return exit_code
         finally:
             remove_private_temporary(artifact_fd, temporary_name, temporary_fd)

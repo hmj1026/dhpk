@@ -203,6 +203,54 @@ test('an unknown provider, or the transport of another one, is refused and never
   }
 });
 
+// Calls require_enforced_sandbox with patched temporary roots, Grok home and system.
+function sandboxVerdicts(cases) {
+  const program = [
+    'import json, runpy, sys',
+    'module = runpy.run_path(sys.argv[1])',
+    'check = module["require_enforced_sandbox"]',
+    'def verdict(case):',
+    '    check.__globals__["grok_writable_roots"] = lambda: case["roots"]',
+    '    sys.platform = case.get("platform", "linux")',
+    '    try:',
+    '        check({"provider": case.get("provider", "grok"), "mode": case.get("mode", "read-only")}, case["workdir"])',
+    '    except module["Blocked"] as error:',
+    '        return str(error)',
+    '    return "OK"',
+    'print(json.dumps([verdict(case) for case in json.load(sys.stdin)]))',
+  ].join('\n');
+  const result = spawnSync(commandPath('python3'), ['-I', '-c', program, RUNNER], { input: JSON.stringify(cases), encoding: 'utf8' });
+  assert.strictEqual(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+test('a read-only Grok run is refused at, below or above a directory that its sandbox lets it write', () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-grok-roots-')));
+  try {
+    const [writable, project] = ['writable', 'project'].map((name) => path.join(base, name));
+    fs.mkdirSync(path.join(writable, 'inner'), { recursive: true });
+    fs.mkdirSync(project);
+    fs.symlinkSync(path.join(writable, 'inner'), path.join(base, 'link'));
+    const roots = [writable, path.join(base, 'absent')];
+    const apart = /apart from the temporary directories/;
+    const cases = [
+      [{ workdir: project }, /^OK$/],
+      [{ workdir: writable }, apart],
+      [{ workdir: path.join(writable, 'inner') }, apart],
+      [{ workdir: path.join(base, 'link') }, apart],
+      [{ workdir: base }, apart],
+      [{ workdir: writable, mode: 'workspace-write' }, /^OK$/],
+      [{ workdir: writable, provider: 'codex' }, /^OK$/],
+      [{ workdir: project, platform: 'win32' }, /no sandbox profile on this system/],
+      [{ workdir: project, platform: 'cygwin', mode: 'workspace-write' }, /no sandbox profile on this system/],
+    ];
+    const verdicts = sandboxVerdicts(cases.map(([entry]) => ({ roots, ...entry })));
+    cases.forEach(([entry, expected], index) => assert.match(verdicts[index], expected, JSON.stringify(entry)));
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
 // The verdict of role_validation alone for each request: "OK" or the reason.
 function roleVerdicts(requests) {
   const program = [

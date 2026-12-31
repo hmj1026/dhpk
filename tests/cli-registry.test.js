@@ -134,7 +134,9 @@ test('a registry with one more role differs from each copy that holds the role n
 
 test('a registry with a changed authority differs from each copy that holds the authority', () => {
   const changed = registry();
-  Object.assign(changed.clis.codex.roles['cli-reasoner'], { role: 'worker', authority: 'workspace-write' });
+  for (const cli of ['codex', 'grok']) {
+    Object.assign(changed.clis[cli].roles['cli-reasoner'], { role: 'worker', authority: 'workspace-write' });
+  }
   assert.deepStrictEqual(compare(changed, presentCopies()).sort(), [
     ...KNOWN_DIFFERENCES,
     // The legacy table holds the old name, which takes the row of its alias.
@@ -178,7 +180,7 @@ test('the views hold the registry and are frozen', () => {
     assert.ok(Object.isFrozen(CLIS[name]) && Object.isFrozen(CLIS[name].roles), name);
   }
   assert.deepStrictEqual(ROLES['cli-worker'],
-    { role: 'worker', authority: 'workspace-write', clis: ['codex', 'agy'] });
+    { role: 'worker', authority: 'workspace-write', clis: ['codex', 'agy', 'grok'] });
   assert.deepStrictEqual(ALIASES, source.aliases);
   assert.deepStrictEqual(ROLE_NAMES, [...Object.keys(ROLES), ...Object.keys(source.aliases)]);
   assert.ok([CLIS, ROLES, ALIASES, ALIASES['codex-worker'], ROLE_NAMES].every(Object.isFrozen));
@@ -191,6 +193,8 @@ test('the effective role of a name is the role that the CLI permits, or nothing'
     ['cli-reasoner', 'codex', 'cli-reasoner'], ['cli-reviewer', 'codex', 'cli-reviewer'],
     ['codex-reasoner', 'codex', 'cli-reasoner'], ['codex-reviewer', 'codex', 'cli-reviewer'],
     ['cli-reasoner', 'agy', null], ['cli-reviewer', 'agy', null],
+    ['cli-worker', 'grok', 'cli-worker'], ['cli-reasoner', 'grok', 'cli-reasoner'], ['cli-reviewer', 'grok', 'cli-reviewer'],
+    ['codex-worker', 'grok', null], ['agy-worker', 'grok', null], ['codex-reviewer', 'grok', null],
     ['codex-worker', 'agy', null], ['agy-worker', 'codex', null],
     ['codex-reasoner', 'agy', null], ['codex-reviewer', 'agy', null],
     ['cli-worker', 'claude', null], ['cli-worker', undefined, null], ['worker', 'codex', null],

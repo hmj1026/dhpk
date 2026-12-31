@@ -110,7 +110,7 @@ test('canonical provider roles expose canonical Role and Provider metadata', () 
   assert.strictEqual(result.canonical_role, 'worker');
   assert.strictEqual(result.provider_constraint, 'codex-cli');
   assert.strictEqual(result.compatibility_source, 'legacy-role-alias');
-  const role = resolveRole({ requestedRole: 'cli-reasoner', mode: 'read-only' });
+  const role = resolveRole({ requestedRole: 'cli-reasoner', mode: 'read-only', provider: 'codex' });
   assert.strictEqual(role.compatibility_source, 'legacy-provider-role');
   assert.strictEqual(role.provider_constraint, 'codex-cli');
 });
@@ -126,19 +126,34 @@ test('resolveConfig returns the dispatch-config reader value and source for ever
     codex_reviewer_timeout_secs: '60',
   };
   for (const role of ['codex-worker', 'cli-reasoner', 'cli-reviewer', 'codex-reasoner', 'codex-reviewer', 'agy-worker']) {
-    assert.deepStrictEqual(resolveConfig({ effectiveRole: role, config }), resolveRoleConfig({ role, config }), role);
+    const provider = role.startsWith('cli-') ? 'codex' : undefined;
+    assert.deepStrictEqual(resolveConfig({ effectiveRole: role, config, provider }), resolveRoleConfig({ role, config, provider }), role);
   }
   for (const [role, key, seconds] of [
     ['cli-reasoner', 'codex_reasoner_timeout_secs', 120], ['codex-reasoner', 'codex_reasoner_timeout_secs', 120],
     ['cli-reviewer', 'codex_reviewer_timeout_secs', 60], ['codex-reviewer', 'codex_reviewer_timeout_secs', 60],
   ]) {
-    assert.deepStrictEqual(resolveConfig({ effectiveRole: role, config }).timeout_secs, { value: seconds, source: key }, role);
+    assert.deepStrictEqual(resolveConfig({ effectiveRole: role, config, provider: 'codex' }).timeout_secs, { value: seconds, source: key }, role);
   }
   assert.deepStrictEqual(resolveConfig({ effectiveRole: 'codex-worker', config }), {
     model: { value: 'gpt-6-luna', source: 'worker_target' },
     effort: { value: 'xhigh', source: 'worker_target' },
     timeout_secs: { value: 90, source: 'codex_worker_timeout_secs' },
   });
+});
+
+test('each CLI role takes the target and the time-out of the CLI of the call', () => {
+  const config = { reviewer_target: 'grok/grok-4.7:high', grok_timeout_secs: '200', grok_worker_timeout_secs: '50', codex_timeout_secs: '70' };
+  const resolved = (role, provider) => resolveConfig({ effectiveRole: role, config, provider });
+  assert.deepStrictEqual(resolved('cli-reviewer', 'grok'), {
+    model: { value: 'grok-4.7', source: 'reviewer_target' },
+    effort: { value: 'high', source: 'reviewer_target' },
+    timeout_secs: { value: 200, source: 'grok_timeout_secs' },
+  });
+  assert.strictEqual(resolved('cli-worker', 'grok').timeout_secs.value, 50);
+  const codex = resolved('cli-reviewer', 'codex');
+  assert.deepStrictEqual([codex.model.value, codex.timeout_secs.value], [undefined, 70]);
+  assert.strictEqual(resolved('cli-reviewer').status, 'BLOCKED');
 });
 
 test('resolveConfig reads no removed legacy key', () => {
@@ -155,7 +170,7 @@ test('resolveConfig reads no removed legacy key', () => {
   const none = { value: undefined, source: undefined };
   for (const role of ['codex-worker', 'cli-reasoner', 'cli-reviewer', 'codex-reasoner', 'codex-reviewer', 'agy-worker']) {
     const timeout = role === 'agy-worker' ? none : { value: 360, source: 'default' };
-    assert.deepStrictEqual(resolveConfig({ effectiveRole: role, config: removed }),
+    assert.deepStrictEqual(resolveConfig({ effectiveRole: role, config: removed, provider: role.startsWith('cli-') ? 'codex' : undefined }),
       { model: none, effort: none, timeout_secs: timeout }, role);
   }
 });

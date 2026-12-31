@@ -20,6 +20,10 @@ const DISPATCH_SETTING_KEYS = Object.freeze([
   'codex_worker_timeout_secs',
   'codex_reasoner_timeout_secs',
   'codex_reviewer_timeout_secs',
+  'grok_timeout_secs',
+  'grok_worker_timeout_secs',
+  'grok_reasoner_timeout_secs',
+  'grok_reviewer_timeout_secs',
   ...Object.keys(REMOVED_KEYS),
 ]);
 

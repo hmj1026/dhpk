@@ -331,10 +331,30 @@ def agy_command(context, args, _executable, _runtime_path):
     return command
 
 
+def grok_command(context, args, _executable, _runtime_path):
+    if not args.model:
+        raise Blocked("Grok adapter requires a model")
+    if args.effort == "ultra":
+        raise Blocked("Grok has no effort ultra")
+    command = [
+        "grok", "--sandbox", "read-only" if context["mode"] == "read-only" else "workspace",
+        "--always-approve", "--cwd", context["workdir"], "--model", args.model,
+    ]
+    if args.effort:
+        command.extend(("--effort", args.effort))
+    # With a sandbox Grok does not read a prompt from standard input, so it takes a file.
+    command.extend((
+        "--no-subagents", "--no-memory", "--no-plan", "--disable-web-search", "--deny", "MCPTool",
+        "--output-format", "plain", "--verbatim", "--prompt-file", "{prompt_file}",
+    ))
+    return command
+
+
 # By provider: transport, stdin mode, and the builder of the command.
 PROVIDER_COMMANDS = {
     "codex": ("codex-exec", "prompt", codex_command),
     "agy": ("agy-print", "agy-confirmation", agy_command),
+    "grok": ("grok-print", "prompt-file", grok_command),
 }
 
 

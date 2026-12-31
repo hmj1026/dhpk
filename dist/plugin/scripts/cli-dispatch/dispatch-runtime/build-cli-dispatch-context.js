@@ -148,7 +148,7 @@ function buildContext(input = {}, { writeFile, diagnostics } = {}) {
   }
   const executionProvider = input.execution_provider;
   const transport = TRANSPORTS[executionProvider];
-  if (!transport) return blocked('execution_provider must be explicitly codex or agy', legacyReport(input));
+  if (!transport) return blocked(`execution_provider must be explicitly ${Object.keys(TRANSPORTS).join(' or ')}`, legacyReport(input));
 
   const resolved = resolveRole({
     requestedRole: input.requested_role,

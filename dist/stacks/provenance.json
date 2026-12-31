@@ -1035,7 +1035,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "5a24dd3fd6463bc87ef829ef81189f01b28fb33fced3429a25524500c594a359"
+      "sha256": "8e939120c68b69086a3511d4d0338b86fa88fdfb395088ec2438a7779a941bf0"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1103,7 +1103,7 @@
     },
     {
       "path": "scripts/hooks/_lib/load-project-config.sh",
-      "sha256": "66bc52714ee85f1057fad378a4f7047b01d832b8a9e973ecb2163d3f86a7f368"
+      "sha256": "9e7c2ff1768aad7851f83ffd8630653f5a2b45d19b971854648e7d31d6b31d03"
     },
     {
       "path": "scripts/hooks/_lib/modules.sh",

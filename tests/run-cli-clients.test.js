@@ -2,6 +2,7 @@
 
 const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { buildToolsOnlyDir } = require('./_lib/restricted-path');
@@ -294,6 +295,121 @@ test('restricted PATH explicitly supplies python3, omits timeout/gtimeout, and p
       assert.strictEqual(receipt.status, 'SUCCEEDED');
       assert.strictEqual(fs.statSync(receiptPath).mode & 0o777, 0o600);
     } finally { fs.rmSync(toolsDir, { recursive: true, force: true }); }
+  });
+});
+
+const GROK_STUB = `#!/usr/bin/env bash
+printf '%s\\n' "$@" > "$(pwd)/argv.txt"
+cat > "$(pwd)/stdin.txt"
+env > "\${0%/*}/env.txt"
+printf '%s\\n%s\\n' "$HOME" "$(ls -A "$HOME" | wc -l | tr -d ' ')" > "\${0%/*}/home.txt"
+cp -p "\${@: -1}" "\${0%/*}/given-prompt.txt"
+[ -f "$(pwd)/grok-sleep-secs" ] && sleep "$(cat "$(pwd)/grok-sleep-secs")"
+[ -f "$(pwd)/grok-long" ] && for i in $(seq 900); do echo "turn text $i"; done
+[ -f "$(pwd)/grok-one-line" ] && { printf 'word %.0s' $(seq 20000); echo; exit 0; }
+printf 'grok-stub-response\\n'
+[ -f "$(pwd)/grok-exit-code" ] && exit "$(cat "$(pwd)/grok-exit-code")"
+exit 0
+`;
+const GROK_HOST = {
+  label: 'Grok',
+  provider: 'grok',
+  binary: 'grok',
+  wrapper: path.join(ROOT, 'scripts', 'cli-dispatch', 'adapters', 'run-grok.sh'),
+  stub: GROK_STUB,
+  tempPrefix: 'run-grok-',
+  promptText: '/help is plain text here',
+  transport: 'grok-print',
+  taskId: 'task-grok-test',
+  defaultArgs: (ctx) => ['workspace-write', ctx.dir, ctx.promptFile, MODEL],
+  roleFields: (overrides) => {
+    const role = overrides.role || 'cli-worker';
+    const mode = role === 'cli-worker' ? 'workspace-write' : 'read-only';
+    return {
+      requestedRole: role, effectiveRole: role, authority: mode, mode,
+      model: overrides.model === undefined ? MODEL : overrides.model, effort: overrides.effort || null,
+    };
+  },
+  sleepMarker: 'grok-sleep-secs',
+  failure: { marker: 'grok-exit-code', content: '7', status: 7 },
+};
+
+const { withStub: withStubGrok, writeContext: writeContextGrok, runWrapper: runWrapperGrok } = createFixture(GROK_HOST);
+registerSharedCases(GROK_HOST, { withStub: withStubGrok, writeContext: writeContextGrok, runWrapper: runWrapperGrok });
+
+test('Grok gets the exact argv, the prompt in a private file, the fixed variables, and the end of its output is the report', () => {
+  withStubGrok((ctx) => {
+    fs.writeFileSync(path.join(ctx.dir, 'grok-long'), '');
+    const { contextPath, receiptPath } = writeContextGrok(ctx, { effort: 'high' });
+    const result = runWrapperGrok(ctx, [...GROK_HOST.defaultArgs(ctx), 'high'], { contextPath });
+    assert.strictEqual(result.status, 0, result.stderr);
+    const argv = fs.readFileSync(ctx.argvOut, 'utf8').trimEnd().split('\n');
+    const given = argv.pop();
+    assert.deepStrictEqual(argv, [
+      '--sandbox', 'workspace', '--always-approve', '--cwd', ctx.dir, '--model', MODEL, '--effort', 'high',
+      '--no-subagents', '--no-memory', '--no-plan', '--disable-web-search', '--deny', 'MCPTool',
+      '--output-format', 'plain', '--verbatim', '--prompt-file',
+    ]);
+    assert.notStrictEqual(given, ctx.promptFile);
+    assert.ok(!fs.existsSync(given), 'the private prompt file must not stay');
+    const copy = path.join(ctx.binDir, 'given-prompt.txt');
+    assert.strictEqual(fs.readFileSync(copy, 'utf8'), GROK_HOST.promptText);
+    assert.strictEqual(fs.statSync(copy).mode & 0o777, 0o600);
+    assert.strictEqual(fs.readFileSync(ctx.stdinOut, 'utf8'), '');
+    const env = fs.readFileSync(path.join(ctx.binDir, 'env.txt'), 'utf8').split('\n').filter((line) => line.startsWith('GROK_')).sort();
+    assert.deepStrictEqual(env, [
+      'GROK_CLAUDE_HOOKS_ENABLED=false', 'GROK_CLAUDE_MCPS_ENABLED=false', 'GROK_CURSOR_HOOKS_ENABLED=false',
+      'GROK_CURSOR_MCPS_ENABLED=false', 'GROK_DISABLE_AUTOUPDATER=1', `GROK_HOME=${path.join(os.userInfo().homedir, '.grok')}`,
+    ]);
+    const home = fs.readFileSync(path.join(ctx.binDir, 'home.txt'), 'utf8').split('\n');
+    assert.ok(home[0].includes('dhpk-grok-home-') && home[1] === '0', `the home must be private and empty: ${home}`);
+    assert.ok(!fs.existsSync(home[0]), 'the private home must not stay');
+    assert.ok(result.stdout.endsWith('turn text 900\ngrok-stub-response\n'), result.stdout.slice(-80));
+    assert.ok(result.stdout.length <= 4096 && !result.stdout.includes('turn text 1\n'));
+    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+    assert.deepStrictEqual([receipt.status, receipt.capture_truncated], ['SUCCEEDED', true]);
+  });
+});
+
+test('a Grok report whose kept end has no complete line gives FAILED, not an empty success', () => {
+  withStubGrok((ctx) => {
+    fs.writeFileSync(path.join(ctx.dir, 'grok-one-line'), '');
+    const { contextPath, receiptPath } = writeContextGrok(ctx);
+    const result = runWrapperGrok(ctx, GROK_HOST.defaultArgs(ctx), { contextPath });
+    assert.strictEqual(result.status, 1, result.stderr);
+    assert.match(result.stderr, /no complete line/);
+    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+    assert.deepStrictEqual([receipt.status, receipt.report_present], ['FAILED', false]);
+  });
+});
+
+test('Codex and AGY keep the home of the user and get no Grok variable', () => {
+  const program = [
+    'import json, runpy, sys',
+    'module = runpy.run_path(sys.argv[1])',
+    'names = ("codex", "agy")',
+    'print(json.dumps([[module["make_private_home"](n), module["provider_environment"](n, None)] for n in names]))',
+  ].join('\n');
+  const runner = path.join(ROOT, 'scripts', 'cli-dispatch', 'transport', 'run-cli-transport.py');
+  const result = spawnSync('python3', ['-I', '-c', program, runner], { encoding: 'utf8' });
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.deepStrictEqual(JSON.parse(result.stdout), [[null, {}], [null, {}]]);
+});
+
+test('a read-only Grok run in a temporary directory, the effort ultra and an absent model are blocked before the start', () => {
+  withStubGrok((ctx) => {
+    const readOnly = writeContextGrok(ctx, { role: 'cli-reviewer' });
+    const blocked = runWrapperGrok(ctx, ['read-only', ctx.dir, ctx.promptFile, MODEL], { contextPath: readOnly.contextPath });
+    assert.strictEqual(blocked.status, 65, blocked.stderr);
+    assert.match(blocked.stderr, /work directory apart from the temporary directories/);
+    assert.strictEqual(JSON.parse(fs.readFileSync(readOnly.receiptPath, 'utf8')).status, 'BLOCKED');
+    const ultra = writeContextGrok(ctx, { effort: 'ultra' });
+    const refused = runWrapperGrok(ctx, [...GROK_HOST.defaultArgs(ctx), 'ultra'], { contextPath: ultra.contextPath });
+    assert.strictEqual(refused.status, 65, refused.stderr);
+    assert.match(refused.stderr, /no effort ultra/);
+    const { contextPath } = writeContextGrok(ctx, { model: null });
+    assert.notStrictEqual(runWrapperGrok(ctx, ['workspace-write', ctx.dir, ctx.promptFile, ''], { contextPath }).status, 0);
+    assert.ok(!fs.existsSync(ctx.argvOut), 'the CLI must not run');
   });
 });
 

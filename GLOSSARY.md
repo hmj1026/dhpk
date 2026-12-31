@@ -13,7 +13,7 @@ The real model vendor that serves a **Model**, such as `anthropic`, `openai`, `g
 _Avoid_: Host, client, `cursor-native` (that name describes a Route, not a Provider)
 
 **Target Agent**:
-The agent client or CLI selected to receive and perform a worker task, such as Claude Code, Codex CLI, Cursor, or AGY.
+The agent client or CLI selected to receive and perform a worker task, such as Claude Code, Codex CLI, Cursor, or AGY. Grok Build is the program of the Target Agent `cursor`; `grok` is a spelling of it and the name of its dispatch CLI.
 _Avoid_: Provider, Model
 
 **Model**:

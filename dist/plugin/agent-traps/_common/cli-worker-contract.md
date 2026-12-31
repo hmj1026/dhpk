@@ -1,7 +1,7 @@
 # CLI Worker Contract
 
-This contract applies to the writer agent cli-worker (Codex or AGY) and the read-only
-agents cli-reasoner and cli-reviewer (Codex), also under their deprecated aliases. Each
+This contract applies to the writer agent cli-worker (Codex, AGY or Grok Build) and the read-only
+agents cli-reasoner and cli-reviewer (Codex or Grok Build), also under their deprecated aliases. Each
 agent owns its CLI adapter call, sandbox mode, local failure text, and output report. Read the contract before backend work; a role that cannot read it must
 stop as `RESULT: BLOCKED` and name the missing file.
 
@@ -28,7 +28,7 @@ it, and runs the adapter itself, so do not call the adapter as well.
    - `assigned_files`: the repository-relative files of the task; `[]` for a read-only role.
    - `report_only`: `true`.
    - `runtime_path`: `/usr/bin`; `/bin` when `/usr/bin/bash` does not exist (macOS); then
-     the directory of `command -v <codex|agy>` when it differs (the one of the real CLI, not of
+     the directory of `command -v <codex|agy|grok>` when it differs (the one of the real CLI, not of
      a version-manager shim). Join with `:`, at most
      three entries, each a real directory, not a symlink. An npm install of Codex is a
      Node script and also needs `node` in an attested directory (in practice `/usr/bin`);
@@ -51,13 +51,14 @@ the task. Leave the prefix out when it is not known; the repository of the work 
 is then used.
 
 The launcher takes the targets (`worker_target`, `reasoner_target`, `reviewer_target`) and
-the Codex time-out keys (`codex_timeout_secs` and the role keys) from the plugin options
+the time-out keys of Codex and Grok (`codex_timeout_secs`, `grok_timeout_secs` and the role keys) from the plugin options
 that the user set: the user-level `settings.json` of Claude Code, then the project's
 `.claude/settings.local.json`, or `.claude/settings.json` when there is no local file. Do
 not copy them into a file yourself. Only for a model, effort, or deadline that the request
 itself names, write `<run-dir>/request.json` with those keys and pass it as
-`--config-layer`; it wins over the settings. A target is `codex-cli/<model>[:<effort>]` or
-`agy/<model>`, whose name holds the effort. A Codex role without a deadline gets 360 seconds.
+`--config-layer`; it wins over the settings. A target is `codex-cli/<model>[:<effort>]`,
+`grok/<model>[:<effort>]`, or `agy/<model>`, whose name holds the effort. A Codex or Grok role
+without a deadline gets 360 seconds.
 AGY has no time-out setting: its role file passes `agy_worker_timeout_secs` in `request.json`.
 
 `BLOCKED` from the launcher is final for the attempt: quote it. A symlink or a hard link
@@ -65,6 +66,10 @@ that the work directory already holds is allowed; a link that the run adds or ch
 fails a writer run. The transport refuses an assigned file that is a symlink, has a second hard
 link, or is below a symlinked directory. The scope check does not see a write through an
 existing link to a place outside the work directory.
+
+For `grok`, a read-only run needs a work directory apart from `/tmp`, `/var/tmp`, the Grok
+home and the temporary directory of the user on macOS, and each run needs Linux or macOS; else it is `BLOCKED`. Its read-only sandbox refuses to
+write, make, move or delete a file, but not to change a time stamp or a mode.
 
 A read-only run does not fail for a changed file. A writer run fails for each change outside
 `assigned_files` (`out_of_scope_paths`), except a change below `.claude/artifacts/sessions/`
@@ -75,7 +80,7 @@ them as observations, not as edits of the CLI.
 
 For `codex`, use the named `codex`, `python3`, and `bash` runtime entries recorded in the
 context. For `agy`, the wrapper uses its fixed `/usr/bin/python3` transport runtime and
-discovers the provider only inside the contained transport. Both wrappers validate the
+discovers the provider only inside the contained transport. `grok` works in the same way. Each wrapper validates the
 attested context and runtime evidence. Never probe or substitute an ambient CLI `PATH`.
 
 If the selected CLI is missing, authentication fails, or the model is rejected, return

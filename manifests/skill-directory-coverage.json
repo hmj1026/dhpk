@@ -260,6 +260,12 @@
           ]
         },
         {
+          "path": "references/execution-bundle/scripts/lib/host-detection.js",
+          "required_by": [
+            "references/execution-bundle/scripts/fast-worker-selector.js"
+          ]
+        },
+        {
           "path": "references/execution-bundle/scripts/lib/host-executable.js",
           "required_by": [
             "references/execution-bundle/scripts/cli-dispatch/verify-handoff.js"
