@@ -516,15 +516,15 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/adapters/run-agy.sh",
-      "sha256": "0dfe8de0bf9e4c8302ac3067d6e0c3ce407c5c572829bf57228c6f6eef7d3380"
+      "sha256": "8507075f0d779d66eee48106aa67d14875de67dda95d0f8865cc1dd22706e348"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/adapters/run-codex.sh",
-      "sha256": "329be7aa4512d9125206b7f65fd758865209aed9bd51f2405c5a2ae458fdb594"
+      "sha256": "648bfd6dc614561f8e9062978bd760a09ed0bf216a45d57e4444352b2b88dcb8"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/adapters/run-grok.sh",
-      "sha256": "d29ca0717f3f3d829c52a44ba0da5435c11837da9ccbb5e22db9aaf2d28d1a3b"
+      "sha256": "5a38dee591a547bec91ec226c207a90b4e7eb09fcdca5fd27545e4956151401a"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/dispatch-runtime/build-cli-dispatch-context.js",
@@ -536,7 +536,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js",
-      "sha256": "a12e44c87c2fbceb989f7f97c502d15b381856a9d1d8a2c12471733825e36b9b"
+      "sha256": "a2494d61f664ebb8959146ed4dea6482b0e7c5d7801649cc1ba44a7ff5461075"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/dispatch-runtime/physical-file.js",
@@ -552,7 +552,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/transport/run-cli-transport.py",
-      "sha256": "fa21f847f74362e885ea491c3d475aa6e016cfa3d420dab2e569f353ffe27001"
+      "sha256": "41056ce13986b3d0213797bdf08b5b62c0735c4365a71d1ffe54f3be47cb7e8b"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/verify-handoff.js",
@@ -1028,15 +1028,15 @@
     },
     {
       "path": "scripts/cli-dispatch/adapters/run-agy.sh",
-      "sha256": "0dfe8de0bf9e4c8302ac3067d6e0c3ce407c5c572829bf57228c6f6eef7d3380"
+      "sha256": "8507075f0d779d66eee48106aa67d14875de67dda95d0f8865cc1dd22706e348"
     },
     {
       "path": "scripts/cli-dispatch/adapters/run-codex.sh",
-      "sha256": "329be7aa4512d9125206b7f65fd758865209aed9bd51f2405c5a2ae458fdb594"
+      "sha256": "648bfd6dc614561f8e9062978bd760a09ed0bf216a45d57e4444352b2b88dcb8"
     },
     {
       "path": "scripts/cli-dispatch/adapters/run-grok.sh",
-      "sha256": "d29ca0717f3f3d829c52a44ba0da5435c11837da9ccbb5e22db9aaf2d28d1a3b"
+      "sha256": "5a38dee591a547bec91ec226c207a90b4e7eb09fcdca5fd27545e4956151401a"
     },
     {
       "path": "scripts/cli-dispatch/dispatch-runtime/build-cli-dispatch-context.js",
@@ -1048,7 +1048,7 @@
     },
     {
       "path": "scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js",
-      "sha256": "a12e44c87c2fbceb989f7f97c502d15b381856a9d1d8a2c12471733825e36b9b"
+      "sha256": "a2494d61f664ebb8959146ed4dea6482b0e7c5d7801649cc1ba44a7ff5461075"
     },
     {
       "path": "scripts/cli-dispatch/dispatch-runtime/physical-file.js",
@@ -1064,7 +1064,7 @@
     },
     {
       "path": "scripts/cli-dispatch/transport/run-cli-transport.py",
-      "sha256": "fa21f847f74362e885ea491c3d475aa6e016cfa3d420dab2e569f353ffe27001"
+      "sha256": "41056ce13986b3d0213797bdf08b5b62c0735c4365a71d1ffe54f3be47cb7e8b"
     },
     {
       "path": "scripts/cli-dispatch/verify-handoff.js",

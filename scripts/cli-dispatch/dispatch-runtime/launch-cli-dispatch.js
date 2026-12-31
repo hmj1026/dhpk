@@ -414,10 +414,11 @@ function runAdapter(file, args, spawnOptions) {
       for (const signal of FORWARDED_SIGNALS) process.removeListener(signal, forward);
       finish(value);
     };
-    child = spawn(file, args, spawnOptions);
+    // Before the start: a signal in between would end this process only.
     for (const signal of FORWARDED_SIGNALS) process.on(signal, forward);
+    child = spawn(file, args, spawnOptions);
     child.once('error', (error) => settle(reject, new CliError(`provider adapter failed to start: ${error.message}`)));
-    child.once('close', (code, signal) => settle(resolve, signal ? 128 : code));
+    child.once('close', (code, signal) => settle(resolve, signal ? 128 + os.constants.signals[signal] : code));
   });
 }
 

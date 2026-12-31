@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 const ROOT = path.join(__dirname, '..');
 const SOURCE_SCRIPTS = path.join(ROOT, 'scripts', 'cli-dispatch', 'dispatch-runtime');
@@ -758,12 +759,13 @@ test('testLauncher_SignalFromHost_ReachesTheAdapterAndItsExitCodeReturns (#2806)
         report_only: true,
         runtime_path: '/usr/bin:/bin',
       });
-      // The adapter gives up by itself after a bounded number of waits.
+      // The adapter gives up by itself when no signal comes.
       fs.writeFileSync(path.join(projected.scripts, '..', 'adapters', 'run-codex.sh'), [
         '#!/bin/bash',
-        `trap 'printf received > ${JSON.stringify(marker)}; exit ${40 + index}' ${signal}`,
+        `sleep ${ANSWER_LIMIT_MS / 1000} >/dev/null 2>&1 &`,
+        `trap 'kill $!; printf received > ${JSON.stringify(marker)}; exit ${40 + index}' ${signal}`,
         `kill -${signal} "$PPID"`,
-        'for _ in $(seq 100); do sleep 0.1; done',
+        'wait',
         'exit 9',
       ].join('\n'), { mode: 0o755 });
       const result = spawnSync(process.execPath, [projected.launcher,

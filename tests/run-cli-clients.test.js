@@ -235,6 +235,22 @@ test('quoted secret output is redacted and a zero-exit empty report fails closed
   });
 });
 
+// The help call runs before the runner exists: its parent is the prepare step, and the parent of that is the adapter.
+for (const signal of ['TERM', 'HUP', 'INT']) {
+  test(`SIG${signal} to the adapter before the runner starts ends the run and starts no CLI (#2806)`, () => {
+    withStub((ctx) => {
+      fs.writeFileSync(path.join(ctx.binDir, HOST.binary),
+        STUB.replace('  exit 0\n', `  kill -${signal} "$(ps -o ppid= -p "$PPID" | tr -d ' ')"\n  exit 0\n`), { mode: 0o755 });
+      const privateTmp = fs.mkdtempSync(path.join(ctx.dir, 'tmp-'));
+      const { contextPath } = writeContext(ctx, { effort: 'high' });
+      const result = runWrapper(ctx, ['workspace-write', ctx.dir, ctx.promptFile, '', 'high'], { contextPath, env: { TMPDIR: privateTmp } });
+      assert.strictEqual(result.status, 128 + os.constants.signals[`SIG${signal}`], result.stderr);
+      assert.ok(!fs.existsSync(ctx.argvOut), 'the CLI started after the signal');
+      assert.deepStrictEqual(fs.readdirSync(privateTmp), []);
+    });
+  });
+}
+
 // --- agy ---
 
 const MODEL = 'Gemini 3.8 Flash (High)';

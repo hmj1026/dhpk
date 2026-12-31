@@ -242,8 +242,7 @@ const path = require('node:path');
 const skillDir = process.argv[2];
 const args = JSON.parse(process.argv[3]);
 const launcher = path.join(skillDir, 'scripts', 'dispatch-runtime', 'launch-cli-dispatch.js');
-const result = require(launcher).main(args);
-process.exitCode = result;
+Promise.resolve(require(launcher).main(args)).then((code) => { process.exitCode = code; });
 `, [JSON.stringify(entryArgs)]);
 }
 

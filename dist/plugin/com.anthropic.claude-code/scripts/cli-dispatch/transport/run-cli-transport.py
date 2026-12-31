@@ -66,9 +66,13 @@ REDACTION = re.compile(r"(?i)(bearer\s+|basic\s+|api[_-]?key[=:]\s*|token[=:]\s*
 JSON_REDACTION = re.compile(r'(?i)("(?:api[_-]?key|token|access_token|refresh_token|oauth_token|password|secret|client_secret|credential|authorization|aws_secret_access_key|cookie)"\s*:\s*)"(?:\\.|[^"\\])*"')
 TOKEN_REDACTION = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b")
 PEM_REDACTION = re.compile(r"-----BEGIN [^-]+-----.*?-----END [^-]+-----", re.DOTALL)
-# The slash of a relative path, such as `./src` or `__tests__/a.js`, starts no absolute path.
-PATH_START = r"(?<![A-Za-z0-9_])(?<!(?<![A-Za-z0-9_./])\.)"
-ABSOLUTE_PATH = re.compile(PATH_START + r"/(?:[^\s'\"<>]+)")
+ABSOLUTE_PATH = re.compile(r"(?<![A-Za-z0-9])/(?:[^\s'\"<>]+)")
+# A path component may hold `(group)` or `[id]`; another bracket or sign ends the path.
+BRACKETS = r"\([\w.-]+\)|\[{1,2}[\w.-]+\]{1,2}"
+RELATIVE_COMPONENT = r"(?:[A-Za-z0-9_.@+~%%#$-]|%s)" % BRACKETS
+# A slash after a lone `_` is no separator: Markdown can put that sign before an absolute path.
+RELATIVE_PATH = (r"(?<![^\s'\"<>`(:,;|=])(?=[A-Za-z0-9_.])" + RELATIVE_COMPONENT + r"+"
+                 r"(?:(?<!(?<!_)_)/" + RELATIVE_COMPONENT + r"+)+")
 CAPTURE_LIMIT = 4096
 # The end of stderr is kept in a larger buffer, so it can be redacted before the cut.
 ERROR_TAIL_LIMIT = 64 * 1024
@@ -346,19 +350,27 @@ def report_pipe(directory_fd, directory_path):
 
 def hide_paths(text, workdir):
     """Hide each absolute path, but keep one below the work directory as a relative path: a report names
-    its evidence with it. A path ends before a character that can separate it from a second path."""
-    root = (workdir or "").rstrip("/")
-    if not root:
-        return ABSOLUTE_PATH.sub("[PRIVATE_PATH]", text)
-    below = (PATH_START + re.escape(root) + r"(?=/|\Z|[\s'\"<>:,;|=`)\]]|\.(?:\s|\Z))"
-             r"((?:/(?:[^\s'\"<>:,;|=`(]|\((?!/))*)?)")
+    its evidence with it. What is attached to such a path and holds a slash can be a second path."""
+    root = re.escape((workdir or "").rstrip("/"))
+    patterns = ["(?P<relative>%s)" % RELATIVE_PATH, ABSOLUTE_PATH.pattern]
+    if root:
+        end = r"(?=/|\Z|[\s'\"<>:,;|=`)\]]|\.(?:\s|\Z))"
+        patterns.insert(0, root + end + r"(?P<below>(?:/(?:[\w.@+~%#$-]|" + BRACKETS + r")*)*)"
+                        r"(?:(?P<sign>[^\s'\"<>/]+)(?!" + root + end + r")/[^\s'\"<>]*)?")
 
     def replace(match):
-        rest = match.group(1)
-        if rest is None or ".." in rest.split("/"):
+        found = match.groupdict()
+        if found["relative"]:
+            # A `..` can lead out of the work directory.
+            kept = ".." not in found["relative"].split("/")
+            return match.group() if kept else ABSOLUTE_PATH.sub("[PRIVATE_PATH]", match.group())
+        below = found.get("below")
+        if below is None or ".." in below.split("/"):
             return "[PRIVATE_PATH]"
-        return rest.lstrip("/") or "[PRIVATE_PATH]"
-    return re.sub(below + "|" + ABSOLUTE_PATH.pattern, replace, text)
+        shown = below.lstrip("/") or "[PRIVATE_PATH]"
+        return shown + (found["sign"] + "[PRIVATE_PATH]" if found["sign"] else "")
+    text = re.sub("|".join(patterns), replace, text)
+    return text.replace(workdir.rstrip("/"), "[PRIVATE_PATH]") if root else text
 
 
 def redact_text(raw, workdir=None):
@@ -1155,12 +1167,22 @@ def wait_for_provider(process, timeout_secs, interruption):
         step = WAIT_STEP_SECS if deadline is None else min(WAIT_STEP_SECS, max(deadline - time.monotonic(), 0))
         try:
             process.wait(timeout=step)
-            return "ended"
+            return "ended" if interruption.number is None else "interrupted"
         except subprocess.TimeoutExpired:
             if interruption.number is not None:
                 return "interrupted"
             if deadline is not None and time.monotonic() >= deadline:
                 return "timeout"
+
+
+def tell(text):
+    """Write a diagnostic. A Host that ended can have closed the pipe, and the receipt must still be written."""
+    try:
+        sys.stderr.write(text)
+        sys.stderr.flush()
+    except OSError:
+        # The flush at the exit would fail again and change the exit status.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stderr.fileno())
 
 
 def end_provider_group(process, cause):
@@ -1287,8 +1309,6 @@ def main():
             stdin = stdin_payload(request, prompt)
             started = time.time()
             runtime_env = {"PATH": runtime_path, "HOME": pwd.getpwuid(os.getuid()).pw_dir}
-            if interruption.number is not None:
-                raise Blocked("signal %d ended the run before the CLI started" % interruption.number)
             private_home = make_private_home(request["provider"])
             runtime_env.update(provider_environment(request["provider"], private_home))
             process = None
@@ -1299,6 +1319,8 @@ def main():
                 assert_attested_runtime_executable(
                     command[0], request["runtime_executables"][request["provider"]], request["provider"],
                 )
+                if interruption.number is not None:
+                    raise Blocked("signal %d ended the run before the CLI started" % interruption.number)
                 process = subprocess.Popen(command, cwd=None, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE, start_new_session=True, env=runtime_env, preexec_fn=enter_pinned_workdir)
                 output_capture, output_tail, error_capture, error_tail = bytearray(), bytearray(), bytearray(), bytearray()
@@ -1335,13 +1357,13 @@ def main():
             if report and not report_text.strip():
                 # No report means no success. A kept end of one cut line could show a part of a secret.
                 kept = output_tail if request["provider"] in REPORT_AT_END else report
-                sys.stderr.write("dhpk-cli-transport: the report %s\n" % (
+                tell("dhpk-cli-transport: the report %s\n" % (
                     "has no complete line in its kept end" if kept.strip() else "is blank"))
                 report = b""
             output_digest, output_truncated = redact_and_digest(output, workdir)
             error_digest, error_truncated = redact_and_digest(errors, workdir)
             if process.returncode != 0 or not report:
-                sys.stderr.write(error_report(error_tail, workdir))
+                tell(error_report(error_tail, workdir))
             assert_pinned_workdir(workdir, workdir_fd)
             assert_pinned_temporary(artifact_fd, temporary_name, temporary_fd)
             after = snapshot(workdir, (temporary,))
@@ -1353,11 +1375,12 @@ def main():
                                               if name not in allowed_temp_entries or detail[0] in ("symlink", "directory") or (detail[0] == "entry" and detail[-1] > 1))
             if unsafe_temporary_entries:
                 outside = sorted(set(outside) | set(".cli-transport/" + name for name in unsafe_temporary_entries))
+            interrupted = interruption.number is not None and not timed_out
             if timed_out:
                 status, exit_code = "TIMEOUT", 124
             elif interrupted:
                 status, exit_code = "FAILED", 128 + interruption.number
-                sys.stderr.write("dhpk-cli-transport: signal %d ended the run\n" % interruption.number)
+                tell("dhpk-cli-transport: signal %d ended the run\n" % interruption.number)
             elif outside:
                 status, exit_code = "FAILED", getattr(process, "returncode", 1) or 1
             elif process.returncode == 0 and report:
@@ -1376,7 +1399,7 @@ def main():
             assert_pinned_artifact_root(artifact_root, artifact_fd, workdir, workdir_fd)
             persist(request, artifact_fd, receipt_path, payload)
             if unattributed:
-                sys.stderr.write("dhpk-cli-transport: %d changed path(s) did not fail the run; see unattributed_paths in the receipt\n" % len(unattributed))
+                tell("dhpk-cli-transport: %d changed path(s) did not fail the run; see unattributed_paths in the receipt\n" % len(unattributed))
             if status == "SUCCEEDED" and report:
                 sys.stdout.write(report_text)
             return exit_code

@@ -970,6 +970,13 @@ test('a report keeps a path below the work directory as a relative path and hide
     ['ROOT/../other/a.js ../other ~/key', '[PRIVATE_PATH] ..[PRIVATE_PATH] ~[PRIVATE_PATH]'],
     ['ROOT/a.js:/etc/passwd ROOT/a.js,ROOT/b.js', 'a.js:[PRIVATE_PATH] a.js,b.js'],
     ['(ROOT/a.js)(/etc/passwd)', '(a.js)([PRIVATE_PATH]'],
+    ['ROOT/a.js)/etc/x ROOT/a.js]/etc/x ROOT/a.js&&/etc/x ROOT/a.js，/etc/x', 'a.js)[PRIVATE_PATH] a.js][PRIVATE_PATH] a.js&&[PRIVATE_PATH] a.js，[PRIVATE_PATH]'],
+    ['ROOT/a.js\\n/etc/x ROOT/a.js\x1b[0m/etc/x', 'a.js\\n[PRIVATE_PATH] a.js\x1b[0m[PRIVATE_PATH]'],
+    ['ROOT/a/..)/etc/x', '[PRIVATE_PATH]'],
+    ['\x1b[32mROOT/a.js\x1b[0m failed\\nROOT/a.js -IROOT/include', '\x1b[32ma.js\x1b[0m failed\\na.js -Iinclude'],
+    ['xROOT-old/a.js', 'x[PRIVATE_PATH]-old/a.js'],
+    ['./app/[id]/(group)/page.tsx app/[...slug]/a.js src/../../etc/x', './app/[id]/(group)/page.tsx app/[...slug]/a.js src/..[PRIVATE_PATH]'],
+    ['_/etc/x_ key_/etc/x (x)/etc/x 見/etc/x', '_[PRIVATE_PATH] key_[PRIVATE_PATH] (x)[PRIVATE_PATH] 見[PRIVATE_PATH]'],
     ['/mnt/-ROOT/a.js', '[PRIVATE_PATH]'],
     ['ROOT/token=abcdef ROOT/a.js', 'token=[REDACTED] a.js'],
   ];
@@ -979,6 +986,54 @@ test('a report keeps a path below the work directory as a relative path and hide
     const result = invoke(root, request);
     assert.strictEqual(result.status, 0, result.stderr);
     assert.deepStrictEqual(result.stdout.trimEnd().split('\n'), rows.map(([, shown]) => shown));
+  });
+});
+
+test('hiding the paths of a long line without a space takes bounded time', () => {
+  const program = [
+    'import runpy, sys, time',
+    'hide = runpy.run_path(sys.argv[1])["hide_paths"]',
+    'started = time.monotonic()',
+    'for unit in ("/w/a,", "/w/(", "[a", "a_/", "(a", "/w/a)", "a.", "/w"):',
+    '    hide(unit * (65536 // len(unit)), "/w")',
+    'print(time.monotonic() - started < 10)',
+  ].join('\n');
+  const result = spawnSync(commandPath('python3'), ['-I', '-c', program, RUNNER], { encoding: 'utf8', timeout: OUTER_LIMIT_MS });
+  assert.strictEqual(result.stdout, 'True\n', result.stderr);
+});
+
+test('a signal gives a FAILED receipt also when nobody reads the output of the runner (#2806)', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    writeProvider(`#!/bin/sh\nkill -HUP "$PPID"\nexec sleep ${CHILD_LIFETIME_MS / 1000}\n`);
+    const program = [
+      'import os, subprocess, sys',
+      'reader, writer = os.pipe()',
+      'os.close(reader)',
+      'print(subprocess.call(sys.argv[1:], stdout=writer, stderr=writer))',
+    ].join('\n');
+    const python = commandPath('python3');
+    const result = spawnSync(python, ['-I', '-c', program, python, RUNNER, '--request', writeRequest(root, request)],
+      { cwd: root, encoding: 'utf8', timeout: OUTER_LIMIT_MS });
+    assert.strictEqual(result.stdout, '129\n', result.stderr);
+    assert.strictEqual(readReceipt(request).failure_class, 'TIMEOUT_OR_INTERRUPTION');
+  });
+});
+
+test('a CLI that exits with the signal is an interrupted run, and its children end too (#2806)', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-transport-group-'));
+    const pids = path.join(scratch, 'pids');
+    writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt",
+      `sleep ${CHILD_LIFETIME_MS / 1000} >/dev/null 2>&1 &\necho $! > '${pids}'\nkill -TERM "$PPID"`));
+    try {
+      const result = invoke(root, request);
+      assert.strictEqual(result.status, 143, result.stderr);
+      assert.strictEqual(readReceipt(request).status, 'FAILED');
+      assert.strictEqual(pollUntil(() => processGone(Number(fs.readFileSync(pids, 'utf8')))), true, 'a child survived');
+    } finally {
+      killRecorded(pids);
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
   });
 });
 

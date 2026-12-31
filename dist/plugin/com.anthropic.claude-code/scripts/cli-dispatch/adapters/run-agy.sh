@@ -76,6 +76,10 @@ PREPARE_ARGS=(--context "$DHPK_CLI_TRANSPORT_CONTEXT" --provider agy --mode work
 umask 077
 REQUEST_FILE="$(mktemp "${TMPDIR:-/tmp}/dhpk-agy-request.XXXXXX")"
 trap 'rm -f "$REQUEST_FILE"' EXIT
+# Without its own trap, bash ignores a SIGINT that ends no child, and the CLI would start.
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 if ! "$SYSTEM_PYTHON3" -I "$PREPARE" --bootstrap-python "$SYSTEM_PYTHON3" "${PREPARE_ARGS[@]}" > "$REQUEST_FILE"; then
   exit 65
 fi
