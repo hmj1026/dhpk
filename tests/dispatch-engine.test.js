@@ -118,6 +118,19 @@ test('AGY Host-native resolution uses Gemini 4 Neon High by default', () => {
   assert.deepStrictEqual(result.target, resolvedTarget('agy', 'google', 'gemini-4-neon-high', true));
 });
 
+test('Claude Code Host-native reasoner resolves to Opus 5.6 by default', () => {
+  const result = resolve(hostOf('claude-code'));
+  assert.strictEqual(result.status, 'RESOLVED');
+  assert.deepStrictEqual(result.target, resolvedTarget('claude-code', 'anthropic', 'claude-opus-5-6', true));
+});
+
+test('an explicit Opus 5.5 target still resolves on the Claude Code Host', () => {
+  const target = nativeTarget('claude-code', 'anthropic', 'claude-opus-5-5');
+  const result = resolve(hostOf('claude-code'), { target });
+  assert.strictEqual(result.status, 'RESOLVED');
+  assert.deepStrictEqual(result.target, resolvedTarget('claude-code', 'anthropic', 'claude-opus-5-5', false));
+});
+
 test('automatic selection skips NOT_RUN external capability and records evidence', () => {
   const result = resolve(cursorProfile, {}, { preferenceOrder: CODEX_FIRST });
   assert.strictEqual(result.status, 'NOT_RUN');

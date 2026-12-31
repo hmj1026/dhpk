@@ -424,7 +424,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
-      "sha256": "80afb1f1de0ed549905cfee000980a02492989accb6a97862373b4060d9febbe"
+      "sha256": "0c7121c8a29beb9186c6863bd730a92dd9c1481a092c9bdbc5d24bc481a0dbef"
     },
     {
       "path": "com.anthropic.claude-code/manifests/install-profiles.json",
@@ -440,7 +440,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/provider-model-catalog.json",
-      "sha256": "731d1a3d627e24e34a37d5444b63ddcf20266ef2a48d994bf42a823324d9e7f9"
+      "sha256": "206154c6c1e8296397db3b849c4d5814ac2ac2d12dd3ac7827e2260cc7351f90"
     },
     {
       "path": "com.anthropic.claude-code/manifests/retired-routes.json",
@@ -540,7 +540,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/dispatch-telemetry-report.js",
-      "sha256": "f03b7e66ff28f819e9e9ed111505c4837433dd1ec160a5a9375d08dc0e74ae14"
+      "sha256": "cbc6930da49e74a1d9928aac35f15e7a32ea55bd47e1a420411b5678ce42a199"
     },
     {
       "path": "com.anthropic.claude-code/scripts/fast-worker-selector.js",
@@ -960,11 +960,11 @@
     },
     {
       "path": "manifests/host-profiles.json",
-      "sha256": "80afb1f1de0ed549905cfee000980a02492989accb6a97862373b4060d9febbe"
+      "sha256": "0c7121c8a29beb9186c6863bd730a92dd9c1481a092c9bdbc5d24bc481a0dbef"
     },
     {
       "path": "manifests/provider-model-catalog.json",
-      "sha256": "731d1a3d627e24e34a37d5444b63ddcf20266ef2a48d994bf42a823324d9e7f9"
+      "sha256": "206154c6c1e8296397db3b849c4d5814ac2ac2d12dd3ac7827e2260cc7351f90"
     },
     {
       "path": "rules/anti-rationalization.md",
@@ -1464,11 +1464,11 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json",
-      "sha256": "80afb1f1de0ed549905cfee000980a02492989accb6a97862373b4060d9febbe"
+      "sha256": "0c7121c8a29beb9186c6863bd730a92dd9c1481a092c9bdbc5d24bc481a0dbef"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/manifests/provider-model-catalog.json",
-      "sha256": "731d1a3d627e24e34a37d5444b63ddcf20266ef2a48d994bf42a823324d9e7f9"
+      "sha256": "206154c6c1e8296397db3b849c4d5814ac2ac2d12dd3ac7827e2260cc7351f90"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/anti-rationalization.md",

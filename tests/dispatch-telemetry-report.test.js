@@ -500,6 +500,14 @@ test('cost includes input, output, cache read and both cache-write TTLs at their
   assert.strictEqual(report.pricing.basis, 'input+output+cacheRead+cacheWrite5m+cacheWrite1h');
 });
 
+test('a claude-opus-5-6 session is priced, not unknown', () => {
+  const { root, agentsDir } = env();
+  const model = 'claude-opus-5-6';
+  makeSession(root, { dispatches: [one('c2', 'Explore', '2026-11-05T01:00:00Z', model, 'medium', { usage: CACHE_FIXTURE_USAGE })] });
+  const entry = findAgent(buildReport({ root, agentsDir }), 'Explore', model, 'medium');
+  near(entry.estimatedCost, 2.044, 'estimatedCost'); // 4 in, 20 out, 0.20 read, 5 and 8 write per 1M
+});
+
 test('haiku long-prompt rate applies when cache reads push the prompt over the threshold', () => {
   const { root, agentsDir } = env();
   makeSession(root, {

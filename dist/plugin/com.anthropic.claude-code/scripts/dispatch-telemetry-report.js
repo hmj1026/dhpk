@@ -206,7 +206,7 @@ const { forEachLine, parseLine, isRecord, toolUses, commandNameOf } = require('.
 
 // Single declared price table, USD per million tokens, one rate per token
 // class. Cache read is not a fixed multiple of input: 0.025x on Fable 5.1/5.2,
-// 0.05x on Opus 5.5 and Sonnet 5.5, 0.1x on Haiku 5.5. Cache writes are 1.25x
+// 0.05x on Opus 5.6, Opus 5.5 and Sonnet 5.5, 0.1x on Haiku 5.5. Cache writes are 1.25x
 // (5-minute TTL) and 2x (1-hour TTL) of input. Models not listed here are
 // reported as "unknown", never as 0.
 const PRICE_TABLE = Object.freeze({
@@ -219,6 +219,7 @@ const PRICE_TABLE = Object.freeze({
     'claude-fable-5-1': Object.freeze({ input: 10, output: 50, cacheRead: 0.25, cacheWrite5m: 12.5, cacheWrite1h: 20 }),
     'claude-fable-5-2': Object.freeze({ input: 8, output: 40, cacheRead: 0.2, cacheWrite5m: 10, cacheWrite1h: 16 }),
     'claude-opus-5-5': Object.freeze({ input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 8 }),
+    'claude-opus-5-6': Object.freeze({ input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 8 }),
     'claude-sonnet-5-5': Object.freeze({ input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 4 }),
     'claude-haiku-5-5': Object.freeze({
       input: 0.1,
