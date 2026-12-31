@@ -8,6 +8,10 @@
 # only its plan confirmation on stdin; the shared runner owns timeout, receipt,
 # redaction, and scope lifecycle.
 set -euo pipefail
+# Without its own trap, bash ignores a SIGINT that ends no child, and the CLI would start.
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 PATH=/usr/bin:/bin
 export PATH
 SYSTEM_PYTHON3=/usr/bin/python3

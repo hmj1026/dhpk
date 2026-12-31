@@ -73,6 +73,14 @@ verification and no receipt uses `PARTIAL` as launch status.
 - **THEN** the wrapper returns `124` and a contained `0600` terminal `TIMEOUT`
   receipt exists without a shell timeout binary
 
+#### Scenario: A signal ends the run
+
+- **WHEN** the launcher or the runner receives `SIGTERM`, `SIGHUP` or `SIGINT`
+  while the provider works
+- **THEN** the runner ends the provider process group, removes its private
+  files, and writes a terminal `FAILED` receipt with the failure class
+  `TIMEOUT_OR_INTERRUPTION`; the exit status is 128 plus the signal number
+
 ### Requirement: Backend failure cannot silently widen or substitute work
 
 Missing executable, authentication, authorization, rejected model, context, or verification errors SHALL be reported as `BLOCKED`; configured fallback may

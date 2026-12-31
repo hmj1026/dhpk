@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const { outermostRepository } = require('../../lib/host-executable');
 const { buildContext } = require('./build-cli-dispatch-context');
 const { createSessionDiagnostics } = require('./cli-role-resolver');
@@ -13,6 +13,9 @@ const { writePhysicalImmutable } = require('./physical-file');
 const { readDispatchSettings } = require('../../lib/plugin-settings');
 const { CLIS } = require('../../lib/cli-registry');
 const { detectHost } = require('../../lib/host-detection');
+
+/** @type {NodeJS.Signals[]} */
+const FORWARDED_SIGNALS = ['SIGTERM', 'SIGHUP', 'SIGINT'];
 
 const SESSION_DIAGNOSTICS = createSessionDiagnostics((message) => {
   process.stderr.write(`launch-cli-dispatch: WARNING: ${message}\n`);
@@ -393,24 +396,40 @@ function launchWithInputs(options, suppliedScope, config, expectedPromptEvidence
   if (CLIS[executionProvider].model_required && !result.context.requested_model) {
     throw new CliError(`${executionProvider.toUpperCase()} model must resolve explicitly before adapter execution`);
   }
-  const child = spawnSync(adapter.path, adapter.args(result.context), {
+  return runAdapter(adapter.path, adapter.args(result.context), {
     cwd: result.context.workdir,
     env: { ...process.env, PATH: result.context.runtime_path, DHPK_CLI_TRANSPORT_CONTEXT: result.contextPath },
     stdio: 'inherit',
   });
-  if (child.error) throw new CliError(`provider adapter failed to start: ${child.error.message}`);
-  if (child.signal) return 128;
-  return child.status === null ? 1 : child.status;
 }
 
-function main(argv = process.argv.slice(2)) {
+// A signal that ends only this process would leave the runner and its CLI at
+// work, so each one goes on to the adapter, and the exit waits for its end.
+function runAdapter(file, args, spawnOptions) {
+  return new Promise((resolve, reject) => {
+    let child;
+    /** @param {NodeJS.Signals} signal */
+    const forward = (signal) => { child.kill(signal); };
+    const settle = (finish, value) => {
+      for (const signal of FORWARDED_SIGNALS) process.removeListener(signal, forward);
+      finish(value);
+    };
+    // Before the start: a signal in between would end this process only.
+    for (const signal of FORWARDED_SIGNALS) process.on(signal, forward);
+    child = spawn(file, args, spawnOptions);
+    child.once('error', (error) => settle(reject, new CliError(`provider adapter failed to start: ${error.message}`)));
+    child.once('close', (code, signal) => settle(resolve, signal ? 128 + os.constants.signals[signal] : code));
+  });
+}
+
+async function main(argv = process.argv.slice(2)) {
   try {
     const options = parseArgs(argv);
     if (options.help) {
       process.stdout.write(`${usage()}\n`);
       return 0;
     }
-    return launch(options);
+    return await launch(options);
   } catch (error) {
     const exitCode = error instanceof CliError ? error.exitCode : 65;
     process.stderr.write(`launch-cli-dispatch: BLOCKED: ${error.message}\n`);
@@ -419,6 +438,6 @@ function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (require.main === module) process.exitCode = main();
+if (require.main === module) main().then((exitCode) => { process.exitCode = exitCode; });
 
 module.exports = Object.freeze({ main, launchWithInputs, parseArgs, readJsonObject, promptEvidence });

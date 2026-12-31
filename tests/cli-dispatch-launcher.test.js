@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 const ROOT = path.join(__dirname, '..');
 const SOURCE_SCRIPTS = path.join(ROOT, 'scripts', 'cli-dispatch', 'dispatch-runtime');
@@ -627,9 +628,11 @@ test('public launcher uses canonical worker and reasoner roles without leaking i
     const probe = spawnSync(process.execPath, ['-e', `
       const { main } = require(${JSON.stringify(projected.launcher)});
       const dispatches = ${JSON.stringify(dispatches.map(({ args }) => args))};
-      for (const args of dispatches) {
-        if (main(args) !== 0) process.exitCode = 1;
-      }
+      (async () => {
+        for (const args of dispatches) {
+          if (await main(args) !== 0) process.exitCode = 1;
+        }
+      })();
     `], { encoding: 'utf8' });
 
     assert.strictEqual(probe.status, 0, probe.stderr);
@@ -729,6 +732,51 @@ test('a context file of another name is BLOCKED and no CLI starts', () => {
     assert.match(result.stderr, /context_path must be named context\.json/);
     assert.strictEqual(fs.existsSync(marker), false);
     assert.strictEqual(fs.existsSync(contextPath), false);
+  } finally {
+    fs.rmSync(projected.root, { recursive: true, force: true });
+  }
+});
+
+// The Host ends the launcher, not the adapter: a signal has to go on, or the CLI keeps its work.
+test('testLauncher_SignalFromHost_ReachesTheAdapterAndItsExitCodeReturns (#2806)', () => {
+  const projected = projectedPackage();
+  try {
+    const workdir = path.join(projected.root, 'work');
+    const artifactRoot = path.join(workdir, '.dhpk');
+    const prompt = path.join(workdir, 'prompt.txt');
+    fs.mkdirSync(artifactRoot, { recursive: true });
+    fs.writeFileSync(prompt, 'bounded task');
+    const scopePath = path.join(projected.root, 'scope.json');
+    for (const [index, signal] of ['TERM', 'HUP', 'INT'].entries()) {
+      const marker = path.join(projected.root, `received-${signal}`);
+      const runRoot = path.join(artifactRoot, signal);
+      fs.mkdirSync(runRoot);
+      writeJson(scopePath, {
+        artifact_root: runRoot,
+        receipt_path: path.join(runRoot, 'receipt.json'),
+        context_path: path.join(runRoot, 'context.json'),
+        assigned_files: ['src/worker.js'],
+        report_only: true,
+        runtime_path: '/usr/bin:/bin',
+      });
+      // The adapter gives up by itself when no signal comes.
+      fs.writeFileSync(path.join(projected.scripts, '..', 'adapters', 'run-codex.sh'), [
+        '#!/bin/bash',
+        `sleep ${ANSWER_LIMIT_MS / 1000} >/dev/null 2>&1 &`,
+        `trap 'kill $!; printf received > ${JSON.stringify(marker)}; exit ${40 + index}' ${signal}`,
+        `kill -${signal} "$PPID"`,
+        'wait',
+        'exit 9',
+      ].join('\n'), { mode: 0o755 });
+      const result = spawnSync(process.execPath, [projected.launcher,
+        '--dispatching-agent', 'claude-code', '--execution-provider', 'codex',
+        '--requested-role', 'cli-worker', '--mode', 'workspace-write',
+        '--task-id', 'task-123', '--attempt-id', `attempt-${signal}`,
+        '--workdir', workdir, '--prompt', prompt, '--scope', scopePath,
+      ], { encoding: 'utf8' });
+      assert.strictEqual(result.status, 40 + index, `${signal}: ${result.signal} ${result.stderr}`);
+      assert.strictEqual(fs.readFileSync(marker, 'utf8'), 'received');
+    }
   } finally {
     fs.rmSync(projected.root, { recursive: true, force: true });
   }

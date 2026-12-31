@@ -958,6 +958,130 @@ test('a report hides a quoted secret that ends with a backslash', () => {
   });
 });
 
+// Each row: a report line, with ROOT for the work directory, and what the report shows.
+test('a report keeps a path below the work directory as a relative path and hides any other absolute path (#2807)', () => {
+  const rows = [
+    ['failed to write ROOT/src/a.js', 'failed to write src/a.js'],
+    ['ROOT/src/a.js:12: and `ROOT/src/__tests__/b.js`.', 'src/a.js:12: and `src/__tests__/b.js`.'],
+    ['ROOT/app/(group)/[id]/page.tsx', 'app/(group)/[id]/page.tsx'],
+    ['in ROOT, "ROOT/" and ROOT/src/.', 'in [PRIVATE_PATH], "[PRIVATE_PATH]" and src/.'],
+    ['src/__tests__/a.js ./src/a.js', 'src/__tests__/a.js ./src/a.js'],
+    ['/etc/passwd ROOT-old/a.js ROOT.bak/a.js', '[PRIVATE_PATH] [PRIVATE_PATH] [PRIVATE_PATH]'],
+    ['ROOT/../other/a.js ../other ~/key', '[PRIVATE_PATH] ..[PRIVATE_PATH] ~[PRIVATE_PATH]'],
+    ['ROOT/a.js:/etc/passwd ROOT/a.js,ROOT/b.js', 'a.js:[PRIVATE_PATH] a.js,b.js'],
+    ['(ROOT/a.js)(/etc/passwd)', '(a.js)([PRIVATE_PATH]'],
+    ['ROOT/a.js)/etc/x ROOT/a.js]/etc/x ROOT/a.js&&/etc/x ROOT/a.js，/etc/x', 'a.js)[PRIVATE_PATH] a.js][PRIVATE_PATH] a.js&&[PRIVATE_PATH] a.js，[PRIVATE_PATH]'],
+    ['ROOT/a.js\\n/etc/x ROOT/a.js\x1b[0m/etc/x', 'a.js\\n[PRIVATE_PATH] a.js\x1b[0m[PRIVATE_PATH]'],
+    ['ROOT/a/..)/etc/x', '[PRIVATE_PATH]'],
+    ['\x1b[32mROOT/a.js\x1b[0m failed\\nROOT/a.js -IROOT/include', '\x1b[32ma.js\x1b[0m failed\\na.js -Iinclude'],
+    ['xROOT-old/a.js', 'x[PRIVATE_PATH]-old/a.js'],
+    ['./app/[id]/(group)/page.tsx app/[...slug]/a.js src/../../etc/x', './app/[id]/(group)/page.tsx app/[...slug]/a.js src/..[PRIVATE_PATH]'],
+    ['__/etc/x__ x-/etc/x logs./etc/x a(x)/etc/x u@/etc/x', '__[PRIVATE_PATH] x-[PRIVATE_PATH] logs.[PRIVATE_PATH] a(x)[PRIVATE_PATH] u@[PRIVATE_PATH]'],
+    ['ROOT/a.js+/etc/x ROOT/a.js.../etc/x ROOT//etc/x', 'a.js+[PRIVATE_PATH] a.js...[PRIVATE_PATH] [PRIVATE_PATH][PRIVATE_PATH]'],
+    ['ROOT/a.js和/etc/x 金鑰abc在/etc/x a__/etc/x ROOT/__init__/a.py', 'a.js和[PRIVATE_PATH] 金鑰abc在[PRIVATE_PATH] a__[PRIVATE_PATH] __init__/a.py'],
+    ['_/etc/x_ key_/etc/x (x)/etc/x 見/etc/x', '_[PRIVATE_PATH] key_[PRIVATE_PATH] (x)[PRIVATE_PATH] 見[PRIVATE_PATH]'],
+    ['/mnt/-ROOT/a.js', '[PRIVATE_PATH]'],
+    ['ROOT/token=abcdef ROOT/a.js', 'token=[REDACTED] a.js'],
+  ];
+  withRequest(({ root, request, writeProvider }) => {
+    fs.writeFileSync(path.join(root, 'report.txt'), rows.map(([line]) => `${line.replaceAll('ROOT', root)}\n`).join(''));
+    writeProvider(SUCCESS.replace("printf 'ok\\n' > \"$out\"", 'cat report.txt > "$out"'));
+    const result = invoke(root, request);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.deepStrictEqual(result.stdout.trimEnd().split('\n'), rows.map(([, shown]) => shown));
+  });
+});
+
+test('hiding the paths of a long line without a space takes bounded time', () => {
+  const program = [
+    'import runpy, sys, time',
+    'hide = runpy.run_path(sys.argv[1])["hide_paths"]',
+    'started = time.monotonic()',
+    'for unit in ("/w/a,", "/w/(", "[a", "a_/", "(a", "/w/a)", "a.", "/w"):',
+    '    hide(unit * (65536 // len(unit)), "/w")',
+    'print(time.monotonic() - started < 10)',
+  ].join('\n');
+  const result = spawnSync(commandPath('python3'), ['-I', '-c', program, RUNNER], { encoding: 'utf8', timeout: OUTER_LIMIT_MS });
+  assert.strictEqual(result.stdout, 'True\n', result.stderr);
+});
+
+test('a signal gives a FAILED receipt also when nobody reads the output of the runner (#2806)', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    writeProvider(`#!/bin/sh\nkill -HUP "$PPID"\nexec sleep ${CHILD_LIFETIME_MS / 1000}\n`);
+    const program = [
+      'import os, subprocess, sys',
+      'reader, writer = os.pipe()',
+      'os.close(reader)',
+      'print(subprocess.call(sys.argv[1:], stdout=writer, stderr=writer))',
+    ].join('\n');
+    const python = commandPath('python3');
+    const result = spawnSync(python, ['-I', '-c', program, python, RUNNER, '--request', writeRequest(root, request)],
+      { cwd: root, encoding: 'utf8', timeout: OUTER_LIMIT_MS });
+    assert.strictEqual(result.stdout, '129\n', result.stderr);
+    assert.strictEqual(readReceipt(request).failure_class, 'TIMEOUT_OR_INTERRUPTION');
+  });
+});
+
+test('a CLI that exits with the signal is an interrupted run, and its children end too (#2806)', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-transport-group-'));
+    const pids = path.join(scratch, 'pids');
+    writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt",
+      `sleep ${CHILD_LIFETIME_MS / 1000} >/dev/null 2>&1 &\necho $! > '${pids}'\nkill -TERM "$PPID"`));
+    try {
+      const result = invoke(root, request);
+      assert.strictEqual(result.status, 143, result.stderr);
+      assert.strictEqual(readReceipt(request).status, 'FAILED');
+      assert.strictEqual(pollUntil(() => processGone(Number(fs.readFileSync(pids, 'utf8')))), true, 'a child survived');
+    } finally {
+      killRecorded(pids);
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+});
+
+test('a signal while a child of the ended CLI holds its output ends that child (#2806)', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-transport-group-'));
+    const pids = path.join(scratch, 'pids');
+    // The child sends the signal only after its parent, the CLI, ended.
+    writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt",
+      `cli=$$; runner=$PPID\n( while kill -0 "$cli" 2>/dev/null; do :; done; kill -TERM "$runner"; exec sleep ${CHILD_LIFETIME_MS / 1000} ) &\necho $! > '${pids}'`));
+    try {
+      const result = invoke(root, request);
+      assert.strictEqual(result.status, 143, result.stderr);
+      const receipt = readReceipt(request);
+      assert.deepStrictEqual([receipt.status, receipt.failure_class], ['FAILED', 'TIMEOUT_OR_INTERRUPTION']);
+      assert.strictEqual(pollUntil(() => processGone(Number(fs.readFileSync(pids, 'utf8')))), true, 'the child survived');
+    } finally {
+      killRecorded(pids);
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+});
+
+test('a work directory with a space in its name is hidden as one path', () => {
+  const program = [
+    'import runpy, sys',
+    'hide = runpy.run_path(sys.argv[1])["hide_paths"]',
+    'print(hide("/srv/my work/src/a.js /srv/my", "/srv/my work"))',
+    'print(hide("/srv/a.js", "/"))',
+  ].join('\n');
+  const result = spawnSync(commandPath('python3'), ['-I', '-c', program, RUNNER], { encoding: 'utf8', timeout: OUTER_LIMIT_MS });
+  assert.strictEqual(result.stdout, 'src/a.js [PRIVATE_PATH]\n[PRIVATE_PATH]\n', result.stderr);
+});
+
+test('a blank report gives FAILED and a message that says so (#2807)', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    writeProvider(SUCCESS.replace("printf 'ok\\n'", "printf ' \\n\\n'"));
+    const result = invoke(root, request);
+    assert.strictEqual(result.status, 1, result.stderr);
+    assert.match(result.stderr, /the report is blank/);
+    assert.doesNotMatch(result.stderr, /no complete line/);
+    assert.strictEqual(readReceipt(request).status, 'FAILED');
+  });
+});
+
 test('transport receipts classify timeout without changing the requested provider', () => {
   withRequest(({ root, request, writeProvider }) => {
     request.timeout_secs = 1;
