@@ -19,8 +19,8 @@ const legacyManifest = JSON.parse(fs.readFileSync(LEGACY_MANIFEST_PATH, 'utf8'))
 const canonicalMetadataDocument = JSON.parse(fs.readFileSync(METADATA_SOURCE_PATH, 'utf8'));
 const contractFixture = JSON.parse(fs.readFileSync(FIXTURE_PATH, 'utf8'));
 
-const EXPECTED_ACTIVE_USER_CONFIG_COUNT = 21;
-const EXPECTED_ACTIVE_USER_CONFIG_SHA256 = '8b7ff0afdfc282fca1caf42f26148b1f3e05410af8b28ae7e1c2393b4a850764';
+const EXPECTED_ACTIVE_USER_CONFIG_COUNT = 25;
+const EXPECTED_ACTIVE_USER_CONFIG_SHA256 = 'e39f381a449248a2d63df09141cacaeb07be09288317e37e136112bc48f215d8';
 const EXPECTED_CANONICAL_ROLE_CONFIG_KEYS = [
   'production_ssh_hosts',
   'context_reset_advisory_tokens',
@@ -34,6 +34,10 @@ const EXPECTED_CANONICAL_ROLE_CONFIG_KEYS = [
   'codex_worker_timeout_secs',
   'codex_reasoner_timeout_secs',
   'codex_reviewer_timeout_secs',
+  'grok_timeout_secs',
+  'grok_worker_timeout_secs',
+  'grok_reasoner_timeout_secs',
+  'grok_reviewer_timeout_secs',
 ];
 
 let metadataApi = null;

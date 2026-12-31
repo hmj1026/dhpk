@@ -142,6 +142,7 @@ test('cli-worker takes each CLI by its name or its selector Target Agent', () =>
   const section = readEditMechanism('agents', 'cli-worker.md').split('## The CLI')[1].split('\n## ')[0];
   for (const [cli, { target_agent: target }] of Object.entries(CLIS)) {
     for (const name of [cli, target]) assert.ok(section.includes(`\`${name}\``), `The CLI must accept \`${name}\``);
+    if (!ALIASES[`${cli}-worker`]) continue;
     const alias = readEditMechanism('agents', `${cli}-worker.md`);
     assert.ok(alias.includes(`\`${target}\``), `${cli}-worker must name its Target Agent ${target}`);
   }
@@ -151,8 +152,9 @@ test('a read-only CLI role permits only the CLIs that the registry gives it', ()
   for (const role of ['cli-reasoner', 'cli-reviewer']) {
     const section = readEditMechanism('agents', `${role}.md`).split('## The CLI')[1].split('\n## ')[0];
     const permitted = Object.keys(CLIS).filter((cli) => CLIS[cli].roles[role]);
-    assert.deepStrictEqual(permitted, ['codex'], role);
-    assert.match(section, /permits `codex` only; `codex-cli`/, role);
+    assert.deepStrictEqual(permitted, ['codex', 'grok'], role);
+    assert.match(section, /permits `codex` or `grok`\./, role);
+    for (const cli of permitted) assert.ok(section.includes(`\`${CLIS[cli].target_agent}\` is \`${cli}\``), `${role} must map ${cli}`);
     assert.match(section, /names no\s+CLI, or another one, return `RESULT: BLOCKED`/, role);
   }
 });

@@ -55,9 +55,18 @@ The plugin SHALL expose `codex_timeout_secs`, plus role-specific `codex_worker_t
 - **WHEN** no layer sets a role-specific or shared key for a Codex role
 - **THEN** the effective budget is `360` and the source is `default`
 
+### Requirement: Grok timeout budgets follow the Codex rules
+
+The plugin SHALL expose `grok_timeout_secs`, `grok_worker_timeout_secs`, `grok_reasoner_timeout_secs`, and `grok_reviewer_timeout_secs`. They SHALL have the layers, the precedence, the validation, the shipped default of `360` seconds and the recorded sources of the four Codex keys. A key of one CLI SHALL NOT apply to a dispatch of another CLI.
+
+#### Scenario: Shared Grok value
+
+- **WHEN** a layer sets `grok_timeout_secs=900` and `codex_timeout_secs=600`, and no layer has a role-specific value
+- **THEN** each Grok role receives `900` and each Codex role receives `600`
+
 ### Requirement: Timeout values are validated before dispatch
 
-The selected Codex value SHALL be an integer, or a string of decimal digits, greater than or equal to zero. The integer `0` SHALL explicitly disable the portable runner deadline. An empty, fractional, negative, non-integer, or otherwise malformed selected value SHALL emit a configuration error and prevent the affected Codex dispatch; no other layer or key SHALL replace it.
+The selected Codex or Grok value SHALL be an integer, or a string of decimal digits, greater than or equal to zero. The integer `0` SHALL explicitly disable the portable runner deadline. An empty, fractional, negative, non-integer, or otherwise malformed selected value SHALL emit a configuration error and prevent the affected dispatch; no other layer or key SHALL replace it.
 
 #### Scenario: Zero disables the backstop
 

@@ -7,6 +7,7 @@ const CLAUDE_PLUGIN_ROOT_TOKEN = '${' + 'CLAUDE_PLUGIN_ROOT}';
 const NATIVE_AGENT_SUPPORT_FILES = Object.freeze([
   'scripts/cli-dispatch/adapters/run-agy.sh',
   'scripts/cli-dispatch/adapters/run-codex.sh',
+  'scripts/cli-dispatch/adapters/run-grok.sh',
   'scripts/cli-dispatch/dispatch-runtime/build-cli-dispatch-context.js',
   'scripts/cli-dispatch/dispatch-runtime/cli-role-resolver.js',
   'scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js',
@@ -22,6 +23,7 @@ const NATIVE_AGENT_SUPPORT_FILES = Object.freeze([
   'scripts/lib/dispatch-config.js',
   'scripts/lib/dispatch-contract.js',
   'scripts/lib/dispatch-engine.js',
+  'scripts/lib/host-detection.js',
   'scripts/lib/host-executable.js',
   'scripts/lib/plugin-settings.js',
   'manifests/cli-registry.json',

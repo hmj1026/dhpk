@@ -1876,7 +1876,7 @@ test('T7 explicit null Model cannot fall back to a static default without curren
   test('the two alias tables are exported frozen from the contract with the specified entries', () => {
     assert.ok(Object.isFrozen(contract.TARGET_AGENT_ALIASES));
     assert.deepStrictEqual({ ...contract.TARGET_AGENT_ALIASES }, {
-      claude: 'claude-code', 'claude-code': 'claude-code', codex: 'codex-cli', 'codex-cli': 'codex-cli', agy: 'agy', cursor: 'cursor',
+      claude: 'claude-code', 'claude-code': 'claude-code', codex: 'codex-cli', 'codex-cli': 'codex-cli', agy: 'agy', cursor: 'cursor', grok: 'cursor',
     });
     assert.ok(Object.isFrozen(contract.AGENT_PROVIDER));
     assert.deepStrictEqual({ ...contract.AGENT_PROVIDER }, { 'claude-code': 'anthropic', 'codex-cli': 'openai', agy: 'google', cursor: 'cursor' });

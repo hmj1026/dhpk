@@ -22,6 +22,19 @@
       "roles": {
         "cli-worker": { "role": "worker", "authority": "workspace-write", "timeout_key": "agy_worker_timeout_secs" }
       }
+    },
+    "grok": {
+      "target_agent": "cursor",
+      "transport": "grok-print",
+      "stdin_mode": "prompt-file",
+      "model_required": true,
+      "shared_timeout_key": "grok_timeout_secs",
+      "default_timeout_secs": 360,
+      "roles": {
+        "cli-worker": { "role": "worker", "authority": "workspace-write", "timeout_key": "grok_worker_timeout_secs" },
+        "cli-reasoner": { "role": "reasoner", "authority": "read-only", "timeout_key": "grok_reasoner_timeout_secs" },
+        "cli-reviewer": { "role": "reviewer", "authority": "read-only", "timeout_key": "grok_reviewer_timeout_secs" }
+      }
     }
   },
   "aliases": {

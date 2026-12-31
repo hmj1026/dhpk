@@ -85,6 +85,27 @@ aliases. `codex-reasoner` and `codex-reviewer` kept their roles until #2798.
   authority. Their only CLI is Codex. In a probe of AGY 1.6.6 on 2026-12-31 no
   option enforced a read-only run: `--mode plan` wrote files, and `--sandbox`
   stopped a shell write outside the work directory only.
+- **Grok Build (#2799).** `grok` is the third CLI, for all three roles. Its
+  Target Agent is `cursor`: the glossary has one Target Agent for this program,
+  and `grok` is a spelling of it. The model is required, because the default of
+  Grok is account state. The launcher refuses it when the detected Host is
+  `cursor`, because Grok does not send work to itself.
+- **The prompt of Grok is a file.** With a sandbox, Grok 2.0.31 reads no prompt
+  from standard input. The transport writes the bytes that it checked to its
+  own private file and passes that path.
+- **Grok gets an empty home.** It loads the plugins of Claude Code from the home
+  directory, and their hooks run outside its sandbox: in a live run one of them
+  changed `.git/objects` of the work directory. The transport gives it an empty
+  `HOME` and `GROK_HOME` for the sign-in, and turns off the Claude and Cursor
+  hooks and MCP servers with fixed variables.
+- **What the read-only sandbox of Grok enforces.** In a probe on Linux on
+  2026-12-31 a write, a removal and a move were refused, and `touch` and `chmod`
+  worked, because Landlock does not limit them. The content and the names of
+  files are protected; time stamps and modes are not. We accept this: the
+  receipt records such a change in the work directory as an unattributed path.
+  The sandbox also permits writes in the temporary directories and the Grok
+  home, so the transport blocks a read-only run there, and it blocks each run
+  on a system without the sandbox.
 
 ## Consequences
 

@@ -12,6 +12,7 @@ const { createSessionDiagnostics } = require('./cli-role-resolver');
 const { writePhysicalImmutable } = require('./physical-file');
 const { readDispatchSettings } = require('../../lib/plugin-settings');
 const { CLIS } = require('../../lib/cli-registry');
+const { detectHost } = require('../../lib/host-detection');
 
 const SESSION_DIAGNOSTICS = createSessionDiagnostics((message) => {
   process.stderr.write(`launch-cli-dispatch: WARNING: ${message}\n`);
@@ -42,6 +43,13 @@ const ADAPTERS = Object.freeze({
     path: path.join(__dirname, '..', 'adapters', 'run-agy.sh'),
     args(context) { return [context.workdir, context.prompt_file, context.requested_model]; },
   }),
+  grok: Object.freeze({
+    path: path.join(__dirname, '..', 'adapters', 'run-grok.sh'),
+    args(context) {
+      const effort = context.requested_effort === null ? [] : [context.requested_effort];
+      return [context.mode, context.workdir, context.prompt_file, context.requested_model, ...effort];
+    },
+  }),
 });
 
 class CliError extends Error {
@@ -54,7 +62,7 @@ class CliError extends Error {
 function usage() {
   return [
     'Usage: launch-cli-dispatch.js',
-    '  --dispatching-agent <id> --execution-provider <codex|agy>',
+    '  --dispatching-agent <id> --execution-provider <codex|agy|grok>',
     '  --requested-role <role> --mode <read-only|workspace-write>',
     '  --task-id <id> --attempt-id <id> --workdir <absolute-path>',
     '  --prompt <absolute-path> --scope <absolute-json-path>',
@@ -352,6 +360,10 @@ function launchWithInputs(options, suppliedScope, config, expectedPromptEvidence
       && (!isPlainRecord(expectedPromptEvidence)
         || ['path', 'dev', 'ino', 'sha256'].some((key) => expectedPromptEvidence[key] !== evidence[key]))) {
     throw new CliError('prompt changed after dispatch preparation');
+  }
+  // Grok Build as the Host uses its own subagents; a run of itself would nest without a limit.
+  if (options['execution-provider'] === 'grok' && detectHost(process.env).host === CLIS.grok.target_agent) {
+    throw new CliError('Grok Build is the Host of this session; use its native subagent instead of the CLI grok');
   }
   const result = buildContext({
     dispatching_agent: options['dispatching-agent'],

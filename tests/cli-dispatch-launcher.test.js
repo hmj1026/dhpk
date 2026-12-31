@@ -32,7 +32,7 @@ function projectedPackage() {
     'scripts/lib/dispatch-capability-evidence.js', 'scripts/lib/dispatch-config.js', 'scripts/lib/dispatch-contract.js',
     'scripts/lib/dispatch-engine.js', 'scripts/lib/plugin-settings.js', 'manifests/provider-model-catalog.json',
     'scripts/lib/host-executable.js', 'scripts/lib/bounded-filesystem.js',
-    'scripts/lib/cli-registry.js', 'manifests/cli-registry.json',
+    'scripts/lib/cli-registry.js', 'manifests/cli-registry.json', 'scripts/lib/host-detection.js',
   ].filter((name) => fs.existsSync(path.join(__dirname, '..', name)))) {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     fs.copyFileSync(path.join(__dirname, '..', file), path.join(root, file));
@@ -40,6 +40,7 @@ function projectedPackage() {
   for (const [source, destination] of [
     [path.join(SOURCE_CODEX_BRIDGE, 'run-codex.sh'), path.join(scripts, '..', 'adapters', 'run-codex.sh')],
     [path.join(SOURCE_AGY_WORKER, 'run-agy.sh'), path.join(scripts, '..', 'adapters', 'run-agy.sh')],
+    [path.join(SOURCE_AGY_WORKER, 'run-grok.sh'), path.join(scripts, '..', 'adapters', 'run-grok.sh')],
     [path.join(SOURCE_TRANSPORT, 'prepare-cli-request.py'), path.join(scripts, '..', 'transport', 'prepare-cli-request.py')],
     [path.join(SOURCE_TRANSPORT, 'run-cli-transport.py'), path.join(scripts, '..', 'transport', 'run-cli-transport.py')],
   ]) {
@@ -266,6 +267,52 @@ test('contradictory authority is BLOCKED before context creation or adapter exec
     assert.match(result.stderr, /BLOCKED.*contradicts mode read-only/);
     assert.strictEqual(fs.existsSync(contextPath), false);
     assert.strictEqual(fs.existsSync(marker), false);
+  } finally {
+    fs.rmSync(projected.root, { recursive: true, force: true });
+  }
+});
+
+test('testLauncher_GrokFromHostGrokBuild_BlockedBeforeContextOrAdapter', () => {
+  const projected = projectedPackage();
+  try {
+    const workdir = path.join(projected.root, 'work');
+    const artifactRoot = path.join(workdir, '.dhpk', 'cli-receipts');
+    const prompt = path.join(workdir, 'prompt.txt');
+    const contextPath = path.join(artifactRoot, 'context.json');
+    const marker = path.join(projected.root, 'adapter-started');
+    fs.mkdirSync(artifactRoot, { recursive: true });
+    fs.writeFileSync(prompt, 'bounded task');
+    const adapter = path.join(projected.scripts, '..', 'adapters', 'run-grok.sh');
+    fs.writeFileSync(adapter, `#!/bin/sh\nprintf started > ${JSON.stringify(marker)}\n`, { mode: 0o755 });
+    const scopePath = path.join(projected.root, 'scope.json');
+    writeJson(scopePath, {
+      artifact_root: artifactRoot,
+      receipt_path: path.join(artifactRoot, 'receipt.json'),
+      context_path: contextPath,
+      assigned_files: ['src/worker.js'],
+      report_only: true,
+      runtime_path: '/usr/bin:/bin',
+    });
+    const configPath = path.join(projected.root, 'config.json');
+    writeJson(configPath, { worker_target: 'grok/grok-4.7:low' });
+    const launch = (host) => spawnSync(process.execPath, [projected.launcher,
+      // The agent files hard-code claude-code here, so the check cannot use this option.
+      '--dispatching-agent', 'claude-code', '--execution-provider', 'grok',
+      '--requested-role', 'cli-worker', '--mode', 'workspace-write',
+      '--task-id', 'task-123', '--attempt-id', 'attempt-1',
+      '--workdir', workdir, '--prompt', prompt, '--scope', scopePath,
+      '--config-layer', configPath,
+    ], { encoding: 'utf8', env: { ...process.env, DHPK_HOST: host } });
+
+    const refused = launch('cursor');
+    assert.strictEqual(refused.status, 65, refused.stdout + refused.stderr);
+    assert.match(refused.stderr, /BLOCKED.*Grok Build is the Host of this session/);
+    assert.strictEqual(fs.existsSync(contextPath), false);
+    assert.strictEqual(fs.existsSync(marker), false);
+
+    const accepted = launch('claude-code');
+    assert.strictEqual(accepted.status, 0, accepted.stderr);
+    assert.strictEqual(fs.existsSync(marker), true);
   } finally {
     fs.rmSync(projected.root, { recursive: true, force: true });
   }

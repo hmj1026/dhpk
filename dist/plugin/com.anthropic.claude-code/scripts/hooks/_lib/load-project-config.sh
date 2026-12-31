@@ -76,7 +76,7 @@ for plugin in ("dhpk@dhpk", "dhpk-stacks@dhpk"):
 # worker_target, reasoner_target, planner_target, reviewer_target,
 # preference_order, fallback_allow, codex_timeout_secs,
 # codex_worker_timeout_secs, codex_reasoner_timeout_secs,
-# codex_reviewer_timeout_secs).
+# codex_reviewer_timeout_secs, and the same four keys with grok_).
 # Unknown keys are still exported so plugin.json
 # additions Just Work without requiring a loader update.
 for key, val in opts.items():

@@ -1,7 +1,7 @@
 # CLI Prompt-Composition Baseline
 
 Loaded on demand by agents that compose a **self-contained** prompt for an
-external CLI-backed model (codex, agy). Governs **effectiveness**, not safety —
+external CLI-backed model (codex, agy, grok). Governs **effectiveness**, not safety —
 pair with `prompt-defense.md` for untrusted-content handling; neither restates
 the other. Always load Shared; name only the **per-model** section your surface
 needs (GPT-5.x or Gemini, never both). The vendor of the model gives that section,
