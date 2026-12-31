@@ -1856,7 +1856,8 @@ test('T7 explicit null Model cannot fall back to a static default without curren
     const forbidden = ['PROVIDER_ALIASES', 'ADAPTER_PROVIDER_ALIASES', 'AGENT_PROVIDERS', 'LEGACY_VENDOR_MAP', 'TARGET_AGENT_PROVIDERS', 'LEGACY_ROLE_ALIASES'];
     const literals = [/'claude-code'\s*:\s*'anthropic'/, /'codex-cli'\s*:\s*'openai'/, /\bagy\s*:\s*'google'/, /\bcodex\s*:\s*'codex-cli'/, /\bclaude\s*:\s*'claude-code'/];
     const files = ['scripts/lib/dispatch-engine.js', 'scripts/lib/provider-adapter.js', 'scripts/lib/dispatch-config.js',
-      'scripts/cli-dispatch/dispatch-runtime/cli-role-resolver.js', 'scripts/fast-worker-selector.js'];
+      'scripts/cli-dispatch/dispatch-runtime/cli-role-resolver.js', 'scripts/fast-worker-selector.js',
+      'scripts/lib/cli-registry.js', 'manifests/cli-registry.json'];
     for (const file of files) {
       const source = fs.readFileSync(path.join(ROOT, file), 'utf8');
       for (const name of forbidden) assert.ok(!source.includes(name), `${file} defines ${name}`);

@@ -13,6 +13,7 @@
       "references/deterministic-first.md",
       "references/dispatch-and-gates.md",
       "references/execution-bundle/docs/subagent-prompt-template.md",
+      "references/execution-bundle/manifests/cli-registry.json",
       "references/execution-bundle/manifests/host-profiles.json",
       "references/execution-bundle/manifests/provider-model-catalog.json",
       "references/execution-bundle/rules/anti-rationalization.md",
@@ -271,6 +272,10 @@
       "destination": "references/execution-bundle/scripts/lib/dispatch-contract.js"
     },
     {
+      "source": "scripts/lib/cli-registry.js",
+      "destination": "references/execution-bundle/scripts/lib/cli-registry.js"
+    },
+    {
       "source": "scripts/lib/dispatch-capability-evidence.js",
       "destination": "references/execution-bundle/scripts/lib/dispatch-capability-evidence.js"
     },
@@ -297,6 +302,10 @@
     {
       "source": "scripts/lib/bounded-filesystem.js",
       "destination": "references/execution-bundle/scripts/lib/bounded-filesystem.js"
+    },
+    {
+      "source": "manifests/cli-registry.json",
+      "destination": "references/execution-bundle/manifests/cli-registry.json"
     },
     {
       "source": "manifests/provider-model-catalog.json",

@@ -32,6 +32,7 @@ function projectedPackage() {
     'scripts/lib/dispatch-capability-evidence.js', 'scripts/lib/dispatch-config.js', 'scripts/lib/dispatch-contract.js',
     'scripts/lib/dispatch-engine.js', 'scripts/lib/plugin-settings.js', 'manifests/provider-model-catalog.json',
     'scripts/lib/host-executable.js', 'scripts/lib/bounded-filesystem.js',
+    'scripts/lib/cli-registry.js', 'manifests/cli-registry.json',
   ].filter((name) => fs.existsSync(path.join(__dirname, '..', name)))) {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     fs.copyFileSync(path.join(__dirname, '..', file), path.join(root, file));

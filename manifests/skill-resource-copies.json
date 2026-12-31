@@ -25,6 +25,12 @@
       "sha256": "sha256:e740bf154746d278dc4ede01e7a503f3f6968896251e0df8b1f062489bd837c9",
       "mode": "0644"
     },
+    "skills/flow-guide/references/execution-bundle/manifests/cli-registry.json": {
+      "skill_id": "flow-guide",
+      "source": "manifests/cli-registry.json",
+      "sha256": "sha256:fbe375a6052d44b97348a0d0b895fd6ae277d821925d4f958705ed632d538e5e",
+      "mode": "0644"
+    },
     "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json": {
       "skill_id": "flow-guide",
       "source": "manifests/host-profiles.json",
@@ -82,13 +88,19 @@
     "skills/flow-guide/references/execution-bundle/scripts/fast-worker-selector.js": {
       "skill_id": "flow-guide",
       "source": "scripts/fast-worker-selector.js",
-      "sha256": "sha256:0f304d616843e1bcf28a5ccac6872ea84273a01a77f2e0ec712d14966cf04982",
+      "sha256": "sha256:92052b12b738c871fd6ee0d714fa6926ed31693c0dacf5977e218795b6c6f2b9",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/bounded-filesystem.js",
       "sha256": "sha256:a76ec6536567e0605eff17dd033b0a8e589011085427e07ef80314393a88d06d",
+      "mode": "0644"
+    },
+    "skills/flow-guide/references/execution-bundle/scripts/lib/cli-registry.js": {
+      "skill_id": "flow-guide",
+      "source": "scripts/lib/cli-registry.js",
+      "sha256": "sha256:3cc6a5065f3fc2c35d15a105a0572baaa97e9887af469567bcee0e6734a409a4",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-capability-evidence.js": {
@@ -100,7 +112,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-config.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/dispatch-config.js",
-      "sha256": "sha256:405bb453c557c964f8ef5c1c0b474be3b048962dac489e1886bb2e339d2f187d",
+      "sha256": "sha256:8f986b02791d94c86fdf80a3ef7b46a11255556738ad2fd491dccb996988901d",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-contract.js": {

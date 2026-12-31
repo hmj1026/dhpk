@@ -125,7 +125,7 @@
         ]
       },
       {
-        "matcher": "^(dhpk:)?(codex-(worker|reasoner|reviewer)|agy-worker)$",
+        "matcher": "^(dhpk:)?(agy-worker|codex-reasoner|codex-reviewer|codex-worker)$",
         "hooks": [
           {
             "type": "command",
@@ -138,7 +138,7 @@
     ],
     "SubagentStart": [
       {
-        "matcher": "^(dhpk:)?(codex-(worker|reasoner|reviewer)|agy-worker)$",
+        "matcher": "^(dhpk:)?(agy-worker|codex-reasoner|codex-reviewer|codex-worker)$",
         "hooks": [
           {
             "type": "command",
