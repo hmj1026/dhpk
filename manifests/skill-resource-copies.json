@@ -100,7 +100,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/lib/cli-registry.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/cli-registry.js",
-      "sha256": "sha256:213e693bd404cf8b205807b91ee76e646bfa5f251203b47e3b3224a38b52cdc8",
+      "sha256": "sha256:04d2001fc8bf339af31d495fdda48421fea7a635e95c85050353b8073c20a168",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-capability-evidence.js": {
