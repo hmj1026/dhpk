@@ -12,10 +12,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { readBoundedJson } = require('../lib/bounded-filesystem');
+const { ROLES } = require('../lib/cli-registry');
 
-const ROLE_PROVIDERS = Object.freeze({
-  'codex-worker': 'codex', 'codex-reasoner': 'codex', 'codex-reviewer': 'codex', 'agy-worker': 'agy',
-});
+const ROLE_PROVIDERS = Object.freeze(Object.fromEntries(Object.entries(ROLES).map(([name, { cli }]) => [name, cli])));
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_JSON_BYTES = 256 * 1024;
 const MAX_TAIL_BYTES = 1024 * 1024;

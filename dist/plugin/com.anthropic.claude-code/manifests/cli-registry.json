@@ -1,0 +1,27 @@
+{
+  "schema": "dhpk.cli.registry.v1",
+  "clis": {
+    "codex": {
+      "target_agent": "codex-cli",
+      "transport": "codex-exec",
+      "stdin_mode": "prompt",
+      "model_required": false,
+      "shared_timeout_key": "codex_timeout_secs",
+      "default_timeout_secs": 360,
+      "roles": {
+        "codex-worker": { "role": "worker", "authority": "workspace-write", "timeout_key": "codex_worker_timeout_secs" },
+        "codex-reasoner": { "role": "reasoner", "authority": "read-only", "timeout_key": "codex_reasoner_timeout_secs" },
+        "codex-reviewer": { "role": "reviewer", "authority": "read-only", "timeout_key": "codex_reviewer_timeout_secs" }
+      }
+    },
+    "agy": {
+      "target_agent": "agy",
+      "transport": "agy-print",
+      "stdin_mode": "agy-confirmation",
+      "model_required": true,
+      "roles": {
+        "agy-worker": { "role": "worker", "authority": "workspace-write", "timeout_key": "agy_worker_timeout_secs" }
+      }
+    }
+  }
+}

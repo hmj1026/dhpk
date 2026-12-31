@@ -118,6 +118,7 @@
         "references/deterministic-first.md",
         "references/dispatch-and-gates.md",
         "references/execution-bundle/docs/subagent-prompt-template.md",
+        "references/execution-bundle/manifests/cli-registry.json",
         "references/execution-bundle/manifests/host-profiles.json",
         "references/execution-bundle/manifests/provider-model-catalog.json",
         "references/execution-bundle/rules/anti-rationalization.md",

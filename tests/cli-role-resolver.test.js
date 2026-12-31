@@ -474,6 +474,7 @@ test('codex-reviewer remains shared-runner-only until the native read-only capab
       for (const file of [
         'scripts/lib/dispatch-capability-evidence.js', 'scripts/lib/dispatch-config.js', 'scripts/lib/dispatch-contract.js',
         'scripts/lib/dispatch-engine.js', 'manifests/provider-model-catalog.json',
+        'scripts/lib/cli-registry.js', 'manifests/cli-registry.json',
       ]) {
         fs.mkdirSync(path.dirname(path.join(projectionRoot, file)), { recursive: true });
         fs.copyFileSync(path.join(ROOT, file), path.join(projectionRoot, file));
