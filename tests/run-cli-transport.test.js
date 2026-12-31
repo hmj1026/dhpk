@@ -958,6 +958,52 @@ test('a report hides a quoted secret that ends with a backslash', () => {
   });
 });
 
+// Each row: a report line, with ROOT for the work directory, and what the report shows.
+test('a report keeps a path below the work directory as a relative path and hides any other absolute path (#2807)', () => {
+  const rows = [
+    ['failed to write ROOT/src/a.js', 'failed to write src/a.js'],
+    ['ROOT/src/a.js:12: and `ROOT/src/__tests__/b.js`.', 'src/a.js:12: and `src/__tests__/b.js`.'],
+    ['ROOT/app/(group)/[id]/page.tsx', 'app/(group)/[id]/page.tsx'],
+    ['in ROOT, "ROOT/" and ROOT/src/.', 'in [PRIVATE_PATH], "[PRIVATE_PATH]" and src/.'],
+    ['src/__tests__/a.js ./src/a.js', 'src/__tests__/a.js ./src/a.js'],
+    ['/etc/passwd ROOT-old/a.js ROOT.bak/a.js', '[PRIVATE_PATH] [PRIVATE_PATH] [PRIVATE_PATH]'],
+    ['ROOT/../other/a.js ../other ~/key', '[PRIVATE_PATH] ..[PRIVATE_PATH] ~[PRIVATE_PATH]'],
+    ['ROOT/a.js:/etc/passwd ROOT/a.js,ROOT/b.js', 'a.js:[PRIVATE_PATH] a.js,b.js'],
+    ['(ROOT/a.js)(/etc/passwd)', '(a.js)([PRIVATE_PATH]'],
+    ['/mnt/-ROOT/a.js', '[PRIVATE_PATH]'],
+    ['ROOT/token=abcdef ROOT/a.js', 'token=[REDACTED] a.js'],
+  ];
+  withRequest(({ root, request, writeProvider }) => {
+    fs.writeFileSync(path.join(root, 'report.txt'), rows.map(([line]) => `${line.replaceAll('ROOT', root)}\n`).join(''));
+    writeProvider(SUCCESS.replace("printf 'ok\\n' > \"$out\"", 'cat report.txt > "$out"'));
+    const result = invoke(root, request);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.deepStrictEqual(result.stdout.trimEnd().split('\n'), rows.map(([, shown]) => shown));
+  });
+});
+
+test('a work directory with a space in its name is hidden as one path', () => {
+  const program = [
+    'import runpy, sys',
+    'hide = runpy.run_path(sys.argv[1])["hide_paths"]',
+    'print(hide("/srv/my work/src/a.js /srv/my", "/srv/my work"))',
+    'print(hide("/srv/a.js", "/"))',
+  ].join('\n');
+  const result = spawnSync(commandPath('python3'), ['-I', '-c', program, RUNNER], { encoding: 'utf8', timeout: OUTER_LIMIT_MS });
+  assert.strictEqual(result.stdout, 'src/a.js [PRIVATE_PATH]\n[PRIVATE_PATH]\n', result.stderr);
+});
+
+test('a blank report gives FAILED and a message that says so (#2807)', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    writeProvider(SUCCESS.replace("printf 'ok\\n'", "printf ' \\n\\n'"));
+    const result = invoke(root, request);
+    assert.strictEqual(result.status, 1, result.stderr);
+    assert.match(result.stderr, /the report is blank/);
+    assert.doesNotMatch(result.stderr, /no complete line/);
+    assert.strictEqual(readReceipt(request).status, 'FAILED');
+  });
+});
+
 test('transport receipts classify timeout without changing the requested provider', () => {
   withRequest(({ root, request, writeProvider }) => {
     request.timeout_secs = 1;

@@ -66,7 +66,9 @@ REDACTION = re.compile(r"(?i)(bearer\s+|basic\s+|api[_-]?key[=:]\s*|token[=:]\s*
 JSON_REDACTION = re.compile(r'(?i)("(?:api[_-]?key|token|access_token|refresh_token|oauth_token|password|secret|client_secret|credential|authorization|aws_secret_access_key|cookie)"\s*:\s*)"(?:\\.|[^"\\])*"')
 TOKEN_REDACTION = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b")
 PEM_REDACTION = re.compile(r"-----BEGIN [^-]+-----.*?-----END [^-]+-----", re.DOTALL)
-ABSOLUTE_PATH = re.compile(r"(?<![A-Za-z0-9])/(?:[^\s'\"<>]+)")
+# The slash of a relative path, such as `./src` or `__tests__/a.js`, starts no absolute path.
+PATH_START = r"(?<![A-Za-z0-9_])(?<!(?<![A-Za-z0-9_./])\.)"
+ABSOLUTE_PATH = re.compile(PATH_START + r"/(?:[^\s'\"<>]+)")
 CAPTURE_LIMIT = 4096
 # The end of stderr is kept in a larger buffer, so it can be redacted before the cut.
 ERROR_TAIL_LIMIT = 64 * 1024
@@ -83,6 +85,10 @@ QUOTED_VALUE = re.compile(r"([\"'])(?:\\.|(?!\1)[^\\])*\1?")
 SESSIONS_PREFIX = os.path.join(".claude", "artifacts", "sessions", "")
 UNATTRIBUTED_LIMIT = 50
 PROMPT_LIMIT = 1024 * 1024
+
+
+INTERRUPT_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+WAIT_STEP_SECS = 0.5
 
 
 class Blocked(Exception):
@@ -338,16 +344,30 @@ def report_pipe(directory_fd, directory_path):
         raise Blocked("could not create bounded provider output stream: %s" % error)
 
 
-def redact_text(raw, private_roots=()):
+def hide_paths(text, workdir):
+    """Hide each absolute path, but keep one below the work directory as a relative path: a report names
+    its evidence with it. A path ends before a character that can separate it from a second path."""
+    root = (workdir or "").rstrip("/")
+    if not root:
+        return ABSOLUTE_PATH.sub("[PRIVATE_PATH]", text)
+    below = (PATH_START + re.escape(root) + r"(?=/|\Z|[\s'\"<>:,;|=`)\]]|\.(?:\s|\Z))"
+             r"((?:/(?:[^\s'\"<>:,;|=`(]|\((?!/))*)?)")
+
+    def replace(match):
+        rest = match.group(1)
+        if rest is None or ".." in rest.split("/"):
+            return "[PRIVATE_PATH]"
+        return rest.lstrip("/") or "[PRIVATE_PATH]"
+    return re.sub(below + "|" + ABSOLUTE_PATH.pattern, replace, text)
+
+
+def redact_text(raw, workdir=None):
     text = raw.decode("utf-8", "replace")
     text = REDACTION.sub(r"\1[REDACTED]", text)
     text = JSON_REDACTION.sub(r'\1"[REDACTED]"', text)
     text = TOKEN_REDACTION.sub("[REDACTED]", text)
     text = PEM_REDACTION.sub("[REDACTED_PEM]", text)
-    for root in private_roots:
-        if root:
-            text = text.replace(root, "[PRIVATE_PATH]")
-    return ABSOLUTE_PATH.sub("[PRIVATE_PATH]", text)
+    return hide_paths(text, workdir)
 
 
 def redacted_metadata(value):
@@ -363,13 +383,13 @@ def redacted_metadata(value):
         return {"redacted": "[INVALID_METADATA]"}
 
 
-def redact_and_digest(raw, private_roots=()):
-    text = redact_text(raw, private_roots)
+def redact_and_digest(raw, workdir=None):
+    text = redact_text(raw, workdir)
     return canonical_digest({"capture": text[:CAPTURE_LIMIT]}), len(text) > CAPTURE_LIMIT
 
 
-def redacted_capture(raw, private_roots=()):
-    return redact_text(raw, private_roots)[:CAPTURE_LIMIT]
+def redacted_capture(raw, workdir=None):
+    return redact_text(raw, workdir)[:CAPTURE_LIMIT]
 
 
 def hide_named_values(line):
@@ -417,15 +437,15 @@ def tail_text(tail):
     return text, cut
 
 
-def redacted_end(tail, private_roots=()):
+def redacted_end(tail, workdir=None):
     text, _cut = tail_text(tail)
-    return redact_text(text.encode("utf-8"), private_roots)[-CAPTURE_LIMIT:]
+    return redact_text(text.encode("utf-8"), workdir)[-CAPTURE_LIMIT:]
 
 
-def error_report(tail, private_roots=()):
+def error_report(tail, workdir=None):
     """The stderr lines that show how a failed CLI's stderr ended."""
     text, cut = tail_text(tail)
-    text = redact_error_text(redact_text(text.encode("utf-8"), private_roots))[-CAPTURE_LIMIT:]
+    text = redact_error_text(redact_text(text.encode("utf-8"), workdir))[-CAPTURE_LIMIT:]
     if not text.strip():
         if cut:
             return "dhpk-cli-transport: the last stderr line of the CLI is too long to show\n"
@@ -1033,7 +1053,7 @@ def validate(request):
         raise
 
 
-def receipt(request, status, **extra):
+def receipt(request, status, interrupted=False, **extra):
     result = {
         "schema": "dhpk.cli.receipt.v1", "status": status,
         "requested_provider": request.get("provider"), "effective_provider": request.get("provider"),
@@ -1043,7 +1063,7 @@ def receipt(request, status, **extra):
         "transport": request.get("transport"), "mode": request.get("mode"), "task_id": request.get("task_id"),
         "attempt_id": request.get("attempt_id"), "launch_id": uuid.uuid4().hex,
         "requested_model": request.get("requested_model"), "requested_effort": request.get("requested_effort"),
-        "failure_class": request.get("failure_class") or ("TIMEOUT_OR_INTERRUPTION" if status == "TIMEOUT" else None),
+        "failure_class": request.get("failure_class") or ("TIMEOUT_OR_INTERRUPTION" if status == "TIMEOUT" or interrupted else None),
         "effective_model": "unknown", "effective_effort": "unknown", "model_evidence": "unavailable",
         "verification": "not-run", "verified_timeout": False,
         "exit_code": None, "timeout_secs": request.get("timeout_secs"), "enforced_timeout": False,
@@ -1109,6 +1129,56 @@ def process_group_has_live_members(group_id):
     return False
 
 
+class Interruption:
+    """The first signal that asks the runner to stop.
+
+    The handler only records it. The CLI is in a session of its own, so the signal does not reach it: the
+    runner has to end it, and an exception from a handler could skip that or the removal of a private file.
+    """
+
+    def __init__(self):
+        self.number = None
+        for number in INTERRUPT_SIGNALS:
+            # A caller that ignores a signal, such as nohup, wants the run to go on.
+            if signal.getsignal(number) != signal.SIG_IGN:
+                signal.signal(number, self.record)
+
+    def record(self, number, _frame):
+        if self.number is None:
+            self.number = int(number)
+
+
+def wait_for_provider(process, timeout_secs, interruption):
+    """Wait for the end of the CLI, its deadline or a signal: "ended", "timeout" or "interrupted"."""
+    deadline = time.monotonic() + timeout_secs if timeout_secs else None
+    while True:
+        step = WAIT_STEP_SECS if deadline is None else min(WAIT_STEP_SECS, max(deadline - time.monotonic(), 0))
+        try:
+            process.wait(timeout=step)
+            return "ended"
+        except subprocess.TimeoutExpired:
+            if interruption.number is not None:
+                return "interrupted"
+            if deadline is not None and time.monotonic() >= deadline:
+                return "timeout"
+
+
+def end_provider_group(process, cause):
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except OSError:
+        process.kill()
+    try:
+        process.wait(timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        raise Blocked("provider did not terminate after %s" % cause)
+    deadline = time.monotonic() + 5
+    while process_group_has_live_members(process.pid) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    if process_group_has_live_members(process.pid):
+        raise Blocked("provider process group did not terminate after %s" % cause)
+
+
 def write_stdin(handle, payload):
     try:
         if payload:
@@ -1164,6 +1234,7 @@ def main():
     # soon as it has been read, on every path including a rejected request.
     parser.add_argument("--consume-request", action="store_true")
     args = parser.parse_args()
+    interruption = Interruption()
     try:
         opened = []
         try:
@@ -1216,6 +1287,8 @@ def main():
             stdin = stdin_payload(request, prompt)
             started = time.time()
             runtime_env = {"PATH": runtime_path, "HOME": pwd.getpwuid(os.getuid()).pw_dir}
+            if interruption.number is not None:
+                raise Blocked("signal %d ended the run before the CLI started" % interruption.number)
             private_home = make_private_home(request["provider"])
             runtime_env.update(provider_environment(request["provider"], private_home))
             process = None
@@ -1234,26 +1307,10 @@ def main():
                 stdin_thread = threading.Thread(target=write_stdin, args=(process.stdin, stdin))
                 stdout_thread.start(); stderr_thread.start(); stdin_thread.start()
                 try:
-                    try:
-                        process.wait(timeout=request["timeout_secs"] or None)
-                        timed_out = False
-                    except subprocess.TimeoutExpired:
-                        try:
-                            os.killpg(process.pid, signal.SIGKILL)
-                        except OSError:
-                            process.kill()
-                        try:
-                            process.wait(timeout=5)
-                        except OSError:
-                            raise Blocked("provider did not terminate after timeout")
-                        except subprocess.TimeoutExpired:
-                            raise Blocked("provider did not terminate after timeout")
-                        deadline = time.monotonic() + 5
-                        while process_group_has_live_members(process.pid) and time.monotonic() < deadline:
-                            time.sleep(0.02)
-                        if process_group_has_live_members(process.pid):
-                            raise Blocked("provider process group did not terminate after timeout")
-                        timed_out = True
+                    ending = wait_for_provider(process, request["timeout_secs"], interruption)
+                    timed_out, interrupted = ending == "timeout", ending == "interrupted"
+                    if timed_out or interrupted:
+                        end_provider_group(process, "timeout" if timed_out else "signal %d" % interruption.number)
                 finally:
                     for thread in (stdin_thread, stdout_thread, stderr_thread):
                         if thread is not None:
@@ -1273,17 +1330,18 @@ def main():
             output, errors = bytes(output_capture), bytes(error_capture)
             elapsed = round(time.time() - started, 3)
             report = bytes(report_capture) if report_thread is not None else output
-            private_roots = (workdir, artifact_root, temporary)
-            report_text = (redacted_end(output_tail, private_roots) if request["provider"] in REPORT_AT_END
-                           else redacted_capture(report, private_roots))
+            report_text = (redacted_end(output_tail, workdir) if request["provider"] in REPORT_AT_END
+                           else redacted_capture(report, workdir))
             if report and not report_text.strip():
-                # The kept end was one cut line, which could show a part of a secret. No report means no success.
-                sys.stderr.write("dhpk-cli-transport: the report has no complete line in its kept end\n")
+                # No report means no success. A kept end of one cut line could show a part of a secret.
+                kept = output_tail if request["provider"] in REPORT_AT_END else report
+                sys.stderr.write("dhpk-cli-transport: the report %s\n" % (
+                    "has no complete line in its kept end" if kept.strip() else "is blank"))
                 report = b""
-            output_digest, output_truncated = redact_and_digest(output, private_roots)
-            error_digest, error_truncated = redact_and_digest(errors, private_roots)
+            output_digest, output_truncated = redact_and_digest(output, workdir)
+            error_digest, error_truncated = redact_and_digest(errors, workdir)
             if process.returncode != 0 or not report:
-                sys.stderr.write(error_report(error_tail, private_roots))
+                sys.stderr.write(error_report(error_tail, workdir))
             assert_pinned_workdir(workdir, workdir_fd)
             assert_pinned_temporary(artifact_fd, temporary_name, temporary_fd)
             after = snapshot(workdir, (temporary,))
@@ -1297,6 +1355,9 @@ def main():
                 outside = sorted(set(outside) | set(".cli-transport/" + name for name in unsafe_temporary_entries))
             if timed_out:
                 status, exit_code = "TIMEOUT", 124
+            elif interrupted:
+                status, exit_code = "FAILED", 128 + interruption.number
+                sys.stderr.write("dhpk-cli-transport: signal %d ended the run\n" % interruption.number)
             elif outside:
                 status, exit_code = "FAILED", getattr(process, "returncode", 1) or 1
             elif process.returncode == 0 and report:
@@ -1305,7 +1366,7 @@ def main():
                 status, exit_code = "FAILED", 1
             else:
                 status, exit_code = "FAILED", process.returncode or 1
-            payload = receipt(request, status, role_contract=contract, exit_code=exit_code,
+            payload = receipt(request, status, interrupted=interrupted, role_contract=contract, exit_code=exit_code,
                 timeout_secs=request["timeout_secs"], enforced_timeout=timed_out, verified_timeout=timed_out, elapsed_secs=elapsed,
                 stdin_mode=request["stdin_mode"],
                 stdout_sha256=output_digest, stderr_sha256=error_digest,
@@ -1325,15 +1386,14 @@ def main():
         if receipt_path and artifact_fd is not None:
             try:
                 assert_pinned_artifact_root(request.get("artifact_root", ""), artifact_fd, request.get("workdir", ""), workdir_fd)
-                private_roots = (request.get("workdir", ""), request.get("artifact_root", ""))
                 persist(request, artifact_fd, receipt_path, receipt(
                     request, "BLOCKED", role_contract=contract, exit_code=65,
                     timeout_secs=request.get("timeout_secs"), enforced_timeout=False, verified_timeout=False,
-                    reason=redact_text(str(error).encode("utf-8"), private_roots),
+                    reason=redact_text(str(error).encode("utf-8"), request.get("workdir")),
                 ), discard_untrusted_collision=receipt_target_was_absent)
             except Exception:
                 pass
-        print("dhpk-cli-transport: BLOCKED: %s" % redact_text(str(error).encode("utf-8"), (request.get("workdir", ""), request.get("artifact_root", ""))), file=sys.stderr)
+        print("dhpk-cli-transport: BLOCKED: %s" % redact_text(str(error).encode("utf-8"), request.get("workdir")), file=sys.stderr)
         return 65
     finally:
         if workdir_fd is not None:
