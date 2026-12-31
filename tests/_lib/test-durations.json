@@ -192,6 +192,7 @@
   "release-verify.test.js": 4,
   "release-workflow.test.js": 1.5,
   "repository-config.test.js": 0.2,
+  "repository-settings.test.js": 0.1,
   "retired-install-routes.test.js": 4.2,
   "review-routing.test.js": 1.4,
   "run-all-exit.test.js": 6,
