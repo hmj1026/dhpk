@@ -81,9 +81,20 @@ file, the gate can use `lstat`; this check has a time-of-check/time-of-use
 limit. Identifiable protected reads with syntax the gate cannot safely classify
 are blocked. Submitted shell text is not executed or expanded for inspection.
 
+The gate blocks on evidence of a protected file. Evidence is a protected file
+that the command names or that a scan, a git listing, or a glob in a known
+directory finds, a policy that cannot be read, a recursive read of files on disk
+without proof (for any reason, the time limit included), and an internal guard
+error. Without evidence, the gate blocks only when a word of the command text
+names a protected file. So an ambiguous target, an unsupported option or syntax,
+and a git listing that cannot run or complete pass. Such a read can open a
+protected file that the text does not name. The analysis goes on, and later
+evidence blocks. A Reader that may read files on disk recursively, such as `rg`,
+`tar`, or `grep -r`, stays blocked when its options or syntax are unsupported.
+
 For supported complete heredocs, quoted delimiter bodies are data and unquoted
-bodies are checked for active command substitutions. Ambiguous delimiters,
-multiple heredocs on one line, and continued body lines fail closed. Commands
+bodies are checked for active command substitutions. Heredoc syntax that the
+gate cannot read, such as an ambiguous delimiter, is unsupported syntax. Commands
 and protected write targets around the heredoc remain subject to their gates.
 For recursive searches, use `rg --glob '!pattern'` or `grep --exclude='pattern'`
 for every default and custom protected pattern, or target explicit
@@ -95,8 +106,10 @@ exceeds 1200 characters or when any pattern's normalized final segment is
 empty or a dot segment (for example `/` or `a/..`), is only wildcards
 (for example `secrets/**`), or contains control characters; the message then names
 the patterns that cannot be expressed as an exclusion argument, and the caller
-targets explicit non-protected files. A wildcard or dynamic target blocks as an
-ambiguous read target; name the files literally, or search a directory with
+targets explicit non-protected files. A wildcard or dynamic target is an
+ambiguous read target. It blocks when a glob matches a protected file, when it is
+a root of a recursive read, or when a word of the command names a protected file.
+Then name the files literally, or search a directory with
 `git grep -n PATTERN -- <directory>` (tracked files only; untracked directories
 need the exclusion arguments, or an exclusion for every pattern when the list is
 omitted). Hints name only shell forms, never an
@@ -114,13 +127,17 @@ subcommand, such as `status`, `add`, and `commit`, stay allowed.
 - `<rev>:<path>`, `blame` files, `log -L` files, and literal pathspecs are judged
   as targets. `HEAD:path` and `:path` are repository-root relative;
   `HEAD:./path` is relative to the working directory.
-- A pathspec with `*`, `?`, `[`, a dynamic value, or magic other than exclude
-  is ambiguous. So is a bare blob id; read it as `<rev>:<path>`.
+- Git resolves a pathspec with `*`, `?`, `[`, or magic, and the gate judges the
+  listed names. A dynamic value is ambiguous. So are a wildcard pathspec of
+  `blame`, `grep --untracked`, or `grep --no-index`, and a bare blob id; read a
+  blob as `<rev>:<path>`.
 - When the command does not name its files (`git diff`, `git show <commit>`,
   `git log -p`, `git grep x`), the gate runs one names-only git listing with the
   same revisions, limits, and pathspecs, and judges every listed path. Git reads
   accept no exclusion proof. The listing shares the 300 ms and 20,000-entry
-  bounds; past them, narrow the pathspec or add `-n`.
+  bounds. A listing that cannot run or complete is no evidence; the names that it
+  listed before that are still judged. If such a command is blocked because it
+  names a protected file, narrow the pathspec or add `-n`.
 - Listings run with `--no-pager --no-ext-diff --no-textconv`,
   `core.fsmonitor=false`, `core.hooksPath=/dev/null`, and the empty tree as
   `--attr-source`. They also set `core.attributesFile=/dev/null` and
@@ -129,13 +146,14 @@ subcommand, such as `status`, `add`, and `commit`, stay allowed.
   `--ignore-submodules=all` so no child git runs inside a submodule. As a result, no configured external diff, textconv,
   clean/smudge filter, pager, fsmonitor, signature, or hook program runs.
 - Listing-based reads need git 2.40 or later. With an older git the listing
-  fails and the read blocks. Before git 2.44, a partial clone may fetch missing
-  objects during a listing.
-- Copy detection (`-C`, `--find-copies`) and `--submodule` are unsupported. A
-  repository with `diff.submodule=diff` blocks work-tree and history diffs.
-- `git -C <literal dir>` is resolved like `cd`. For a git read, these block:
+  fails, so it gives no evidence. Before git 2.44, a partial clone may fetch
+  missing objects during a listing.
+- Copy detection (`-C`, `--find-copies`) and `--submodule` are unsupported, and
+  so are work-tree and history diffs in a repository with `diff.submodule=diff`.
+- `git -C <literal dir>` is resolved like `cd`. For a git read, these are
+  unsupported:
   - the options `--git-dir`, `--work-tree`, `--namespace`, `-c`, and
-    `--config-env` (a `-c alias.*` blocks any git command);
+    `--config-env`;
   - relocating prefixes such as `GIT_DIR=`, `GIT_WORK_TREE=`, and
     `GIT_INDEX_FILE=`.
 
@@ -150,7 +168,9 @@ or `git submodule foreach cat .env`.
 ### Block reasons
 
 A blocked command exits 2 with one stderr line,
-`[bash-guard] blocked: <reason>[: <detail>]; <hint>`. There are five reasons:
+`[bash-guard] blocked: <reason>[: <detail>]; <hint>`. A reason without evidence
+blocks only when a word of the command names a protected file. There are five
+reasons:
 
 | Reason | When |
 | --- | --- |

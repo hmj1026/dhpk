@@ -18,8 +18,15 @@ Credential Verdict. A Verdict SHALL have a `kind` from the closed set `allow`,
 `inspection_failure`, plus a `detail` and a recovery `hint`. Verdicts SHALL be
 built only by the Verdict module. The guard entrypoint SHALL print a blocked
 Verdict as `[bash-guard] blocked: <reason>[: <detail>]; <hint>` and SHALL NOT
-choose the reason or hint by matching message text. Any kind other than `allow`
-SHALL exit 2.
+choose the reason or hint by matching message text.
+
+A Verdict SHALL also state whether it has evidence. Evidence is a Protected Path
+that the command names or that a scan, a git listing, or a glob in a known
+directory finds, a policy that cannot be read, a recursive read of files on disk
+without proof, and an internal guard error. A Verdict without evidence SHALL
+block only when a word of the command text names a Protected Path, and SHALL
+otherwise become `allow`. It SHALL NOT end the analysis. A blocked Verdict SHALL
+exit 2.
 
 #### Scenario: Blocked command prints its Verdict
 
@@ -31,16 +38,22 @@ SHALL exit 2.
 - **WHEN** the hook receives a payload that is not JSON, or a policy that is not a JSON array of strings
 - **THEN** the hook exits 2 with reason `credential inspection failure`
 
-### Requirement: REQ-2 Allow/block outcome is unchanged
+#### Scenario: Verdict without evidence
 
-The refactored guard SHALL reach the same allow or block outcome as the guard
-before this change for every command, working directory, filesystem state, and
-credential policy. Only the reason and hint text of a blocked command MAY differ.
+- **WHEN** an agent runs `grep -Z needle ordinary`, and then `grep -Z needle .env`
+- **THEN** the guard allows the first command and blocks the second with reason `unsupported reader syntax`
+
+### Requirement: REQ-2 Outcomes change only with a deliberate rule change
+
+A change that does not change a rule SHALL keep the allow or block outcome of
+every entry in the decision snapshot; only the reason and hint text of a blocked
+command MAY differ. A deliberate rule change, such as #2783, SHALL update the
+entries that it changes.
 
 #### Scenario: Decision snapshot matches
 
-- **WHEN** the decision snapshot recorded before the refactor is replayed against the refactored guard
-- **THEN** every entry has the same allow or block outcome
+- **WHEN** the decision snapshot is replayed against the guard
+- **THEN** every entry has its recorded allow or block outcome
 
 ### Requirement: REQ-3 Reader adapters produce a Read Plan
 
@@ -59,11 +72,11 @@ Exclusion Proof. An adapter SHALL NOT decide whether the read is allowed.
 #### Scenario: Unknown option is unsupported
 
 - **WHEN** the `grep` adapter parses `-Z needle ordinary`
-- **THEN** it reports unsupported syntax and the guard blocks with reason `unsupported reader syntax`
+- **THEN** it reports unsupported syntax, and the guard allows `grep -Z needle ordinary` because no word names a Protected Path
 
 #### Scenario: Ambiguous shell syntax is unsupported
 
-- **WHEN** an agent runs `cat <<'EOF' |` followed by `cat .env`, `EOF`, and `bash` on separate lines
+- **WHEN** an agent runs `cat <<'EOF' |` followed by `cat .env`, `EOF`, and `bash` on separate lines, which names `.env`
 - **THEN** the guard blocks with reason `unsupported reader syntax` and detail `shell syntax: ambiguous heredoc pipeline`, not `credential inspection failure`
 
 ### Requirement: REQ-4 One policy judges every Read Plan
@@ -90,27 +103,35 @@ A read target whose path cannot be known statically SHALL yield
 `ambiguous_target` with reason `ambiguous read target`. This SHALL cover a glob
 positional target, a glob input-redirect target, a glob or dynamic auxiliary
 input, and a glob or dynamic operand of the command carried by `ssh`. Its hint
-SHALL ask for explicit literal paths.
+SHALL ask for explicit literal paths. It has evidence when a glob in a known
+directory matches a Protected Path, or when it is a root of a recursive read;
+otherwise REQ-1 decides. A glob whose every match in a known directory is a
+regular file that is not protected SHALL give no Verdict.
 
 #### Scenario: Glob positional target
 
-- **WHEN** an agent runs `cat *.pem`
+- **WHEN** an agent runs `cat *.pem`, where the word `*.pem` itself names a protected pattern
 - **THEN** the guard blocks with reason `ambiguous read target`, not `protected path`
 
 #### Scenario: Glob input redirect
 
-- **WHEN** an agent runs `cat < *.txt`
+- **WHEN** an agent runs `cat < *.txt` in a directory with no protected `.txt` file
+- **THEN** the guard allows the command
+
+#### Scenario: Glob input redirect that matches a Protected Path
+
+- **WHEN** an agent runs `cat < *.pem` in a directory that contains `server.pem`
 - **THEN** the guard blocks with reason `ambiguous read target`
 
 #### Scenario: Dynamic auxiliary input
 
-- **WHEN** an agent runs `rg --ignore-file "$VAR" foo ordinary.js`
-- **THEN** the guard blocks with reason `ambiguous read target`
+- **WHEN** an agent runs `rg --ignore-file "$VAR" foo ordinary.js`, where `ordinary.js` is a regular file
+- **THEN** the guard allows the command, and blocks it with reason `ambiguous read target` when `; echo .env` follows
 
 #### Scenario: Dynamic ssh operand
 
 - **WHEN** an agent runs `ssh example cat "$FILE"`
-- **THEN** the guard blocks with reason `ambiguous read target`, not `unsupported reader syntax`
+- **THEN** the guard allows the command, and blocks it with reason `ambiguous read target`, not `unsupported reader syntax`, when `; echo .env` follows
 
 ### Requirement: REQ-6 Remote Wrapper is not a Reader
 
@@ -155,11 +176,18 @@ is omitted; the verdict itself is unchanged.
 
 The guard SHALL keep the exact text of the reasons `protected path`,
 `unsupported reader syntax`, and `recursive read without credential exclusions`.
-A command with several segments SHALL be decided by its first blocked segment.
+A command with several segments SHALL be decided by the first Verdict with
+evidence. Without one, the first Verdict without evidence is the candidate that
+REQ-1 decides.
 
-#### Scenario: First blocked segment decides
+#### Scenario: Later evidence decides
 
 - **WHEN** an agent runs `cat ordinary; grep -Z x ordinary; cat .env`
+- **THEN** the guard blocks with reason `protected path`
+
+#### Scenario: Earlier Verdict without evidence
+
+- **WHEN** an agent runs `grep -Z x ordinary; echo .env`
 - **THEN** the guard blocks with reason `unsupported reader syntax`
 
 ### Requirement: REQ-9 Bash fallback only for an unavailable analyzer
@@ -181,7 +209,12 @@ The guard SHALL judge `git grep`, `git show`, `git cat-file`, `git diff`,
 `git diff-index`, and `git diff-files` as Readers when they have a patch or
 `-L` option. Output that prints only names or statistics, and every
 other git subcommand, SHALL stay allowed. An unknown option of a judged
-subcommand SHALL be `unsupported`.
+subcommand SHALL be `unsupported`, without evidence (REQ-1).
+
+#### Scenario: Unknown git option
+
+- **WHEN** an agent runs `git diff --no-such-option`, and then `git diff --no-such-option -- .env`
+- **THEN** the guard allows the first command and blocks the second with reason `unsupported reader syntax`
 
 #### Scenario: Revision path read is protected
 
@@ -202,20 +235,28 @@ subcommand SHALL be `unsupported`.
 
 The guard SHALL judge `<rev>:<path>`, `blame` files, and `log -L` files as
 literal targets resolved against the repository root, or against the working
-directory for `rev:./path`. A pathspec or revision path containing a wildcard,
-non-exclude magic, or a dynamic value SHALL be `ambiguous_target`. A bare blob
-object SHALL be `ambiguous_target`. A tree object, and `cat-file -p` of a
-commit, tag, or tree, SHALL be allowed.
+directory for `rev:./path`. A wildcard or non-exclude magic pathspec of a git
+read with a listing SHALL be resolved by git, and the listed names SHALL be
+judged (REQ-12). A wildcard pathspec of `blame`, `git grep --untracked`, or
+`git grep --no-index`, a dynamic value, and a wildcard in a revision or revision
+path SHALL be `ambiguous_target`. A bare blob object SHALL be `ambiguous_target`.
+REQ-1 and REQ-5 state when such a Verdict blocks. A tree object, and
+`cat-file -p` of a commit, tag, or tree, SHALL be allowed.
 
-#### Scenario: Wildcard pathspec
+#### Scenario: Wildcard pathspec that lists a Protected Path
 
-- **WHEN** an agent runs `git grep -n x -- '*.env'`
-- **THEN** the guard blocks with reason `ambiguous read target`
+- **WHEN** a repository tracks `.env` and an agent runs `git grep -n x -- '*.env'`
+- **THEN** the guard blocks with reason `recursive read without credential exclusions` naming `.env`
+
+#### Scenario: Wildcard pathspec that lists no Protected Path
+
+- **WHEN** a repository tracks no Protected Path and an agent runs `git grep -n x -- '*.env'`
+- **THEN** the guard allows the command
 
 #### Scenario: Blob object
 
 - **WHEN** an agent runs `git cat-file -p <blob id>`
-- **THEN** the guard blocks with reason `ambiguous read target` and the hint suggests `<rev>:<path>`
+- **THEN** the guard allows the command, and when `; echo .env` follows it blocks with reason `ambiguous read target` and a hint that suggests `<rev>:<path>`
 
 #### Scenario: Tree object
 
@@ -245,12 +286,14 @@ paths as detail. Git reads SHALL NOT accept an Exclusion Proof.
 - **WHEN** in that repository an agent runs `git grep -n x -- src`
 - **THEN** the guard allows the command
 
-### Requirement: REQ-13 Listings fail closed and run no external program
+### Requirement: REQ-13 Listings are bounded and run no external program
 
 A listing SHALL share one 300 ms deadline per command and SHALL stop at 20,000
-names. Exceeding either SHALL be `recursive_unproven` with a hint to add a
-pathspec or `-n`. A git error, an unknown revision, or a directory outside a
-repository SHALL be `inspection_failure`. A listing SHALL pass `--no-pager`,
+names. Exceeding either, or an unknown working directory, SHALL be
+`recursive_unproven` with a hint. A git error, an unknown revision, or a
+directory outside a repository SHALL be `inspection_failure`. None of these has
+evidence (REQ-1). A Protected Path among the names listed before the failure
+SHALL still be judged. A listing SHALL pass `--no-pager`,
 `--no-ext-diff`, `--no-textconv`, `core.fsmonitor=false`,
 `core.hooksPath=/dev/null`, and an empty-tree `--attr-source`. It SHALL NOT run
 an external diff, textconv, clean or smudge filter, pager, fsmonitor, or hook
@@ -258,8 +301,13 @@ program configured in the repository.
 
 #### Scenario: Long history
 
-- **WHEN** a listing of `git log -p` exceeds 20,000 names
-- **THEN** the guard blocks with reason `recursive read without credential exclusions` and the hint mentions `-n`
+- **WHEN** a listing of `git log -p` exceeds 20,000 names, none of them protected
+- **THEN** the guard allows the command, and when `; echo .env` follows it blocks with reason `recursive read without credential exclusions` and a hint that mentions `-n`
+
+#### Scenario: Listing that cannot complete
+
+- **WHEN** an agent runs `git show no-such-rev` in a repository
+- **THEN** the guard allows the command, and when `; echo .env` follows it blocks with reason `credential inspection failure`
 
 #### Scenario: Configured textconv driver
 
@@ -272,11 +320,16 @@ program configured in the repository.
 global options `--git-dir`, `--work-tree`, `--namespace`, `-c`, `--config-env`,
 and `--bare`, and a `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`,
 `GIT_OBJECT_DIRECTORY`, `GIT_CONFIG*`, or other relocating `GIT_*=` prefix before
-`git`, SHALL be `unsupported`.
+`git`, SHALL be `unsupported`, without evidence (REQ-1).
 
 #### Scenario: Relocated repository
 
 - **WHEN** an agent runs `git --git-dir=/elsewhere/.git show HEAD` or `GIT_DIR=/elsewhere git diff`
+- **THEN** the guard allows each command
+
+#### Scenario: Relocated repository with a named Protected Path
+
+- **WHEN** an agent runs `git --git-dir=/elsewhere/.git show HEAD:.env`
 - **THEN** the guard blocks with reason `unsupported reader syntax`
 
 #### Scenario: Pager prefix is allowed
