@@ -1873,7 +1873,7 @@
       "sourcePath": "skills/flow-guide/distribution.yaml",
       "destination": "skills/flow-guide/distribution.yaml",
       "kind": "entry",
-      "sha256": "442948e01a5a6f0817cb96d490401f61f44c779a55ef37b128b4cb398c6e309b"
+      "sha256": "dc9c85d48273ed7056ec6997c7689cef65167778cde32f284210b62c98da84d4"
     },
     {
       "skillId": "flow-guide",
@@ -1990,6 +1990,14 @@
     {
       "skillId": "flow-guide",
       "ownerId": "flow-guide",
+      "sourcePath": "skills/flow-guide/references/execution-bundle/manifests/cli-registry.json",
+      "destination": "skills/flow-guide/references/execution-bundle/manifests/cli-registry.json",
+      "kind": "entry",
+      "sha256": "fbe375a6052d44b97348a0d0b895fd6ae277d821925d4f958705ed632d538e5e"
+    },
+    {
+      "skillId": "flow-guide",
+      "ownerId": "flow-guide",
       "sourcePath": "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json",
       "destination": "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json",
       "kind": "entry",
@@ -2065,7 +2073,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/fast-worker-selector.js",
       "destination": "skills/flow-guide/references/execution-bundle/scripts/fast-worker-selector.js",
       "kind": "entry",
-      "sha256": "0f304d616843e1bcf28a5ccac6872ea84273a01a77f2e0ec712d14966cf04982"
+      "sha256": "92052b12b738c871fd6ee0d714fa6926ed31693c0dacf5977e218795b6c6f2b9"
     },
     {
       "skillId": "flow-guide",
@@ -2074,6 +2082,14 @@
       "destination": "skills/flow-guide/references/execution-bundle/scripts/lib/bounded-filesystem.js",
       "kind": "entry",
       "sha256": "a76ec6536567e0605eff17dd033b0a8e589011085427e07ef80314393a88d06d"
+    },
+    {
+      "skillId": "flow-guide",
+      "ownerId": "flow-guide",
+      "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/lib/cli-registry.js",
+      "destination": "skills/flow-guide/references/execution-bundle/scripts/lib/cli-registry.js",
+      "kind": "entry",
+      "sha256": "3cc6a5065f3fc2c35d15a105a0572baaa97e9887af469567bcee0e6734a409a4"
     },
     {
       "skillId": "flow-guide",
@@ -2089,7 +2105,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-config.js",
       "destination": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-config.js",
       "kind": "entry",
-      "sha256": "405bb453c557c964f8ef5c1c0b474be3b048962dac489e1886bb2e339d2f187d"
+      "sha256": "8f986b02791d94c86fdf80a3ef7b46a11255556738ad2fd491dccb996988901d"
     },
     {
       "skillId": "flow-guide",

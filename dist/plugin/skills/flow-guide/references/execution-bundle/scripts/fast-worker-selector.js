@@ -13,6 +13,7 @@ const {
 } = require('./lib/dispatch-contract');
 const { resolveTarget } = require('./lib/dispatch-engine');
 const { parseTarget } = require('./lib/dispatch-config');
+const { CLIS, ROLES } = require('./lib/cli-registry');
 
 const DEFAULT_CATALOG = require('../manifests/provider-model-catalog.json');
 const HOST_PROFILES = require('../manifests/host-profiles.json');
@@ -35,14 +36,18 @@ const SIGNALS_CHECKED = [OVERRIDE, ...HOST_SIGNALS.map((entry) => entry.signal)]
 const REMOVED_ARGUMENTS = Object.freeze(['--backend', '--order', '--fallback', '--failure', '--cross-provider']);
 
 // Presentation only: the Claude Code subagent that fronts a resolved target.
+// A CLI is fronted by its role agent for the Role `worker`.
 const SUBAGENT_FOR_TARGET_AGENT = Object.freeze({
   'claude-code': 'dhpk:fast-worker',
-  'codex-cli': 'dhpk:codex-worker',
-  agy: 'dhpk:agy-worker',
+  ...Object.fromEntries(Object.entries(ROLES)
+    .filter(([, { role }]) => role === 'worker')
+    .map(([name, { cli }]) => [CLIS[cli].target_agent, `dhpk:${name}`])),
 });
 
 // Executable whose presence is capability evidence for a Target Agent.
-const EXECUTABLE_FOR_TARGET_AGENT = Object.freeze({ 'codex-cli': 'codex', agy: 'agy' });
+const EXECUTABLE_FOR_TARGET_AGENT = Object.freeze(Object.fromEntries(
+  Object.entries(CLIS).map(([cli, { target_agent: targetAgent }]) => [targetAgent, cli]),
+));
 
 const detectHost = (env = process.env) => {
   const override = env[OVERRIDE];

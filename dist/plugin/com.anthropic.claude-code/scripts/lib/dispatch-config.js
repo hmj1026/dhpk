@@ -12,6 +12,7 @@ const {
   agentForVendor,
   vendorFor,
 } = require('./dispatch-contract');
+const { CLIS, ROLES } = require('./cli-registry');
 const DEFAULT_CATALOG = require('../../manifests/provider-model-catalog.json');
 
 const DEFAULTS = Object.freeze({
@@ -427,15 +428,19 @@ function applyDispatchConfig({ config, role = 'worker', request } = {}) {
 // Canonical roles without a CLI (planner, reasoner, reviewer) are Host-resolved and
 // accept any Target Agent (agent: null). The bare `worker` role is currently pinned
 // to codex-cli (existing behavior, kept unchanged).
+// The deadline that all roles of a CLI share, when its registry entry has one.
+const sharedTimeout = ({ shared_timeout_key: key, default_timeout_secs: defaultSecs }) => (
+  key === undefined ? null : Object.freeze({ key, defaultSecs })
+);
+const roleRow = (role, agent, timeoutKey, shared = null) => Object.freeze({ role, agent, timeoutKey, shared });
 const ROLE_CONFIG = Object.freeze({
-  'codex-worker': Object.freeze({ role: 'worker', agent: 'codex-cli', prefix: 'codex_worker' }),
-  'codex-reasoner': Object.freeze({ role: 'reasoner', agent: 'codex-cli', prefix: 'codex_reasoner' }),
-  'codex-reviewer': Object.freeze({ role: 'reviewer', agent: 'codex-cli', prefix: 'codex_reviewer' }),
-  'agy-worker': Object.freeze({ role: 'worker', agent: 'agy', prefix: 'agy_worker' }),
-  worker: Object.freeze({ role: 'worker', agent: 'codex-cli', prefix: 'codex_worker' }),
-  planner: Object.freeze({ role: 'planner', agent: null, prefix: 'planner' }),
-  reasoner: Object.freeze({ role: 'reasoner', agent: null, prefix: 'reasoner' }),
-  reviewer: Object.freeze({ role: 'reviewer', agent: null, prefix: 'reviewer' }),
+  ...Object.fromEntries(Object.entries(ROLES).map(([name, { cli, role, timeout_key: timeoutKey }]) => (
+    [name, roleRow(role, CLIS[cli].target_agent, timeoutKey, sharedTimeout(CLIS[cli]))]
+  ))),
+  worker: roleRow('worker', 'codex-cli', 'codex_worker_timeout_secs', sharedTimeout(CLIS.codex)),
+  planner: roleRow('planner', null, 'planner_timeout_secs'),
+  reasoner: roleRow('reasoner', null, 'reasoner_timeout_secs'),
+  reviewer: roleRow('reviewer', null, 'reviewer_timeout_secs'),
 });
 
 function roleConfigEntry(value, source) {
@@ -443,9 +448,6 @@ function roleConfigEntry(value, source) {
     ? { value: undefined, source: undefined }
     : { value, source };
 }
-
-const SHARED_CODEX_TIMEOUT_KEY = 'codex_timeout_secs';
-const DEFAULT_CODEX_TIMEOUT_SECS = 360;
 
 // A config is one flat object or a list of flat layers, lowest precedence first.
 const configLayers = (config) => [config].flat().filter(isRecord);
@@ -455,12 +457,12 @@ const flatConfig = (layers) => Object.assign({}, ...layers);
 // its role-specific key over its shared key; with no such layer, the default.
 // A malformed value of the selected key blocks; no other key replaces it.
 // `scopes` names the leading layers; the source of a named layer is `<scope>:<key>`.
-/** @param {object[]} layers @param {string} roleKey @param {readonly string[]} [scopes] */
-function codexTimeout(layers, roleKey, scopes = []) {
-  const keys = [roleKey, SHARED_CODEX_TIMEOUT_KEY];
+/** @param {object[]} layers @param {string} roleKey @param {{ key: string, defaultSecs: number }} shared @param {readonly string[]} [scopes] */
+function codexTimeout(layers, roleKey, shared, scopes = []) {
+  const keys = [roleKey, shared.key];
   const holds = (layer, key) => Object.prototype.hasOwnProperty.call(layer, key);
   const index = layers.reduce((found, candidate, at) => (keys.some((key) => holds(candidate, key)) ? at : found), -1);
-  if (index < 0) return { value: DEFAULT_CODEX_TIMEOUT_SECS, source: 'default' };
+  if (index < 0) return { value: shared.defaultSecs, source: 'default' };
   const key = keys.find((candidate) => holds(layers[index], candidate));
   const raw = layers[index][key];
   const value = typeof raw === 'string' && /^[0-9]+$/.test(raw) ? Number(raw) : raw;
@@ -485,8 +487,8 @@ function agyEffortReason(target, targetKey) {
 
 // Per-Role model, effort, and timeout from a flat config or its layers. Model and effort
 // come from the canonical `<role>_target` when it names the Role's Target Agent. The
-// timeout of a Codex role comes from codexTimeout; any other comes from
-// `<prefix>_timeout_secs`. Removed keys are never read.
+// timeout of a Codex role comes from codexTimeout; any other comes from its
+// time-out key. Removed keys are never read.
 /** @param {{ role?: string, config?: object, provider?: string, scopes?: readonly string[] }} [options] */
 function resolveRoleConfig({ role, config = {}, provider, scopes } = {}) {
   const entry = Object.prototype.hasOwnProperty.call(ROLE_CONFIG, role) ? ROLE_CONFIG[role] : null;
@@ -501,10 +503,10 @@ function resolveRoleConfig({ role, config = {}, provider, scopes } = {}) {
     return Object.freeze({ status: 'BLOCKED', reason: error.message });
   }
   const applies = target && (entry.agent === null || target.target_agent === entry.agent);
-  const timeoutKey = `${entry.prefix}_timeout_secs`;
+  const { timeoutKey } = entry;
   // The bare `worker` role can be dispatched to AGY, which never takes a Codex deadline.
-  const isCodex = entry.prefix.startsWith('codex_') && provider !== 'agy';
-  const timeout = isCodex ? codexTimeout(layers, timeoutKey, scopes) : roleConfigEntry(flat[timeoutKey], timeoutKey);
+  const shared = provider === 'agy' ? null : entry.shared;
+  const timeout = shared ? codexTimeout(layers, timeoutKey, shared, scopes) : roleConfigEntry(flat[timeoutKey], timeoutKey);
   if (timeout.error) return Object.freeze({ status: 'BLOCKED', reason: timeout.error });
   const isAgyTarget = applies && target.target_agent === 'agy';
   const effortReason = isAgyTarget ? agyEffortReason(target, targetKey) : null;

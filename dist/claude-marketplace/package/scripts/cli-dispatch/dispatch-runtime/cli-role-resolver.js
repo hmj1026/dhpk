@@ -3,13 +3,10 @@
 const crypto = require('node:crypto');
 const { agentForAlias, retirementGuidance } = require('../../lib/dispatch-contract');
 const { resolveRoleConfig } = require('../../lib/dispatch-config');
+const { CLIS, ROLES } = require('../../lib/cli-registry');
 
-const ROLE_MATRIX = Object.freeze({
-  'codex-worker': Object.freeze({ provider: 'codex', authority: 'workspace-write', config: 'codex_worker' }),
-  'codex-reasoner': Object.freeze({ provider: 'codex', authority: 'read-only', config: 'codex_reasoner' }),
-  'codex-reviewer': Object.freeze({ provider: 'codex', authority: 'read-only', config: 'codex_reviewer' }),
-  'agy-worker': Object.freeze({ provider: 'agy', authority: 'workspace-write', config: 'agy_worker' }),
-});
+const ROLE_MATRIX = Object.freeze(Object.fromEntries(Object.entries(ROLES)
+  .map(([name, { cli, authority }]) => [name, Object.freeze({ provider: cli, authority })])));
 
 const ALIASES = Object.freeze({});
 
@@ -20,12 +17,8 @@ const CANONICAL_ROLES = Object.freeze({
   reviewer: Object.freeze({ authority: 'read-only' }),
 });
 
-const LEGACY_PROVIDER_ROLES = Object.freeze({
-  'codex-worker': Object.freeze({ canonicalRole: 'worker', provider: 'codex-cli' }),
-  'codex-reasoner': Object.freeze({ canonicalRole: 'reasoner', provider: 'codex-cli' }),
-  'codex-reviewer': Object.freeze({ canonicalRole: 'reviewer', provider: 'codex-cli' }),
-  'agy-worker': Object.freeze({ canonicalRole: 'worker', provider: 'agy' }),
-});
+const LEGACY_PROVIDER_ROLES = Object.freeze(Object.fromEntries(Object.entries(ROLES)
+  .map(([name, { cli, role }]) => [name, Object.freeze({ canonicalRole: role, provider: CLIS[cli].target_agent })])));
 
 const digest = (fields) => crypto.createHash('sha256')
   .update(JSON.stringify(fields, Object.keys(fields).sort()))

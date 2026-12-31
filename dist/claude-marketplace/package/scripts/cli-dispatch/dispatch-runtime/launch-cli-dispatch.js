@@ -11,6 +11,7 @@ const { buildContext } = require('./build-cli-dispatch-context');
 const { createSessionDiagnostics } = require('./cli-role-resolver');
 const { writePhysicalImmutable } = require('./physical-file');
 const { readDispatchSettings } = require('../../lib/plugin-settings');
+const { CLIS } = require('../../lib/cli-registry');
 
 const SESSION_DIAGNOSTICS = createSessionDiagnostics((message) => {
   process.stderr.write(`launch-cli-dispatch: WARNING: ${message}\n`);
@@ -374,8 +375,9 @@ function launchWithInputs(options, suppliedScope, config, expectedPromptEvidence
   if (!adapterStat.isFile() || adapterStat.isSymbolicLink() || (adapterStat.mode & 0o111) === 0) {
     throw new CliError('provider adapter must be an executable regular non-symlink file');
   }
-  if (result.context.execution_provider === 'agy' && !result.context.requested_model) {
-    throw new CliError('AGY model must resolve explicitly before adapter execution');
+  const { execution_provider: executionProvider } = result.context;
+  if (CLIS[executionProvider].model_required && !result.context.requested_model) {
+    throw new CliError(`${executionProvider.toUpperCase()} model must resolve explicitly before adapter execution`);
   }
   const child = spawnSync(adapter.path, adapter.args(result.context), {
     cwd: result.context.workdir,
