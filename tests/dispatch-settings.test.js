@@ -270,24 +270,28 @@ test('DHPK_DISPATCH_GLOBAL_SETTINGS wins over CLAUDE_CONFIG_DIR', () => {
 });
 
 // The agent files tell how to run the launcher; their commands must be accepted by it.
+// [agent file, requested role, CLI, mode]. The forwarders run the command of cli-worker.
 const AGENTS = [
-  ['codex-worker', 'codex', 'workspace-write'],
-  ['codex-reasoner', 'codex', 'read-only'],
-  ['codex-reviewer', 'codex', 'read-only'],
-  ['agy-worker', 'agy', 'workspace-write'],
+  ['cli-worker', 'cli-worker', 'codex', 'workspace-write'],
+  ['cli-worker', 'cli-worker', 'agy', 'workspace-write'],
+  ['cli-worker', 'codex-worker', 'codex', 'workspace-write'],
+  ['cli-worker', 'agy-worker', 'agy', 'workspace-write'],
+  ['codex-reasoner', 'codex-reasoner', 'codex', 'read-only'],
+  ['codex-reviewer', 'codex-reviewer', 'codex', 'read-only'],
 ];
 const readText = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8');
 
 test('the launcher command of each agent file is accepted by the launcher', () => {
   const { parseArgs } = require(LAUNCHER);
   const { resolveRole } = require('../scripts/cli-dispatch/dispatch-runtime/cli-role-resolver');
-  for (const [agent, provider, mode] of AGENTS) {
-    const blocks = [...readText('agents', `${agent}.md`).matchAll(/```bash\n([\s\S]*?)```/g)]
+  for (const [file, agent, provider, mode] of AGENTS) {
+    const blocks = [...readText('agents', `${file}.md`).matchAll(/```bash\n([\s\S]*?)```/g)]
       .map((match) => match[1].replace(/\\\n/g, ' '))
       .flatMap((block) => block.split('\n').filter((line) => line.includes('launch-cli-dispatch.js')));
     assert.strictEqual(blocks.length, 1, `${agent}: one launcher command`);
     assert.ok(blocks[0].trim().startsWith('CLAUDE_PROJECT_DIR="<session-project-root>" node '), `${agent}: ${blocks[0]}`);
-    const tail = blocks[0].slice(blocks[0].indexOf('launch-cli-dispatch.js')).replace(/^\S+\s*/, '');
+    const tail = blocks[0].slice(blocks[0].indexOf('launch-cli-dispatch.js')).replace(/^\S+\s*/, '')
+      .replace('<codex|agy>', provider).replace('<requested-role>', agent);
     const argv = (tail.match(/"[^"]*"|[^\s\[\]]+/g) || []).map((word) => word.replace(/^"|"$/g, '').replace(/<[^>]*>/g, '/x'));
     const options = parseArgs(argv);
     assert.deepStrictEqual([options['requested-role'], options['execution-provider'], options.mode], [agent, provider, mode], agent);
@@ -459,8 +463,21 @@ test('executable on PATH is capability evidence for an explicit codex-cli target
     assert.strictEqual(res.value.selected_target.target_agent, 'codex-cli');
     assert.strictEqual(res.value.selected_target.model_id, 'gpt-6-luna');
     assert.strictEqual(res.value.selected_target.effort, 'high');
-    assert.strictEqual(res.value.selected_agent, 'dhpk:codex-worker');
+    assert.strictEqual(res.value.selected_agent, 'dhpk:cli-worker');
     assert.strictEqual(res.value.resolution_source, 'dispatch-engine');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an explicit agy target selects the same dhpk:cli-worker subagent', () => {
+  const dir = tempDir('dhpk-selector-agy-');
+  try {
+    const bin = fakeCli(dir, 'agy');
+    const res = runCli(['--target', 'agy/gemini-4-neon-high'], { DHPK_HOST: 'claude-code', PATH: `${bin}:/usr/bin:/bin` });
+    assert.strictEqual(res.status, 0, res.stdout);
+    assert.strictEqual(res.value.selected_target.target_agent, 'agy');
+    assert.strictEqual(res.value.selected_agent, 'dhpk:cli-worker');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -586,7 +603,7 @@ test('session start remains activation-only when selector configuration is overr
 });
 
 test('all fast-worker report schemas expose the auditable selector contract', () => {
-  for (const file of ['fast-worker.md', 'codex-worker.md', 'agy-worker.md']) {
+  for (const file of ['fast-worker.md', 'cli-worker.md']) {
     const prompt = fs.readFileSync(path.join(ROOT, 'agents', file), 'utf8');
     for (const field of ['Requested target agent:', 'Selected target agent:', 'Availability:', 'Fallback reason:', 'Model/effort:', 'Verify:', 'Edited files']) {
       assert.ok(prompt.includes(field), `${file} missing report field: ${field}`);
@@ -595,7 +612,7 @@ test('all fast-worker report schemas expose the auditable selector contract', ()
 });
 
 test('all fast-worker report schemas expose the parallel-mode assigned-scope contract', () => {
-  for (const file of ['fast-worker.md', 'codex-worker.md']) {
+  for (const file of ['fast-worker.md', 'cli-worker.md']) {
     const prompt = fs.readFileSync(path.join(ROOT, 'agents', file), 'utf8');
     for (const field of ['Parallel: yes', 'Out-of-scope observations:', 'Out-of-scope writes:', 'Verification scope:']) {
       assert.ok(prompt.includes(field), `${file} missing parallel-mode report field: ${field}`);
@@ -610,7 +627,7 @@ test('worker contracts and handoff template require fixed base-branch evidence f
   assert.match(fastWorker, /matching failure/i);
   assert.ok(fastWorker.includes('cause unverified'), 'fast-worker.md must specify cause unverified');
 
-  for (const file of ['fast-worker.md', 'codex-worker.md', 'agy-worker.md']) {
+  for (const file of ['fast-worker.md', 'cli-worker.md']) {
     const prompt = fs.readFileSync(path.join(ROOT, 'agents', file), 'utf8');
     assert.ok(prompt.includes('Baseline evidence:'), `${file} missing Baseline evidence report field`);
     assert.ok(prompt.includes('cause unverified'), `${file} missing cause unverified option`);

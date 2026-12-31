@@ -24,6 +24,7 @@
     "./com.anthropic.claude-code/agents/agy-worker.md",
     "./com.anthropic.claude-code/agents/architect.md",
     "./com.anthropic.claude-code/agents/build-resolver.md",
+    "./com.anthropic.claude-code/agents/cli-worker.md",
     "./com.anthropic.claude-code/agents/code-reviewer.md",
     "./com.anthropic.claude-code/agents/codex-reasoner.md",
     "./com.anthropic.claude-code/agents/codex-reviewer.md",
@@ -155,7 +156,7 @@
     "codex_worker_timeout_secs": {
       "type": "string",
       "title": "codex-worker timeout (seconds)",
-      "description": "Timeout for codex-worker; it takes precedence over the shared codex_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
+      "description": "Timeout for cli-worker with Codex, and its alias codex-worker; it takes precedence over the shared codex_timeout_secs of the same scope. 360 seconds apply when no time-out key is set."
     },
     "codex_reasoner_timeout_secs": {
       "type": "string",

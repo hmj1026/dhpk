@@ -109,7 +109,7 @@
   "library-docs.test.js": {
     "live-markdown-read": {
       "count": 3,
-      "reason": "reads shipped skills/<family>/SKILL.md and skills/doc-maintain/SKILL.md to assert contract wording; to be replaced by a structural check; #2107 | reads shipped agents/agy-worker.md to assert retirement wording; to be replaced by a structural check; #2107"
+      "reason": "reads shipped skills/<family>/SKILL.md and skills/doc-maintain/SKILL.md to assert contract wording; to be replaced by a structural check; #2107 | reads shipped agents/cli-worker.md to assert the prompt section of each model vendor; to be replaced by a structural check; #2107"
     }
   },
   "maintainer-verification-run-overview.test.js": {

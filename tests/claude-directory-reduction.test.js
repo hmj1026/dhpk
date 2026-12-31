@@ -45,6 +45,7 @@ function sampleFullPluginMap() {
     keywords: ['harness'],
     agents: [
       './agents/agy-worker.md',
+      './agents/cli-worker.md',
       './agents/code-reviewer.md',
       './agents/codex-reasoner.md',
       './agents/codex-worker.md',
@@ -147,6 +148,7 @@ function sampleFullPluginMap() {
     ['skills/failure-diagnose/references/wait-for-helper.ts', entry('export const x = 1;\n')],
     ['agents/INDEX.md', entry('# Agent Index\nSee `.claude-plugin/plugin.json`.\n')],
     ['agents/agy-worker.md', entry('---\nname: agy-worker\ndescription: Agy\ntools: Bash\nmodel: sonnet\neffort: low\nskills: ["tdd-workflow"]\n---\n# Agy\n')],
+    ['agents/cli-worker.md', entry('---\nname: cli-worker\ndescription: Cli\ntools: Bash\nmodel: sonnet\neffort: low\nskills: ["tdd-workflow"]\n---\n# Cli\n')],
     ['agents/codex-worker.md', entry('---\nname: codex-worker\ndescription: Codex\ntools: Bash\nmodel: sonnet\neffort: low\n---\n# Codex\n')],
     ['agents/codex-reasoner.md', entry('---\nname: codex-reasoner\ndescription: Codex reasoner\ntools: Read\nmodel: sonnet\neffort: low\n---\n# Codex Reasoner\n')],
     ['agents/code-reviewer.md', entry([
@@ -193,6 +195,7 @@ test('reviewed omission lists and allowlists match the specification', () => {
   assert.strictEqual(DIRECTORY_SKILL_NAMES.length, 20);
   assert.deepStrictEqual([...OMITTED_AGENTS].sort(), [
     'agy-worker',
+    'cli-worker',
     'codex-reasoner',
     'codex-worker',
   ]);
@@ -507,7 +510,7 @@ test('reduceToDirectoryPlugin reduces a Full Plugin map purely, admits manual-pr
     '.claude-plugin/icon.png', 'skills/flow-guide/assets/dhpk-icon.svg', 'skills/change-verdict/scripts/risk-analyze.js',
     'skills/change-verdict/references/project-audit/SKILL.md',
     'skills/failure-diagnose/references/wait-for-helper.ts',
-    'agents/INDEX.md', 'agents/agy-worker.md', 'agents/codex-worker.md', 'agents/codex-reasoner.md',
+    'agents/INDEX.md', 'agents/agy-worker.md', 'agents/cli-worker.md', 'agents/codex-worker.md', 'agents/codex-reasoner.md',
   ]) {
     assert.strictEqual(output.has(forbidden), false, `Directory Plugin must omit ${forbidden}`);
   }

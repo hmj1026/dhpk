@@ -384,7 +384,7 @@ function evidenceFingerprint(value) {
 
 function runAgyProjectProbe(root, structural, execute = false) {
   const receipt = structural && structural.receipt;
-  const command = `agy --mode plan --agent agy-worker --print <project-artifact> --output-format text`;
+  const command = `agy --mode plan --agent cli-worker --print <project-artifact> --output-format text`;
   const blocked = (reason) => ({
     status: 'BLOCKED',
     reason,
@@ -469,7 +469,7 @@ function runAgyProjectProbe(root, structural, execute = false) {
     const args = [
       '--add-dir', stagedProject,
       '--mode', 'plan',
-      '--agent', 'agy-worker',
+      '--agent', 'cli-worker',
       '--print', AGY_PROJECT_DISCOVERY_PROMPT.replace('%s', skillName),
       '--output-format', 'text',
     ];

@@ -27,7 +27,7 @@ Record the dispatch decision (`assigned scope`, `reasoner result`, `verification
 | Test seam choice, acceptance-to-test design, RED evidence | `tdd-guide` | Pre-edit specialist. Default: prove RED, then hand production GREEN to `fast-worker` (or Codex `worker`) via a worker-ready fix-spec. Owns minimal GREEN only when the parent explicitly authorizes a bounded slice. Not Playwright journeys (`e2e-runner`) or full-suite scheduling (orchestrator). Method prose: `skills/tdd-workflow`; invoke the skill in the main context when no separate RED owner is needed. |
 | Architecture / boundary design | `architect` | Read-only pre-implementation. |
 | Root-cause diagnosis during impl | `deep-reasoner` | Read-only. |
-| External CLI execution (when configured) | `codex-worker` / `codex-reasoner` / `agy-worker` | Opt-in via `<role>_target` config; GPT-6 defaults per `manifests/host-profiles.json`. |
+| External CLI execution (when configured) | `cli-worker` / `codex-reasoner` | Opt-in via `<role>_target` config; GPT-6 defaults per `manifests/host-profiles.json`. |
 | Specialized review | `code-reviewer`, `security-reviewer`, `database-reviewer`, `frontend-reviewer`, `migration-reviewer`, `doc-reviewer`, `silent-failure-hunter` | Read-only; run triggered roles in one parallel wave. |
 
 ### Context tiers & writer caps

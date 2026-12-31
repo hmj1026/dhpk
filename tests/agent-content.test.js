@@ -67,7 +67,7 @@ test('refactor-cleaner verifies each batch and leaves commits to the orchestrato
 });
 
 test('CLI-backed roles scope frontmatter model/effort to the outer agent', () => {
-  for (const file of ['codex-reasoner.md', 'codex-worker.md', 'agy-worker.md']) {
+  for (const file of ['codex-reasoner.md', 'cli-worker.md']) {
     const body = read(path.join('agents', file));
     assert.ok(body.includes('`<role>_target`'), `${file} must name <role>_target`);
     assert.match(body, /outer agent/i, `${file} must scope frontmatter to the outer agent`);
@@ -131,10 +131,44 @@ test('review guidance distinguishes authorized shell writes, violations, and unk
 });
 
 test('CLI worker variants carry the out-of-band exemption', () => {
-  for (const file of ['codex-worker.md', 'agy-worker.md']) {
-    const prompt = readEditMechanism('agents', file);
-    assert.ok(prompt.includes('Edit mechanism exemption'), `${file} missing exemption`);
-    assert.ok(prompt.includes('out-of-band'), `${file} missing out-of-band rationale`);
+  const prompt = readEditMechanism('agents', 'cli-worker.md');
+  assert.ok(prompt.includes('Edit mechanism exemption'), 'cli-worker.md missing exemption');
+  assert.ok(prompt.includes('out-of-band'), 'cli-worker.md missing out-of-band rationale');
+});
+
+const { CLIS } = require('../scripts/lib/cli-registry');
+
+test('cli-worker takes each CLI by its name or its selector Target Agent', () => {
+  const section = readEditMechanism('agents', 'cli-worker.md').split('## The CLI')[1].split('\n## ')[0];
+  for (const [cli, { target_agent: target }] of Object.entries(CLIS)) {
+    for (const name of [cli, target]) assert.ok(section.includes(`\`${name}\``), `The CLI must accept \`${name}\``);
+    const alias = readEditMechanism('agents', `${cli}-worker.md`);
+    assert.ok(alias.includes(`\`${target}\``), `${cli}-worker must name its Target Agent ${target}`);
+  }
+});
+
+test('the dispatch guides make a cli-worker request name the Target Agent and model', () => {
+  for (const file of ['implementation-dispatch.md', 'dispatch-and-gates.md']) {
+    const lines = readEditMechanism('skills', 'flow-guide', 'references', file).split('\n')
+      .filter((line) => line.includes('`cli-worker` request'));
+    assert.strictEqual(lines.length, 1, `${file}: one sentence about the cli-worker request`);
+    for (const { target_agent: target } of Object.values(CLIS)) {
+      assert.ok(lines[0].includes(`\`${target}\``), `${file} must name ${target}`);
+    }
+    assert.match(lines[0], /model/, file);
+  }
+});
+
+test('each deprecated CLI worker alias pins its CLI and follows cli-worker', () => {
+  for (const [alias, cli, other] of [['codex-worker', 'codex', 'agy'], ['agy-worker', 'agy', 'codex']]) {
+    const body = readEditMechanism('agents', `${alias}.md`);
+    assert.match(body, /^description: ['"]?Deprecated alias of `cli-worker`/m, alias);
+    assert.ok(body.includes(`--requested-role ${alias}`), `${alias} must give its own requested role`);
+    assert.ok(body.includes(`The CLI is \`${cli}\``), `${alias} must pin its CLI`);
+    assert.match(body, new RegExp(`request for \`${other}\`[^.]*RESULT: BLOCKED`), `${alias} must refuse ${other}`);
+    assert.ok(body.includes('${CLAUDE_PLUGIN_ROOT}/agents/cli-worker.md'), `${alias} must follow cli-worker.md`);
+    assert.match(body, /missing[^.]*RESULT: BLOCKED/, `${alias} must block when the file is missing`);
+    assert.ok(body.includes('prompt-defense.md'), `${alias} must load prompt-defense`);
   }
 });
 

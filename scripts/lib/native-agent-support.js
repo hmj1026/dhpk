@@ -31,6 +31,8 @@ const NATIVE_AGENT_SUPPORT_FILES = Object.freeze([
 
 function rewriteAgyNativeAgentBody(body) {
   return String(body || '')
+    .split(`\`${CLAUDE_PLUGIN_ROOT_TOKEN}\``).join('`${' + 'PLUGIN_ROOT}`')
+    .split(`${CLAUDE_PLUGIN_ROOT_TOKEN}/agents/`).join('agents/')
     .split(`${CLAUDE_PLUGIN_ROOT_TOKEN}/agent-traps/`).join('agent-traps/')
     .split(`${CLAUDE_PLUGIN_ROOT_TOKEN}/docs/`).join(`${CANONICAL_REPOSITORY_URL}docs/`)
     .split(`${CLAUDE_PLUGIN_ROOT_TOKEN}/rules/`).join('rules/')

@@ -433,7 +433,7 @@ function adaptCodexBody(agentName, body) {
       .replace(/Haiku literal-sweep tier/g, 'Literal-sweep tier')
       .replaceAll('the Edit and Write tools', '`apply_patch`')
       .replace(/,\s+per\s+`\.codex\/dhpk\/policies\/execution-policy\.md` "Edit tool discipline"/, '')
-      .replace(/\s+This tier is native-only;\s+the CLI selector workers\s+\(`codex-worker`, `agy-worker`\) are unchanged\./, '')
+      .replace(/\s+This tier is native-only;\s+the CLI selector worker\s+\(`cli-worker`\) is unchanged\./, '')
       .replace(/re-dispatches `fast-worker` per\s+`\$\{CLAUDE_PLUGIN_ROOT\}\/rules\/model-economics\.md` "Raise effort before changing roles"/, 're-dispatches `worker`')
       .replace(/Otherwise follow `agents\/fast-worker\.md`:/, 'Otherwise follow the `worker` role contract:')
       .replaceAll('`fast-worker` (sonnet)', '`worker`')

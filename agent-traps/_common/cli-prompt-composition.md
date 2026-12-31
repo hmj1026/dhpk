@@ -4,7 +4,9 @@ Loaded on demand by agents that compose a **self-contained** prompt for an
 external CLI-backed model (codex, agy). Governs **effectiveness**, not safety —
 pair with `prompt-defense.md` for untrusted-content handling; neither restates
 the other. Always load Shared; name only the **per-model** section your surface
-needs (GPT-5.x or Gemini, never both).
+needs (GPT-5.x or Gemini, never both). The vendor of the model gives that section,
+not the CLI: GPT-5.x for an OpenAI model, Gemini for a Google model, and Shared only
+for a model of another vendor.
 
 ## Shared (load for every CLI-backed surface)
 
@@ -30,7 +32,7 @@ needs (GPT-5.x or Gemini, never both).
   `--ask-for-approval` is TUI-only (use exec approval config); `agy` uses
   `--add-dir` rather than `--cwd`.
 
-## GPT-5.x section (codex-worker, codex-reasoner, codex-reviewer; aliases: codex-worker, codex-reasoner, internal mode-qualified bridge role)
+## GPT-5.x section (OpenAI models: cli-worker, codex-reasoner, codex-reviewer; aliases: codex-worker, codex-reasoner, internal mode-qualified bridge role)
 
 The heading name is a stable contract (`openspec/specs/cli-prompt-composition`); it covers the active GPT-6 routes. Live model IDs, default efforts, and verified CLI baselines live in `manifests/host-profiles.json` and `manifests/provider-model-catalog.json` — do not duplicate them here.
 
@@ -44,7 +46,7 @@ The heading name is a stable contract (`openspec/specs/cli-prompt-composition`);
 - **`text.verbosity` and `reasoning.mode` are out of scope** — `codex exec` gives
   no control surface for either, so no prompt text should claim to set them.
 
-## Gemini section (agy-worker; alias: agy-worker)
+## Gemini section (Google models: cli-worker; alias: agy-worker)
 
 Live model IDs and verified `agy` CLI baselines live in `manifests/host-profiles.json` and `manifests/provider-model-catalog.json` (confirm flags against `agy --help`).
 

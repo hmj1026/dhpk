@@ -4,7 +4,9 @@ Loaded on demand when a Codex role composes a self-contained prompt for an
 external CLI-backed model. Governs effectiveness, not safety — pair with
 `.codex/dhpk/agent-traps/_common/prompt-defense.md` for untrusted-content
 handling; neither restates the other. Always load Shared; name only the
-per-model section the current surface needs.
+per-model section the current surface needs. The vendor of the model gives that
+section, not the CLI: GPT-5.x for an OpenAI model, Gemini for a Google model, and
+Shared only for a model of another vendor.
 
 ## Shared (load for every CLI-backed surface)
 

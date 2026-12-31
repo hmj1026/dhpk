@@ -23,8 +23,8 @@ Dispatch `quick-worker` only when ALL hold:
 
 Otherwise dispatch `fast-worker` (sonnet): reading behavior, interpreting review
 findings, merge conflicts, test-expectation changes, unsettled specs, and
-long-running work. This tier is native-only; the CLI selector workers
-(`codex-worker`, `agy-worker`) are unchanged.
+long-running work. This tier is native-only; the CLI selector worker
+(`cli-worker`) is unchanged.
 
 ## Edit mechanism
 
