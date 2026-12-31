@@ -1097,9 +1097,12 @@ def persist(request, artifact_fd, receipt_path, payload, discard_untrusted_colli
 
 
 def drain_bounded(handle, destination, tail=None):
+    # A buffered `read` returns only with all its bytes or at the end of the stream, and a stream that is still
+    # held has no end: a short report would never arrive.
+    read = getattr(handle, "read1", handle.read)
     try:
         while True:
-            chunk = handle.read(8192)
+            chunk = read(8192)
             if not chunk:
                 return
             if tail is not None:
@@ -1181,15 +1184,12 @@ def stream_thread(target, *arguments):
     return threading.Thread(target=target, args=arguments, daemon=True)
 
 
-def end_stream_holders(process, threads):
-    """End what the CLI left behind when it still holds a stream: the runner would wait for it without a limit."""
-    end_provider_group(process, "the end of the CLI")
+def join_streams(threads):
+    """Give the threads one time limit together, and return True when all of them ended."""
+    deadline = time.monotonic() + 5
     for thread in threads:
-        thread.join(1)
-    if any(thread.is_alive() for thread in threads):
-        tell("dhpk-cli-transport: a process outside the group of the CLI still holds its output, and was not ended\n")
-    else:
-        tell("dhpk-cli-transport: processes that the CLI left behind held its output, and were ended\n")
+        thread.join(max(deadline - time.monotonic(), 0))
+    return not any(thread.is_alive() for thread in threads)
 
 
 def wait_for_streams(threads, interruption):
@@ -1338,7 +1338,8 @@ def main():
             private_home = make_private_home(request["provider"])
             runtime_env.update(provider_environment(request["provider"], private_home))
             process = ending = None
-            stdout_thread = stderr_thread = stdin_thread = None
+            left_holder = False
+            streams = []
             try:
                 def enter_pinned_workdir():
                     os.fchdir(workdir_fd)
@@ -1354,21 +1355,22 @@ def main():
                 stderr_thread = stream_thread(drain_bounded, process.stderr, error_capture, error_tail)
                 stdin_thread = stream_thread(write_stdin, process.stdin, stdin)
                 stdout_thread.start(); stderr_thread.start(); stdin_thread.start()
-                try:
-                    ending = wait_for_provider(process, request["timeout_secs"], interruption)
-                    streams = (stdin_thread, stdout_thread, stderr_thread)
-                    if ending == "ended" and wait_for_streams(streams, interruption):
+                streams = [thread for thread in (stdin_thread, stdout_thread, stderr_thread, report_thread) if thread]
+                ending = wait_for_provider(process, request["timeout_secs"], interruption)
+                if ending == "ended":
+                    if report_keepalive is not None:
+                        # The end of the last writer is the end of the report.
+                        os.close(report_keepalive)
+                        report_keepalive = None
+                    if wait_for_streams(streams, interruption):
                         ending = "interrupted"
-                    if ending == "ended" and any(thread.is_alive() for thread in streams):
-                        end_stream_holders(process, streams)
-                    timed_out = ending == "timeout"
-                    if ending != "ended":
-                        end_provider_group(process, "timeout" if timed_out else "signal %d" % interruption.number)
-                finally:
-                    for thread in (stdin_thread, stdout_thread, stderr_thread):
-                        if thread is not None:
-                            # A run that ended without a signal has already waited for its streams.
-                            thread.join(0.1 if ending == "ended" else 5)
+                    elif any(thread.is_alive() for thread in streams):
+                        # The runner would wait for what the CLI left behind without a limit.
+                        left_holder = True
+                        end_provider_group(process, "the end of the CLI")
+                timed_out = ending == "timeout"
+                if ending != "ended":
+                    end_provider_group(process, "timeout" if timed_out else "signal %d" % interruption.number)
             except OSError as error:
                 raise Blocked("provider command could not start: %s" % error)
             finally:
@@ -1377,10 +1379,10 @@ def main():
                 if report_keepalive is not None:
                     os.close(report_keepalive)
                     report_keepalive = None
-                if report_thread is not None:
-                    report_thread.join(5)
-                    if report_thread.is_alive():
-                        raise Blocked("bounded provider output stream did not terminate")
+                if not join_streams(streams):
+                    tell("dhpk-cli-transport: a process outside the group of the CLI still holds its output, and was not ended\n")
+                elif left_holder:
+                    tell("dhpk-cli-transport: processes that the CLI left behind held its output, and were ended\n")
             output, errors = bytes(output_capture), bytes(error_capture)
             elapsed = round(time.time() - started, 3)
             report = bytes(report_capture) if report_thread is not None else output

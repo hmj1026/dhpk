@@ -1060,12 +1060,14 @@ test('a signal while a child of the ended CLI holds its output ends that child (
   });
 });
 
-// The CLI ends with success and leaves a child that holds its output. `start` begins the line of the child.
-function runWithHeldOutput(start, check) {
+// The CLI ends with success and leaves a child, which holds its output. `child` starts the child, and
+// the CLI goes on when the child wrote its pid to $PIDS.
+function runWithHeldOutput({ child, report }, check) {
   withRequest(({ root, request, writeProvider }) => {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-transport-held-'));
     const pids = path.join(scratch, 'pids');
-    writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt", `${start}sleep ${CHILD_LIFETIME_MS / 1000} &\necho $! > '${pids}'`));
+    writeProvider(SUCCESS.replace("printf 'ok\\n' > \"$out\"",
+      () => `PIDS='${pids}'; export PIDS\n${child} &\nwhile [ ! -s "$PIDS" ]; do :; done\n${report}`));
     try {
       const result = invokeWithRunnerPatch(root, request, 'module.STREAM_WAIT_SECS = 0.5');
       check({ result, receipt: readReceipt(request), childGone: () => processGone(Number(fs.readFileSync(pids, 'utf8'))) });
@@ -1076,22 +1078,43 @@ function runWithHeldOutput(start, check) {
   });
 }
 
-test('a child that still holds the output of the ended CLI after the wait is ended, and the result of the CLI stays (#2809)', () => {
-  runWithHeldOutput('', ({ result, receipt, childGone }) => {
+const HOLDER = `exec sleep ${CHILD_LIFETIME_MS / 1000}`;
+const TO_FIFO = 'printf \'ok\\n\' > "$out"';
+const ENDED = /processes that the CLI left behind held its output, and were ended/;
+const NOT_ENDED = /a process outside the group of the CLI still holds its output, and was not ended/;
+
+for (const [label, child] of [
+  ['the output', `sh -c 'echo $$ > "$PIDS"; ${HOLDER}'`],
+  ['only the report stream', `sh -c 'exec 3> "$1"; echo $$ > "$PIDS"; ${HOLDER}' sh "$out" > /dev/null 2>&1`],
+]) {
+  test(`a child that still holds ${label} of the ended CLI after the wait is ended, and the result of the CLI stays (#2809)`, () => {
+    runWithHeldOutput({ child, report: TO_FIFO }, ({ result, receipt, childGone }) => {
+      assert.strictEqual(result.status, 0, result.stderr);
+      assert.deepStrictEqual([receipt.status, result.stdout], ['SUCCEEDED', 'ok\n']);
+      assert.match(result.stderr, ENDED);
+      assert.strictEqual(pollUntil(childGone), true, 'the child survived');
+    });
+  });
+}
+
+const ESCAPED = `'${commandPath('python3')}' -c '${[
+  'import os, sys', 'os.setsid()', 'os.execvp("sh", ["sh", "-c", sys.argv[1]])',
+].join('; ')}' 'echo $$ > "$PIDS"; ${HOLDER}'`;
+
+test('a child in a session of its own that holds the output does not keep the runner alive (#2809)', () => {
+  runWithHeldOutput({ child: ESCAPED, report: TO_FIFO }, ({ result, receipt, childGone }) => {
     assert.strictEqual(result.status, 0, result.stderr);
     assert.strictEqual(receipt.status, 'SUCCEEDED');
-    assert.match(result.stderr, /processes that the CLI left behind held its output, and were ended/);
-    assert.strictEqual(pollUntil(childGone), true, 'the child survived');
+    assert.match(result.stderr, NOT_ENDED);
+    assert.strictEqual(childGone(), false);
   });
 });
 
-test('a child in a session of its own that holds the output does not keep the runner alive (#2809)', () => {
-  const session = `'${commandPath('python3')}' -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' `;
-  runWithHeldOutput(session, ({ result, receipt, childGone }) => {
-    assert.match(result.stderr, /a process outside the group of the CLI still holds its output, and was not ended/);
-    assert.strictEqual(childGone(), false);
-    assert.strictEqual(result.status, 0, result.stderr);
-    assert.strictEqual(receipt.status, 'SUCCEEDED');
+test('a short error text arrives although a child in a session of its own holds stderr (#2809)', () => {
+  runWithHeldOutput({ child: ESCAPED, report: 'echo short-error-text >&2; exit 3' }, ({ result, receipt }) => {
+    assert.strictEqual(result.status, 3, result.stderr);
+    assert.strictEqual(receipt.status, 'FAILED');
+    assert.match(result.stderr, /short-error-text/);
   });
 });
 
