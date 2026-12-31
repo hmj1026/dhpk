@@ -72,7 +72,7 @@ The selected Codex value SHALL be an integer, or a string of decimal digits, gre
 
 ### Requirement: Role and effective budget bind into immutable transport context
 
-Codex `cli-worker`, `codex-reasoner`, and `codex-reviewer` dispatches SHALL bind a validated
+Codex `cli-worker`, `cli-reasoner`, and `cli-reviewer` dispatches SHALL bind a validated
 role marker and effective budget into `dhpk.cli.context.v1` before invoking the
 compatibility wrapper. The three-argument wrapper invocation is callable only
 when that attested context is supplied. Adapters and runners SHALL take the

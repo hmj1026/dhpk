@@ -34,7 +34,7 @@ The `harness-setup` skill (run it as `/dhpk:harness-setup`) is explicit-only. Wh
 
 ## External tools
 
-- The `codex-reasoner` and `codex-reviewer` agents call the Codex CLI. They need `codex` installed and signed in, and report BLOCKED when it is missing.
+- The `cli-reasoner` and `cli-reviewer` agents call the Codex CLI. They need `codex` installed and signed in, and report BLOCKED when it is missing. `codex-reasoner` and `codex-reviewer` are their deprecated aliases.
 - The `cli-worker` agent calls the `codex` or `agy` CLI that the request names, and needs it installed. `codex-worker` and `agy-worker` are its deprecated aliases.
 - Several agents use `git`, `node`, and `bash`. Stack modules in `dhpk-stacks` call their own toolchains only when you select them.
 

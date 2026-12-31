@@ -20,7 +20,7 @@
 
 | | 原生角色 | CLI 角色 |
 | --- | --- | --- |
-| 例子 | `fast-worker`、`code-reviewer`、`deep-reasoner` | `cli-worker`、`codex-reasoner`；`codex-reviewer` 供內部使用 |
+| 例子 | `fast-worker`、`code-reviewer`、`deep-reasoner` | `cli-worker`、`cli-reasoner`；`cli-reviewer` 供內部使用 |
 | 誰做事 | 你所用客戶端的子代理 | 另一個程式（`codex` 或 `agy`），由一個低 effort 的子代理啟動 |
 | 模型 | 你的客戶端提供的模型 | 另一個 CLI 的模型，使用它自己的帳號與額度 |
 | 前置需求 | 無 | 該 CLI 已安裝並登入 |
@@ -126,7 +126,7 @@ DHPK_HOST=claude-code node scripts/fast-worker-selector.js --target codex/gpt-6-
 
 `cli-worker` 執行任務指名的 CLI：`codex` 或 `agy`。沒有指名時結果是 `BLOCKED`，它不會自己選。舊名稱 `codex-worker` 與 `agy-worker` 是它的已棄用別名，各自固定使用自己的 CLI。
 
-困難的診斷請用 `dhpk:codex-reasoner`，它在唯讀 sandbox 中執行。
+困難的診斷請用 codex 派發 `dhpk:cli-reasoner`，它在唯讀 sandbox 中執行。`agy` 沒有能強制唯讀的選項，所以這個角色不接受它。`codex-reasoner` 與 `codex-reviewer` 是 `cli-reasoner` 與 `cli-reviewer` 的已棄用別名。
 
 ### 4. 時間上限
 

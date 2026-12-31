@@ -91,7 +91,10 @@ function stop(world, message) {
   return invoke(world, world.form.stop({ ...world, message }));
 }
 
-const ALIAS_ROLES = ['codex-worker', 'agy-worker'];
+const ALIAS_ROLES = {
+  'codex-worker': 'cli-worker', 'agy-worker': 'cli-worker',
+  'codex-reasoner': 'cli-reasoner', 'codex-reviewer': 'cli-reviewer',
+};
 
 // The effective role follows the requested role, as the launcher writes it.
 function receiptRecord(world, over = {}) {
@@ -99,7 +102,7 @@ function receiptRecord(world, over = {}) {
   const requested = over.requested_role || world.role;
   return {
     schema: 'dhpk.cli.receipt.v1', status: 'SUCCEEDED', exit_code: 0, task_id: world.id, attempt_id: 'attempt-1',
-    provider, requested_role: requested, effective_role: ALIAS_ROLES.includes(requested) ? 'cli-worker' : requested,
+    provider, requested_role: requested, effective_role: ALIAS_ROLES[requested] || requested,
     ...over,
   };
 }
@@ -219,9 +222,11 @@ eachForm('a SUCCEEDED receipt with unattributed changes is accepted', (world) =>
   assert.strictEqual(stop(world, 'RESULT: DONE'), null);
 });
 
-eachForm('a reviewer report without a RESULT line and without a receipt is blocked', (world) => {
-  assert.ok(isBlock(stop(world, 'Verdict: APPROVE\nNo findings.')));
-}, { role: 'codex-reviewer' });
+for (const role of ['cli-reviewer', 'codex-reviewer']) {
+  eachForm(`a ${role} report without a RESULT line and without a receipt is blocked`, (world) => {
+    assert.ok(isBlock(stop(world, 'Verdict: APPROVE\nNo findings.')));
+  }, { role });
+}
 
 // A Host starts the same agent id again when a stopped agent continues, for
 // example after its background launcher ended.
@@ -322,7 +327,7 @@ eachForm('a valid receipt in another worktree is silent', (world) => {
 const INVALID = {
   'a sibling with the same role': (world) => writeReceipt(world, { task_id: 'sibling-id' }),
   'an old receipt': (world) => age(writeReceipt(world), 3600),
-  'another role': (world) => writeReceipt(world, { effective_role: 'codex-reasoner', requested_role: 'codex-reasoner' }),
+  'another role': (world) => writeReceipt(world, { effective_role: 'cli-reasoner', requested_role: 'cli-reasoner' }),
   'another provider': (world) => writeReceipt(world, { provider: 'agy' }),
   'another schema': (world) => writeReceipt(world, { schema: 'x.v1' }),
   'a failed run': (world) => writeReceipt(world, { status: 'FAILED', exit_code: 1 }),
@@ -367,7 +372,7 @@ const BAD_CONTEXT = {
 
 const DIFFERING = {
   task_id: 'other-id', attempt_id: 'attempt-2', provider: 'agy',
-  requested_role: 'codex-reasoner', effective_role: 'codex-reasoner',
+  requested_role: 'codex-reasoner', effective_role: 'cli-reasoner',
 };
 for (const [field, value] of Object.entries(DIFFERING)) {
   BAD_CONTEXT[`a context with another ${field}`] = (world) => writeReceipt(world, {}, world.repo, { [field]: value });
@@ -394,7 +399,25 @@ eachForm('a cli-worker agent is blocked with the receipt of an alias', (world) =
   assert.ok(isBlock(stop(world, 'RESULT: DONE')));
 }, { role: 'cli-worker' });
 
-for (const [role, provider, other] of [['codex-worker', 'codex', 'agy'], ['agy-worker', 'agy', 'codex']]) {
+for (const [role, alias] of [['cli-reasoner', 'codex-reasoner'], ['cli-reviewer', 'codex-reviewer']]) {
+  eachForm(`a ${role} agent is accepted with a receipt of codex`, (world) => {
+    writeReceipt(world);
+    assert.strictEqual(stop(world, 'RESULT: DONE'), null);
+  }, { role });
+
+  eachForm(`a ${role} agent is blocked with a receipt of agy`, (world) => {
+    writeReceipt(world, { provider: 'agy' });
+    assert.ok(isBlock(stop(world, 'RESULT: DONE')));
+  }, { role });
+
+  eachForm(`a ${role} agent is blocked with the receipt of an alias`, (world) => {
+    writeReceipt(world, { requested_role: alias });
+    assert.ok(isBlock(stop(world, 'RESULT: DONE')));
+  }, { role });
+}
+
+for (const [role, provider, other] of [['codex-worker', 'codex', 'agy'], ['agy-worker', 'agy', 'codex'],
+  ['codex-reasoner', 'codex', 'agy'], ['codex-reviewer', 'codex', 'agy']]) {
   eachForm(`${role} is accepted with a receipt of ${provider}`, (world) => {
     writeReceipt(world, { provider });
     assert.strictEqual(stop(world, 'RESULT: DONE'), null);
@@ -592,7 +615,7 @@ function withOutside(fn) {
   }
 }
 
-for (const role of ['cli-worker', 'codex-worker', 'codex-reasoner', 'codex-reviewer', 'agy-worker']) {
+for (const role of ['cli-worker', 'codex-worker', 'cli-reasoner', 'cli-reviewer', 'codex-reasoner', 'codex-reviewer', 'agy-worker']) {
   eachForm(`a write to a tracked file is refused for ${role}`, (world) => {
     const file = path.join(world.repo, 'tracked.js');
     fs.writeFileSync(file, 'x');

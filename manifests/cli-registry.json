@@ -10,8 +10,8 @@
       "default_timeout_secs": 360,
       "roles": {
         "cli-worker": { "role": "worker", "authority": "workspace-write", "timeout_key": "codex_worker_timeout_secs" },
-        "codex-reasoner": { "role": "reasoner", "authority": "read-only", "timeout_key": "codex_reasoner_timeout_secs" },
-        "codex-reviewer": { "role": "reviewer", "authority": "read-only", "timeout_key": "codex_reviewer_timeout_secs" }
+        "cli-reasoner": { "role": "reasoner", "authority": "read-only", "timeout_key": "codex_reasoner_timeout_secs" },
+        "cli-reviewer": { "role": "reviewer", "authority": "read-only", "timeout_key": "codex_reviewer_timeout_secs" }
       }
     },
     "agy": {
@@ -26,6 +26,8 @@
   },
   "aliases": {
     "codex-worker": { "cli": "codex", "role": "cli-worker" },
-    "agy-worker": { "cli": "agy", "role": "cli-worker" }
+    "agy-worker": { "cli": "agy", "role": "cli-worker" },
+    "codex-reasoner": { "cli": "codex", "role": "cli-reasoner" },
+    "codex-reviewer": { "cli": "codex", "role": "cli-reviewer" }
   }
 }

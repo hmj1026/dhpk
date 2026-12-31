@@ -70,9 +70,12 @@ const DIRECTORY_SKILL_NAMES = Object.freeze([
 // Reviewed omission list: external CLI agents whose purpose requires an external
 // CLI binary (`codex` or `agy`).
 const OMITTED_AGENTS = Object.freeze([
+  'cli-reasoner',
+  'cli-reviewer',
   'cli-worker',
-  'codex-worker',
   'codex-reasoner',
+  'codex-reviewer',
+  'codex-worker',
   'agy-worker',
 ]);
 
@@ -456,7 +459,7 @@ function renderDirectoryReadme({ skillCount = DIRECTORY_SKILL_NAMES.length, agen
     '- **No hooks (`hooks/hooks.json`)**: no `PreToolUse` `.env`/`.git`/credential guards, no `SessionStart` notice, and no `SubagentStop` verification hook.',
     '- **No shipped scripts or `userConfig`**: omits `scripts/`, `skills/**/scripts/`, `manifests/`, `agents/INDEX.md`, and interactive `userConfig` settings.',
     '- **Manual Procedures (`mode: manual`)**: `flow-guide`, `opsx-apply-resume`, `git-smart-commit`, `harness-setup`, `precommit`, `release-creator`, `change-verdict` (`risk` mode), and `lesson-learn` (session extraction) use their packaged `references/manual-procedure.md` workflows with standard tools and consumer project commands, reporting `mode: manual`.',
-    '- **Omitted external CLI agents**: `cli-worker`, `codex-reasoner`, and the deprecated aliases `codex-worker` and `agy-worker`.',
+    '- **Omitted external CLI agents**: `cli-worker`, `cli-reasoner`, `cli-reviewer`, and their deprecated aliases `codex-worker`, `agy-worker`, `codex-reasoner`, and `codex-reviewer`.',
     '- **Reduced frontmatter**: skills keep only `name` and `description` (routing data is packaged in `skill-next-map.json`), and agents keep only `name`, `description`, `model`, `color`, and `tools`. Skills lose `disable-model-invocation`, `argument-hint`, and `allowed-tools` (user-only skills carry explicit-request guards).',
     '',
     '## What `dhpk-lite` runs and sends',

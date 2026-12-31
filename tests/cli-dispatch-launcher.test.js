@@ -542,6 +542,7 @@ test('public launcher uses canonical worker and reasoner roles without leaking i
     writeJson(configPath, {
       codex_worker_timeout_secs: 90,
       codex_reasoner_timeout_secs: 90,
+      codex_reviewer_timeout_secs: 60,
       authority: 'read-only',
       effective_role: 'codex-reviewer',
       private_path: '/private/secret/config.json',
@@ -551,6 +552,7 @@ test('public launcher uses canonical worker and reasoner roles without leaking i
     const dispatches = [
       { requestedRole: 'codex-worker', mode: 'workspace-write', attemptId: 'attempt-1' },
       { requestedRole: 'codex-reasoner', mode: 'read-only', attemptId: 'attempt-2' },
+      { requestedRole: 'cli-reviewer', mode: 'read-only', attemptId: 'attempt-3' },
     ].map((dispatch) => {
       const artifactRoot = path.join(workdir, '.dhpk', dispatch.attemptId);
       fs.mkdirSync(artifactRoot, { recursive: true });
@@ -593,8 +595,14 @@ test('public launcher uses canonical worker and reasoner roles without leaking i
     const reasonerContext = JSON.parse(fs.readFileSync(dispatches[1].contextPath, 'utf8'));
     assert.strictEqual(workerContext.effective_role, 'cli-worker');
     assert.strictEqual(workerContext.role_contract.authority, 'workspace-write');
-    assert.strictEqual(reasonerContext.effective_role, 'codex-reasoner');
+    assert.strictEqual(reasonerContext.requested_role, 'codex-reasoner');
+    assert.strictEqual(reasonerContext.effective_role, 'cli-reasoner');
     assert.strictEqual(reasonerContext.role_contract.authority, 'read-only');
+    assert.strictEqual(reasonerContext.timeout_secs, 90);
+    const reviewerContext = JSON.parse(fs.readFileSync(dispatches[2].contextPath, 'utf8'));
+    assert.strictEqual(reviewerContext.effective_role, 'cli-reviewer');
+    assert.strictEqual(reviewerContext.role_contract.authority, 'read-only');
+    assert.strictEqual(reviewerContext.timeout_secs, 60);
   } finally {
     fs.rmSync(projected.root, { recursive: true, force: true });
   }

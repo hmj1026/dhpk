@@ -98,11 +98,14 @@ function compare(source, copies) {
 }
 
 // The legacy v1 request boundary holds old names only: it never took the
-// reviewer name, and it does not get cli-worker (#2784).
-const KNOWN_DIFFERENCES = ['LEGACY_REQUEST_ROLES cli-worker', 'LEGACY_REQUEST_ROLES codex-reviewer'];
+// reviewer name, and it does not get the cli-* names (#2784, #2798).
+const KNOWN_DIFFERENCES = [
+  'LEGACY_REQUEST_ROLES cli-reasoner', 'LEGACY_REQUEST_ROLES cli-reviewer',
+  'LEGACY_REQUEST_ROLES cli-worker', 'LEGACY_REQUEST_ROLES codex-reviewer',
+];
 
 test('each copy agrees with the registry, except the known differences', () => {
-  assert.deepStrictEqual(compare(registry(), presentCopies()), KNOWN_DIFFERENCES);
+  assert.deepStrictEqual(compare(registry(), presentCopies()).sort(), KNOWN_DIFFERENCES);
 });
 
 test('a registry with one more role differs from each copy that holds the role names', () => {
@@ -123,11 +126,12 @@ test('a registry with one more role differs from each copy that holds the role n
 
 test('a registry with a changed authority differs from each copy that holds the authority', () => {
   const changed = registry();
-  Object.assign(changed.clis.codex.roles['codex-reasoner'], { role: 'worker', authority: 'workspace-write' });
+  Object.assign(changed.clis.codex.roles['cli-reasoner'], { role: 'worker', authority: 'workspace-write' });
   assert.deepStrictEqual(compare(changed, presentCopies()).sort(), [
     ...KNOWN_DIFFERENCES,
+    // The legacy table holds the old name, which takes the row of its alias.
     'LEGACY_REQUEST_ROLES codex-reasoner',
-    'MAX_AUTHORITY codex-reasoner',
+    'MAX_AUTHORITY cli-reasoner',
   ].sort());
 });
 
@@ -148,7 +152,7 @@ test('a registry with one more CLI differs from the adapters and the transport',
 test('the matcher text holds the role names in sorted order', () => {
   assert.strictEqual(matcherText(['codex-worker', 'agy-worker']), '^(dhpk:)?(agy-worker|codex-worker)$');
   assert.strictEqual(matcherText(ROLE_NAMES),
-    '^(dhpk:)?(agy-worker|cli-worker|codex-reasoner|codex-reviewer|codex-worker)$');
+    '^(dhpk:)?(agy-worker|cli-reasoner|cli-reviewer|cli-worker|codex-reasoner|codex-reviewer|codex-worker)$');
 });
 
 test('the views hold the registry and are frozen', () => {
@@ -175,8 +179,11 @@ test('the effective role of a name is the role that the CLI permits, or nothing'
   for (const [requested, cli, expected] of [
     ['cli-worker', 'codex', 'cli-worker'], ['cli-worker', 'agy', 'cli-worker'],
     ['codex-worker', 'codex', 'cli-worker'], ['agy-worker', 'agy', 'cli-worker'],
-    ['codex-reviewer', 'codex', 'codex-reviewer'],
-    ['codex-worker', 'agy', null], ['agy-worker', 'codex', null], ['codex-reasoner', 'agy', null],
+    ['cli-reasoner', 'codex', 'cli-reasoner'], ['cli-reviewer', 'codex', 'cli-reviewer'],
+    ['codex-reasoner', 'codex', 'cli-reasoner'], ['codex-reviewer', 'codex', 'cli-reviewer'],
+    ['cli-reasoner', 'agy', null], ['cli-reviewer', 'agy', null],
+    ['codex-worker', 'agy', null], ['agy-worker', 'codex', null],
+    ['codex-reasoner', 'agy', null], ['codex-reviewer', 'agy', null],
     ['cli-worker', 'claude', null], ['cli-worker', undefined, null], ['worker', 'codex', null],
     ['constructor', 'codex', null], ['toString', 'codex', null], ['__proto__', 'agy', null],
   ]) {
@@ -201,8 +208,8 @@ const REFUSED = [
   ['a CLI name with another character', (s) => { s.clis.Agy = s.clis.agy; delete s.clis.agy; }, 'clis.Agy'],
   ['a role name with another character', (s) => { s.clis.agy.roles.agy_worker = agyWorker(s); }, 'clis.agy.roles.agy_worker'],
   ['a role name with another Role in a second CLI', (s) => {
-    s.clis.agy.roles['codex-reasoner'] = { ...worker(s), timeout_key: 'other_timeout_secs' };
-  }, 'clis.agy.roles.codex-reasoner.role'],
+    s.clis.agy.roles['cli-reasoner'] = { ...worker(s), timeout_key: 'other_timeout_secs' };
+  }, 'clis.agy.roles.cli-reasoner.role'],
   ['a role that is not a canonical Role', (s) => { worker(s).role = 'constructor'; }, 'clis.codex.roles.cli-worker.role'],
   ['a role in a list', (s) => { worker(s).role = ['worker']; }, 'clis.codex.roles.cli-worker.role'],
   ['an authority that is not the highest of the Role', (s) => { worker(s).authority = 'read-only'; }, 'clis.codex.roles.cli-worker.authority'],
@@ -215,9 +222,9 @@ const REFUSED = [
   ['a missing alias field', (s) => { delete s.aliases['agy-worker'].role; }, 'aliases.agy-worker.role'],
   ['an alias of an unknown CLI', (s) => { s.aliases['agy-worker'].cli = 'constructor'; }, 'aliases.agy-worker.cli'],
   ['an alias of a CLI in a list', (s) => { s.aliases['agy-worker'].cli = ['agy']; }, 'aliases.agy-worker.cli'],
-  ['an alias of a role that the CLI lacks', (s) => { s.aliases['agy-worker'].role = 'codex-reasoner'; }, 'aliases.agy-worker.role'],
+  ['an alias of a role that the CLI lacks', (s) => { s.aliases['agy-worker'].role = 'cli-reasoner'; }, 'aliases.agy-worker.role'],
   ['an alias of a role in a list', (s) => { s.aliases['agy-worker'].role = ['cli-worker']; }, 'aliases.agy-worker.role'],
-  ['an alias that is also a role name', (s) => { s.aliases['codex-reasoner'] = s.aliases['codex-worker']; }, 'aliases.codex-reasoner'],
+  ['an alias that is also a role name', (s) => { s.aliases['cli-reasoner'] = s.aliases['codex-worker']; }, 'aliases.cli-reasoner'],
   ['a shared key without a default', (s) => { delete s.clis.codex.default_timeout_secs; }, 'clis.codex.default_timeout_secs'],
   ['a default without a shared key', (s) => { delete s.clis.codex.shared_timeout_key; }, 'clis.codex.shared_timeout_key'],
   ['a model rule that is not a boolean', (s) => { s.clis.agy.model_required = 'false'; }, 'clis.agy.model_required'],

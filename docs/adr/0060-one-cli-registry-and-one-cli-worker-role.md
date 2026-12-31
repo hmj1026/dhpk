@@ -79,6 +79,13 @@ aliases. `codex-reasoner` and `codex-reviewer` keep their roles.
   redaction and receipts. A new CLI needs this code, a registry entry, its
   catalog routes and its Target Agent rows.
 
+- **Read-only roles (#2798).** `cli-reasoner` and `cli-reviewer` follow the same
+  form, and `codex-reasoner` and `codex-reviewer` become aliases of them. They
+  stay two roles beside `cli-worker`, because the role name gives the highest
+  authority. Their only CLI is Codex. In a probe of AGY 1.6.6 on 2026-12-31 no
+  option enforced a read-only run: `--mode plan` wrote files, and `--sandbox`
+  stopped a shell write outside the work directory only.
+
 ## Consequences
 
 - A new role name or CLI starts in the registry. Each copy that stays as text

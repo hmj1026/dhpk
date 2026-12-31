@@ -38,5 +38,5 @@ component type SHALL NOT prove another callable.
 - **WHEN** `dhpk-setup` installs the roles after publication
 - **THEN** directly published curated roles exist in the selected Codex agents
   directory
-- **AND** a capability-gated `codex-reviewer` shared-runner outcome is not
+- **AND** a capability-gated `cli-reviewer` shared-runner outcome is not
   misreported as a missing native role or callable Codex-host target

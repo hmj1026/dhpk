@@ -88,14 +88,16 @@ after an auth, model, execution, or timeout failure.
 
 ### Requirement: CLI Role Agents are explicit targets, not Role Aliases
 
-`cli-worker`, `codex-reasoner`, and `codex-reviewer` SHALL be treated as CLI
+`cli-worker`, `cli-reasoner`, and `cli-reviewer` SHALL be treated as CLI
 Role Agents: each dispatch runs through the headless CLI of exactly one Target
 Agent. `manifests/cli-registry.json` SHALL name the CLIs of each role:
 `cli-worker` is a role of Codex and of AGY, and the request names which one;
-the two others are roles of Codex only. `codex-worker` and `agy-worker` SHALL
-be deprecated aliases of `cli-worker`: each resolves to the effective role
-`cli-worker`, pins its own CLI, and is never an effective role. No CLI Role
-Agent or alias of one SHALL appear in the Model Catalog's `role_aliases`.
+the two others are roles of Codex only, because AGY has no option that enforces
+a read-only run. `codex-worker` and `agy-worker` SHALL be deprecated aliases of
+`cli-worker`, `codex-reasoner` of `cli-reasoner`, and `codex-reviewer` of
+`cli-reviewer`: each resolves to that effective role, pins its own CLI, and is
+never an effective role. No CLI Role Agent or alias of one SHALL appear in the
+Model Catalog's `role_aliases`.
 Selecting one SHALL resolve as an explicit target (`codex-cli/<model>` or
 `agy/<model>`) validated by the Dispatch Engine, and the CLI role resolver
 SHALL reject a Provider that the role or the alias does not permit. The CLI
@@ -120,11 +122,16 @@ role resolver SHALL own only role and mode authority checks and
   not list for the role
 - **THEN** the agent returns `RESULT: BLOCKED`, edits nothing, and chooses no CLI
 
-#### Scenario: Deprecated alias resolves to the worker role
+#### Scenario: Read-only role refuses AGY
 
-- **WHEN** the CLI role resolver is asked for `codex-worker` or `agy-worker`
-  with its own CLI
-- **THEN** it resolves the effective role `cli-worker`, keeps the requested name
+- **WHEN** the CLI role resolver is asked for `cli-reasoner` or `cli-reviewer`,
+  or an alias of one, with Provider `agy`
+- **THEN** it reports `BLOCKED` and no `role_contract` is issued
+
+#### Scenario: Deprecated alias resolves to its role
+
+- **WHEN** the CLI role resolver is asked for a deprecated alias with its own CLI
+- **THEN** it resolves the effective role of that alias, keeps the requested name
   in `requested_role`, and gives one deprecation warning
 
 #### Scenario: CLI Role Agent is absent from the alias table

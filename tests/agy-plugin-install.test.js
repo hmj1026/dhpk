@@ -349,10 +349,10 @@ test('no projected AGY agent holds the Claude plugin-root variable', () => {
   const holders = agents.filter(([, text]) => text.includes('CLAUDE_PLUGIN_ROOT')).map(([relative]) => relative);
   assert.deepStrictEqual(holders, []);
   const projected = new Map(agents);
-  for (const alias of ['codex-worker', 'agy-worker']) {
-    assert.ok(projected.get(`agents/${alias}.md`).includes('agents/cli-worker.md'), `${alias} must name agents/cli-worker.md`);
+  for (const [alias, { role }] of Object.entries(require('../scripts/lib/cli-registry').ALIASES)) {
+    assert.ok(projected.get(`agents/${alias}.md`).includes(`agents/${role}.md`), `${alias} must name agents/${role}.md`);
+    assert.ok(projected.has(`agents/${role}.md`), role);
   }
-  assert.ok(projected.has('agents/cli-worker.md'));
 });
 
 test('the built package resolves representative native support without a source checkout', () => {

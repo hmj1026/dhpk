@@ -22,7 +22,6 @@
   "agents": [
     "./agents/architect.md",
     "./agents/code-reviewer.md",
-    "./agents/codex-reviewer.md",
     "./agents/database-reviewer.md",
     "./agents/deep-reasoner.md",
     "./agents/doc-reviewer.md",

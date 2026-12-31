@@ -8,7 +8,7 @@
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "0af222a205055e2ed3e5e8b8456635c6246137be743aa55e104cfe59fc41c19c"
+      "sha256": "634c3974c1c14fa97f1a6921d84ce50dbec4c4b0c4fdee56e5499f6fec6b882b"
     },
     {
       "path": ".codex-plugin/plugin.json",
@@ -20,7 +20,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "6972f09676facc79d341b36c728cb3a1477c77563533660f784dfa1b19182ca9"
+      "sha256": "2e875f883abf62a7f049d9de145ac50805d303035e3da722c6119f74b9b374c7"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -28,11 +28,11 @@
     },
     {
       "path": "agent-traps/_common/cli-prompt-composition.md",
-      "sha256": "44dbe542365f49b64a59b510ce8d1e371b145b30f5963fd335d06866854936d8"
+      "sha256": "eb609e6d3eab7434cb70925ba4706733e7813b3527e31cf84e8507c27543d1ff"
     },
     {
       "path": "agent-traps/_common/cli-worker-contract.md",
-      "sha256": "074e3f8de159bd3a1a4a682738fd5d0c3bfd1fa96e5dad0ce2d67cec82ac6fe0"
+      "sha256": "c51c96868814ceb6f512d3750cdaf4ab0bc9800f69c4b204de08e855d474b309"
     },
     {
       "path": "agent-traps/_common/prompt-defense.md",
@@ -71,6 +71,14 @@
       "sha256": "171b6a2fa116dd3c2051fe8ddbc65d8539aaa536ab5b7d18e574a728fb0ea34e"
     },
     {
+      "path": "agents/cli-reasoner.md",
+      "sha256": "713178f526217e9f69b389e99e73518879f676b58f327a89ecde01f73a05a398"
+    },
+    {
+      "path": "agents/cli-reviewer.md",
+      "sha256": "a6d87a06b4ff5ad7fc919d7df3dd1f2a3bb17b3c629692609da7cf3e332ce67f"
+    },
+    {
       "path": "agents/cli-worker.md",
       "sha256": "77d319231a7ee10470b1a708d0befee4c0727341efeb7b31f78b98ad085709df"
     },
@@ -80,11 +88,11 @@
     },
     {
       "path": "agents/codex-reasoner.md",
-      "sha256": "b2f7b0f95ae85907511ab6bd601bf2626af226045df4abf6c06e645ef74460c9"
+      "sha256": "c3d24c5787735cc50f5da3b610155902c16ed778f639a73a4584f98eeb96400f"
     },
     {
       "path": "agents/codex-reviewer.md",
-      "sha256": "873cf3ffa12c9fe354d599e3e4a31509613cd80e718ba359518cdf66a8a4e15f"
+      "sha256": "0489dfe587214bf7d55266220dbe20d1cb7fae2efa7b318f8d5183af18983b1b"
     },
     {
       "path": "agents/codex-worker.md",
@@ -192,11 +200,11 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/cli-prompt-composition.md",
-      "sha256": "44dbe542365f49b64a59b510ce8d1e371b145b30f5963fd335d06866854936d8"
+      "sha256": "eb609e6d3eab7434cb70925ba4706733e7813b3527e31cf84e8507c27543d1ff"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/cli-worker-contract.md",
-      "sha256": "074e3f8de159bd3a1a4a682738fd5d0c3bfd1fa96e5dad0ce2d67cec82ac6fe0"
+      "sha256": "c51c96868814ceb6f512d3750cdaf4ab0bc9800f69c4b204de08e855d474b309"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/prompt-defense.md",
@@ -284,7 +292,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/INDEX.md",
-      "sha256": "4f11e496d885a14de2a6f8971218f5d5e7d80307073bd3f78b191b55f00c5aab"
+      "sha256": "a0defb6f814653cf4748ab3bef6decd62fbeff790c67206d5275c00b442a5cc5"
     },
     {
       "path": "com.anthropic.claude-code/agents/agy-worker.md",
@@ -299,6 +307,14 @@
       "sha256": "160a07fe5e77a14cbd93f38ba8b315f7189c54da9b3160c6df63fa15c0c4c6e1"
     },
     {
+      "path": "com.anthropic.claude-code/agents/cli-reasoner.md",
+      "sha256": "1cbf56a744ae0c60f96d26d40bc0b2d4077f32ec0a7d5cb1c54600d2b8163dd2"
+    },
+    {
+      "path": "com.anthropic.claude-code/agents/cli-reviewer.md",
+      "sha256": "d1d05377b91034efe50359887930614272fc36f97c388bd154bcd633c87e63f4"
+    },
+    {
       "path": "com.anthropic.claude-code/agents/cli-worker.md",
       "sha256": "8f509e05db7a742877e16d715135b37a5667465a4cbdb3f6c3fd016a70946f82"
     },
@@ -308,11 +324,11 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-reasoner.md",
-      "sha256": "ca930216fdd13e0aae4bf11a23f67ef3308e9be6754392fef7c95d8ed8625f9f"
+      "sha256": "487450ca45974445e67d98dc900a8de16fff33b75f889175ec14ad45e1a69336"
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-reviewer.md",
-      "sha256": "2bf9cb1a163ca3069973187c88eab8b304deaec5db1beacd84f058c7e99e1f96"
+      "sha256": "0249de5e679ae8b9586e06626832786c6ba597e10db733259d6860e910aba984"
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-worker.md",
@@ -416,7 +432,7 @@
     },
     {
       "path": "com.anthropic.claude-code/hooks.json",
-      "sha256": "4f10fd726f5f07194e177c9a21a55e0e1a4f137969520bfb6bc2a972155d1118"
+      "sha256": "b46f65070eb2d86dfd85a68c6e1ef5f9a5f1efd2eaf66ca1018fe44d98770eec"
     },
     {
       "path": "com.anthropic.claude-code/hooks/default-events.json",
@@ -428,11 +444,11 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/cli-registry.json",
-      "sha256": "735804919ebb7821acee056771e1f9aa97a58414549f2ec62cdcaf571911ea26"
+      "sha256": "6ccf1b0cb6db8fae333c978e2424e202ac4107494163d6fec6adfe0f31f7dae0"
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "d19161445c082728a091e7697bb0cef2be42053c1caf480ae57a8b4384c6d034"
+      "sha256": "120943f3c58aff696dd6ab380607452111d0bffb19dda8b8db278cd14606e14b"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -468,7 +484,7 @@
     },
     {
       "path": "com.anthropic.claude-code/rules/execution-policy.md",
-      "sha256": "990a6777febedbbc5971e2a5787ebc2b293b3a87832dcd587128298bfbd09102"
+      "sha256": "2c5474709f57f15078710ce6fd897630c05e22fe2c1a7c274428e3fd38a7c0e0"
     },
     {
       "path": "com.anthropic.claude-code/rules/model-economics.md",
@@ -512,7 +528,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/dispatch-runtime/cli-role-resolver.js",
-      "sha256": "0e19a93ee86345f09a36ec967415d91afaf88e286633cf583ee65643d085cc96"
+      "sha256": "bc4f7fca0f16011c03c41c4ec065ed37bcc8a95408b81d4ba3c43e664a4a6541"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js",
@@ -532,7 +548,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/transport/run-cli-transport.py",
-      "sha256": "99d0834ea1935e27a2bb33e5b80c8bfefdb586074314f60751a01b27fb2655be"
+      "sha256": "80c4dea79da0026cb89691e83300ccd0adb2bf29e647422aa671d376d65edea2"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/verify-handoff.js",
@@ -796,7 +812,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dispatch-config.js",
-      "sha256": "9389eda1108d0f9c46ff2141ec77d9826a9970f053f59dfada8de2fee1d251c5"
+      "sha256": "0c0a738bd62c92f3cab937a84744b9c091f4e15e5c59cc51cbdcaeb0d5f7963b"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dispatch-contract.js",
@@ -972,7 +988,7 @@
     },
     {
       "path": "manifests/cli-registry.json",
-      "sha256": "735804919ebb7821acee056771e1f9aa97a58414549f2ec62cdcaf571911ea26"
+      "sha256": "6ccf1b0cb6db8fae333c978e2424e202ac4107494163d6fec6adfe0f31f7dae0"
     },
     {
       "path": "manifests/host-profiles.json",
@@ -1016,7 +1032,7 @@
     },
     {
       "path": "scripts/cli-dispatch/dispatch-runtime/cli-role-resolver.js",
-      "sha256": "0e19a93ee86345f09a36ec967415d91afaf88e286633cf583ee65643d085cc96"
+      "sha256": "bc4f7fca0f16011c03c41c4ec065ed37bcc8a95408b81d4ba3c43e664a4a6541"
     },
     {
       "path": "scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js",
@@ -1036,7 +1052,7 @@
     },
     {
       "path": "scripts/cli-dispatch/transport/run-cli-transport.py",
-      "sha256": "99d0834ea1935e27a2bb33e5b80c8bfefdb586074314f60751a01b27fb2655be"
+      "sha256": "80c4dea79da0026cb89691e83300ccd0adb2bf29e647422aa671d376d65edea2"
     },
     {
       "path": "scripts/cli-dispatch/verify-handoff.js",
@@ -1060,7 +1076,7 @@
     },
     {
       "path": "scripts/lib/dispatch-config.js",
-      "sha256": "9389eda1108d0f9c46ff2141ec77d9826a9970f053f59dfada8de2fee1d251c5"
+      "sha256": "0c0a738bd62c92f3cab937a84744b9c091f4e15e5c59cc51cbdcaeb0d5f7963b"
     },
     {
       "path": "scripts/lib/dispatch-contract.js",
@@ -1300,7 +1316,7 @@
     },
     {
       "path": "skills/dhpk-setup/data/codex-agents.json",
-      "sha256": "c355832a8d03da9ea71d2a40af684c7008a39a65307509363ff9b32324b6ef56"
+      "sha256": "f8513d279b162696d456bd2ab4fd204ed7c1bd46bed612c5cd767293741e79a2"
     },
     {
       "path": "skills/dhpk-setup/scripts/codex-agents.js",
@@ -1436,7 +1452,7 @@
     },
     {
       "path": "skills/flow-guide/references/_dependencies/rules/execution-policy.md",
-      "sha256": "990a6777febedbbc5971e2a5787ebc2b293b3a87832dcd587128298bfbd09102"
+      "sha256": "2c5474709f57f15078710ce6fd897630c05e22fe2c1a7c274428e3fd38a7c0e0"
     },
     {
       "path": "skills/flow-guide/references/_dependencies/scripts/lib/flow-handoff-contract.js",
@@ -1484,7 +1500,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/manifests/cli-registry.json",
-      "sha256": "735804919ebb7821acee056771e1f9aa97a58414549f2ec62cdcaf571911ea26"
+      "sha256": "6ccf1b0cb6db8fae333c978e2424e202ac4107494163d6fec6adfe0f31f7dae0"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json",
@@ -1504,7 +1520,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
-      "sha256": "990a6777febedbbc5971e2a5787ebc2b293b3a87832dcd587128298bfbd09102"
+      "sha256": "2c5474709f57f15078710ce6fd897630c05e22fe2c1a7c274428e3fd38a7c0e0"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
@@ -1540,7 +1556,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-config.js",
-      "sha256": "9389eda1108d0f9c46ff2141ec77d9826a9970f053f59dfada8de2fee1d251c5"
+      "sha256": "0c0a738bd62c92f3cab937a84744b9c091f4e15e5c59cc51cbdcaeb0d5f7963b"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-contract.js",
