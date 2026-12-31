@@ -23,6 +23,7 @@
   "agents": [
     "./agents/agy-worker.md",
     "./agents/architect.md",
+    "./agents/cli-worker.md",
     "./agents/code-reviewer.md",
     "./agents/codex-reasoner.md",
     "./agents/codex-reviewer.md",

@@ -6,7 +6,7 @@ dhpk is a development harness for coding agents. It adds workflow skills and rol
 
 - A signed-in client of one of the four hosts.
 - `git`, `bash`, and Node.js 24 or newer for the skills and agents that run scripts.
-- Optional: the `codex` CLI for the `codex-*` agents and the `agy` CLI for `agy-worker`. Each reports `BLOCKED` when its CLI is missing.
+- Optional: the `codex` CLI for the `codex-*` agents and `cli-worker`, and the `agy` CLI for `cli-worker` and its alias `agy-worker`. Each reports `BLOCKED` when its CLI is missing.
 
 ## What each host loads
 

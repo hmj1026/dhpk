@@ -67,7 +67,7 @@ test('refactor-cleaner verifies each batch and leaves commits to the orchestrato
 });
 
 test('CLI-backed roles scope frontmatter model/effort to the outer agent', () => {
-  for (const file of ['codex-reasoner.md', 'codex-worker.md', 'agy-worker.md']) {
+  for (const file of ['codex-reasoner.md', 'cli-worker.md']) {
     const body = read(path.join('agents', file));
     assert.ok(body.includes('`<role>_target`'), `${file} must name <role>_target`);
     assert.match(body, /outer agent/i, `${file} must scope frontmatter to the outer agent`);
@@ -131,10 +131,21 @@ test('review guidance distinguishes authorized shell writes, violations, and unk
 });
 
 test('CLI worker variants carry the out-of-band exemption', () => {
-  for (const file of ['codex-worker.md', 'agy-worker.md']) {
-    const prompt = readEditMechanism('agents', file);
-    assert.ok(prompt.includes('Edit mechanism exemption'), `${file} missing exemption`);
-    assert.ok(prompt.includes('out-of-band'), `${file} missing out-of-band rationale`);
+  const prompt = readEditMechanism('agents', 'cli-worker.md');
+  assert.ok(prompt.includes('Edit mechanism exemption'), 'cli-worker.md missing exemption');
+  assert.ok(prompt.includes('out-of-band'), 'cli-worker.md missing out-of-band rationale');
+});
+
+test('each deprecated CLI worker alias pins its CLI and follows cli-worker', () => {
+  for (const [alias, cli, other] of [['codex-worker', 'codex', 'agy'], ['agy-worker', 'agy', 'codex']]) {
+    const body = readEditMechanism('agents', `${alias}.md`);
+    assert.match(body, /^description: ['"]?Deprecated alias of `cli-worker`/m, alias);
+    assert.ok(body.includes(`--requested-role ${alias}`), `${alias} must give its own requested role`);
+    assert.ok(body.includes(`The CLI is \`${cli}\``), `${alias} must pin its CLI`);
+    assert.match(body, new RegExp(`request for \`${other}\`[^.]*RESULT: BLOCKED`), `${alias} must refuse ${other}`);
+    assert.ok(body.includes('${CLAUDE_PLUGIN_ROOT}/agents/cli-worker.md'), `${alias} must follow cli-worker.md`);
+    assert.match(body, /missing[^.]*RESULT: BLOCKED/, `${alias} must block when the file is missing`);
+    assert.ok(body.includes('prompt-defense.md'), `${alias} must load prompt-defense`);
   }
 });
 

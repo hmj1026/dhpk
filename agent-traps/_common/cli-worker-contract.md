@@ -1,7 +1,7 @@
 # CLI Worker Contract
 
-This contract applies to the Codex and Agy writer agents and the read-only Codex reasoner
-and reviewer. Each agent owns its CLI adapter call, sandbox mode, local failure text,
+This contract applies to the writer agent cli-worker (Codex or AGY, also under its
+deprecated aliases) and the read-only Codex reasoner and reviewer. Each agent owns its CLI adapter call, sandbox mode, local failure text,
 and output report. Read the contract before backend work; a role that cannot read it must
 stop as `RESULT: BLOCKED` and name the missing file.
 

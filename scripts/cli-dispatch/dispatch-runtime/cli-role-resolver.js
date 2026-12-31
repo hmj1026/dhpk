@@ -100,5 +100,5 @@ function resolvePublication({ role, target, capabilities = [] } = {}) {
 }
 
 module.exports = Object.freeze({
-  ALIASES, ROLE_MATRIX: ROLES, createSessionDiagnostics, resolveConfig, resolvePublication, resolveRole,
+  createSessionDiagnostics, resolveConfig, resolvePublication, resolveRole,
 });
