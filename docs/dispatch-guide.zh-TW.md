@@ -212,7 +212,7 @@ CLI 角色的子代理本身也是模型。2026-12-28 在 Grok Build 的實測�
 
 1. **開始時**，hook 記錄該 agent，並要求它用自己的 agent id 當 task id。這讓一個 agent 對應到一次 CLI 執行。
 2. **執行中**，hook 拒絕該角色用檔案寫入工具修改 Git work tree，只開放 `.claude/artifacts/`，供它放 prompt 與 scope。
-3. **結束時**，hook 尋找帶有該 task id 的 receipt：必須是成功的，但報告為 `RESULT: PARTIAL` 時任何狀態都可以。找不到就擋下並說明該怎麼做，「缺少 receipt」與「CLI 仍在執行」各最多擋一次。之後 agent 可以結束，而你會看到前面那則訊息。
+3. **結束時**，hook 尋找帶有該 task id 的 receipt：必須是成功的，但報告為 `RESULT: PARTIAL` 時任何狀態都可以。receipt 旁邊必須有同一次執行、內容相符的 `context.json` 才算數。找不到就擋下並說明該怎麼做，「缺少 receipt」與「CLI 仍在執行」各最多擋一次。之後 agent 可以結束，而你會看到前面那則訊息。
 
 hook 不會一直擋，因為 hook 自己出錯時不能把 agent 困住。`RESULT: BLOCKED` 一律放行：「我無法執行 CLI」是正確的回答。
 

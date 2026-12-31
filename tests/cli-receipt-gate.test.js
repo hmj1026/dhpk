@@ -94,8 +94,17 @@ function stop(world, message) {
 function receiptRecord(world, over = {}) {
   const provider = world.role === 'agy-worker' ? 'agy' : 'codex';
   return {
-    schema: 'dhpk.cli.receipt.v1', status: 'SUCCEEDED', exit_code: 0, task_id: world.id,
+    schema: 'dhpk.cli.receipt.v1', status: 'SUCCEEDED', exit_code: 0, task_id: world.id, attempt_id: 'attempt-1',
     provider, requested_role: world.role, effective_role: world.role, ...over,
+  };
+}
+
+// The context that the launcher writes beside the receipt of the same run.
+function contextOf(record, over = {}) {
+  const { task_id, attempt_id, provider, requested_role, effective_role } = record;
+  return {
+    schema: 'dhpk.cli.context.v1', task_id, attempt_id, provider, requested_role, effective_role,
+    timeout_secs: 360, ...over,
   };
 }
 
@@ -108,10 +117,21 @@ function writeRunFile(root, taskId, name, value, attempt = 'attempt-1') {
   return file;
 }
 
-function writeReceipt(world, over, root = world.repo) {
-  const record = receiptRecord(world, over);
+// Writes the receipt and its context. The context mirrors the record. `context`
+// gives overrides, or a text to plant as it is, or null for no context.
+function plantReceipt(world, record, { root = world.repo, context = {} } = {}) {
+  if (context !== null) {
+    const value = typeof context === 'string' ? context : contextOf(record, context);
+    writeRunFile(root, record.task_id, 'context.json', value);
+  }
   return writeRunFile(root, record.task_id, 'receipt.json', record);
 }
+
+function writeReceipt(world, over, root = world.repo, context) {
+  return plantReceipt(world, receiptRecord(world, over), { root, context });
+}
+
+const contextBeside = (receipt) => path.join(path.dirname(receipt), 'context.json');
 
 function age(file, seconds) {
   const when = new Date(Date.now() - seconds * 1000);
@@ -302,7 +322,10 @@ const INVALID = {
   'another schema': (world) => writeReceipt(world, { schema: 'x.v1' }),
   'a failed run': (world) => writeReceipt(world, { status: 'FAILED', exit_code: 1 }),
   'a non-zero exit code': (world) => writeReceipt(world, { exit_code: 1 }),
-  'a text that is not JSON': (world) => writeRunFile(world.repo, world.id, 'receipt.json', '{oops'),
+  'a text that is not JSON': (world) => {
+    writeReceipt(world);
+    writeRunFile(world.repo, world.id, 'receipt.json', '{oops');
+  },
   'mode 0644': (world) => fs.chmodSync(writeReceipt(world), 0o644),
   'a symlink': (world) => {
     const target = path.join(world.repo, 'real.json');
@@ -320,17 +343,54 @@ for (const [label, plant] of Object.entries(INVALID)) {
   });
 }
 
+// --- the context beside the receipt ---
+
+const BAD_CONTEXT = {
+  'no context': (world) => writeReceipt(world, {}, world.repo, null),
+  'a context that is a symlink to a good file': (world) => {
+    const context = contextBeside(writeReceipt(world));
+    const target = path.join(world.repo, 'real-context.json');
+    fs.renameSync(context, target);
+    fs.symlinkSync(target, context);
+  },
+  'a context of mode 0644': (world) => fs.chmodSync(contextBeside(writeReceipt(world)), 0o644),
+  'a context that is not JSON': (world) => writeReceipt(world, {}, world.repo, '{oops'),
+  'a context of another schema': (world) => writeReceipt(world, {}, world.repo, { schema: 'x.v1' }),
+  'a field absent in both files': (world) => writeReceipt(world, { attempt_id: undefined }),
+  'a CLI that the registry does not permit, in both files': (world) => writeReceipt(world, { provider: 'agy' }),
+};
+
+const DIFFERING = {
+  task_id: 'other-id', attempt_id: 'attempt-2', provider: 'agy',
+  requested_role: 'codex-reasoner', effective_role: 'codex-reasoner',
+};
+for (const [field, value] of Object.entries(DIFFERING)) {
+  BAD_CONTEXT[`a context with another ${field}`] = (world) => writeReceipt(world, {}, world.repo, { [field]: value });
+}
+
+for (const [label, plant] of Object.entries(BAD_CONTEXT)) {
+  eachForm(`a receipt with ${label} is blocked`, (world) => {
+    plant(world);
+    assert.ok(isBlock(stop(world, 'RESULT: DONE')));
+  });
+}
+
 // --- receipt named by the report ---
 
 eachForm('a receipt that the report names with another task id gives a message, no block', (world) => {
-  const file = writeRunFile(world.repo, 'ctx-task', 'receipt.json', receiptRecord(world, { task_id: 'ctx-task' }));
+  const file = plantReceipt(world, receiptRecord(world, { task_id: 'ctx-task' }));
   const out = stop(world, `RESULT: DONE\nTimeout budget: 360; receipt=${file}`);
   assert.ok(isNotice(out), JSON.stringify(out));
   assert.strictEqual(logRecords(world)[0].cli_receipt, 'unbound');
 });
 
+eachForm('a named receipt with another task id and no context is blocked', (world) => {
+  const file = plantReceipt(world, receiptRecord(world, { task_id: 'ctx-task' }), { context: null });
+  assert.ok(isBlock(stop(world, `RESULT: DONE\nreceipt=${file}`)));
+});
+
 eachForm('a named receipt of another role is blocked', (world) => {
-  const file = writeRunFile(world.repo, 'ctx-task', 'receipt.json',
+  const file = plantReceipt(world,
     receiptRecord(world, { task_id: 'ctx-task', effective_role: 'codex-reviewer', requested_role: 'codex-reviewer' }));
   assert.ok(isBlock(stop(world, `RESULT: DONE\nreceipt=${file}`)));
 });
