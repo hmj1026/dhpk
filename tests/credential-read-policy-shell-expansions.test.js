@@ -423,4 +423,16 @@ for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
   }
 }
 
+// (#2783) A name set from input the text does not show stays opaque when it is assigned again.
+const opaqueLoop = "cd X; printf 'a\\n' | while read -r f; do echo \"$f\"; done; for f in a b; do echo \"$f\"; done";
+const opaqueReassigned = [opaqueLoop, 'read -r f; f=ordinary.txt; cat "$f"'];
+for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
+  test(`${hook} allows a new assignment to an opaque name without an inspection failure (#2783)`, () => {
+    expectAll((command) => bash(hook, command), opaqueReassigned, 0);
+  });
+  test(`${hook} still blocks a named protected read after an opaque name is assigned again (#2783)`, () => {
+    expectAll((command) => bash(hook, command), [`${opaqueLoop}; cat .env`], 2, /protected path/);
+  });
+}
+
 run('credential-read-policy-shell-expansions');
