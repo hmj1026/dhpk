@@ -28,7 +28,7 @@
     "skills/flow-guide/references/execution-bundle/manifests/cli-registry.json": {
       "skill_id": "flow-guide",
       "source": "manifests/cli-registry.json",
-      "sha256": "sha256:735804919ebb7821acee056771e1f9aa97a58414549f2ec62cdcaf571911ea26",
+      "sha256": "sha256:6ccf1b0cb6db8fae333c978e2424e202ac4107494163d6fec6adfe0f31f7dae0",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json": {
@@ -58,7 +58,7 @@
     "skills/flow-guide/references/execution-bundle/rules/execution-policy.md": {
       "skill_id": "flow-guide",
       "source": "rules/execution-policy.md",
-      "sha256": "sha256:990a6777febedbbc5971e2a5787ebc2b293b3a87832dcd587128298bfbd09102",
+      "sha256": "sha256:2c5474709f57f15078710ce6fd897630c05e22fe2c1a7c274428e3fd38a7c0e0",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/model-economics.md": {
@@ -112,7 +112,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-config.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/dispatch-config.js",
-      "sha256": "sha256:9389eda1108d0f9c46ff2141ec77d9826a9970f053f59dfada8de2fee1d251c5",
+      "sha256": "sha256:0c0a738bd62c92f3cab937a84744b9c091f4e15e5c59cc51cbdcaeb0d5f7963b",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-contract.js": {

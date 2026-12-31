@@ -20,7 +20,7 @@ does not know skips a check without a message.
 
 Issue #2784 decided the direction: first one registry with no change of
 behavior, then one role `cli-worker`, with the old names as deprecated
-aliases. `codex-reasoner` and `codex-reviewer` keep their roles.
+aliases. `codex-reasoner` and `codex-reviewer` kept their roles until #2798.
 
 ## Decision
 
@@ -78,6 +78,13 @@ aliases. `codex-reasoner` and `codex-reviewer` keep their roles.
   that the request builder makes, the command check of the transport,
   redaction and receipts. A new CLI needs this code, a registry entry, its
   catalog routes and its Target Agent rows.
+
+- **Read-only roles (#2798).** `cli-reasoner` and `cli-reviewer` follow the same
+  form, and `codex-reasoner` and `codex-reviewer` become aliases of them. They
+  stay two roles beside `cli-worker`, because the role name gives the highest
+  authority. Their only CLI is Codex. In a probe of AGY 1.6.6 on 2026-12-31 no
+  option enforced a read-only run: `--mode plan` wrote files, and `--sandbox`
+  stopped a shell write outside the work directory only.
 
 ## Consequences
 

@@ -20,7 +20,7 @@ You do not have to choose a model. Each role has a default. The commands are in 
 
 | | Native role | CLI role |
 | --- | --- | --- |
-| Examples | `fast-worker`, `code-reviewer`, `deep-reasoner` | `cli-worker`, `codex-reasoner`; `codex-reviewer` is internal |
+| Examples | `fast-worker`, `code-reviewer`, `deep-reasoner` | `cli-worker`, `cli-reasoner`; `cli-reviewer` is internal |
 | Who does the work | A sub-agent of the client that you use | A separate program, `codex` or `agy`, that a low-effort sub-agent starts |
 | Model | A model of your client | A model of the other CLI, with its own account and quota |
 | Needs | Nothing more | The CLI installed and signed in |
@@ -126,7 +126,7 @@ Verification: node tests/receipt.test.js
 
 `cli-worker` runs the CLI that the request names, `codex` or `agy`. Without a name it is `BLOCKED`; it does not choose one. The old names `codex-worker` and `agy-worker` are deprecated aliases of it, each fixed to its CLI.
 
-For a hard diagnosis use `dhpk:codex-reasoner`; it runs in a read-only sandbox.
+For a hard diagnosis use `dhpk:cli-reasoner` with codex; it runs in a read-only sandbox. `agy` has no option that enforces a read-only run, so this role does not permit it. `codex-reasoner` and `codex-reviewer` are deprecated aliases of `cli-reasoner` and `cli-reviewer`.
 
 ### 4. Time limits
 

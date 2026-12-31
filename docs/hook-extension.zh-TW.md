@@ -23,7 +23,7 @@ optional，dhpk 只為了移除 Context Reset advisory 的 state 而接線。
 | `SessionEnd` | `context-reset-advisory.js` | 移除即將結束 session 的 Context Reset advisory state |
 | `SubagentStop` | `validation-diagnostics.js` | 清理已停止 subagent 的 validation-diagnostics state；主 session 會被忽略 |
 | `SubagentStop` | `subagent-stop-verify.sh` | 將每個 subagent 的 model（transcript 最後一則 assistant 的 model）與 effort（hook 輸入值，可能是 session 層級）附加寫入 `.claude/artifacts/sessions/subagent-dispatch.jsonl`，不產生任何輸出 |
-| `SubagentStart` | `cli-receipt-gate.js` | 僅限 `cli-worker`、`codex-reasoner`、`codex-reviewer`，以及已棄用別名 `codex-worker`、`agy-worker`：記錄該 agent，並要求它以自己的 agent id 作為 `--task-id` |
+| `SubagentStart` | `cli-receipt-gate.js` | 僅限 `cli-worker`、`cli-reasoner`、`cli-reviewer`，以及已棄用別名 `codex-worker`、`agy-worker`、`codex-reasoner`、`codex-reviewer`：記錄該 agent，並要求它以自己的 agent id 作為 `--task-id` |
 | `SubagentStop` | `cli-receipt-gate.js` | 同樣的角色與別名：沒有該 task id 的有效 receipt 時阻擋結束，每個 agent id 對「缺 receipt」與「CLI 仍在執行」各最多一次，agent 之後繼續執行也不重算；之後放行，並顯示 system message、在 dispatch log 寫入 `cli_receipt` 紀錄；`RESULT: BLOCKED` 與 host 中斷不檢查，hook 本身出錯永不阻擋；receipt 旁邊必須有同一次執行、內容相符的 `context.json` 才算數 |
 
 `session-start.sh` 輸出一段固定的核心 dispatch delta：最多 6 行靜態文字，

@@ -45,9 +45,12 @@ function sampleFullPluginMap() {
     keywords: ['harness'],
     agents: [
       './agents/agy-worker.md',
+      './agents/cli-reasoner.md',
+      './agents/cli-reviewer.md',
       './agents/cli-worker.md',
       './agents/code-reviewer.md',
       './agents/codex-reasoner.md',
+      './agents/codex-reviewer.md',
       './agents/codex-worker.md',
       './agents/doc-reviewer.md',
     ],
@@ -150,6 +153,8 @@ function sampleFullPluginMap() {
     ['agents/agy-worker.md', entry('---\nname: agy-worker\ndescription: Agy\ntools: Bash\nmodel: sonnet\neffort: low\nskills: ["tdd-workflow"]\n---\n# Agy\n')],
     ['agents/cli-worker.md', entry('---\nname: cli-worker\ndescription: Cli\ntools: Bash\nmodel: sonnet\neffort: low\nskills: ["tdd-workflow"]\n---\n# Cli\n')],
     ['agents/codex-worker.md', entry('---\nname: codex-worker\ndescription: Codex\ntools: Bash\nmodel: sonnet\neffort: low\n---\n# Codex\n')],
+    ...['cli-reasoner', 'cli-reviewer', 'codex-reviewer'].map((name) => [`agents/${name}.md`,
+      entry(`---\nname: ${name}\ndescription: ${name}\ntools: Read\nmodel: sonnet\neffort: low\n---\n# ${name}\n`)]),
     ['agents/codex-reasoner.md', entry('---\nname: codex-reasoner\ndescription: Codex reasoner\ntools: Read\nmodel: sonnet\neffort: low\n---\n# Codex Reasoner\n')],
     ['agents/code-reviewer.md', entry([
       '---',
@@ -195,8 +200,11 @@ test('reviewed omission lists and allowlists match the specification', () => {
   assert.strictEqual(DIRECTORY_SKILL_NAMES.length, 20);
   assert.deepStrictEqual([...OMITTED_AGENTS].sort(), [
     'agy-worker',
+    'cli-reasoner',
+    'cli-reviewer',
     'cli-worker',
     'codex-reasoner',
+    'codex-reviewer',
     'codex-worker',
   ]);
   assert.ok(FORBIDDEN_EXACT_PATHS.includes('agents/INDEX.md'));
@@ -511,6 +519,7 @@ test('reduceToDirectoryPlugin reduces a Full Plugin map purely, admits manual-pr
     'skills/change-verdict/references/project-audit/SKILL.md',
     'skills/failure-diagnose/references/wait-for-helper.ts',
     'agents/INDEX.md', 'agents/agy-worker.md', 'agents/cli-worker.md', 'agents/codex-worker.md', 'agents/codex-reasoner.md',
+    'agents/cli-reasoner.md', 'agents/cli-reviewer.md', 'agents/codex-reviewer.md',
   ]) {
     assert.strictEqual(output.has(forbidden), false, `Directory Plugin must omit ${forbidden}`);
   }

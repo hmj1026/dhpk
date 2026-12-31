@@ -32,7 +32,7 @@ for a model of another vendor.
   `--ask-for-approval` is TUI-only (use exec approval config); `agy` uses
   `--add-dir` rather than `--cwd`.
 
-## GPT-5.x section (OpenAI models: cli-worker, codex-reasoner, codex-reviewer; aliases: codex-worker, codex-reasoner, internal mode-qualified bridge role)
+## GPT-5.x section (OpenAI models: cli-worker, cli-reasoner, cli-reviewer; aliases: codex-worker, codex-reasoner, codex-reviewer)
 
 The heading name is a stable contract (`openspec/specs/cli-prompt-composition`); it covers the active GPT-6 routes. Live model IDs, default efforts, and verified CLI baselines live in `manifests/host-profiles.json` and `manifests/provider-model-catalog.json` — do not duplicate them here.
 

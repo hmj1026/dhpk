@@ -43,11 +43,13 @@ const HOST = {
   roleFields: (overrides) => {
     const mode = overrides.mode || 'workspace-write';
     const role = overrides.role || (mode === 'read-only' ? 'codex-reviewer' : 'codex-worker');
-    // codex-worker is an alias; codex-fast-worker is retired and never runs.
-    const effectiveRole = role === 'codex-worker' || role === 'codex-fast-worker' ? 'cli-worker'
-      : role === 'codex-deep-reasoner' ? 'codex-reasoner'
-        : role;
-    const readOnly = effectiveRole === 'codex-reasoner' || effectiveRole === 'codex-reviewer';
+    // The codex-* names are aliases; codex-fast-worker and codex-deep-reasoner are retired and never run.
+    const effectiveRole = {
+      'codex-worker': 'cli-worker', 'codex-fast-worker': 'cli-worker',
+      'codex-reasoner': 'cli-reasoner', 'codex-deep-reasoner': 'cli-reasoner',
+      'codex-reviewer': 'cli-reviewer',
+    }[role] || role;
+    const readOnly = effectiveRole === 'cli-reasoner' || effectiveRole === 'cli-reviewer';
     return {
       requestedRole: role, effectiveRole, authority: readOnly ? 'read-only' : 'workspace-write', mode,
       model: overrides.model === undefined ? null : overrides.model,

@@ -67,8 +67,9 @@ The repository SHALL generate the curated Codex direct-role projection from
 canonical agent sources. The coverage map SHALL classify the provider-specific
 canonical IDs: `cli-worker` and its deprecated alias `codex-worker` are merged
 into `worker`, the deprecated alias `agy-worker` is a manual fallback to
-`worker`, `codex-reasoner` is merged into `deep-reasoner`, and `codex-reviewer`
-is capability-gated. Retired names `codex-fast-worker` and
+`worker`, `cli-reasoner` and its alias `codex-reasoner` are merged into
+`deep-reasoner`, and `cli-reviewer` and its alias `codex-reviewer` are
+capability-gated. Retired names `codex-fast-worker` and
 `codex-deep-reasoner` SHALL NOT be accepted as executable boundary inputs and
 SHALL not produce generated role files. Previously retired `codex-bridge`
 SHALL not produce any generated role file. Generic native Codex roles
@@ -84,9 +85,9 @@ change. REQ-7.
 #### Scenario: Native Codex reviewer remains capability-gated
 
 - **WHEN** the first canonical-role generator runs without installed-CLI proof
-  of the `codex-reviewer` read-only contract
+  of the `cli-reviewer` read-only contract
 - **THEN** coverage records its shared-runner outcome and no native direct-role
-  file is emitted for `codex-reviewer`
+  file is emitted for `cli-reviewer` or its alias `codex-reviewer`
 - **AND** Codex-host discovery records an explicit capability-gated unavailable
   outcome rather than a callable target
 

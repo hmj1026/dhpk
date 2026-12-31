@@ -92,7 +92,8 @@ function resolveConfig({ effectiveRole, config = {}, provider, scopes } = {}) {
 
 function resolvePublication({ role, target, capabilities = [] } = {}) {
   if (![ROLES, ALIASES, CANONICAL_ROLES].some((table) => hasOwn(table, role))) return Object.freeze({ status: 'UNAVAILABLE', reason: `unknown role: ${role}` });
-  if (role === 'codex-reviewer' && target === 'codex-native' && !capabilities.includes('codex-native-read-only-reviewer')) {
+  const effectiveRole = hasOwn(ALIASES, role) ? ALIASES[role].role : role;
+  if (effectiveRole === 'cli-reviewer' && target === 'codex-native' && !capabilities.includes('codex-native-read-only-reviewer')) {
     return Object.freeze({ status: 'UNAVAILABLE', reason: 'missing capability: codex-native-read-only-reviewer' });
   }
   if (target !== 'shared-runner' && target !== 'codex-native') return Object.freeze({ status: 'UNAVAILABLE', reason: `unknown publication target: ${target}` });

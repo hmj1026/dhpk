@@ -25,7 +25,7 @@ wires it only to remove the state of the Context Reset advisory.
 | `SessionEnd` | `context-reset-advisory.js` | remove the Context Reset advisory state of the ending session |
 | `SubagentStop` | `validation-diagnostics.js` | clean up the stopped subagent's validation-diagnostics state; ignored for the main session |
 | `SubagentStop` | `subagent-stop-verify.sh` | append each subagent's model (last transcript assistant model) and effort (hook-input value, may be session-level) to `.claude/artifacts/sessions/subagent-dispatch.jsonl` with no output |
-| `SubagentStart` | `cli-receipt-gate.js` | only `cli-worker`, `codex-reasoner`, `codex-reviewer`, and the deprecated aliases `codex-worker` and `agy-worker`: record the agent and tell it to pass its agent id as `--task-id` |
+| `SubagentStart` | `cli-receipt-gate.js` | only `cli-worker`, `cli-reasoner`, `cli-reviewer`, and the deprecated aliases `codex-worker`, `agy-worker`, `codex-reasoner`, and `codex-reviewer`: record the agent and tell it to pass its agent id as `--task-id` |
 | `SubagentStop` | `cli-receipt-gate.js` | same roles and aliases: block the end without a valid receipt of that task id, for each agent id at most once for a missing receipt and once for a CLI that still runs, also when the agent continues later; then let the agent end with a system message and a `cli_receipt` record in the dispatch log; `RESULT: BLOCKED` and host interruptions are not checked, and a hook error never blocks; a receipt counts only with the matching `context.json` of the same run beside it |
 
 `session-start.sh` prints one fixed core dispatch delta: at

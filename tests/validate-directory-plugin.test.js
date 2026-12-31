@@ -41,7 +41,7 @@ function validDirectoryFiles(overrides = {}) {
       '',
       'Instruction-only Directory Plugin for Claude Code without hooks, scripts, or userConfig.',
       'It ships all 17 workflow skills (including Manual Procedures with mode: manual) and omits',
-      'cli-worker, codex-worker, codex-reasoner, agy-worker. Do not enable both dhpk and dhpk-lite together.',
+      'cli-worker, cli-reasoner, cli-reviewer, codex-worker, codex-reasoner, codex-reviewer, agy-worker. Do not enable both dhpk and dhpk-lite together.',
       'Install the Full Plugin from the Repository Marketplace with /plugin marketplace add hmj1026/dhpk',
       'and /plugin install dhpk@dhpk.',
       '',
@@ -154,7 +154,7 @@ test('omitted external CLI agents fail while admitted manual-procedure skills pa
     const res = validateDirectoryPlugin(dir, { version: PKG_VERSION });
     assert.strictEqual(res.ok, true, JSON.stringify(res.errors));
   });
-  for (const name of ['cli-worker', 'codex-worker']) {
+  for (const name of ['cli-worker', 'codex-worker', 'cli-reviewer', 'codex-reviewer']) {
     withDir({ [`agents/${name}.md`]: `---\nname: ${name}\ndescription: "Worker"\n---\n` }, (dir) => {
       const res = validateDirectoryPlugin(dir, { version: PKG_VERSION });
       assert.strictEqual(res.ok, false);

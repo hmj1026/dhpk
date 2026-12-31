@@ -434,8 +434,9 @@ const cliRow = (cli, name) => {
   return roleRow(role, CLIS[cli].target_agent, timeoutKey, sharedTimeout(CLIS[cli]));
 };
 
-// CLI roles of one CLI (codex-*) and the aliases pin the Target Agent they dispatch to, so a
-// `<role>_target` naming a different Target Agent is never applied to a CLI dispatch.
+// CLI roles of one CLI (cli-reasoner, cli-reviewer) and the aliases pin the Target
+// Agent they dispatch to, so a `<role>_target` naming a different Target Agent is
+// never applied to a CLI dispatch.
 // A role of several CLIs has no row here: it takes the row of the CLI of the call.
 // Canonical roles without a CLI (planner, reasoner, reviewer) are Host-resolved and
 // accept any Target Agent (agent: null). The bare `worker` role is currently pinned

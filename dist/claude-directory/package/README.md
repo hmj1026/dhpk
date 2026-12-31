@@ -1,7 +1,7 @@
 # dhpk-lite (Instruction-only Directory Plugin)
 
 `dhpk-lite` is the instruction-only distribution of DHPK, prepared for Anthropic's Claude plugin directory. It is not currently listed there.
-It provides all 20 workflow skills (invoked as `/dhpk-lite:<skill-name>`), 27 specialist agents (`dhpk-lite:<agent-name>`),
+It provides all 20 workflow skills (invoked as `/dhpk-lite:<skill-name>`), 26 specialist agents (`dhpk-lite:<agent-name>`),
 trap sheets, and execution policy rules with zero local hooks, zero executable scripts, and zero `userConfig` prompts.
 
 ## Status: `NOT_PUBLISHED`
@@ -21,7 +21,7 @@ Keep only one active in a workspace.
 - **No hooks (`hooks/hooks.json`)**: no `PreToolUse` `.env`/`.git`/credential guards, no `SessionStart` notice, and no `SubagentStop` verification hook.
 - **No shipped scripts or `userConfig`**: omits `scripts/`, `skills/**/scripts/`, `manifests/`, `agents/INDEX.md`, and interactive `userConfig` settings.
 - **Manual Procedures (`mode: manual`)**: `flow-guide`, `opsx-apply-resume`, `git-smart-commit`, `harness-setup`, `precommit`, `release-creator`, `change-verdict` (`risk` mode), and `lesson-learn` (session extraction) use their packaged `references/manual-procedure.md` workflows with standard tools and consumer project commands, reporting `mode: manual`.
-- **Omitted external CLI agents**: `cli-worker`, `codex-reasoner`, and the deprecated aliases `codex-worker` and `agy-worker`.
+- **Omitted external CLI agents**: `cli-worker`, `cli-reasoner`, `cli-reviewer`, and their deprecated aliases `codex-worker`, `agy-worker`, `codex-reasoner`, and `codex-reviewer`.
 - **Reduced frontmatter**: skills keep only `name` and `description` (routing data is packaged in `skill-next-map.json`), and agents keep only `name`, `description`, `model`, `color`, and `tools`. Skills lose `disable-model-invocation`, `argument-hint`, and `allowed-tools` (user-only skills carry explicit-request guards).
 
 ## What `dhpk-lite` runs and sends

@@ -40,13 +40,15 @@ CONTEXT_FIELDS = (
 )
 MAX_AUTHORITY = {
     "cli-worker": "workspace-write",
-    "codex-reasoner": "read-only",
-    "codex-reviewer": "read-only",
+    "cli-reasoner": "read-only",
+    "cli-reviewer": "read-only",
 }
 # A deprecated name: accepted as the requested role only, for its own provider.
 ROLE_ALIASES = {
     "codex-worker": ("codex", "cli-worker"),
     "agy-worker": ("agy", "cli-worker"),
+    "codex-reasoner": ("codex", "cli-reasoner"),
+    "codex-reviewer": ("codex", "cli-reviewer"),
 }
 RETIRED_ROLES = {
     "codex-fast-worker": "codex-worker",
@@ -54,7 +56,7 @@ RETIRED_ROLES = {
     "agy-fast-worker": "agy-worker",
 }
 PROVIDER_ROLES = {
-    "codex": frozenset(("cli-worker", "codex-reasoner", "codex-reviewer")),
+    "codex": frozenset(("cli-worker", "cli-reasoner", "cli-reviewer")),
     "agy": frozenset(("cli-worker",)),
 }
 REDACTION = re.compile(r"(?i)(bearer\s+|basic\s+|api[_-]?key[=:]\s*|token[=:]\s*|access_token[=:]\s*|refresh_token[=:]\s*|oauth_token[=:]\s*|password[=:]\s*|secret[=:]\s*|client_secret[=:]\s*|credential[=:]\s*|authorization[=:]\s*(?:(?:bearer|basic)\s+)?|aws_secret_access_key[=:]\s*|cookie[=:]\s*)(?:([\"'])(?:\\.|(?!\2)[^\\\n])*\\?\2|([^\s]+))")

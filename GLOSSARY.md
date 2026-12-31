@@ -33,7 +33,7 @@ A policy or subagent name that resolves to exactly one canonical Role (`planner`
 _Avoid_: Provider-bound role, backend alias
 
 **CLI Role Agent**:
-A role-named agent that does its work through the headless CLI of a **Target Agent**. The request names the CLI, as for `cli-worker`, or the role fixes it, as for `codex-reasoner`. Selecting it is an explicit target choice. A deprecated alias of one, such as `codex-worker`, is an old name that also fixes the CLI; it is not a **Role Alias**.
+A role-named agent that does its work through the headless CLI of a **Target Agent**. The request names the CLI: `cli-worker`, `cli-reasoner` or `cli-reviewer` with `codex`. Selecting it is an explicit target choice. A deprecated alias of one, such as `codex-worker`, is an old name that fixes the CLI; it is not a **Role Alias**.
 _Avoid_: Role Alias, provider-bound role
 
 **Bounded Consult**:

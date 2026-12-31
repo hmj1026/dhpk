@@ -270,14 +270,16 @@ test('DHPK_DISPATCH_GLOBAL_SETTINGS wins over CLAUDE_CONFIG_DIR', () => {
 });
 
 // The agent files tell how to run the launcher; their commands must be accepted by it.
-// [agent file, requested role, CLI, mode]. The forwarders run the command of cli-worker.
+// [agent file, requested role, CLI, mode]. The forwarders run the command of their cli-* file.
 const AGENTS = [
   ['cli-worker', 'cli-worker', 'codex', 'workspace-write'],
   ['cli-worker', 'cli-worker', 'agy', 'workspace-write'],
   ['cli-worker', 'codex-worker', 'codex', 'workspace-write'],
   ['cli-worker', 'agy-worker', 'agy', 'workspace-write'],
-  ['codex-reasoner', 'codex-reasoner', 'codex', 'read-only'],
-  ['codex-reviewer', 'codex-reviewer', 'codex', 'read-only'],
+  ['cli-reasoner', 'cli-reasoner', 'codex', 'read-only'],
+  ['cli-reasoner', 'codex-reasoner', 'codex', 'read-only'],
+  ['cli-reviewer', 'cli-reviewer', 'codex', 'read-only'],
+  ['cli-reviewer', 'codex-reviewer', 'codex', 'read-only'],
 ];
 const readText = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8');
 

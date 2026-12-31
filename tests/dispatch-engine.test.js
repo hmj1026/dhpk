@@ -1794,7 +1794,7 @@ test('T7 explicit null Model cannot fall back to a static default without curren
   const fs = require('node:fs');
   const path = require('node:path');
   const ROOT = path.join(__dirname, '..');
-  const CLI_ROLE_AGENTS = ['codex-worker', 'codex-reasoner', 'codex-reviewer', 'agy-worker'];
+  const CLI_ROLE_AGENTS = ['codex-worker', 'cli-reasoner', 'cli-reviewer', 'codex-reasoner', 'codex-reviewer', 'agy-worker'];
   const RETIRED = [['codex-fast-worker', 'codex-worker'], ['codex-deep-reasoner', 'codex-reasoner'], ['agy-fast-worker', 'agy-worker']];
 
   test('CLI Role Agents are absent from ROLE_ALIASES and the catalog role_aliases', () => {
@@ -1916,6 +1916,8 @@ test('T7 explicit null Model cannot fall back to a static default without curren
     ['codex-worker', 'workspace-write', 'codex_worker_timeout_secs'],
     ['codex-reasoner', 'read-only', 'codex_reasoner_timeout_secs'],
     ['codex-reviewer', 'read-only', 'codex_reviewer_timeout_secs'],
+    ['cli-reasoner', 'read-only', 'codex_reasoner_timeout_secs'],
+    ['cli-reviewer', 'read-only', 'codex_reviewer_timeout_secs'],
     ['worker', 'workspace-write', 'codex_worker_timeout_secs'],
     ['cli-worker', 'workspace-write', 'codex_worker_timeout_secs'],
   ];

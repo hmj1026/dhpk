@@ -168,8 +168,8 @@ test('--consume-request reports an unlink failure on stderr without changing the
 
 test('read-only role cannot be widened and blocks before provider launch', () => {
   withRequest(({ root, request }) => {
-    request.requested_role = request.effective_role = 'codex-reasoner';
-    request.role_contract = roleContract('codex-reasoner', 'read-only');
+    request.requested_role = request.effective_role = 'cli-reasoner';
+    request.role_contract = roleContract('cli-reasoner', 'read-only');
     const result = invoke(root, request);
     assert.strictEqual(result.status, 65, result.stderr);
     assert.ok(!fs.existsSync(path.join(root, 'allowed.txt')));
@@ -227,6 +227,23 @@ test('cli-worker is accepted for each CLI and an alias for its own CLI only', ()
   const verdicts = roleVerdicts(cases.map(([provider, requested, effective]) => roleRequest(provider, requested, effective)));
   cases.forEach(([provider, requested, effective, expected], index) => {
     assert.match(verdicts[index], expected, `${provider} ${requested} ${effective}`);
+  });
+});
+
+test('the read-only CLI roles and their aliases are accepted for codex, read-only, only', () => {
+  const cases = [];
+  for (const [role, alias] of [['cli-reasoner', 'codex-reasoner'], ['cli-reviewer', 'codex-reviewer']]) {
+    for (const requested of [role, alias]) {
+      cases.push(['codex', requested, role, 'read-only', /^OK$/]);
+      cases.push(['agy', requested, role, 'read-only', /not bound to provider/]);
+      cases.push(['codex', requested, role, 'workspace-write', /contradicts mode/]);
+    }
+    cases.push(['codex', alias, alias, 'read-only', /canonicalized/]);
+    cases.push(['codex', role, alias, 'read-only', /canonicalized/]);
+  }
+  const verdicts = roleVerdicts(cases.map(([provider, requested, effective, mode]) => roleRequest(provider, requested, effective, mode)));
+  cases.forEach(([provider, requested, effective, mode, expected], index) => {
+    assert.match(verdicts[index], expected, `${provider} ${requested} ${effective} ${mode}`);
   });
 });
 
@@ -964,8 +981,8 @@ function readReceipt(request) {
 }
 
 function makeReadOnly(request) {
-  request.requested_role = request.effective_role = 'codex-reasoner';
-  request.role_contract = roleContract('codex-reasoner', 'read-only');
+  request.requested_role = request.effective_role = 'cli-reasoner';
+  request.role_contract = roleContract('cli-reasoner', 'read-only');
   request.mode = 'read-only';
   request.assigned_files = [];
   request.command = request.command.map((value) => (value === 'workspace-write' ? 'read-only' : value));

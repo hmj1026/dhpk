@@ -273,7 +273,7 @@ for (const role of RETIRED_ROLES) {
 }
 
 test('canonical prompt-composition surfaces load Shared with the provider section', () => {
-  const codexSurfaces = ['agents/codex-reasoner.md'];
+  const codexSurfaces = ['agents/cli-reasoner.md', 'agents/cli-reviewer.md'];
   for (const relativePath of codexSurfaces) {
     const source = fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
     assert.match(source, /cli-prompt-composition\.md/);
@@ -288,10 +288,10 @@ test('canonical prompt-composition surfaces load Shared with the provider sectio
   assert.match(worker, /Google[^.]*Shared\s*\+\s*Gemini/);
   assert.match(worker, /another vendor[^.]*Shared section only/);
 
-  const forwarders = ['agents/codex-worker.md', 'agents/agy-worker.md'];
+  const forwarders = ['agents/codex-worker.md', 'agents/agy-worker.md', 'agents/codex-reasoner.md', 'agents/codex-reviewer.md'];
   for (const relativePath of forwarders) {
     const source = fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
-    assert.doesNotMatch(source, /Shared\s*\+/, `${relativePath} takes the prompt section from cli-worker`);
+    assert.doesNotMatch(source, /Shared\s*\+/, `${relativePath} takes the prompt section from its cli-* file`);
   }
 });
 
