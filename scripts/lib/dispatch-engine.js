@@ -300,7 +300,8 @@ function normalizePreference(candidate) {
     const match = candidate.match(/^([^/]+)(?:\/([^:]+))?(?::([^:]+))?$/);
     if (!match) throw new TypeError('preferenceOrder entries must be Agent/model[:effort] targets');
     const targetAgent = canonicalAgent(match[1]);
-    const provider = canonicalProvider(AGENT_PROVIDER[targetAgent]);
+    // With a Model the matched route gives the vendor.
+    const provider = match[2] ? undefined : canonicalProvider(AGENT_PROVIDER[targetAgent]);
     if (!targetAgent) throw new TypeError('preferenceOrder entries must identify a supported Target Agent');
     return { target_agent: targetAgent, ...(provider ? { provider } : {}), ...(match[2] ? { model_id: match[2] } : {}), ...(match[3] ? { effort: match[3] } : {}) };
   }

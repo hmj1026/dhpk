@@ -164,6 +164,13 @@ test('configured external preference selects an available Codex target', () => {
   assert.strictEqual(result.request.role, 'reasoner');
 });
 
+test('a preference text with a model takes the vendor of its route', () => {
+  const available = withAccess(cursorProfile, { xai: avail('fixture') });
+  const result = resolve(available, WORKER, { preferenceOrder: ['cursor/cursor-grok-4.6-high'] });
+  assert.strictEqual(result.status, 'RESOLVED', result.reason);
+  assert.strictEqual(result.target.provider, 'xai');
+});
+
 test('Provider-scoped preference entries may carry an explicit normalized Effort', () => {
   const entry = { target_agent: 'codex-cli', provider: 'openai', model_id: 'gpt-5.6-sol-high', effort: 'high' };
   const result = resolve(codexAvailable, {}, { preferenceOrder: [entry, 'cursor'] });
@@ -786,6 +793,23 @@ const EXPECTED_REMOVED_KEYS = Object.fromEntries(Object.entries({
     assert.strictEqual(result.catalog_support, 'SUPPORTED');
     assert.strictEqual(result.host_access, 'NOT_RUN');
     assert.strictEqual(result.runtime, 'NOT_RUN');
+  });
+
+  test('the diagnostic and the report take the vendor of the matched route when a target names none', () => {
+    for (const [host, role, target, vendor] of [
+      ['agy', 'reasoner', 'agy/claude-opus-5-5-high:high', 'anthropic'],
+      ['cursor', 'worker', 'cursor/cursor-grok-4.6-high:high', 'xai'],
+      ['cursor', 'worker', 'cursor/no-such-model:high', 'cursor'],
+    ]) {
+      const hostProfile = withAccess(hostOf(host), { [vendor]: { status: 'UNAVAILABLE', evidence: 'marks the vendor' } });
+      const config = resolveDispatchConfig({ project: { [`${role}_target`]: target } });
+      const authority = role === 'worker' ? 'workspace-write' : 'read-only';
+      const result = diagnoseDispatchConfig({ config, catalog, hostProfile, role, authority });
+      assert.strictEqual(result.host_access, 'UNAVAILABLE', target);
+      assert.strictEqual(result.catalog_support, target.includes('no-such') ? 'UNSUPPORTED' : 'SUPPORTED', target);
+      const report = createDispatchConfigReport({ config, hostProfile, catalog });
+      assert.strictEqual(report.roles[role].effective_target.provider, vendor, target);
+    }
   });
 
   test('diagnostics keep catalog support, Host access, runtime, and fallback distinct', () => {

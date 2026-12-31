@@ -9,7 +9,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  AGENT_PROVIDER, SCHEMAS, createDispatchRequest, retirementGuidance,
+  SCHEMAS, createDispatchRequest, retirementGuidance, targetVendor,
 } = require('./lib/dispatch-contract');
 const { resolveTarget } = require('./lib/dispatch-engine');
 const { parseTarget } = require('./lib/dispatch-config');
@@ -35,13 +35,13 @@ const SIGNALS_CHECKED = [OVERRIDE, ...HOST_SIGNALS.map((entry) => entry.signal)]
 
 const REMOVED_ARGUMENTS = Object.freeze(['--backend', '--order', '--fallback', '--failure', '--cross-provider']);
 
-// Presentation only: the Claude Code subagent that fronts a resolved target.
-// A CLI is fronted by its role agent for the Role `worker`.
-const SUBAGENT_FOR_TARGET_AGENT = Object.freeze({
-  'claude-code': 'dhpk:fast-worker',
-  ...Object.fromEntries(Object.entries(ROLES)
+// Presentation only: the Claude Code subagent that fronts a resolved target, by route.
+// A CLI is fronted by its role agent for the Role `worker`; another Host's own runtime has none.
+const SUBAGENT_FOR_ROUTE = Object.freeze({
+  native: Object.freeze({ 'claude-code': 'dhpk:fast-worker' }),
+  'headless-cli': Object.freeze(Object.fromEntries(Object.entries(ROLES)
     .filter(([, { role }]) => role === 'worker')
-    .flatMap(([name, { clis }]) => clis.map((cli) => [CLIS[cli].target_agent, `dhpk:${name}`]))),
+    .flatMap(([name, { clis }]) => clis.map((cli) => [CLIS[cli].target_agent, `dhpk:${name}`])))),
 });
 
 // Executable whose presence is capability evidence for a Target Agent.
@@ -76,10 +76,10 @@ const executableOnPath = (name, env) => String(env.PATH || '').split(path.delimi
 
 // PATH probe as capability evidence: only an explicit CLI-backed target needs it,
 // and only when that Target Agent is not the Host's own native runtime.
-const withExecutableEvidence = (hostProfile, target, env) => {
+const withExecutableEvidence = (hostProfile, target, env, catalog = DEFAULT_CATALOG) => {
   const executable = target && EXECUTABLE_FOR_TARGET_AGENT[target.target_agent];
   if (!executable || hostProfile.native_target_agent === target.target_agent) return hostProfile;
-  const provider = target.provider || AGENT_PROVIDER[target.target_agent];
+  const provider = targetVendor(catalog, hostProfile.host, target);
   const access = executableOnPath(executable, env)
     ? { status: 'AVAILABLE', evidence: `${executable} executable on PATH` }
     : { status: 'UNAVAILABLE', evidence: `missing executable: ${executable}` };
@@ -125,7 +125,7 @@ const select = (options) => {
     request: resolution.request,
     requested_target: resolution.requested_target,
     selected_target: target,
-    selected_agent: target ? SUBAGENT_FOR_TARGET_AGENT[target.target_agent] || null : null,
+    selected_agent: target ? SUBAGENT_FOR_ROUTE[target.route][target.target_agent] || null : null,
     capability: resolution.capability,
     capability_status: resolution.capability.status,
     resolution_status: resolution.status,
@@ -184,4 +184,4 @@ if (require.main === module) {
   process.exitCode = result.status === 'RESOLVED' ? 0 : 1;
 }
 
-module.exports = { detectHost, run, select };
+module.exports = { detectHost, run, select, withExecutableEvidence };

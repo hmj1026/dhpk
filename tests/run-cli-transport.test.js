@@ -186,6 +186,23 @@ test('a Codex request labelled agy-worker blocks before provider launch', () => 
   });
 });
 
+test('an unknown provider, or the transport of another one, is refused and never handled as AGY', () => {
+  for (const [change, reason] of [
+    [{ provider: 'other' }, /provider is invalid/],
+    [{ provider: ['agy'] }, /provider is invalid/],
+    [{ provider: 'constructor' }, /provider is invalid/],
+    [{ transport: 'other-print' }, /transport is invalid/],
+    [{ transport: 'agy-print' }, /transport does not match provider/],
+  ]) {
+    withRequest(({ root, request }) => {
+      const result = invoke(root, Object.assign(request, change));
+      assert.strictEqual(result.status, 65, result.stderr);
+      assert.match(result.stderr, reason);
+      assert.ok(!fs.existsSync(path.join(root, 'allowed.txt')));
+    });
+  }
+});
+
 // The verdict of role_validation alone for each request: "OK" or the reason.
 function roleVerdicts(requests) {
   const program = [

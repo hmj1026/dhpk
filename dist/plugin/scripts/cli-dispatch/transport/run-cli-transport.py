@@ -744,30 +744,40 @@ def assert_attested_runtime_executable(path, evidence, name):
         raise Blocked("attested runtime executable changed before launch: %s" % name)
 
 
+def codex_command_validation(request, workdir, executable):
+    expected = ["exec", "--skip-git-repo-check", "--sandbox", request["mode"],
+                "-c", "approval_policy=never", "--cd", workdir]
+    if request.get("requested_model"):
+        expected.extend(("-m", request["requested_model"]))
+    # An installed Codex takes the effort in one of two forms.
+    effort_forms = [[]]
+    if request.get("requested_effort") and request["requested_effort"] != "ultra":
+        effort_forms = [["--effort", request["requested_effort"]],
+                        ["-c", "model_reasoning_effort=" + request["requested_effort"]]]
+    tail = ["--output-last-message", "{transport_output}", "-"]
+    if request["command"] not in [[executable] + expected + form + tail for form in effort_forms]:
+        raise Blocked("Codex command does not match the contained transport contract")
+
+
+def agy_command_validation(request, workdir, executable):
+    expected = ["--dangerously-skip-permissions", "--mode", "accept-edits",
+                "--add-dir", workdir, "--model", request.get("requested_model"),
+                "--print-timeout", "300s"]
+    if request["command"] != [executable] + expected + ["-p", "{prompt}"]:
+        raise Blocked("AGY command does not match the contained transport contract")
+    if "{transport_output}" in request["command"]:
+        raise Blocked("AGY command must not claim Codex output transport")
+
+
+# By provider: transport, stdin mode, the refusal of another stdin mode, and the check of the command.
+PROVIDER_COMMANDS = {
+    "codex": ("codex-exec", "prompt", "Codex transport requires prompt stdin mode", codex_command_validation),
+    "agy": ("agy-print", "agy-confirmation", "AGY transport requires confirmation stdin mode", agy_command_validation),
+}
+
+
 def provider_command_validation(request, workdir, executable):
-    command = request["command"]
-    provider = request["provider"]
-    if provider == "codex":
-        expected = ["exec", "--skip-git-repo-check", "--sandbox", request["mode"],
-                    "-c", "approval_policy=never", "--cd", workdir]
-        if request.get("requested_model"):
-            expected.extend(("-m", request["requested_model"]))
-        # An installed Codex takes the effort in one of two forms.
-        effort_forms = [[]]
-        if request.get("requested_effort") and request["requested_effort"] != "ultra":
-            effort_forms = [["--effort", request["requested_effort"]],
-                            ["-c", "model_reasoning_effort=" + request["requested_effort"]]]
-        tail = ["--output-last-message", "{transport_output}", "-"]
-        if command not in [[executable] + expected + form + tail for form in effort_forms]:
-            raise Blocked("Codex command does not match the contained transport contract")
-    else:
-        expected = ["--dangerously-skip-permissions", "--mode", "accept-edits",
-                    "--add-dir", workdir, "--model", request.get("requested_model"),
-                    "--print-timeout", "300s"]
-        if command != [executable] + expected + ["-p", "{prompt}"]:
-            raise Blocked("AGY command does not match the contained transport contract")
-        if "{transport_output}" in command:
-            raise Blocked("AGY command must not claim Codex output transport")
+    PROVIDER_COMMANDS[request["provider"]][3](request, workdir, executable)
 
 
 def reject_reserved_transport_placeholders(request):
@@ -851,8 +861,10 @@ def stdin_payload(request, prompt):
 def validate(request):
     if request.get("schema") != "dhpk.cli.request.v1":
         raise Blocked("request schema must be dhpk.cli.request.v1")
-    if request.get("provider") not in ("codex", "agy"):
+    provider = request.get("provider")
+    if not isinstance(provider, str) or provider not in PROVIDER_COMMANDS:
         raise Blocked("provider is invalid")
+    transport, stdin_mode, stdin_refusal = PROVIDER_COMMANDS[provider][:3]
     if not isinstance(request.get("task_id"), str) or not request["task_id"] or not isinstance(request.get("attempt_id"), str) or not request["attempt_id"]:
         raise Blocked("task_id and attempt_id are required")
     if not isinstance(request.get("assigned_files"), list) or any(not isinstance(name, str) or not name or "\0" in name or os.path.isabs(name) or ".." in name.split(os.sep) for name in request["assigned_files"]):
@@ -861,9 +873,9 @@ def validate(request):
         raise Blocked("timeout_secs must be a non-negative integer")
     if request.get("report_only") is not True:
         raise Blocked("report_only must be explicitly true")
-    if request.get("transport") not in ("codex-exec", "agy-print"):
+    if request.get("transport") not in [row[0] for row in PROVIDER_COMMANDS.values()]:
         raise Blocked("transport is invalid")
-    if request.get("transport") != ("codex-exec" if request.get("provider") == "codex" else "agy-print"):
+    if request["transport"] != transport:
         raise Blocked("transport does not match provider")
     if request.get("requested_model") is not None and (not isinstance(request.get("requested_model"), str) or len(request["requested_model"]) > 160 or "\x00" in request["requested_model"]):
         raise Blocked("requested_model is invalid")
@@ -902,10 +914,8 @@ def validate(request):
             raise Blocked("prompt_file must be a regular non-symlink file")
         if request.get("stdin_mode") not in ("none", "prompt", "agy-confirmation"):
             raise Blocked("stdin_mode must be explicit and bounded")
-        if request.get("provider") == "codex" and request["stdin_mode"] != "prompt":
-            raise Blocked("Codex transport requires prompt stdin mode")
-        if request.get("provider") == "agy" and request["stdin_mode"] != "agy-confirmation":
-            raise Blocked("AGY transport requires confirmation stdin mode")
+        if request["stdin_mode"] != stdin_mode:
+            raise Blocked(stdin_refusal)
         provider_command_validation(request, workdir, executable)
         contract = role_validation(request)
         return workdir, artifact_root, receipt_path, prompt, contract, runtime_path, workdir_fd, artifact_fd

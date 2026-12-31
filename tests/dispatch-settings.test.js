@@ -312,6 +312,8 @@ test('the shared contract names every scope key and the settings the launcher re
 // --- fast worker selection ---
 
 const SELECTOR = path.join(ROOT, 'scripts', 'fast-worker-selector.js');
+const { withExecutableEvidence } = require('../scripts/fast-worker-selector');
+const { parseTarget } = require('../scripts/lib/dispatch-config');
 const SESSION_START = path.join(ROOT, 'scripts', 'hooks', 'session-start.sh');
 const selector = require(SELECTOR);
 
@@ -480,6 +482,47 @@ test('an explicit agy target selects the same dhpk:cli-worker subagent', () => {
     assert.strictEqual(res.status, 0, res.stdout);
     assert.strictEqual(res.value.selected_target.target_agent, 'agy');
     assert.strictEqual(res.value.selected_agent, 'dhpk:cli-worker');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a CLI role is named for a CLI route only, never for a native target', () => {
+  for (const [host, expected] of [['claude-code', 'dhpk:fast-worker'], ['codex-cli', null], ['agy', null], ['cursor', null]]) {
+    const { value } = runCli([], { DHPK_HOST: host });
+    assert.strictEqual(value.status, 'RESOLVED', host);
+    assert.strictEqual(value.selected_target.route, 'native', host);
+    assert.strictEqual(value.selected_agent, expected, host);
+  }
+});
+
+test('a target that starts with a Target Agent name pins no vendor, and a vendor spelling keeps its vendor', () => {
+  for (const [target, expected] of [
+    ['cursor/m', { target_agent: 'cursor', model_id: 'm' }],
+    ['agy/m', { target_agent: 'agy', model_id: 'm' }],
+    ['xai/m', { target_agent: 'cursor', model_id: 'm', provider: 'xai' }],
+    ['openai/m', { target_agent: 'codex-cli', model_id: 'm', provider: 'openai' }],
+  ]) {
+    assert.deepStrictEqual(parseTarget(target, 'target'), expected, target);
+  }
+});
+
+test('the PATH evidence is written for the vendor of the matched route', () => {
+  // A route of a second vendor on codex-cli: the vendor of the table is openai.
+  const route = {
+    ...catalog.routes.find((entry) => entry.host === 'claude-code' && entry.model_id === 'gpt-6-luna'),
+    provider: 'xai', model_id: 'second-vendor-model',
+  };
+  const twoVendors = { ...catalog, routes: [...catalog.routes, route] };
+  const profile = hostProfiles.profiles.find((entry) => entry.host === 'claude-code');
+  const dir = tempDir('dhpk-selector-vendor-');
+  try {
+    const env = { PATH: fakeCli(dir, 'codex') };
+    const evidenceFor = (target) => withExecutableEvidence(profile, target, env, twoVendors).access;
+    const second = evidenceFor({ target_agent: 'codex-cli', model_id: 'second-vendor-model' });
+    assert.strictEqual(second.xai.status, 'AVAILABLE');
+    assert.strictEqual(second.openai.status, 'NOT_RUN');
+    assert.strictEqual(evidenceFor({ target_agent: 'codex-cli', model_id: 'no-route' }).openai.status, 'AVAILABLE');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

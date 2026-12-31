@@ -10,6 +10,7 @@ const {
   SUPPORT_STATUSES,
   agentForAlias,
   agentForVendor,
+  targetVendor,
   vendorFor,
 } = require('./dispatch-contract');
 const { ALIASES, CLIS, ROLES } = require('./cli-registry');
@@ -123,7 +124,8 @@ function parseTarget(value, label) {
   if (!match || !match[2]) throw new TypeError(`${label} must use agent/model[:effort] syntax`);
   const rawAgent = match[1];
   const targetAgent = agentForAlias(rawAgent) || rawAgent;
-  const legacyProvider = agentForVendor(rawAgent);
+  // `cursor` is a Target Agent and a vendor; the Target Agent wins, so the target pins no vendor.
+  const legacyProvider = agentForAlias(rawAgent) ? undefined : agentForVendor(rawAgent);
   if (!Object.prototype.hasOwnProperty.call(AGENT_PROVIDER, targetAgent) && !legacyProvider) {
     throw new TypeError(`${label} must identify a supported Target Agent`);
   }
@@ -214,8 +216,8 @@ function diagnoseDispatchConfig({ config, catalog, hostProfile, role = 'worker',
   if (!profile) throw new TypeError('hostProfile is required for an explicit target diagnostic');
   const normalizedAgent = selected.target_agent || selected.targetAgent || selected.agent;
   const canonicalAgent = agentForAlias(normalizedAgent) || normalizedAgent;
-  const provider = canonicalProvider(selected.provider) || AGENT_PROVIDER[canonicalAgent];
   const modelId = selected.model_id || selected.model;
+  const provider = targetVendor(catalogData, profile.host, { target_agent: canonicalAgent, provider: selected.provider, model_id: modelId });
   const selectedEffort = selected.effort || effort;
   const catalogSupport = provider && matchCatalogRoutes(catalogData, {
     host: profile.host, targetAgent: canonicalAgent, provider, modelId, role, effort: selectedEffort, authority,
@@ -304,7 +306,7 @@ function diagnoseRoleStatus({ config, catalog, hostProfile, role, selected }) {
 
 function enrichExplicitTarget(selected, profile, catalogData, role) {
   const targetAgent = selected.target_agent;
-  const provider = canonicalProvider(selected.provider) || AGENT_PROVIDER[targetAgent];
+  const provider = targetVendor(catalogData, profile && profile.host, selected);
   const modelId = selected.model_id;
   const effort = selected.effort;
   const fields = {
