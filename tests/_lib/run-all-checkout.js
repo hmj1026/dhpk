@@ -52,7 +52,7 @@ function withTmp(prefix, fn) {
 function createRunAllFixture(root, testFiles) {
   fs.mkdirSync(path.join(root, 'scripts', 'lib'), { recursive: true });
   fs.mkdirSync(path.join(root, 'tests', '_lib'), { recursive: true });
-  for (const name of ['bounded-child-process.js','terminate-process-group.js', 'assertion-evidence.js', 'test-run-lock.js', 'test-schedule.js']) {
+  for (const name of ['bounded-child-process.js','terminate-process-group.js', 'assertion-evidence.js', 'test-run-lock.js', 'test-schedule.js', 'host-executable.js', 'bounded-filesystem.js']) {
     fs.copyFileSync(path.join(REPO, 'scripts', 'lib', name), path.join(root, 'scripts', 'lib', name));
   }
   fs.copyFileSync(path.join(REPO, 'tests', 'run-all.js'), path.join(root, 'tests', 'run-all.js'));

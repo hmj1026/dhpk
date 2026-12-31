@@ -714,4 +714,63 @@ test('runner isolation hands each file a private TMPDIR and reports its leftover
   }
 });
 
+// --- run all temporary directory preflight ---
+
+// A `.git` at or above TMPDIR makes what the tests put there part of a project,
+// and ADR 0058 then leaves it out of PATH (#2787).
+function runWithTmpdir(base, temporary, home) {
+  const root = path.join(base, 'checkout');
+  createRunAllFixture(root, { 'one.test.js': "console.log('one: 1/1 passed');\n" });
+  fs.mkdirSync(temporary, { recursive: true });
+  return spawnSync(process.execPath, [path.join(root, 'tests', 'run-all.js')], {
+    cwd: root,
+    env: cleanGitEnv({
+      DHPK_TEST_JOBS: '1',
+      TMPDIR: temporary,
+      ...(home ? { HOME: home, USERPROFILE: home } : {}),
+    }),
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+}
+
+for (const [name, at, makeEntry] of [
+  ['an empty .git in TMPDIR', 'outer/inner', (entry) => fs.mkdirSync(entry)],
+  ['an empty .git above TMPDIR', 'outer', (entry) => fs.mkdirSync(entry)],
+  ['a .git file above TMPDIR', 'outer', (entry) => fs.writeFileSync(entry, '')],
+  ['a broken .git link in TMPDIR', 'outer/inner', (entry) => fs.symlinkSync('absent', entry)],
+]) {
+  test(`run-all starts no test file with ${name}`, () => {
+    withTmp('dhpk-run-all-tmp-repo-', (directory) => {
+      const base = fs.realpathSync(directory);
+      const temporary = path.join(base, 'outer', 'inner');
+      fs.mkdirSync(temporary, { recursive: true });
+      const entry = path.join(base, at, '.git');
+      makeEntry(entry);
+
+      const result = runWithTmpdir(base, temporary);
+
+      const output = `${result.stdout}\n${result.stderr}`;
+      assert.strictEqual(result.status, 1, output);
+      assert.ok(result.stderr.includes(entry), output);
+      assert.match(result.stderr, /remove it.*set TMPDIR/);
+      assert.ok(!output.includes('one.test.js'), output);
+      assert.deepStrictEqual(fs.readdirSync(temporary).filter((file) => file !== '.git'), []);
+    });
+  });
+}
+
+test('run-all runs the tests when the only .git above TMPDIR is in the home directory', () => {
+  withTmp('dhpk-run-all-tmp-home-', (directory) => {
+    const base = fs.realpathSync(directory);
+    const home = path.join(base, 'home');
+    fs.mkdirSync(path.join(home, '.git'), { recursive: true });
+
+    const result = runWithTmpdir(base, path.join(home, 'tmp'), home);
+
+    assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    assert.match(result.stdout, /PASS: 1\/1 test file/);
+  });
+});
+
 run('run-all-exit');
