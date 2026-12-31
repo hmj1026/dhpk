@@ -32,10 +32,12 @@ const blocked = [
   'if true; then source .env; fi', '{ . .env; }', 'source .env arg', 'source .env >/dev/null',
   '>/dev/null source .env', '2>&1 . .env', 'f=.env; source $f', 'source $\'.e\\x6ev\'',
   'source ".env"', "source '.env'", 'source $HOME/.env',
-  // Unresolvable operands next to an execution entrance fail closed with a rewrite direction.
-  'source *.env', '. .e*', '. $(echo ordinary)', 'source `echo ordinary`',
+  // Unresolvable operands next to an execution entrance fail closed when the text names a protected file (#2783).
+  'source */.env', '. *.pem', '. $(echo .env)', 'source `echo .env`',
 ];
 const allowed = [
+  // (#2783) An operand known only at run time is no evidence; the guard does not know the directory of a glob here.
+  'source *.env', '. .e*', '. $(echo ordinary)', 'source `echo ordinary`',
   'source ordinary', '. ordinary', 'source ./ordinary', 'source bin/activate', '. bin/activate',
   'source .env.example', '. .env.example', 'source .env.sample', 'command source ordinary',
   'true && source bin/activate', 'if true; then source bin/activate; fi',
@@ -71,10 +73,11 @@ for (const hook of hooks) {
     assert.match(secret.stderr, /protected path: execution entrance operand/);
     assert.match(secret.stderr, /controlled extraction or provide non-secret information/);
     assert.doesNotMatch(secret.stderr, /synthetic/);
-    const wild = decide(hook, 'source *.env');
-    assert.match(wild.stderr, /ambiguous read target: execution entrance operand '\*\.env'/);
+    const wild = decide(hook, 'source */.env');
+    assert.match(wild.stderr, /ambiguous read target: execution entrance operand '\*\/\.env'/);
     assert.match(wild.stderr, /explicit literal path without wildcards or command substitutions/);
-    const option = decide(hook, 'source -p /bin ordinary');
+    assert.strictEqual(decide(hook, 'source -p /bin ordinary').status, 0);
+    const option = decide(hook, 'source -p /bin .env');
     assert.strictEqual(option.status, 2);
     assert.match(option.stderr, /unsupported reader syntax: execution entrance option '-p'/);
   });
@@ -151,13 +154,15 @@ const blockedStartupFile = [
   'sudo bash --rcfile .env -i </dev/null',
   'env bash --init-file .env -i </dev/null',
   '/bin/bash --init-file .env -i </dev/null',
-  // an operand that cannot be resolved fails closed
+  // an operand that cannot be resolved fails closed on a protected match or name (#2783)
   'BASH_ENV=*.env bash -c :',
-  'BASH_ENV=$(echo ordinary) bash -c :',
+  'BASH_ENV=$(echo .env) bash -c :',
   'bash --rcfile .e* -i </dev/null',
-  'bash --init-file $(echo ordinary) -i </dev/null',
+  'bash --init-file $(echo .env) -i </dev/null',
 ];
 const allowedStartupFile = [
+  'BASH_ENV=$(echo ordinary) bash -c :',
+  'bash --init-file $(echo ordinary) -i </dev/null',
   // #1436 B09 R06 and the pins that stay green
   'BASH_ENV=./ordinary bash -c :',
   'bash --rcfile ./ordinary -i -c : </dev/null',

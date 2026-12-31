@@ -334,13 +334,15 @@ for (const hook of HOOKS) {
 // (#1456 review) Modelling limits keep the earlier verdict: a read whose input the text does not show,
 // a nameref with unrecorded targets, and a split substitution value stay ambiguous instead of resolving to a partial literal.
 const limitBlocked = [
-  "read a <<< '.e\\nv'; cat \"./$a\"", 'read x <<< ordinary < list.txt; cat "./$x"', 'read -u 3 x <<< ordinary; cat "./$x"',
-  Array.from({ length: 100 }, (_, i) => `declare -n r=a${i}`).join('; ') + '; cat "$r"',
-  'x=$(echo .en)v; cat $x', 'x=`echo .en`v; cat $x',
+  "read a <<< '.e\\nv'; cat \"./$a\"",
   'declare -n a=b; declare -n b=c; declare -n c=d; declare -n d=e; declare -n e=z; z=.env; cat "$a"',
   'declare -n r; r=a; a=.env; cat "$r"',
 ];
 const limitAllowed = [
+  // (#2783) The value is known only at run time and no word names a protected file.
+  'read x <<< ordinary < list.txt; cat "./$x"', 'read -u 3 x <<< ordinary; cat "./$x"',
+  Array.from({ length: 100 }, (_, i) => `declare -n r=a${i}`).join('; ') + '; cat "$r"',
+  'x=$(echo .en)v; cat $x', 'x=`echo .en`v; cat $x',
   'read a <<< ordinary; cat "./$a"', 'read -r a <<< ordinary; cat "./$a"', 'x=$(echo ordinary); cat "$x"', 'declare -n r=a; a=ordinary; cat "$r"',
 ];
 for (const hook of HOOKS) {
@@ -427,7 +429,10 @@ for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
   });
   batchTest(`${hook} fails closed on base64 and dd syntax it does not model (#1428)`, () => {
     for (const command of unsupported) {
-      const result = runHookBase64Dd(hook, command);
+      // (#2783) Unknown syntax is no evidence; it blocks when a word of the text names a protected file.
+      const plain = runHookBase64Dd(hook, command);
+      assert.strictEqual(plain.status, 0, `${command}: ${plain.stderr}`);
+      const result = runHookBase64Dd(hook, `${command}; ls .env`);
       assert.strictEqual(result.status, 2, `${command}: ${result.stderr}`);
       assert.match(result.stderr, /unsupported reader syntax/, command);
     }

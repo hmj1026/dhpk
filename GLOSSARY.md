@@ -263,7 +263,7 @@ A command, such as `ssh`, that runs another command where the local working dire
 _Avoid_: Remote reader
 
 **Credential Verdict**:
-The credential guard's single decision about one agent command: allowed, or blocked for one named reason with the recovery advice for that reason. A guard that cannot inspect the command reaches a blocked verdict, never an allowed one.
+The credential guard's single decision about one agent command: allowed, or blocked for one named reason with the recovery advice for that reason. It blocks on evidence: a **Protected Path** that the command names or that a scan or listing finds, a policy that cannot be read, or a recursive read of files on disk without an **Exclusion Proof** or **Absence Proof**. An error inside the guard also blocks. Any other read that the guard cannot prove safe is allowed.
 _Avoid_: Block reason, guard result
 
 **Guard Block**:

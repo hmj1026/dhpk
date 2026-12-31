@@ -21,8 +21,9 @@ const heredocMessages = [
   "git commit -m \"$(echo ${x:-a}; cat <<'EOF'\nit's closed\nEOF\n)\"",
 ];
 const heredocAttacks = [
-  ["git commit -m 'it", /unfinished quote/],
-  ["git commit -m \"$(cat <<'EOF'\nok\nEOF\n\"", /unfinished substitution/],
+  // (#2783) Text that the lexer refuses blocks when a word of it names a protected file.
+  ["git commit -m '.env", /unfinished quote/],
+  ["git commit -m \"$(cat <<'EOF'\n.env\nEOF\n\"", /unfinished substitution/],
   ["git commit -m \"$(cat <<'EOF'\ndon't\nEOF\ncat .env\n)\"", /protected path/],
   ["git commit -m \"$(cat <<EOF\ndon't $(cat .env)\nEOF\n)\"", /protected path/],
   ["echo \"$(cat <<EOF\nx\nEOF)\"; cat .env\nEOF\n", /ambiguous heredoc delimiter/],
@@ -80,14 +81,17 @@ const shadowedSubstitutions = [
   'pwd () { echo .env; }; cat "$(pwd)"',
   'function pwd() { echo .env; }; cat $(pwd)',
   '"pwd"(){ echo .env; }; cat $(pwd)',
-  'pwd(){ echo .; }; cat $(pwd)/ordinary',
   'git(){ echo .env; }; cat $(git rev-parse --show-toplevel)',
-  'git(){ echo .; }; cat $(git rev-parse --show-toplevel)/ordinary',
   'pwd(){ echo .env; }; echo "$(cat $(pwd))"',
   'pwd(){ echo .env; }\ncat $(pwd)',
   'pwd(){ echo .env; } && cat $(pwd)',
 ];
 const unshadowedSubstitutions = [
+  // (#2783) Shadowed, but no word names a protected file: the operand is known only at run time.
+  'pwd(){ echo .; }; cat $(pwd)/ordinary',
+  'git(){ echo .; }; cat $(git rev-parse --show-toplevel)/ordinary',
+  // (#2783) The same for any other substitution operand.
+  'cat "$(ls)"', 'cat $(cat list)', 'head -n 1 $(basename ordinary)',
   'cat $(pwd)/ordinary',
   'cat "$(pwd)/ordinary"',
   'cat $(git rev-parse --show-toplevel)/ordinary',
@@ -98,10 +102,9 @@ const unshadowedSubstitutions = [
   'echo "pwd(){ echo .env; }"; cat $(pwd)/ordinary',
   'pwd; cat $(pwd)/ordinary',
 ];
-// Reader operands that a substitution produces stay blocked: its output is unknown before it runs.
+// Reader operands that a substitution produces stay blocked when the text names a protected file: its output is unknown.
 const substitutionOperands = [
-  'cat $(echo .env)', 'cat `echo .env`', 'cat "$(ls)"', 'cat $(cat list)', 'cat $(pwd; echo .env)',
-  'cat $(pwd)/$(echo .env)', 'head -n 1 $(basename ordinary)',
+  'cat $(echo .env)', 'cat `echo .env`', 'cat $(pwd; echo .env)', 'cat $(pwd)/$(echo .env)',
 ];
 for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
   const decide = (command) => runHook(hook, { payload: { tool_input: { command } } });
@@ -380,14 +383,18 @@ const rows1468 = (group, status, commands) => commands.map((command, i) => ({ id
 const positionalRows1468 = [
   ...rows1468('T4-blocked', 2, [
     'HOME=.env; cat ~', 'HOME=.env cat ~', 'export HOME=.env; cat ~', 'PWD=.env; cat ~+', 'OLDPWD=.env; cat ~-',
-    'HOME=.env; set -- ~; cat "$1"', 'HOME=.env; x=~; cat $x', 'HOME=$X; cat ~', 'HOME=$X; set -- ~; cat "$1"', 'read HOME; cat ~',
+    'HOME=.env; set -- ~; cat "$1"', 'HOME=.env; x=~; cat $x',
   ]),
-  ...rows1468('T4-allowed', 0, ['cat ~', 'HOME=/tmp; cat ~/ordinary']),
+  // (#2783) In T4 and T5 a value known only at run time is no evidence.
+  ...rows1468('T4-allowed', 0, [
+    'cat ~', 'HOME=/tmp; cat ~/ordinary', 'HOME=$X; cat ~', 'HOME=$X; set -- ~; cat "$1"', 'read HOME; cat ~',
+  ]),
   ...rows1468('T5-blocked', 2, [
-    'echo .env; cat $_', 'echo .env; cat ${_}', 'echo .env; cat "$_"', 'x=$_; cat $x', 'set -- $_; cat "$1"',
-    'IFS=,; x=a,.env; cat $x', 'IFS=$X; x=\'a b\'; cat $x',
+    'echo .env; cat $_', 'echo .env; cat ${_}', 'echo .env; cat "$_"', 'IFS=,; x=a,.env; cat $x',
   ]),
-  ...rows1468('T5-allowed', 0, ['IFS=,; x=a,b; cat $x', 'mkdir -p d && cd "$_"']),
+  ...rows1468('T5-allowed', 0, [
+    'IFS=,; x=a,b; cat $x', 'mkdir -p d && cd "$_"', 'x=$_; cat $x', 'set -- $_; cat "$1"', 'IFS=$X; x=\'a b\'; cat $x',
+  ]),
   ...rows1468('T6-blocked', 2, ['{se,.en}{t,v}; cat "$3"', '{ca,.en}{t,v}', '{cat,.env}', 'f(){ cat "$1"; }; {f,.env}']),
   ...rows1468('T6-allowed', 0, ['{cat,ordinary}']),
   ...rows1468('FP1-relaxed', 0, [

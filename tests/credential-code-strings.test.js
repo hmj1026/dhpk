@@ -82,7 +82,7 @@ const blocked = [
   "bash -c 'cat \"$1\"' _ .env", "bash -c 'cat .e$1' _ nv", "su -c 'cat .env'", "su root -c 'cat .env'", "su - root --command='cat .env'",
   "su -lc 'cat .env'", "watch 'cat .env'", 'watch -n 2 cat .env', "$SHELL -c 'cat .env'",
   // (#1456 review) $0, glob arguments and loop-variable arguments reach the string unresolved
-  "bash -c 'cat \"$0\"' .env", "sh -c 'cat \"${0}\"' .env", "bash -c 'cat \"$1\"' _ .e*",
+  "bash -c 'cat \"$0\"' .env", "sh -c 'cat \"${0}\"' .env",
   "for f in .env; do bash -c 'cat \"$1\"' _ \"$f\"; done",
   // (#1460) su with a glued -c value and other executors that run a command string
   "su -c'cat .env'", 'su -ccat\\ .env', "su -lc'cat .env'", "runuser root -c 'cat .env'", "runuser -l root -c 'cat .env'",
@@ -105,6 +105,8 @@ const blocked = [
 ];
 
 const allowed = [
+  // (#2783) A verdict without evidence: an unknown option inside the string, and an operand known only at run time.
+  "sh -c 'c=$(printf x | grep -o x | head -1); echo $c'", "bash -c 'cat \"$1\"' _ .e*",
   // 沒有讀取語意或不是 Protected Path 的字串
   "eval 'cat ordinary'",
   'eval "cat .env.example"',

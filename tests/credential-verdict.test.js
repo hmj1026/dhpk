@@ -92,18 +92,18 @@ with tempfile.TemporaryDirectory() as base:
         ('cat ordinary', clean, v.ALLOW),
         ('cat .env', clean, v.PROTECTED),
         ('cat *.pem', clean, v.AMBIGUOUS_TARGET),
-        ('cat < *.txt', clean, v.AMBIGUOUS_TARGET),
+        ('cat < *.txt', clean, v.ALLOW),
         ('cat < .env', clean, v.PROTECTED),
         ('grep -f .env needle ordinary', clean, v.PROTECTED),
-        ('grep -f "$X" needle ordinary', clean, v.AMBIGUOUS_TARGET),
-        ('grep -f *.txt needle ordinary', clean, v.AMBIGUOUS_TARGET),
-        ('grep -f missing needle ordinary', clean, v.UNSUPPORTED),
-        ('rg --ignore-file "$VAR" foo ordinary', clean, v.AMBIGUOUS_TARGET),
-        ('ssh example cat "$FILE"', clean, v.AMBIGUOUS_TARGET),
+        ('grep -f "$X" needle ordinary', clean, v.ALLOW),
+        ('grep -f *.txt needle ordinary', clean, v.ALLOW),
+        ('grep -f missing needle ordinary', clean, v.ALLOW),
+        ('rg --ignore-file "$VAR" foo ordinary', clean, v.ALLOW),
+        ('ssh example cat "$FILE"', clean, v.ALLOW),
         ('ssh example cat .env', clean, v.PROTECTED),
         ('ssh example "rg foo ."', clean, v.RECURSIVE_UNPROVEN),
-        ('grep -Z needle ordinary', clean, v.UNSUPPORTED),
-        ('cat ordinary; grep -Z x ordinary; cat .env', clean, v.UNSUPPORTED),
+        ('grep -Z needle ordinary', clean, v.ALLOW),
+        ('cat ordinary; grep -Z x ordinary; cat .env', clean, v.PROTECTED),
         ('echo "$(cat *.pem)"', clean, v.AMBIGUOUS_TARGET),
         ('rg foo .', clean, v.ALLOW),
         ('rg foo .', dirty, v.RECURSIVE_UNPROVEN),
@@ -111,7 +111,7 @@ with tempfile.TemporaryDirectory() as base:
         ("rg --glob '!*' foo .", dirty, v.ALLOW),
         ("cat <<'EOF' |\ncat .env\nEOF\nbash\n", clean, v.UNSUPPORTED),
         ('echo "$(cat .env"', clean, v.UNSUPPORTED),
-        ("cat 'unterminated", clean, v.UNSUPPORTED),
+        ("cat 'unterminated", clean, v.ALLOW),
     ]
     for command, cwd, kind in cases:
         os.chdir(cwd)
@@ -126,6 +126,78 @@ with tempfile.TemporaryDirectory() as base:
     assert scanned.message().startswith('recursive read without credential exclusions: '), scanned.message()
     heredoc = analyze("cat <<'EOF' |\ncat .env\nEOF\nbash\n", [], clean)
     assert heredoc.detail == 'shell syntax: ambiguous heredoc pipeline', heredoc
+`);
+});
+
+test('a verdict blocks only on evidence of a protected file (#2783)', () => {
+  python(String.raw`
+import os, subprocess, tempfile
+from credential_policy import analyze
+import credential_policy, credential_scan
+import credential_verdict as v
+
+credential_policy.MAX_SECONDS = credential_scan.MAX_SECONDS = 60.0
+tick = chr(96)
+with tempfile.TemporaryDirectory() as root:
+    root = os.path.realpath(root)
+    for name in ('ordinary', '.env', 'src/a.js', 'certs/site.crt', 'certs/site.pem'):
+        os.makedirs(os.path.dirname(os.path.join(root, name)), exist_ok=True)
+        open(os.path.join(root, name), 'w').close()
+    git = ['git', '-c', 'user.name=t', '-c', 'user.email=t@e']
+    for args in (['init', '-q'], ['add', '-A'], ['commit', '-qm', 'init']):
+        subprocess.run([*git, *args], cwd=root, check=True)
+    os.chdir(root)
+    blob = subprocess.run(['git', 'rev-parse', 'HEAD:ordinary'], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+    allowed = [
+        # An ambiguous target.
+        "sh -c 'c=$(printf x | grep -o x | head -1); echo $c'",
+        'cat "$f"', 'cat $(ls)', 'cat src/*.zz', 'cat src/*.js "$f"', 'cat < "$d"/*.txt', 'grep -f "$X" needle ordinary', 'source $(ls)/x',
+        'ssh example cat "$FILE"', 'cat ordinary > "$d"/*.txt', 'cat "$f"; ls .env.example', 'cd src && cat *.js', 'env -S "$X"',
+        # An unsupported option or syntax.
+        'grep -Z needle ordinary', 'grep -f missing needle ordinary', 'dd ordinary', 'git diff --frobnicate', 'git -c a.b=c log -p', "cat 'unterminated",
+        'echo "$(true"',
+        # A git listing that cannot run or complete.
+        'cd src && git diff', 'git -C "$D" diff', 'env git log -p', 'git show nosuchrev', 'git show ' + blob, 'git grep -n x "$rev" -- src',
+        "git grep -n x -- 'src/*.js'", "git log -p -- ':(glob)src/**'",
+    ]
+    blocked = [
+        # A protected file that a glob or a listing finds.
+        ('cat certs/*', v.AMBIGUOUS_TARGET), ('cat ' + root + '/certs/s*', v.AMBIGUOUS_TARGET), ('cat < certs/*', v.AMBIGUOUS_TARGET),
+        ('cat */site.p*', v.AMBIGUOUS_TARGET), ('env cat certs/*', v.AMBIGUOUS_TARGET), ('BASH_ENV=certs/* bash x.sh', v.AMBIGUOUS_TARGET),
+        ('grep -f certs/* needle ordinary', v.AMBIGUOUS_TARGET), ('echo certs/* | xargs cat', v.AMBIGUOUS_TARGET),
+        ('git grep -n x', v.RECURSIVE_UNPROVEN), ("git grep -n x -- 'certs/*'", v.RECURSIVE_UNPROVEN),
+        ("git log -p -- ':(glob)certs/**'", v.RECURSIVE_UNPROVEN), ('git show ' + blob + ' HEAD', v.RECURSIVE_UNPROVEN),
+        # A recursive read on disk without proof.
+        ('grep -rn x "$D"', v.RECURSIVE_UNPROVEN), ('grep -rn x $(ls)', v.AMBIGUOUS_TARGET), ('grep -rn x "$D"/src', v.RECURSIVE_UNPROVEN), ('rg x "$D"/src', v.RECURSIVE_UNPROVEN),
+        ('tar cf out "$D"/src', v.RECURSIVE_UNPROVEN), ('cp -r "$D"/src out', v.RECURSIVE_UNPROVEN), ('cp -r $(ls) out', v.AMBIGUOUS_TARGET),
+        ('cd src && grep -rn x .', v.RECURSIVE_UNPROVEN), ('env rg x src', v.RECURSIVE_UNPROVEN),
+        ('grep -rn --mystery x src', v.UNSUPPORTED), ('rg --mystery x src', v.UNSUPPORTED), ('tar --mystery cf o src', v.UNSUPPORTED),
+        ('cp -a --mystery src out', v.UNSUPPORTED), ('git grep --no-index --mystery x src', v.UNSUPPORTED),
+        ('find "$D" -name "*.js" -exec cat {} +', v.RECURSIVE_UNPROVEN), ('find . -name "$n" | xargs cat', v.AMBIGUOUS_TARGET),
+        # The analysis goes on after a verdict without evidence.
+        ('cat "$f"; cat .env', v.PROTECTED), ('cat "$f" .env', v.PROTECTED), ('grep -f "$f" .env', v.PROTECTED), ('cat "$f" certs/*', v.AMBIGUOUS_TARGET),
+        ('cat $(ls); cat .env', v.PROTECTED), ("sh -c 'cat \"$f\"'; cat .env", v.PROTECTED), ("sh -c 'cat \"$f\"; cat .env'", v.PROTECTED),
+        ('echo "$(cat "$f")"; rg x .', v.RECURSIVE_UNPROVEN), ('git show "$r"; git grep -n x', v.RECURSIVE_UNPROVEN),
+        ('git --frobnicate log; cat .env', v.PROTECTED), ('cat "$f" > .env', v.PROTECTED), ('ssh -F "$f" host cat .env', v.PROTECTED),
+        ('for f in ordinary "$x" .env; do cat "$f"; done', v.PROTECTED),
+        # A word of the text names a protected file.
+        ('cat $(ls); ls .env', v.AMBIGUOUS_TARGET), ('git -C "$D" diff; ls config/.env.local', v.RECURSIVE_UNPROVEN),
+        ("sh -c 'cat $(ls); ls \".env\"'", v.AMBIGUOUS_TARGET),('cat *.pem', v.AMBIGUOUS_TARGET), ('cat $x.env', v.AMBIGUOUS_TARGET),
+        ('grep -Z needle ordinary; ls secret.conf', v.UNSUPPORTED),
+        # Text that the lexer refuses.
+        ('echo "$(cat .env"', v.UNSUPPORTED), ('echo "$(rg x"', v.UNSUPPORTED), ('echo "$(grep -rn x src"', v.UNSUPPORTED),
+        ('echo "$(tar cf o src"', v.UNSUPPORTED), ('echo ' + tick + 'cp -r a b', v.UNSUPPORTED), ('echo "$(find . | xargs cat"', v.UNSUPPORTED),
+    ]
+    failures = []
+    for command, kind in [(command, v.ALLOW) for command in allowed] + blocked:
+        result = analyze(command, ['secret.conf'], root)
+        if result.kind != kind:
+            failures.append('%s: %s, expected %s' % (command, result.message(), kind))
+    assert not failures, '\n'.join(failures)
+    # The listing stops at its time limit: no evidence, and a recursive read on disk stays blocked.
+    credential_policy.MAX_SECONDS = credential_scan.MAX_SECONDS = 0.0
+    assert analyze('git grep -n x', [], root).allowed
+    assert analyze('grep -rn x src', [], root).kind == v.RECURSIVE_UNPROVEN
 `);
 });
 
@@ -147,16 +219,17 @@ with tempfile.TemporaryDirectory() as root:
     os.chdir(root)
     for command, present, absent in [
         ('rg needle .', '--glob', '--exclude'), ('grep -r needle .', '--exclude', '--glob'),
-        ('rg -Z needle .', '--glob', '--exclude'), ('grep -Z needle .', '--exclude', '--glob'),
+        ('rg -Z needle .', '--glob', '--exclude'), ('grep -rZ needle .', '--exclude', '--glob'),
     ]:
         hint = analyze(command, [], root).hint
         assert present in hint and absent not in hint, (command, hint)
         assert 'custom' in hint and 'if available' not in hint, (command, hint)
-    hint = analyze('cat -Z ordinary', [], root).hint
-    assert '--glob' not in hint and '--exclude' not in hint and 'if available' not in hint, hint
+    # A verdict without evidence blocks here because the text also names .env (#2783).
+    hint = analyze('cat -Z ordinary; ls .env', [], root).hint
+    assert hint and '--glob' not in hint and '--exclude' not in hint and 'if available' not in hint, hint
     # Only a Reader's own target gets the search alternative; redirect and pattern-file inputs do not.
-    assert 'git grep -n PATTERN -- <directory>' in analyze('cat *.yml', [], root).hint
-    for command in ('cat < *.txt', 'grep -f "$X" needle ordinary'):
+    assert 'git grep -n PATTERN -- <directory>' in analyze('cat *.yml; ls .env', [], root).hint
+    for command in ('cat < *.txt; ls .env', 'grep -f "$X" needle ordinary; ls .env'):
         hint = analyze(command, [], root).hint
         assert 'explicit literal path' in hint and 'git grep' not in hint, (command, hint)
 # #1260: hints name only shell forms; no Verdict assumes an agent tool exists.
@@ -290,7 +363,7 @@ with tempfile.TemporaryDirectory() as root:
     assert 'notes.md' not in res_tar.hint and 'EOF' not in res_tar.hint, res_tar.hint
 
     # Unfinished $( inside quoted heredoc followed by python3/node.
-    heredoc_unfinished = "cat > notes.md <<'EOF'\n$(unfinished\nEOF\nnode x.js"
+    heredoc_unfinished = "cat > notes.md <<'EOF'\n$(unfinished .env\nEOF\nnode x.js"
     res_unfinished = analyze(heredoc_unfinished, [], root)
     assert res_unfinished.kind == v.UNSUPPORTED, res_unfinished
     assert res_unfinished.detail == 'shell syntax: unfinished substitution', res_unfinished
@@ -300,11 +373,12 @@ with tempfile.TemporaryDirectory() as root:
     ), res_unfinished.message()
     assert 'unfinished' not in res_unfinished.hint, res_unfinished.hint
 
-    # Invalid/unreadable here-documents still block with the added sentence.
+    # Invalid/unreadable here-documents that name a protected file still block with the added sentence (#2783).
+    assert analyze("cat <<EOF\nunterminated", [], root).allowed
     for invalid_cmd in (
         "cat <<'EOF' |\ncat .env\nEOF\nbash\n",
-        "cat <<'EOF-1'\nhello\nEOF-1",
-        "cat <<EOF\nunterminated",
+        "cat <<'EOF-1'\nhello .env\nEOF-1",
+        "cat <<EOF\nunterminated .env",
     ):
         res_invalid = analyze(invalid_cmd, [], root)
         assert res_invalid.kind == v.UNSUPPORTED, (invalid_cmd, res_invalid)
@@ -326,12 +400,12 @@ with tempfile.TemporaryDirectory() as root:
         'rewrite with supported options and explicit non-protected files.'
     ), res_no_heredoc.message()
     for non_heredoc_cmd in (
-        'cat <<< word "$(unfinished"',
-        'echo "<<" "$(unfinished"',
-        '(( 1 << 2 )); echo "$(unfinished"',
+        'cat <<< word "$(unfinished .env"',
+        'echo "<<" "$(unfinished .env"',
+        '(( 1 << 2 )); echo "$(unfinished .env"',
     ):
         msg = analyze(non_heredoc_cmd, [], root).message()
-        assert EXPECTED_SENTENCE not in msg, (non_heredoc_cmd, msg)
+        assert msg.startswith(v.REASONS[v.UNSUPPORTED]) and EXPECTED_SENTENCE not in msg, (non_heredoc_cmd, msg)
 
     # Protected-path and non-unsupported verdicts never get the sentence.
     prot_cmd = "cat > notes.md <<'EOF'\n" + chr(96) + "cat .env" + chr(96) + "\nEOF\nnode x.js"

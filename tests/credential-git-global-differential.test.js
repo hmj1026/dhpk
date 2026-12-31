@@ -88,6 +88,7 @@ test('plain git globals preserve credential pathspec behavior in the Bash guard'
 
     const readers = [
       { name: 'grep', args: ['grep', '-n', '.'] },
+      { name: 'grep-revision', args: ['grep', '-n', '.', 'HEAD'] },
       { name: 'diff', args: ['diff', 'HEAD'] },
       { name: 'log', args: ['log', '-p'] },
     ];
@@ -147,6 +148,65 @@ test('plain git globals preserve credential pathspec behavior in the Bash guard'
     assert.ok(allowedRuns > 0, 'at least one guard-allowed pipeline must run');
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+const REVISION_SOURCE = String.raw`
+import json, os, subprocess, sys
+import credential_policy
+from credential_policy import analyze
+credential_policy.MAX_SECONDS = 60.0
+
+root = sys.argv[1]
+def git(*args):
+    return subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@e', *args], cwd=root, check=True,
+                          capture_output=True, text=True).stdout
+for name in ('src/a.js', 'src/b.txt', 'conf/.env', 'conf/x.js', '秘/credentials.json'):
+    os.makedirs(os.path.join(root, os.path.dirname(name)), exist_ok=True)
+    with open(os.path.join(root, name), 'w') as handle:
+        handle.write('needle\n')
+git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'init'); git('tag', '-a', 'v1', '-m', 'x')
+
+# directory, pathspecs, the protected files that git grep reads there
+cases = [('.', specs, names) for specs, names in (
+    ([], ['conf/.env', '秘/credentials.json']),
+    ([':!src'], ['conf/.env', '秘/credentials.json']), ([':^src'], ['conf/.env', '秘/credentials.json']),
+    ([':(exclude)src'], ['conf/.env', '秘/credentials.json']), ([':(exclude,glob)src/**'], ['conf/.env', '秘/credentials.json']),
+    ([':!conf', ':!秘'], []), ([':^conf/.env', ':!秘'], []), ([':(exclude)**/.env', ':!秘'], []),
+    (['src', ':!src/b.txt'], []), (['conf', ':!conf/x.js'], ['conf/.env']), (['conf/*'], ['conf/.env']),
+    ([':(glob)*/.env'], ['conf/.env']), ([':(top,glob)src/**'], []), (['*.js'], []),
+)] + [
+    # Without a positive pathspec git grep reads only below the directory it runs in.
+    ('src', [], []), ('src', [':!b.txt'], []), ('src', [':(top)conf'], ['conf/.env']), ('conf', [':!x.js'], ['conf/.env']),
+]
+failures = []
+for revision in ('HEAD', 'v1', 'HEAD^{tree}'):
+    for directory, specs, names in cases:
+        quoted = ' '.join("'%s'" % spec for spec in specs)
+        for command, cwd in (("git grep -n needle '%s' -- %s" % (revision, quoted), os.path.join(root, directory)),
+                             ("git -C %s grep -n needle '%s' -- %s" % (os.path.join(root, directory), revision, quoted), root)):
+            os.chdir(cwd)
+            found = analyze(command, [], cwd)
+            printed = subprocess.run(['git', '-c', 'core.quotePath=false', 'grep', '-l', '--full-name', 'needle', revision, '--', *specs],
+                                     cwd=os.path.join(root, directory), capture_output=True, text=True).stdout.split('\n')
+            read = sorted(line[len(revision) + 1:] for line in printed if line.endswith(('.env', 'credentials.json')))
+            if read != sorted(names):
+                failures.append('%s: the fixture reads %s' % (command, read))
+            if found.allowed != (not names) or not all(ascii(os.path.join(root, name)) in found.detail for name in names):
+                failures.append('%s: %s' % (command, found.message()))
+print(json.dumps(failures))
+`;
+
+test('git grep of a revision judges the files that its pathspec magic selects (#2783)', () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-git-revision-')));
+  try {
+    const result = spawnSync('python3', ['-B', '-c', REVISION_SOURCE, root], {
+      env: { ...process.env, PYTHONPATH: LIB }, encoding: 'utf8', timeout: ANSWER_LIMIT_MS,
+    });
+    assert.strictEqual(result.status, 0, result.stderr || String(result.error));
+    assert.deepStrictEqual(JSON.parse(result.stdout), []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 

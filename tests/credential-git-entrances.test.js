@@ -269,8 +269,7 @@ const blockedConfigCommands = [
   "GIT_CONFIG_PARAMETERS=\"'core.editor'='cat .env'\" git commit",
   "V='cat .env' git --config-env=core.pager=V log",
   "V='cat .env' git --config-env core.editor=V commit",
-  'git --config-env=core.sshCommand=UNSEEN fetch',
-  'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.sshCommand git fetch',
+  "git --config-env=core.sshCommand=UNSEEN fetch 'ext::cat% .env'",
   "export GIT_CONFIG_VALUE_0='cat .env'; git fetch",
   // (#1455 r3) 多變數 export／declare
   "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0='cat .env >&2'; git status",
@@ -312,6 +311,9 @@ const blockedConfigCommands = [
   "git -c core.pager='cat .env' unknownalias",
 ];
 const allowedConfigCommands = [
+  // (#2783) A command value that the text does not show is no evidence.
+  'git --config-env=core.sshCommand=UNSEEN fetch',
+  'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.sshCommand git fetch',
   'GIT_EDITOR=vim git tag -a v1',
   "git -c core.editor='code --wait' tag -a v1",
   "EDITOR='vim -u NONE' git tag -a v1",
