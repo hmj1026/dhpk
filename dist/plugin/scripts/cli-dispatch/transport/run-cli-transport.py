@@ -67,12 +67,13 @@ JSON_REDACTION = re.compile(r'(?i)("(?:api[_-]?key|token|access_token|refresh_to
 TOKEN_REDACTION = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b")
 PEM_REDACTION = re.compile(r"-----BEGIN [^-]+-----.*?-----END [^-]+-----", re.DOTALL)
 ABSOLUTE_PATH = re.compile(r"(?<![A-Za-z0-9])/(?:[^\s'\"<>]+)")
-# A path component may hold `(group)` or `[id]`; another bracket or sign ends the path.
+# A sign before a slash can be the end of a word before an absolute path. So a directory of a path that stays
+# visible ends with a letter or a digit, or is a whole `__name__`, `(group)` or `[id]`.
 BRACKETS = r"\([\w.-]+\)|\[{1,2}[\w.-]+\]{1,2}"
-RELATIVE_COMPONENT = r"(?:[A-Za-z0-9_.@+~%%#$-]|%s)" % BRACKETS
-# A slash after a lone `_` is no separator: Markdown can put that sign before an absolute path.
-RELATIVE_PATH = (r"(?<![^\s'\"<>`(:,;|=])(?=[A-Za-z0-9_.])" + RELATIVE_COMPONENT + r"+"
-                 r"(?:(?<!(?<!_)_)/" + RELATIVE_COMPONENT + r"+)+")
+DIRECTORY = r"(?:[\w.@+~%#$-]*[^\W_](?:__)?|" + BRACKETS + r")"
+LAST_COMPONENT = r"(?:[\w.@+~%#$-]|" + BRACKETS + r")+"
+RELATIVE_PATH = (r"(?<![^\s'\"<>`(:,;|=])(?=[A-Za-z0-9_.])(?:\./|" + DIRECTORY + r"/)"
+                 r"(?:" + DIRECTORY + r"/)*(?:" + LAST_COMPONENT + r")?")
 CAPTURE_LIMIT = 4096
 # The end of stderr is kept in a larger buffer, so it can be redacted before the cut.
 ERROR_TAIL_LIMIT = 64 * 1024
@@ -355,20 +356,18 @@ def hide_paths(text, workdir):
     patterns = ["(?P<relative>%s)" % RELATIVE_PATH, ABSOLUTE_PATH.pattern]
     if root:
         end = r"(?=/|\Z|[\s'\"<>:,;|=`)\]]|\.(?:\s|\Z))"
-        patterns.insert(0, root + end + r"(?P<below>(?:/(?:[\w.@+~%#$-]|" + BRACKETS + r")*)*)"
-                        r"(?:(?P<sign>[^\s'\"<>/]+)(?!" + root + end + r")/[^\s'\"<>]*)?")
+        patterns.insert(0, root + end + r"(?P<below>(?:/" + DIRECTORY + r"(?=/))*(?:/(?:" + LAST_COMPONENT + r")?)?)"
+                        r"(?:(?P<sign>[^\s'\"<>/]*)(?!" + root + end + r")/[^\s'\"<>]*)?")
 
     def replace(match):
         found = match.groupdict()
         if found["relative"]:
-            # A `..` can lead out of the work directory.
-            kept = ".." not in found["relative"].split("/")
-            return match.group() if kept else ABSOLUTE_PATH.sub("[PRIVATE_PATH]", match.group())
+            return match.group()
         below = found.get("below")
         if below is None or ".." in below.split("/"):
             return "[PRIVATE_PATH]"
         shown = below.lstrip("/") or "[PRIVATE_PATH]"
-        return shown + (found["sign"] + "[PRIVATE_PATH]" if found["sign"] else "")
+        return shown + ("" if found["sign"] is None else found["sign"] + "[PRIVATE_PATH]")
     text = re.sub("|".join(patterns), replace, text)
     return text.replace(workdir.rstrip("/"), "[PRIVATE_PATH]") if root else text
 
@@ -1175,6 +1174,15 @@ def wait_for_provider(process, timeout_secs, interruption):
                 return "timeout"
 
 
+def wait_for_streams(threads, interruption):
+    """A child of the CLI can hold a stream after the CLI ended. True when a signal came during that wait."""
+    deadline = time.monotonic() + 5
+    while (interruption.number is None and time.monotonic() < deadline
+           and any(thread.is_alive() for thread in threads)):
+        time.sleep(0.02)
+    return interruption.number is not None
+
+
 def tell(text):
     """Write a diagnostic. A Host that ended can have closed the pipe, and the receipt must still be written."""
     try:
@@ -1330,8 +1338,10 @@ def main():
                 stdout_thread.start(); stderr_thread.start(); stdin_thread.start()
                 try:
                     ending = wait_for_provider(process, request["timeout_secs"], interruption)
-                    timed_out, interrupted = ending == "timeout", ending == "interrupted"
-                    if timed_out or interrupted:
+                    if ending == "ended" and wait_for_streams((stdin_thread, stdout_thread, stderr_thread), interruption):
+                        ending = "interrupted"
+                    timed_out = ending == "timeout"
+                    if ending != "ended":
                         end_provider_group(process, "timeout" if timed_out else "signal %d" % interruption.number)
                 finally:
                     for thread in (stdin_thread, stdout_thread, stderr_thread):
@@ -1376,6 +1386,8 @@ def main():
             if unsafe_temporary_entries:
                 outside = sorted(set(outside) | set(".cli-transport/" + name for name in unsafe_temporary_entries))
             interrupted = interruption.number is not None and not timed_out
+            if interrupted and ending == "ended":
+                end_provider_group(process, "signal %d" % interruption.number)
             if timed_out:
                 status, exit_code = "TIMEOUT", 124
             elif interrupted:
@@ -1416,7 +1428,7 @@ def main():
                 ), discard_untrusted_collision=receipt_target_was_absent)
             except Exception:
                 pass
-        print("dhpk-cli-transport: BLOCKED: %s" % redact_text(str(error).encode("utf-8"), request.get("workdir")), file=sys.stderr)
+        tell("dhpk-cli-transport: BLOCKED: %s\n" % redact_text(str(error).encode("utf-8"), request.get("workdir")))
         return 65
     finally:
         if workdir_fd is not None:

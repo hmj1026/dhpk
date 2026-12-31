@@ -976,6 +976,8 @@ test('a report keeps a path below the work directory as a relative path and hide
     ['\x1b[32mROOT/a.js\x1b[0m failed\\nROOT/a.js -IROOT/include', '\x1b[32ma.js\x1b[0m failed\\na.js -Iinclude'],
     ['xROOT-old/a.js', 'x[PRIVATE_PATH]-old/a.js'],
     ['./app/[id]/(group)/page.tsx app/[...slug]/a.js src/../../etc/x', './app/[id]/(group)/page.tsx app/[...slug]/a.js src/..[PRIVATE_PATH]'],
+    ['__/etc/x__ x-/etc/x logs./etc/x a(x)/etc/x u@/etc/x', '__[PRIVATE_PATH] x-[PRIVATE_PATH] logs.[PRIVATE_PATH] a(x)[PRIVATE_PATH] u@[PRIVATE_PATH]'],
+    ['ROOT/a.js+/etc/x ROOT/a.js.../etc/x ROOT//etc/x', 'a.js+[PRIVATE_PATH] a.js...[PRIVATE_PATH] [PRIVATE_PATH][PRIVATE_PATH]'],
     ['_/etc/x_ key_/etc/x (x)/etc/x 見/etc/x', '_[PRIVATE_PATH] key_[PRIVATE_PATH] (x)[PRIVATE_PATH] 見[PRIVATE_PATH]'],
     ['/mnt/-ROOT/a.js', '[PRIVATE_PATH]'],
     ['ROOT/token=abcdef ROOT/a.js', 'token=[REDACTED] a.js'],
@@ -1034,6 +1036,18 @@ test('a CLI that exits with the signal is an interrupted run, and its children e
       killRecorded(pids);
       fs.rmSync(scratch, { recursive: true, force: true });
     }
+  });
+});
+
+test('a signal while a child of the ended CLI holds its output ends that child (#2806)', () => {
+  withRequest(({ root, request, writeProvider }) => {
+    // The child sends the signal only after its parent, the CLI, ended.
+    writeProvider(SUCCESS.replace("printf 'approved' > allowed.txt",
+      `cli=$$; runner=$PPID\n( while kill -0 "$cli" 2>/dev/null; do :; done; kill -TERM "$runner"; exec sleep ${CHILD_LIFETIME_MS / 1000} ) &`));
+    const result = invoke(root, request);
+    assert.strictEqual(result.status, 143, result.stderr);
+    const receipt = readReceipt(request);
+    assert.deepStrictEqual([receipt.status, receipt.failure_class], ['FAILED', 'TIMEOUT_OR_INTERRUPTION']);
   });
 });
 

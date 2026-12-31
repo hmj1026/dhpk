@@ -516,15 +516,15 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/adapters/run-agy.sh",
-      "sha256": "8507075f0d779d66eee48106aa67d14875de67dda95d0f8865cc1dd22706e348"
+      "sha256": "c849137b6a32bbcef6d9a18516fa5704c3b36c75d33d419965b8ab86b407c99f"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/adapters/run-codex.sh",
-      "sha256": "648bfd6dc614561f8e9062978bd760a09ed0bf216a45d57e4444352b2b88dcb8"
+      "sha256": "73e154ff7b1472db51bb5d69695e8b5f9cdf0d88b36f286fb966878f7a9e0610"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/adapters/run-grok.sh",
-      "sha256": "5a38dee591a547bec91ec226c207a90b4e7eb09fcdca5fd27545e4956151401a"
+      "sha256": "6cc875ac64b57d224fdf93bc484eeeadeac1d5869a7b6dbce0d6ecaebdd4c814"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/dispatch-runtime/build-cli-dispatch-context.js",
@@ -552,7 +552,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/transport/run-cli-transport.py",
-      "sha256": "41056ce13986b3d0213797bdf08b5b62c0735c4365a71d1ffe54f3be47cb7e8b"
+      "sha256": "72d8cfb313b6ead563618cded71fed0937bce7c679b0ec5b3d001732c13a80bc"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/verify-handoff.js",
@@ -1028,15 +1028,15 @@
     },
     {
       "path": "scripts/cli-dispatch/adapters/run-agy.sh",
-      "sha256": "8507075f0d779d66eee48106aa67d14875de67dda95d0f8865cc1dd22706e348"
+      "sha256": "c849137b6a32bbcef6d9a18516fa5704c3b36c75d33d419965b8ab86b407c99f"
     },
     {
       "path": "scripts/cli-dispatch/adapters/run-codex.sh",
-      "sha256": "648bfd6dc614561f8e9062978bd760a09ed0bf216a45d57e4444352b2b88dcb8"
+      "sha256": "73e154ff7b1472db51bb5d69695e8b5f9cdf0d88b36f286fb966878f7a9e0610"
     },
     {
       "path": "scripts/cli-dispatch/adapters/run-grok.sh",
-      "sha256": "5a38dee591a547bec91ec226c207a90b4e7eb09fcdca5fd27545e4956151401a"
+      "sha256": "6cc875ac64b57d224fdf93bc484eeeadeac1d5869a7b6dbce0d6ecaebdd4c814"
     },
     {
       "path": "scripts/cli-dispatch/dispatch-runtime/build-cli-dispatch-context.js",
@@ -1064,7 +1064,7 @@
     },
     {
       "path": "scripts/cli-dispatch/transport/run-cli-transport.py",
-      "sha256": "41056ce13986b3d0213797bdf08b5b62c0735c4365a71d1ffe54f3be47cb7e8b"
+      "sha256": "72d8cfb313b6ead563618cded71fed0937bce7c679b0ec5b3d001732c13a80bc"
     },
     {
       "path": "scripts/cli-dispatch/verify-handoff.js",

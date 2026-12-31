@@ -7,6 +7,10 @@
 # construction; the Python runner owns execution, timeout classification,
 # redaction, scope observation, and contained receipts.
 set -euo pipefail
+# Without its own trap, bash ignores a SIGINT that ends no child, and the CLI would start.
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 PATH=/usr/bin:/bin
 export PATH
 SYSTEM_PYTHON3=/usr/bin/python3
@@ -65,10 +69,6 @@ fi
 umask 077
 REQUEST_FILE="$(mktemp "${TMPDIR:-/tmp}/dhpk-grok-request.XXXXXX")"
 trap 'rm -f "$REQUEST_FILE"' EXIT
-# Without its own trap, bash ignores a SIGINT that ends no child, and the CLI would start.
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
 
 PREPARE_ARGS=(--context "$DHPK_CLI_TRANSPORT_CONTEXT" --provider grok --mode "$MODE"
   --workdir "$WORKDIR_ABS" --prompt-file "$PROMPT_FILE" --model "$MODEL" --effort "$EFFORT")
